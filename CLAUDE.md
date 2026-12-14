@@ -1,0 +1,30 @@
+# rabbithole — project instructions
+
+IDE-like local code review tool for AI-generated Go code. One Go binary, UI in the browser.
+
+## Source of truth
+- Design (Ukrainian): `docs/superpowers/specs/2026-12-15-rabbithole-design.md` — read before any non-trivial change.
+- Plans: `docs/superpowers/plans/` — implement task by task, tick checkboxes as you go.
+- Milestones: M0 IDE shell → M1 Go analyzer ("rabbit hole") → M2 AI guide (`claude -p` + MCP) → M3 Flow/strategies.
+
+## Non-negotiables (from the design)
+- The tool never modifies the user's repo or working tree and never publishes anywhere.
+- IDE first, not a canvas. Diff and navigation must work instantly without AI; AI never blocks the UI.
+- Go-only analysis behind the `Analyzer` interface; AI behind the `Provider` interface.
+- Server binds 127.0.0.1 only, random port, one-time token.
+
+## Layout
+- `cmd/rabbithole` — entrypoint/wiring
+- `internal/...` — Go packages (one responsibility per package)
+- `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`
+
+## Commands
+- `make build` — builds web then Go binary into `bin/rabbithole`
+- `go test ./...` — Go tests (need `git` on PATH)
+- `cd web && npm test` — frontend unit tests (vitest)
+
+## Conventions
+- TDD: failing test first, then code. Small commits, conventional commit messages.
+- Shell out to the `git` CLI (no go-git). SQLite via `modernc.org/sqlite` (no CGO).
+- Errors wrapped with context (`fmt.Errorf("...: %w", err)`); no panics outside `main`.
+- Docs for users in English; the design doc stays in Ukrainian.
