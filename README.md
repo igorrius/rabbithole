@@ -28,4 +28,4 @@ $ rabbithole origin/main..origin/feature/ORD-123
 
 ## License
 
-TBD
+MIT — see [LICENSE](LICENSE).
