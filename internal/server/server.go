@@ -1,0 +1,139 @@
+// Package server exposes the review over a token-protected local HTTP API and
+// serves the embedded single-page app.
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/gitx"
+	"github.com/igorrius/rabbithole/internal/store"
+)
+
+// LargeDiffLines is the line count above which a file diff is collapsed until requested in full.
+const LargeDiffLines = 5000
+
+// Deps are the server's collaborators.
+type Deps struct {
+	Git    *gitx.Runner
+	Res    gitx.Resolved
+	Store  *store.Store
+	Assets fs.FS
+}
+
+// Server serves one review.
+type Server struct {
+	d      Deps
+	token  string
+	files  []diffparse.FileDiff
+	byPath map[string]int
+	key    store.ReviewKey
+}
+
+// New computes the diff once and prepares the server.
+func New(d Deps) (*Server, error) {
+	raw, err := d.Git.Diff(context.Background(), d.Res.MergeBaseSHA, d.Res.HeadSHA)
+	if err != nil {
+		return nil, fmt.Errorf("diff: %w", err)
+	}
+	files, err := diffparse.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse diff: %w", err)
+	}
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, fmt.Errorf("token: %w", err)
+	}
+	s := &Server{
+		d: d, token: hex.EncodeToString(buf), files: files, byPath: map[string]int{},
+		key: store.ReviewKey{BaseRef: d.Res.BaseRef, HeadRef: d.Res.HeadRef},
+	}
+	for i, f := range files {
+		s.byPath[f.Path()] = i
+	}
+	return s, nil
+}
+
+// Token is the secret every API request must carry.
+func (s *Server) Token() string { return s.token }
+
+// Handler returns the HTTP handler.
+func (s *Server) Handler() http.Handler {
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/review", s.handleReview)
+	api.HandleFunc("GET /api/diff/{path...}", s.handleDiff)
+	api.HandleFunc("GET /api/content/{path...}", s.handleContent)
+	api.HandleFunc("GET /api/comments", s.handleListComments)
+	api.HandleFunc("POST /api/comments", s.handleAddComment)
+	api.HandleFunc("PATCH /api/comments/{id}", s.handleUpdateComment)
+	api.HandleFunc("DELETE /api/comments/{id}", s.handleDeleteComment)
+	api.HandleFunc("GET /api/reviewed", s.handleListReviewed)
+	api.HandleFunc("PUT /api/reviewed/{hunk}", s.handleSetReviewed(true))
+	api.HandleFunc("DELETE /api/reviewed/{hunk}", s.handleSetReviewed(false))
+	api.HandleFunc("GET /api/report.md", s.handleReport)
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/", s.requireToken(api))
+	mux.Handle("/", s.static())
+	return securityHeaders(mux)
+}
+
+func (s *Server) requireToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t := r.Header.Get("X-Rabbithole-Token")
+		if t == "" {
+			t = r.URL.Query().Get("t")
+		}
+		if subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) != 1 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+const fallbackPage = `<!doctype html><meta charset="utf-8"><title>rabbithole</title>
+<body style="font-family:monospace;padding:2em">rabbithole: UI not built — run <code>make build</code>. The API is available under /api/.</body>`
+
+func (s *Server) static() http.Handler {
+	assets := s.d.Assets
+	_, err := fs.Stat(assets, "index.html")
+	hasUI := assets != nil && err == nil
+	var files http.Handler
+	if hasUI {
+		files = http.FileServerFS(assets)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hasUI {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, fallbackPage)
+			return
+		}
+		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if p == "" {
+			p = "index.html"
+		}
+		if _, err := fs.Stat(assets, p); err != nil {
+			// Client-side route: serve the app shell.
+			http.ServeFileFS(w, r, assets, "index.html")
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+}

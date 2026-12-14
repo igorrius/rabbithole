@@ -1,0 +1,224 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/report"
+	"github.com/igorrius/rabbithole/internal/store"
+)
+
+type fileSummary struct {
+	Path    string           `json:"path"`
+	OldPath string           `json:"oldPath"`
+	NewPath string           `json:"newPath"`
+	Status  diffparse.Status `json:"status"`
+	Added   int              `json:"added"`
+	Deleted int              `json:"deleted"`
+	Hunks   []string         `json:"hunks"`
+}
+
+type reviewResp struct {
+	BaseRef   string        `json:"baseRef"`
+	HeadRef   string        `json:"headRef"`
+	MergeBase string        `json:"mergeBase"`
+	Head      string        `json:"head"`
+	Warnings  []string      `json:"warnings"`
+	Files     []fileSummary `json:"files"`
+}
+
+type diffResp struct {
+	diffparse.FileDiff
+	Path  string `json:"path"`
+	Large bool   `json:"large"`
+}
+
+type contentResp struct {
+	Text string `json:"text"`
+}
+
+type commentReq struct {
+	Path   string `json:"path"`
+	Side   string `json:"side"`
+	Line   int    `json:"line"`
+	HunkID string `json:"hunkId"`
+	Kind   string `json:"kind"`
+	Body   string `json:"body"`
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	default:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleReview(w http.ResponseWriter, _ *http.Request) {
+	resp := reviewResp{
+		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadRef,
+		MergeBase: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA,
+		Warnings: append([]string{}, s.d.Res.Warnings...), Files: []fileSummary{},
+	}
+	for _, f := range s.files {
+		ids := make([]string, len(f.Hunks))
+		for i, h := range f.Hunks {
+			ids[i] = h.ID
+		}
+		resp.Files = append(resp.Files, fileSummary{
+			Path: f.Path(), OldPath: f.OldPath, NewPath: f.NewPath, Status: f.Status,
+			Added: f.Added, Deleted: f.Deleted, Hunks: ids,
+		})
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
+	i, ok := s.byPath[r.PathValue("path")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	f := s.files[i]
+	resp := diffResp{FileDiff: f, Path: f.Path()}
+	lines := 0
+	for _, h := range f.Hunks {
+		lines += len(h.Lines)
+	}
+	if lines > LargeDiffLines && r.URL.Query().Get("full") != "1" {
+		resp.Large = true
+		resp.Hunks = []diffparse.Hunk{}
+	}
+	if resp.Hunks == nil {
+		resp.Hunks = []diffparse.Hunk{}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleContent(w http.ResponseWriter, r *http.Request) {
+	p := r.PathValue("path")
+	var sha string
+	switch r.URL.Query().Get("side") {
+	case "old":
+		sha = s.d.Res.MergeBaseSHA
+		if i, ok := s.byPath[p]; ok && s.files[i].OldPath != "" {
+			p = s.files[i].OldPath // renamed files live under their old path on the old side
+		}
+	case "new":
+		sha = s.d.Res.HeadSHA
+	default:
+		http.Error(w, "side must be old or new", http.StatusBadRequest)
+		return
+	}
+	out, err := s.d.Git.Show(r.Context(), sha, p)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, http.StatusOK, contentResp{Text: string(out)})
+}
+
+func (s *Server) handleListComments(w http.ResponseWriter, r *http.Request) {
+	list, err := s.d.Store.ListComments(r.Context(), s.key, s.d.Res.HeadSHA)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) {
+	var in commentReq
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	c, err := s.d.Store.AddComment(r.Context(), store.Comment{
+		Key: s.key, HeadSHA: s.d.Res.HeadSHA, Path: in.Path, Side: in.Side,
+		Line: in.Line, HunkID: in.HunkID, Kind: in.Kind, Body: in.Body,
+	})
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, c)
+}
+
+func commentID(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id, err == nil
+}
+
+func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) {
+	id, ok := commentID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var in commentReq
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	c, err := s.d.Store.UpdateComment(r.Context(), id, in.Kind, in.Body)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	c.Outdated = c.HeadSHA != s.d.Res.HeadSHA
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Server) handleDeleteComment(w http.ResponseWriter, r *http.Request) {
+	id, ok := commentID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.d.Store.DeleteComment(r.Context(), id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleListReviewed(w http.ResponseWriter, r *http.Request) {
+	m, err := s.d.Store.Reviewed(r.Context(), s.key)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
+}
+
+func (s *Server) handleSetReviewed(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := s.d.Store.SetReviewed(r.Context(), s.key, r.PathValue("hunk"), on); err != nil {
+			writeErr(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
+	list, err := s.d.Store.ListComments(r.Context(), s.key, s.d.Res.HeadSHA)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Write([]byte(report.Markdown(s.d.Res, list)))
+}
