@@ -1,0 +1,10 @@
+diff --git a/noeol.txt b/noeol.txt
+index 0a207c060e61f3b88eaee0a8cd0696f46fb155eb..817f660e4423f7df2dfc7d4bff0e01b2092a8ce9 100644
+--- a/noeol.txt
++++ b/noeol.txt
+@@ -1,2 +1,2 @@
+ a
+-b
+\ No newline at end of file
++c
+\ No newline at end of file

@@ -1,0 +1,7 @@
+diff --git a/del.txt b/del.txt
+deleted file mode 100644
+index 286c5f5776916d7d7d5849988ca9d83e722cf9c2..0000000000000000000000000000000000000000
+--- a/del.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-gone

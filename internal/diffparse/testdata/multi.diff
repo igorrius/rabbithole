@@ -1,0 +1,30 @@
+diff --git a/added.txt b/added.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..07f33c419c8df177919cdf71c670e4587f1b645f
+--- /dev/null
++++ b/added.txt
+@@ -0,0 +1,2 @@
++new
++file
+diff --git a/del.txt b/del.txt
+deleted file mode 100644
+index 286c5f5776916d7d7d5849988ca9d83e722cf9c2..0000000000000000000000000000000000000000
+--- a/del.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-gone
+diff --git a/m.go b/m.go
+index e4ef20aec936c7269e61a9a301359563bebf33df..7ba6767a4af93092a82f9b67a6c8d8ebb1579be9 100644
+--- a/m.go
++++ b/m.go
+@@ -1,7 +1,9 @@
+ package a
+ 
+ func A() int {
+-	return 1
++	return 2
+ }
+ 
+ func B() {}
++
++func C() {}

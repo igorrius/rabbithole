@@ -1,0 +1,16 @@
+diff --git a/re.txt b/re2.txt
+similarity index 90%
+rename from re.txt
+rename to re2.txt
+index 4083766a98b7d3e5e8e276f0f09c27ba1efe4d5c..61af8c09e738a88d2ca334df0e5b83804b0f1446 100644
+--- a/re.txt
++++ b/re2.txt
+@@ -2,7 +2,7 @@ line1
+ line2
+ line3
+ line4
+-line5
++LINE5
+ line6
+ line7
+ line8
