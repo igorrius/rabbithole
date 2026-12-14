@@ -12,6 +12,12 @@
   --del-fg: #e06c75;
   --hunk-bg: rgba(74, 136, 255, 0.12);
   --warn: #e5c07b;
+  --syn-keyword: #cf8e6d;
+  --syn-string: #6aab73;
+  --syn-number: #2aacb8;
+  --syn-comment: #7a7e85;
+  --syn-type: #c77dbb;
+  --syn-func: #56a8f5;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: dark;
@@ -31,6 +37,12 @@
     --del-fg: #c4373f;
     --hunk-bg: rgba(53, 116, 240, 0.08);
     --warn: #a86b00;
+    --syn-keyword: #0033b3;
+    --syn-string: #067d17;
+    --syn-number: #1750eb;
+    --syn-comment: #8c8c8c;
+    --syn-type: #871094;
+    --syn-func: #00627a;
     color-scheme: light;
   }
 }

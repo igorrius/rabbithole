@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { EditorState, RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import {
-  Decoration, EditorView, GutterMarker, ViewPlugin, gutter, keymap, type DecorationSet, type ViewUpdate,
+  Decoration, EditorView, GutterMarker, ViewPlugin, drawSelection, gutter, highlightActiveLine, keymap,
+  type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
-import { syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
+import { syntaxHighlighting } from "@codemirror/language";
+import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
+import { standardKeymap } from "@codemirror/commands";
 import type { FileDiff } from "../types";
 import { diffDoc, type DiffDoc } from "./diffDoc";
 
@@ -105,18 +108,21 @@ export function DiffView({ fd, reviewed, extensions, onView, reveal }: DiffViewP
       state: EditorState.create({
         doc: doc.text,
         extensions: [
+          // Read-only but "editable" so the caret and keyboard navigation work like in an IDE.
           EditorState.readOnly.of(true),
-          EditorView.editable.of(false),
-          EditorView.contentAttributes.of({ tabindex: "0" }),
+          highlightActiveLine(),
+          drawSelection(),
           numberGutter(doc, "old"),
           numberGutter(doc, "new"),
           lineClasses(doc, () => reviewedRef.current),
           fd.path.endsWith(".go") ? go() : [],
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+          syntaxHighlighting(ideHighlight),
+          EditorView.lineWrapping,
           keymap.of([
             { key: "F7", run: (v) => jumpHunk(v, doc, 1), preventDefault: true },
             { key: "Shift-F7", run: (v) => jumpHunk(v, doc, -1), preventDefault: true },
           ]),
+          keymap.of(standardKeymap),
           ...(extensions ? extensions(doc) : []),
         ],
       }),
