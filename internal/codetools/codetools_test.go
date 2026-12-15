@@ -239,6 +239,8 @@ func TestBigFileIsLimited(t *testing.T) {
 // crowd is a graph with many tests and many symbols of the same name.
 type crowd struct{ analyzer.Analyzer }
 
+func (crowd) Similar(analyzer.SymbolID, int) []analyzer.Similar { return nil }
+
 func (crowd) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 	s := string(id)
 	if !strings.HasPrefix(s, "m/") {

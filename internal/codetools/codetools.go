@@ -64,6 +64,7 @@ var Specs = []Spec{
 	{"routes_to", "How execution reaches a declaration: call paths from entry points such as HTTP routes, commands and main.", []string{"symbol"}},
 	{"diff", "The diff of one file or one declaration, old lines included.", []string{"symbol", "path"}},
 	{"find", "Declarations whose name contains the query, ignoring case. Use it to look for existing code that already does the same.", []string{"query"}},
+	{"similar", "Functions of the repository that look like they do the same as a declaration, by structure, literals and names. These are candidates: compare the source before you claim a repetition.", []string{"symbol"}},
 	{"file", "Lines of any text file of the repository, for what is not a Go declaration.", []string{"path", "from", "to"}},
 }
 
@@ -96,6 +97,8 @@ func (t *Tools) Call(ctx context.Context, name string, in Input) (string, error)
 		return t.symbol(an, s), nil
 	case "source":
 		return t.source(ctx, s)
+	case "similar":
+		return similar(an, s), nil
 	case "callers":
 		return list(an, an.Analyzer.Callers(s.ID), true, "Nothing in the repository calls or uses "+label(s)+"."), nil
 	case "callees":
@@ -196,6 +199,7 @@ func (t *Tools) change() string {
 		}
 		fmt.Fprintf(&b, "%s %s %s %s:%d\n", c.Change, c.Kind, c.ID, c.Loc.Path, c.Loc.Line)
 	}
+	b.WriteString(repeated(an, changed))
 	b.WriteString("\nRoutes to the change (* changed):\n")
 	n := 0
 	for _, r := range an.Tree.Routes {
@@ -205,6 +209,41 @@ func (t *Tools) change() string {
 		}
 		n++
 		fmt.Fprintf(&b, "%s: %s\n", r.Entry.Label, firstPath(r.Root))
+	}
+	return b.String()
+}
+
+// maxRepeated limits the candidates for repeated code in the overview of a change.
+const maxRepeated = 15
+
+// repeated lists new functions that look like something that is there already.
+func repeated(an *Analysis, changed []analyzer.ChangedSymbol) string {
+	var b strings.Builder
+	n := 0
+	for _, c := range changed {
+		if c.Change != analyzer.Added || c.Test || n == maxRepeated {
+			continue
+		}
+		like := an.Analyzer.Similar(c.ID, 1)
+		if len(like) == 0 {
+			continue
+		}
+		if n++; n == 1 {
+			b.WriteString("\nNew functions that look like others (candidates for repeated code, compare the source before you claim it):\n")
+		}
+		fmt.Fprintf(&b, "%s ~ %s %s:%d (%.0f%%)\n", c.ID, like[0].Symbol.ID, like[0].Symbol.Loc.Path, like[0].Symbol.Loc.Line, 100*like[0].Score)
+	}
+	return b.String()
+}
+
+func similar(an *Analysis, s analyzer.Symbol) string {
+	like := an.Analyzer.Similar(s.ID, 8)
+	if len(like) == 0 {
+		return "Nothing in the repository looks like " + label(s) + "."
+	}
+	var b strings.Builder
+	for _, l := range like {
+		fmt.Fprintf(&b, "%.0f%% %s %s %s:%d\n", 100*l.Score, l.Symbol.ID, l.Symbol.Signature, l.Symbol.Loc.Path, l.Symbol.Loc.Line)
 	}
 	return b.String()
 }

@@ -1,14 +1,15 @@
 import type { DiffDoc } from "../diff/diffDoc";
-import type { CodeSymbol, FileContext, LinkedSymbol } from "../types";
+import type { CodeSymbol, FileContext, LinkedSymbol, SymbolContext } from "../types";
 
 export interface Annotation {
   /** 0-based document line the annotation is placed under. */
   index: number;
-  kind: "callers" | "block";
+  kind: "callers" | "block" | "similar";
   /** The changed symbol the annotation belongs to. */
   symbol: CodeSymbol;
   items: LinkedSymbol[];
   total: number;
+  similar?: SymbolContext["similar"];
 }
 
 /** Caller links under signatures; expandable callees and type definitions under added lines. */
@@ -19,6 +20,7 @@ export function annotationsFor(ctx: FileContext, doc: DiffDoc): Annotation[] {
   for (const s of ctx.symbols) {
     const sig = byLine.get(s.symbol.loc.line);
     if (sig !== undefined && s.callers.length > 0) out.push({ index: sig, kind: "callers", symbol: s.symbol, items: s.callers, total: s.callersTotal });
+    if (sig !== undefined && s.similar.length > 0) out.push({ index: sig, kind: "similar", symbol: s.symbol, items: [], total: 0, similar: s.similar });
 
     const calls = new Map<number, LinkedSymbol[]>();
     const types = new Set<string>();

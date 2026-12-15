@@ -14,7 +14,7 @@ import (
 // promptVersion is kept with every answer: raise it for the kinds of questions
 // whose prompts change. Reviewers are then offered a new answer; it is never made
 // by itself.
-var promptVersion = map[Kind]int{KindOverview: 3, KindExplain: 4, KindTask: 1}
+var promptVersion = map[Kind]int{KindOverview: 4, KindExplain: 5, KindTask: 1}
 
 // maxGiven limits the code put into a question up front. It saves the model the
 // most obvious lookups; the rest it reads with the tools.
@@ -41,7 +41,7 @@ const measure = `Judge the code in this order. When two points pull in different
 3. Compatible: callers, stored data, APIs and messages that exist already keep working.
 4. Simple (KISS): the plainest code that does the job. Report complexity only if you can name the simpler version.
 5. Nothing extra (YAGNI): no options, layers or interfaces without a use in this change or in the repository today.
-6. No repeated knowledge (DRY): the same rule kept in two places that must change together, or a helper the repository already has. Use find before you claim it. Code that only looks alike is not a repetition, and a little copying is better than a wrong abstraction.
+6. No repeated knowledge (DRY): the same rule kept in two places that must change together, or a helper the repository already has. Use the similar and find tools before you claim it. Code that only looks alike is not a repetition, and a little copying is better than a wrong abstraction.
 7. Readable and in the manner of the code around it. Report only what would mislead the next reader. Never report formatting or a taste in names.
 `
 
@@ -77,7 +77,7 @@ After that write a line with only ` + hintsMark + ` and then a JSON array, nothi
 
 ` + measure + "\n" + securityCheck
 
-const findFirst = `If the change adds code that formats, parses, converts, validates or looks up something, call find once for each such thing, with a plain word for it such as "format", to see whether the repository already does it.
+const findFirst = `If the change tool lists functions that look like others, compare the source of each pair: the same work done twice is worth a note, two functions that are only built alike are not. If the change adds code that formats, parses, converts, validates or looks up something, call find once for each such thing, with a plain word for it such as "format", to see whether the repository already does it, unless such a pair has answered that.
 `
 
 const updateIntro = `You have explained this change to the reviewer before. Since then new commits have arrived. Bring your overview up to date instead of starting anew: what you have said about code that has not changed still holds, do not check it again.
@@ -98,7 +98,7 @@ Use these lead-ins, translated to %s, one short paragraph each, about 120 words 
 **Depends on** what matters for understanding it: calls, configuration, state.
 **Why here** who uses it, and whether this is the place for it.
 **Changed** what is different now, if it existed before the change. Leave it out for new code.
-**Look closely** at most two points, the most serious first: something that can really go wrong, a case that is missing, or code in the repository that already does the same (use find if that is plausible). Judge by the list below. What works as intended does not belong here. Usually there is nothing to say, and then this part is left out.
+**Look closely** at most two points, the most serious first: something that can really go wrong, a case that is missing, or code in the repository that already does the same (the similar tool shows candidates). Judge by the list below. What works as intended does not belong here. Usually there is nothing to say, and then this part is left out.
 
 ` + measure + `
 Below is what the tools say about it. Where a result is not marked as cut, it is complete: do not ask for it again, and use the tools only for what is missing.

@@ -175,6 +175,8 @@ export interface SymbolContext {
   callers: LinkedSymbol[];
   callersTotal: number;
   calls: LinkedSymbol[];
+  /** Functions a new one looks like. */
+  similar: { symbol: CodeSymbol; score: number }[];
 }
 
 export interface FileContext {
