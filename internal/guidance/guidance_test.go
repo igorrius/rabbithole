@@ -435,3 +435,25 @@ func TestLongResultsAreCutHonestly(t *testing.T) {
 		t.Errorf("%d bytes, cut: %v", len(p), strings.Contains(p, "cut here"))
 	}
 }
+
+type slowThinker struct{}
+
+func (slowThinker) Run(_ context.Context, _ guide.Access, _ guide.Request, on func(guide.Event)) (guide.Answer, error) {
+	for range 8 {
+		time.Sleep(50 * time.Millisecond)
+		on(guide.Event{Kind: guide.EventAlive})
+	}
+	return guide.Answer{Text: "thought through"}, nil
+}
+
+func TestLongThinkingIsNotSilence(t *testing.T) {
+	r := &runner{}
+	s := service(t, r)
+	s.silence = 200 * time.Millisecond
+	set := with(r)
+	set.Runner = slowThinker{}
+	n := 0
+	if a, err := s.Ask(t.Context(), Question{Kind: KindOverview}, set, func(guide.Event) { n++ }); err != nil || a != "thought through" || n != 0 {
+		t.Errorf("%q, %v, %d events", a, err, n)
+	}
+}

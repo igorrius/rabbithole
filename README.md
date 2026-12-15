@@ -78,6 +78,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 The right panel explains the change in your language. Set it up once with `rabbithole init`: sign in with a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or use the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
 
 - **This change** is prepared when you open a review.
+- **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Your questions** go into the field below (`A`). The guide knows where you are and how you got there.
 

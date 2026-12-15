@@ -1,4 +1,4 @@
-import type { GuideEvent } from "../types";
+import type { GuideEvent, Hint } from "../types";
 
 /** An answer on its way or finished. */
 export interface Answer {
@@ -8,9 +8,10 @@ export interface Answer {
   tool: string | null;
   problem: string;
   detail: string;
+  hints: Hint[];
 }
 
-export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "" };
+export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "", hints: [] };
 
 export function apply(a: Answer, e: GuideEvent): Answer {
   switch (e.kind) {
@@ -19,7 +20,7 @@ export function apply(a: Answer, e: GuideEvent): Answer {
     case "tool":
       return { ...a, tool: e.tool ?? "" };
     case "done":
-      return { ...idle, state: "done", text: e.text ?? "" };
+      return { ...idle, state: "done", text: e.text ?? "", hints: e.hints ?? [] };
     case "none":
       return idle;
     case "error":

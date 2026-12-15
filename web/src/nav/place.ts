@@ -11,6 +11,8 @@ export interface Place {
   /** Keys of opened context blocks. */
   blocks: string[];
   bottom: "comments" | "report";
+  /** IDs of hints the reviewer has dealt with. */
+  dismissed?: string[];
 }
 
 const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");

@@ -277,7 +277,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-answer p { margin: 0 0 8px; }
 .guide-answer ul { margin: 0 0 8px; padding-left: 18px; }
 .guide-answer li { margin-bottom: 4px; }
-.guide-answer code { font: 12px var(--mono); background: var(--bg3); border-radius: 3px; padding: 0 3px; }
+.guide-answer code, .hint-card code, .guide-hints code { font: 12px var(--mono); background: var(--bg3); border-radius: 3px; padding: 0 3px; }
 .guide-answer pre { margin: 0 0 8px; padding: 6px 8px; overflow: auto; font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; tab-size: 4; }
 .guide-link { display: inline; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; color: var(--accent); cursor: pointer; font: 12px var(--mono); }
 .guide-link:hover { text-decoration: underline; }
@@ -288,3 +288,12 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-ask textarea { flex: 1; min-width: 0; resize: vertical; padding: 5px 7px; font: inherit; }
 .guide-ask textarea:focus { outline: none; border-color: var(--accent); }
 .guide-ask button:disabled { opacity: 0.5; cursor: default; }
+
+.hint-card { display: flex; gap: 10px; align-items: baseline; max-width: 760px; padding: 5px 8px; border: 1px dashed var(--warn); border-radius: 4px; background: var(--bg2); }
+.hint-mark { color: var(--warn); white-space: nowrap; }
+.hint-tools { display: flex; gap: 4px; }
+.hinted { color: var(--warn); font-size: 11px; }
+.guide-hints { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.guide-hints button { padding: 4px 6px; border: 0; border-left: 2px solid var(--warn); border-radius: 0; background: var(--bg); text-align: left; line-height: 1.45; }
+.guide-hints button:hover { background: var(--bg3); }
+.guide-place { font: 12px var(--mono); color: var(--accent); }

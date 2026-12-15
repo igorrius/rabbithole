@@ -12,7 +12,7 @@ import (
 )
 
 // promptVersion is part of the cache key: raise it when prompts change.
-const promptVersion = 1
+const promptVersion = 2
 
 // maxGiven limits the code put into a question up front. It saves the model the
 // most obvious lookups; the rest it reads with the tools.
@@ -35,7 +35,13 @@ const overviewPrompt = `Explain this change to a reviewer who has just opened it
 
 First paragraph: what the change does and, as far as the code shows, why. Two or three sentences.
 Then a list "**Where to start**" with two to four places to read first, in a sensible order, each with its place and half a sentence on why.
-Then, only if there is something real, a list "**Look closely**" with at most three risks or oddities, each with its place.
+Do not list risks here, they go into the notes below.
+
+After that write a line with only ` + hintsMark + ` and then a JSON array, nothing after it: [{"path": "dir/file.go", "line": 12, "kind": "risk", "text": "…"}]. These are notes shown next to the code, for what a careful reviewer should check with their own eyes.
+- "line" is a line of the new version that the diff shows. Take it from a diff or numbered source you have read, never guess it.
+- "kind" is "risk" for something that can go wrong, "question" for something the author should explain.
+- "text" is one or two sentences in the same language as the overview, about this very line: what to check and why it matters.
+- At most eight, the most important first. Leave out style, praise, and whatever tests or compilers catch. An empty array is a good answer for a clean change.
 
 Below is the result of the change tool. Unless it is marked as cut it is complete: do not call it again. Read the diff of the important parts before you write, and only of those.
 
@@ -117,6 +123,6 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 			fmt.Fprintf(&b, "\n%s: %s\n", who, m.Text)
 		}
 	}
-	fmt.Fprintf(&b, "\nWrite everything in %s, the bold lead-ins too.", languageName(lang))
+	fmt.Fprintf(&b, "\nYour final message is shown as it is: it must contain only the answer, no words about your work, and everything in it, bold lead-ins and notes included, must be in %s.", languageName(lang))
 	return b.String()
 }

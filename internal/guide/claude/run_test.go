@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -48,6 +49,7 @@ func TestRun(t *testing.T) {
 		t.Errorf("answer = %+v, %v", a, err)
 	}
 	want := []guide.Event{{Kind: guide.EventTool, Tool: "symbol"}, {Kind: guide.EventText, Text: "Привіт, "}, {Kind: guide.EventText, Text: "світе"}}
+	events = slices.DeleteFunc(events, func(e guide.Event) bool { return e.Kind == guide.EventAlive })
 	if len(events) != 3 || events[0] != want[0] || events[1] != want[1] || events[2] != want[2] {
 		t.Errorf("events = %+v", events)
 	}
@@ -145,6 +147,19 @@ func TestRunDoesNotWaitForLeftovers(t *testing.T) {
 	a, err := fake(t, `cat >/dev/null; sleep 20 & echo '{"type":"result","is_error":false,"result":"ok"}'`).Run(t.Context(), guide.Access{}, guide.Request{Prompt: "x"}, func(guide.Event) {})
 	if err != nil || a.Text != "ok" || time.Since(start) > 5*time.Second {
 		t.Errorf("%+v, %v after %s", a, err, time.Since(start))
+	}
+}
+
+func TestThinkingShowsThatItIsAlive(t *testing.T) {
+	alive := 0
+	_, err := fake(t, `cat >/dev/null; for i in 1 2 3; do echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hm"}}}'; done; echo '{"type":"result","result":"ok"}'`).
+		Run(t.Context(), guide.Access{}, guide.Request{Prompt: "x"}, func(e guide.Event) {
+			if e.Kind == guide.EventAlive {
+				alive++
+			}
+		})
+	if err != nil || alive < 3 {
+		t.Errorf("%d signs of life, %v", alive, err)
 	}
 }
 
