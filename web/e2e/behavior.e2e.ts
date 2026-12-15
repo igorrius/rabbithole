@@ -169,3 +169,46 @@ test("F12 never reaches the browser", async ({ review: page }) => {
   for (const key of ["F12", "F7", "Control+b", "Alt+ArrowLeft"]) await page.keyboard.press(key);
   expect(await page.evaluate(() => (window as unknown as { left: string[] }).left.filter((k) => !["Control", "Alt"].includes(k)))).toEqual([]);
 });
+
+test("dragging the flow past its edge moves the flow and nothing else", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
+  await page.keyboard.press("f");
+  const box = page.locator(".flow.large .flow-box");
+  const larger = page.getByRole("button", { name: "Larger" });
+  for (let i = 0; i < 6; i++) await larger.click();
+  const at = () => box.evaluate((b) => [b.scrollLeft, b.scrollTop]);
+  const selected = () => page.evaluate(() => String(getSelection()));
+  const b = (await box.boundingBox())!;
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  await box.evaluate((e) => e.scrollTo(150, 150));
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 40, { steps: 4 });
+  const inside = await at();
+  await page.mouse.move(5, 300, { steps: 10 }); // over the routes
+  await page.mouse.move(700, 2, { steps: 10 }); // over the header
+  expect(await selected()).toBe("");
+  await page.mouse.move(x + 60, y + 60, { steps: 5 });
+  expect(await at(), "still follows after it has come back").not.toEqual(inside);
+  await page.mouse.move(b.x + b.width + 60, y, { steps: 5 });
+  await page.mouse.up(); // over the guide
+  const left = await at();
+  await page.mouse.move(x, y - 80, { steps: 5 });
+  expect(await at(), "ends with the button").toEqual(left);
+  expect(await selected()).toBe("");
+  await expect(box).toBeVisible(); // no box was clicked
+
+  await box.evaluate((e) => e.scrollTo(0, 0));
+  const name = (await page.locator(".flow.large .flow-node text").first().boundingBox())!; // by the text of a box
+  await page.mouse.move(name.x + 4, name.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(name.x + 90, name.y + 60, { steps: 6 });
+  expect(await selected()).toBe("");
+  await page.mouse.up();
+  await expect(box).toBeVisible();
+
+  await page.locator(".flow.large .flow-node").first().click(); // a click still opens the code
+  await expect(box).toHaveCount(0);
+});

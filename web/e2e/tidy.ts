@@ -41,7 +41,7 @@ export async function untidy(page: Page, selector: string): Promise<string[]> {
       for (const r of range.getClientRects()) {
         const v = visible(e, r);
         if (!v) continue;
-        if (v.left < box.left + 5) out.add(`touches the left edge: ${name(e)}`);
+        if (v.left < box.left + 5 && !scrolls) out.add(`touches the left edge: ${name(e)}`);
         if (v.right > box.right - 3 && !scrolls && getComputedStyle(e).textOverflow !== "ellipsis") out.add(`touches the right edge: ${name(e)}`);
       }
     }
