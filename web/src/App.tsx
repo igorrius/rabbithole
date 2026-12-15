@@ -6,6 +6,7 @@ import { FileTree } from "./files/FileTree";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
+import { restorePlace, type Place } from "./nav/place";
 import { baseName, symbolFrame, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
@@ -42,7 +43,7 @@ export function App() {
   const underMouse = useRef<((what: "definition" | "usages") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
   const [hint, setHint] = useState<(Explained & { at: HintAt; held: boolean }) | null>(null);
-  const blocks = useRef<ContextHandlers["blocks"]>(new Map());
+  const openBlocks = useRef(new Set<string>());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [contexts, setContexts] = useState<Record<string, FileContext>>({});
@@ -100,6 +101,44 @@ export function App() {
     },
     [ensure],
   );
+
+  // The place in the review is saved shortly after every move, once the old one is restored.
+  const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
+  here.current = review && { head: review.head, tabs, stack, future, bottom };
+  const restored = useRef(false);
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const savePlace = useCallback(() => {
+    if (!restored.current) return;
+    clearTimeout(saving.current);
+    saving.current = setTimeout(() => {
+      const p = here.current;
+      if (!p) return;
+      const { stack } = navReducer(p, { type: "cursor", ...cursor.current });
+      api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }).catch(() => {}); // not worth an error message
+    }, 400);
+  }, []);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom]);
+
+  useEffect(() => {
+    if (!review || restored.current) return;
+    api
+      .place()
+      .catch(() => null)
+      .then((saved) => {
+        if (restored.current) return;
+        restored.current = true;
+        const p = restorePlace(saved, review.head, review.files.map((f) => f.path));
+        if (!p || here.current?.stack.length) return; // nothing to restore, or the reviewer was faster
+        openBlocks.current = new Set(p.blocks);
+        setTabs(p.tabs);
+        setBottom(p.bottom);
+        navigate({ type: "restore", nav: p });
+        const top = p.stack[p.stack.length - 1];
+        if (!top) return;
+        if (top.line > 0) ensure(top.path, { ranges: [{ from: top.line - 3, to: top.line + 3 }] });
+        show(top);
+      });
+  }, [review, ensure, show]);
 
   /** Opens a file on its own: the dive starts over. */
   const open = useCallback(
@@ -295,7 +334,14 @@ export function App() {
   const contextHandlers = useMemo<ContextHandlers>(
     () => ({
       loadBlock,
-      blocks: blocks.current,
+      blocks: {
+        get: (id) => openBlocks.current.has(id),
+        set: (id, open) => {
+          if (open) openBlocks.current.add(id);
+          else openBlocks.current.delete(id);
+          savePlace();
+        },
+      },
       dive,
       showUsages: (s, from) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }, from),
       definition: onDefinition,
@@ -304,7 +350,7 @@ export function App() {
       onHint,
       underMouse,
     }),
-    [loadBlock, dive, showUsages, onDefinition, onUsages, explain, onHint],
+    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint],
   );
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
   const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
@@ -433,7 +479,10 @@ export function App() {
                 commands={editorCommands}
                 explain={explain}
                 onHint={onHint}
-                onCursor={(line, col) => (cursor.current = { line, col })}
+                onCursor={(line, col) => {
+                  cursor.current = { line, col };
+                  savePlace();
+                }}
               />
             )}
           </>

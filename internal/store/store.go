@@ -32,7 +32,8 @@ type data struct {
 	Version  int                        `json:"version"`
 	NextID   int64                      `json:"nextId"`
 	Comments []Comment                  `json:"comments"`
-	Reviewed map[string]map[string]bool `json:"reviewed"` // key.id() -> hunkID -> true
+	Reviewed map[string]map[string]bool `json:"reviewed"`         // key.id() -> hunkID -> true
+	Places   map[string]json.RawMessage `json:"places,omitempty"` // key.id() -> see SetPlace
 }
 
 // Store is safe for concurrent use.
@@ -47,7 +48,7 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create store dir: %w", err)
 	}
-	s := &Store{path: path, d: data{Version: schemaVersion, NextID: 1, Reviewed: map[string]map[string]bool{}}}
+	s := &Store{path: path, d: data{Version: schemaVersion, NextID: 1, Reviewed: map[string]map[string]bool{}, Places: map[string]json.RawMessage{}}}
 	raw, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -63,6 +64,9 @@ func Open(path string) (*Store, error) {
 	}
 	if s.d.Reviewed == nil {
 		s.d.Reviewed = map[string]map[string]bool{}
+	}
+	if s.d.Places == nil {
+		s.d.Places = map[string]json.RawMessage{}
 	}
 	if s.d.NextID < 1 {
 		s.d.NextID = 1

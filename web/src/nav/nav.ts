@@ -19,6 +19,7 @@ export interface Nav {
 
 export type NavAction =
   | { type: "reset"; frames: Frame[] }
+  | { type: "restore"; nav: Nav }
   | { type: "push"; frame: Frame }
   | { type: "forward" }
   | { type: "to"; index: number }
@@ -31,6 +32,8 @@ export function navReducer(nav: Nav, a: NavAction): Nav {
   switch (a.type) {
     case "reset":
       return { stack: a.frames, future: [] };
+    case "restore":
+      return a.nav;
     case "push":
       return top && top.path === a.frame.path && top.line === a.frame.line ? nav : { stack: [...stack, a.frame], future: [] };
     case "forward":

@@ -16,8 +16,8 @@ const SHOWN_CALLERS = 3;
 
 export interface ContextHandlers {
   loadBlock: (symbolId: string) => Promise<string>;
-  /** Blocks by key: kept here so that they are still open after coming back to the file. */
-  blocks: Map<string, { open: boolean; text: string | null }>;
+  /** Which blocks are open, by key: kept here so that they still are after coming back to the file. */
+  blocks: { get: (id: string) => boolean; set: (id: string, open: boolean) => void };
   /** In all of these "from" is the new-side line of the diff to come back to. */
   dive: (frame: Frame, from: number) => void;
   showUsages: (symbol: CodeSymbol, from: number) => void;
@@ -65,21 +65,22 @@ interface BlockProps {
 }
 
 function Block({ id, symbol, h, from, onResize }: BlockProps) {
-  const [open, setOpen] = useState(() => h().blocks.get(id)?.open ?? false);
-  const [text, setText] = useState<string | null>(() => h().blocks.get(id)?.text ?? null);
+  const [open, setOpen] = useState(() => h().blocks.get(id));
+  const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(onResize); // the widget's height changed: let the editor measure again
 
   useEffect(() => {
-    h().blocks.set(id, { open, text });
-  }, [h, id, open, text]);
+    if (!open || text !== null) return;
+    setError(null);
+    h()
+      .loadBlock(symbol.id)
+      .then(setText, (e) => setError(String((e as Error).message ?? e)));
+  }, [h, open, text, symbol.id]);
 
   const toggle = () => {
     setOpen(!open);
-    if (!open && text === null) {
-      setError(null);
-      h().loadBlock(symbol.id).then(setText, (e) => setError(String((e as Error).message ?? e)));
-    }
+    h().blocks.set(id, !open);
   };
   const lines = (symbol.loc.endLine ?? symbol.loc.line) - (symbol.loc.startLine ?? symbol.loc.line) + 1;
   return (

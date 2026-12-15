@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import type { Frame } from "./nav";
+import { restorePlace, type Place } from "./place";
+
+const f = (path: string, line = 5): Frame => ({ path, line, label: path, range: { from: 1, to: 9 } });
+const saved = (more: Partial<Place> = {}): Place => ({
+  v: 1, head: "h1", tabs: ["a.go", "lib.go"], stack: [f("a.go"), f("lib.go")], future: [f("b.go")], blocks: ["x>y"], bottom: "report", ...more,
+});
+const files = ["a.go", "b.go"];
+
+describe("restorePlace", () => {
+  it("brings everything back for the same commit, also files outside the review", () => {
+    const s = saved();
+    expect(restorePlace(s, "h1", files)).toEqual(s);
+  });
+  it("keeps only files of the review when the code has changed, and starts the dive over", () => {
+    const r = restorePlace(saved({ tabs: ["gone.go", "a.go", "lib.go"] }), "h2", files)!;
+    expect(r.tabs).toEqual(["a.go"]);
+    expect(r.stack.map((x) => x.path)).toEqual(["a.go"]);
+    expect(r.future).toEqual([]);
+    expect(r.blocks).toEqual(["x>y"]);
+  });
+  it("opens the last tab left if no level of the dive is", () => {
+    const r = restorePlace(saved({ tabs: ["b.go"], stack: [f("lib.go")] }), "h2", files)!;
+    expect(r.stack).toEqual([{ path: "b.go", line: 0, label: "b.go" }]);
+  });
+  it("gives nothing for a first visit, broken or newer data", () => {
+    expect(restorePlace(null, "h1", files)).toBeNull();
+    expect(restorePlace({ v: 2 }, "h1", files)).toBeNull();
+    expect(restorePlace({ v: 1, head: "h1", tabs: "a.go" }, "h1", files)).toBeNull();
+    expect(restorePlace(saved({ stack: [{ line: 1 } as never] }), "h1", files)).toBeNull();
+  });
+});

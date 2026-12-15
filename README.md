@@ -35,7 +35,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **Routes to the change.** A tree from entry points (`net/http`, chi, cobra, `main`, tests) that shows only the calls leading to changed code.
 - **Context in place.** Open an unchanged function inside the diff, right where it is called.
 - **IDE navigation.** Go to definition, find usages, and step back along the path you took.
-- **Progress.** Mark hunks as reviewed and see what is left.
+- **Progress.** Mark hunks as reviewed and see what is left. After a restart the review opens where you stopped.
 - **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
