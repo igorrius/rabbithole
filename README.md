@@ -1,45 +1,68 @@
 # rabbithole
 
-**An IDE-like local code review tool for AI-generated Go code.**
+[![Latest release](https://img.shields.io/github/v/release/igorrius/rabbithole)](https://github.com/igorrius/rabbithole/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/igorrius/rabbithole)](LICENSE)
 
-AI writes code faster than humans can understand it. A merge request shows changed lines torn out of context — no beginning, no end, no *why*. rabbithole opens a change in your repo and guides you through it like a rabbit hole: from real entry points (HTTP handlers, commands, consumers) down through the call chain, loading context in logical blocks, with an AI guide explaining what each piece does, what it depends on, why it lives there, whether something similar already exists, and what looks wrong.
+**Review Go changes by following the code, not the list of files.**
 
-The goal is not an AI verdict. The goal is that **you understand and control the code**.
+AI writes code faster than people can understand it, and a merge request shows only the changed lines: no beginning, no end, no *why*. rabbithole opens a change from your repository in an IDE-like view in the browser and starts where the program does. Pick an HTTP route, a command or a test, and follow the calls down to what changed.
 
+It does not hand you a verdict. It helps **you understand and control the code**.
+
+![Routes on the left, the path you took above the diff, and an unchanged function opened in place](docs/screenshot-m1.png)
+
+## Quick start
+
+On Linux or macOS (x86-64 and ARM64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/igorrius/rabbithole/main/install.sh | sh
 ```
-$ rabbithole origin/main..origin/feature/ORD-123
-→ http://127.0.0.1:52714   (opens in your browser)
+
+Then, in any Go repository:
+
+```sh
+cd ~/projects/my-service
+rabbithole
 ```
 
-## Status
+Your current branch opens in the browser, compared with the default branch of the remote.
 
-M0 (IDE shell) and M1 (the rabbit hole) are implemented: diff review with comments, reviewed marks and a Markdown report, plus routes from entry points to the changed Go code, unchanged context in place, go to definition, usages and a way back. No AI yet — that is M2.
-Design doc (Ukrainian): [`docs/superpowers/specs/2026-12-15-rabbithole-design.md`](docs/superpowers/specs/2026-12-15-rabbithole-design.md).
+You need `git`, and `go` on your `PATH` for code analysis. No account, root access or configuration is needed.
 
-![Route tree, dive path and unchanged context in the diff](docs/screenshot-m1.png)
+## What you get
 
-## Build
-
-Requires Go 1.27+, Node 20+ and `git`. At run time rabbithole needs `git`, and `go` on `PATH` for code analysis.
-
-```
-make build          # builds web/dist and bin/rabbithole (single binary, UI embedded)
-make test           # Go + frontend tests
-go test -tags e2e ./cmd/...   # end-to-end: builds the binary and drives it over HTTP
-```
+- **Routes to the change.** A tree from entry points (`net/http`, chi, cobra, `main`, tests) that shows only the calls leading to changed code.
+- **Context in place.** Open an unchanged function inside the diff, right where it is called.
+- **IDE navigation.** Go to definition, find usages, and step back along the path you took.
+- **Progress.** Mark hunks as reviewed and see what is left.
+- **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown.
+- **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
 ## Usage
 
 ```
 rabbithole                          # HEAD vs the default remote branch (origin/HEAD)
-rabbithole main..feature/x          # MR semantics: changes on feature/x since the merge-base
+rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole 1a2b3c4                  # a single commit
+rabbithole update                   # install the latest release
 ```
 
 Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `--version`.
 
-Keys: `Ctrl/Cmd+P` go to file · `F7` / `Shift+F7` next/previous change · `C` comment on the current line (or click `+` in the gutter) · `Ctrl/Cmd+Enter` save · `Esc` cancel · `R` mark hunk reviewed · `F12` or `Ctrl/Cmd`+click definition · `Shift+F12` usages · `Alt+←` or `Esc` one level up.
+### Keys
+
+| Key | Action |
+|---|---|
+| `Ctrl/Cmd+P` | Go to file |
+| `F7` / `Shift+F7` | Next / previous change |
+| `F12` or `Ctrl/Cmd`+click | Go to definition |
+| `Shift+F12` | Find usages |
+| `Alt+←` or `Esc` | One level up |
+| `C` or `+` in the gutter | Comment on the line |
+| `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
+| `R` | Mark the hunk reviewed |
 
 ### Routes
 
@@ -51,19 +74,52 @@ Code behind a custom build tag is left out, as in a plain `go build`, so its cha
 
 If some packages do not compile, routes are built from what could be resolved and a banner names the packages. Calls through interfaces are resolved to the implementations that actually get there; when that cannot be determined, every implementation in the repository is offered.
 
-Comments and reviewed marks are stored locally in `$XDG_CACHE_HOME/rabbithole/<repo-id>/review.json`. rabbithole never modifies your repository.
+## Install, update, uninstall
 
-## Planned features
+The install script puts the latest [release](https://github.com/igorrius/rabbithole/releases) into `~/.local/bin` after checking its SHA-256 checksum. It does not edit your shell configuration; if `~/.local/bin` is not in your `PATH`, it prints the line to add.
 
-- Local, single Go binary; runs in any repo, UI in the browser
-- Review local or remote branches, commit ranges, single commits
-- VS Code–like layout: route tree from entry points, inline diff editor with greyed-out context and jump links, AI guide panel
-- Breadcrumb "dive stack", go-to-definition / back, reviewed-coverage marks
-- AI guide via `claude -p` with a built-in MCP server for precise, context-cheap repo queries (call graph, references, similar code)
-- Pluggable models and review strategies, one calibrated default
-- Comments → report (Markdown), explanation and report language selectable
-- Go-only analysis to start (`go/packages` + SSA/VTA), modular analyzer interface
+To install elsewhere or pin a release, set variables for `sh`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/igorrius/rabbithole/main/install.sh | RABBITHOLE_INSTALL_DIR=~/bin RABBITHOLE_VERSION=v0.1.0 sh
+```
+
+To update:
+
+```sh
+rabbithole update           # install the latest release
+rabbithole update --check   # only report whether there is one
+```
+
+rabbithole looks for updates only when you run `update`.
+
+To uninstall, delete `~/.local/bin/rabbithole`. Comments and reviewed marks are kept in `~/.cache/rabbithole` on Linux and `~/Library/Caches/rabbithole` on macOS (or under `$XDG_CACHE_HOME` if it is set); delete that folder too if you do not need them.
+
+## Status and plans
+
+rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
+
+Next comes an AI guide that explains what a piece of code does, what it depends on, why it is there and what looks wrong. It will run through your own Claude Code and read the repository only through rabbithole. The diff and navigation will keep working without it. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+
+## Development
+
+Building from source requires Go 1.27+, Node 20+ and `git`.
+
+```
+make build                      # bin/rabbithole, a single binary with the UI embedded
+make test                       # Go and frontend tests
+go test -tags e2e ./cmd/...     # end-to-end: builds the binary and drives it over HTTP
+make dist VERSION=v0.2.0        # release archives in bin/dist
+```
+
+To publish a release, push a version tag that points at a commit on `main`. The `Release` workflow waits for that commit's CI, then builds and publishes it:
+
+```sh
+git tag v0.2.0 origin/main && git push origin v0.2.0
+```
+
+Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
