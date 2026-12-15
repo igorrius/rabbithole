@@ -19,11 +19,13 @@ interface Props {
   reviewed: Record<string, boolean>;
   hints: Hint[];
   onOpen: (path: string) => void;
+  /** Keeps its tab open. */
+  onKeep: (path: string) => void;
   onToggleReviewed: (f: FileSummary) => void;
 }
 
 /** The changed files, or the whole project with the changed ones marked. */
-export function FileTree({ files, all, mode, onMode, active, reviewed, hints, onOpen, onToggleReviewed }: Props) {
+export function FileTree({ files, all, mode, onMode, active, reviewed, hints, onOpen, onKeep, onToggleReviewed }: Props) {
   const changedTree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
   // Deleted files are not in the commit, but the reviewer looks for them too.
   const allTree = useMemo(() => all && buildTree([...new Set([...all, ...files.map((f) => f.path)])]), [all, files]);
@@ -75,7 +77,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, on
       const f = byPath.get(n.path);
       if (!f)
         return (
-          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${testClass(n.path)}${active === n.path ? " active" : ""}`} style={pad} onClick={() => onOpen(n.path)} title={n.path}>
+          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${testClass(n.path)}${active === n.path ? " active" : ""}`} style={pad} onClick={() => onOpen(n.path)} onDoubleClick={() => onKeep(n.path)} title={n.path}>
             <span className="st" />
             <span className="fname">{n.name}</span>
           </div>
@@ -87,6 +89,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, on
           className={`tree-row tree-file${testClass(n.path)}${active === n.path ? " active" : ""}${mark.state === "done" ? " done" : ""}`}
           style={pad}
           onClick={() => onOpen(n.path)}
+          onDoubleClick={() => onKeep(n.path)}
           title={f.oldPath && f.oldPath !== f.newPath && f.newPath ? `${f.oldPath} → ${f.newPath}` : n.path}
         >
           <span className={`st st-${f.status}`}>{STATUS_LETTER[f.status]}</span>
@@ -103,6 +106,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, on
           <span
             className={`mark mark-${mark.state}${f.hunks.length ? " mark-toggle" : ""}`}
             title={f.hunks.length ? `${f.hunks.filter((h) => reviewed[h]).length} of ${f.hunks.length} changes reviewed. Click to ${mark.state === "done" ? "unmark" : "mark"} the whole file (${keysOf("fileReviewed")} in the code)` : undefined}
+            onDoubleClick={(e) => e.stopPropagation()}
             onClick={(e) => {
               if (!f.hunks.length) return;
               e.stopPropagation();

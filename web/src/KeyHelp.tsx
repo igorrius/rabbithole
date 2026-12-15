@@ -6,6 +6,7 @@ const MOUSE: [string, string][] = [
   ["Rest on a name", "What it is, where it lives"],
   [`Hold ${keyLabel("Mod")} over a name`, "Look inside"],
   ["Middle click on a tab", "Close the file"],
+  ["Double click on a tab", "Keep it open"],
   ["+ in the gutter", "Comment on the line"],
   ["Drag a border", "Resize a panel; double-click resets"],
 ];
