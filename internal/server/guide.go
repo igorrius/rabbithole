@@ -176,7 +176,7 @@ func (s *Server) guideSettings(ctx context.Context, k guidance.Kind) (guidance.S
 func guideProblem(err error) string {
 	for e, name := range map[error]string{
 		errNotSetUp: string(guide.ProblemNotSetUp), guide.ErrNotInstalled: string(guide.ProblemNotInstalled), guide.ErrSignedOut: string(guide.ProblemSignedOut),
-		guide.ErrRateLimited: "rate-limited", guide.ErrUnknownModel: "unknown-model", guidance.ErrNoModel: "no-model",
+		guide.ErrRateLimited: "rate-limited", guide.ErrUnknownModel: "unknown-model", guide.ErrNoTools: "no-tools", guidance.ErrNoModel: "no-model",
 	} {
 		if errors.Is(err, e) {
 			return name

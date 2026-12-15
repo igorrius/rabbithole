@@ -11,6 +11,7 @@ var (
 	ErrSignedOut    = errors.New("the provider is signed out")
 	ErrRateLimited  = errors.New("the usage limit is reached")
 	ErrUnknownModel = errors.New("the model is not available")
+	ErrNoTools      = errors.New("the model cannot use tools")
 )
 
 // ToolServer is the MCP server a provider may use to read the code.

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -374,5 +377,116 @@ func TestInitHelpListsProviders(t *testing.T) {
 	}
 	if _, auth := initChoices([]guide.Provider{&fakeProvider{id: "claude"}}); auth != "token or current" {
 		t.Errorf("%q", auth)
+	}
+}
+
+// openAPI is a server with two models that asks for no key.
+func openAPI(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"small"},{"id":"large"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/v1"
+}
+
+func connect(t *testing.T, dir string, ask *prompt, opts initOptions) (string, error) {
+	t.Helper()
+	c, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = initProvider(t.Context(), dir, ask, opts, providers(c))
+	return ask.out.(*strings.Builder).String(), err
+}
+
+func TestInitConnections(t *testing.T) {
+	dir := t.TempDir()
+	first, second := openAPI(t), openAPI(t)
+	// Provider, without a key, the address, the name that is offered.
+	out, err := connect(t, dir, answers("3", "2", first, ""), initOptions{})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	host := strings.TrimSuffix(strings.TrimPrefix(first, "http://"), "/v1")
+	id := "api-" + strings.NewReplacer(".", "-", ":", "-").Replace(host)
+	c, _ := config.Load(dir)
+	if c.Providers[id] != (config.Provider{Auth: "none", Name: host, URL: first}) || c.Defaults.Provider != id || len(c.Providers) != 1 {
+		t.Fatalf("config = %+v", c)
+	}
+	if !strings.Contains(out, "["+host+"]") || !strings.Contains(out, "✓ "+host+" is set up") {
+		t.Errorf("output:\n%s", out)
+	}
+
+	// Another one, with a key, stands beside it. A name that is taken is asked for again.
+	out, err = connect(t, dir, answers(second, host, "Моя робота", "key-1"), initOptions{provider: "api", auth: "key"})
+	if err != nil || !strings.Contains(out, "already") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	c, _ = config.Load(dir)
+	if len(c.Providers) != 2 || c.Providers["api-2"].Name != "Моя робота" || secretOf(t, dir, "api-2", second) != "key-1" {
+		t.Errorf("config = %+v", c)
+	}
+	var names []string
+	for _, p := range providers(c) {
+		names = append(names, p.ID()+"="+p.Name())
+	}
+	if got := strings.Join(names, "|"); !strings.Contains(got, "openrouter=OpenRouter|"+id+"="+host+"|api-2=Моя робота|api=") && !strings.Contains(got, "openrouter=OpenRouter|api-2=Моя робота|"+id+"="+host+"|api=") {
+		t.Errorf("providers: %s", got)
+	}
+
+	// Renewing the key of one keeps its name and leaves the other alone.
+	if out, err = connect(t, dir, answers("key-2"), initOptions{refresh: true, provider: "api-2"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	c, _ = config.Load(dir)
+	if len(c.Providers) != 2 || c.Providers["api-2"].Name != "Моя робота" || secretOf(t, dir, "api-2", second) != "key-2" {
+		t.Errorf("config = %+v", c)
+	}
+}
+
+func TestInitConnectionInAScript(t *testing.T) {
+	dir, url := t.TempDir(), openAPI(t)
+	script := func(opts initOptions) error {
+		q := answers()
+		q.terminal = false
+		opts.auth = cmp.Or(opts.auth, "none")
+		_, err := connect(t, dir, q, opts)
+		return err
+	}
+	for range 2 { // the same again changes nothing
+		if err := script(initOptions{provider: "api", url: url, name: "My LLM"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := config.Load(dir)
+	if len(c.Providers) != 1 || c.Providers["api-my-llm"].Name != "My LLM" {
+		t.Errorf("config = %+v", c)
+	}
+	for name, tt := range map[string]struct {
+		opts initOptions
+		want string
+	}{
+		"taken":          {initOptions{provider: "api", url: openAPI(t), name: "my llm"}, "already"},
+		"too long":       {initOptions{provider: "api", url: url, name: strings.Repeat("x", 41)}, "40"},
+		"has no name":    {initOptions{provider: "api-my-llm", url: url, name: "Other"}, "--name"},
+		"unknown":        {initOptions{provider: "api-nobody", url: url}, "unknown provider"},
+		"not an API-key": {initOptions{provider: "claude", auth: "current", name: "x"}, "--name"},
+	} {
+		if err := script(tt.opts); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// config.json may be edited by hand; an ID is a part of addresses and commands.
+func TestOnlyProperConnectionsAreProviders(t *testing.T) {
+	c := config.Config{Providers: map[string]config.Provider{"api-ok": {Auth: "none"}, "api-": {}, "api-../x": {}, "other": {Name: "x"}}}
+	var ids []string
+	for _, p := range providers(c) {
+		ids = append(ids, p.ID()+"="+p.Name())
+	}
+	if got := strings.Join(ids[:len(ids)-1], "|"); got != "claude=Claude|openrouter=OpenRouter|api-ok=api-ok" {
+		t.Errorf("%s", got)
 	}
 }

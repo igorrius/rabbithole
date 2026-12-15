@@ -333,6 +333,8 @@ export interface ProviderInfo {
   modelsError?: string;
   /** Whether services may keep the data; missing if the provider has no such choice. */
   allowRetention?: boolean;
+  /** A check shows whether a model can use tools, so one is checked as soon as it is chosen. */
+  triesTools?: boolean;
   /** program: what is behind the provider, such as Claude Code. */
   status: { program: string; version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
 }

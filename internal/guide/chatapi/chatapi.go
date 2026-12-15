@@ -48,6 +48,7 @@ type chatMessage struct {
 	ToolCalls  []toolCall       `json:"tool_calls,omitempty"`
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	Reasoning  []map[string]any `json:"reasoning_details,omitempty"`
+	Thoughts   string           `json:"reasoning_content,omitempty"`
 }
 
 type toolCall struct {
@@ -125,7 +126,7 @@ func (c *Client) run(ctx context.Context, r guide.Request, on func(guide.Event))
 			call.Index = 0 // strict servers do not take it back
 			results = append(results, chatMessage{Role: "tool", ToolCallID: call.ID, Content: text})
 		}
-		m := chatMessage{Role: "assistant", ToolCalls: t.calls, Reasoning: t.reasoning}
+		m := chatMessage{Role: "assistant", ToolCalls: t.calls, Reasoning: t.reasoning, Thoughts: t.thoughts.String()}
 		if t.text.Len() > 0 {
 			m.Content = t.text.String()
 		}
@@ -134,12 +135,37 @@ func (c *Client) run(ctx context.Context, r guide.Request, on func(guide.Event))
 	return a, errors.New("the model went on looking things up and gave no answer")
 }
 
+// TryTools is guide.ToolTrier: the tool it offers does nothing.
+func (c *Client) TryTools(ctx context.Context, model string) (guide.Answer, error) {
+	body := map[string]any{}
+	if c.Body != nil {
+		maps.Copy(body, c.Body(guide.Request{Model: model, Quick: true}))
+	}
+	body["model"], body["stream"] = model, true
+	body["tools"] = []toolSpec{{"function", functionSpec{"answer", "Gives the answer to the user.", map[string]any{
+		"type": "object", "properties": map[string]any{"word": map[string]any{"type": "string"}}, "required": []string{"word"},
+	}}}}
+	body["messages"] = []chatMessage{{Role: "user", Content: `Call the tool "answer" with the word OK. Do not write anything else.`}}
+	t, err := c.turn(ctx, body, func(guide.Event) {})
+	a := guide.Answer{Usage: guide.Usage{InputTokens: t.usage.Input, OutputTokens: t.usage.Output, Turns: 1, Cost: t.usage.Cost}}
+	switch {
+	case ctx.Err() != nil:
+		return a, ctx.Err()
+	case err != nil:
+		return a, err
+	case len(t.calls) == 0:
+		return a, fmt.Errorf("%w: asked to use one, it only wrote text", guide.ErrNoTools)
+	}
+	return a, nil
+}
+
 // turn is one reply of the model.
 type turn struct {
 	text      strings.Builder
 	calls     []toolCall
 	reasoning []map[string]any
-	reason    string // why it ended
+	thoughts  strings.Builder // the same as plain text, from other servers
+	reason    string          // why it ended
 	usage     usage
 }
 
@@ -259,10 +285,20 @@ type apiError struct {
 	} `json:"metadata"`
 }
 
+// UnmarshalJSON accepts a bare text too, which some servers send.
+func (e *apiError) UnmarshalJSON(b []byte) error {
+	if json.Unmarshal(b, &e.Message) == nil {
+		return nil
+	}
+	type plain apiError
+	return json.Unmarshal(b, (*plain)(e))
+}
+
 func (c *Client) failure(res *http.Response) error {
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	var body struct {
-		Error apiError `json:"error"`
+		Error  apiError `json:"error"`
+		Detail any      `json:"detail"` // where others have an error
 	}
 	_ = json.Unmarshal(b, &body) // a proxy may have answered with a page
 	e, status := body.Error, res.StatusCode
@@ -270,6 +306,9 @@ func (c *Client) failure(res *http.Response) error {
 		return c.explain(e)
 	}
 	e.Code = float64(status)
+	if detail, ok := body.Detail.(string); ok {
+		e.Message = cmp.Or(e.Message, detail)
+	}
 	if e.Message == "" {
 		e.Message = "the server answered " + res.Status
 	}
@@ -292,6 +331,8 @@ func (c *Client) explain(e apiError) error {
 		return fmt.Errorf("%w: %s", guide.ErrSignedOut, text)
 	case status == 402 || status == 429 || (status == 403 && e.Metadata.LimitSource != ""):
 		return fmt.Errorf("%w: %s", guide.ErrRateLimited, text)
+	case (status == 400 || status == 404 || status == 422) && (has("support tool") || has("tools is not supported") || has("tool choice requires")):
+		return fmt.Errorf("%w: %s", guide.ErrNoTools, text)
 	case status == 404 || (status == 400 && (has("valid model") || has("invalid model"))) || (status == 503 && has("routing requirements")):
 		return fmt.Errorf("%w: %s", guide.ErrUnknownModel, text)
 	}

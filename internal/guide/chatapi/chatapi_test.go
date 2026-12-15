@@ -44,6 +44,7 @@ type message struct {
 	ToolCallID string           `json:"tool_call_id"`
 	ToolCalls  []map[string]any `json:"tool_calls"`
 	Reasoning  []map[string]any `json:"reasoning_details"`
+	Thoughts   string           `json:"reasoning_content"`
 }
 
 type sent struct {
@@ -218,6 +219,10 @@ func TestProblems(t *testing.T) {
 		"key in message": {fail(400, "bad key-secret"), nil, "bad …"},
 		"late":           {stream(say("half"), `{"error":{"code":429,"message":"Slow down"},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}`), guide.ErrRateLimited, "Slow down"},
 		"200 with error": {reply{header: map[string]string{"Content-Type": "application/json"}, body: `{"error":{"code":401,"message":"No"}}`}, guide.ErrSignedOut, "No"},
+		"plain error":    {reply{status: 500, body: `{"error":"No models loaded"}`}, nil, "No models loaded"},
+		"detail":         {reply{status: 403, body: `{"detail":"Not in your plan"}`}, nil, "Not in your plan"},
+		"no tools":       {fail(400, "library/gemma does not support tools"), guide.ErrNoTools, "gemma"},
+		"no tools here":  {fail(404, "No endpoints found that support tool use"), guide.ErrNoTools, "No endpoints"},
 		"cut":            {reply{body: "data: " + say("half") + "\n\n"}, nil, "connection"},
 		"too long":       {stream(say("half"), end("length")), nil, "limit"},
 		"filtered":       {stream(say("half"), end("content_filter")), nil, "filter"},
@@ -229,7 +234,7 @@ func TestProblems(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tt.says) || strings.Contains(err.Error(), "key-secret") {
 				t.Fatalf("err = %v", err)
 			}
-			for _, e := range []error{guide.ErrSignedOut, guide.ErrRateLimited, guide.ErrUnknownModel} {
+			for _, e := range []error{guide.ErrSignedOut, guide.ErrRateLimited, guide.ErrUnknownModel, guide.ErrNoTools} {
 				if errors.Is(err, e) != (e == tt.is) {
 					t.Errorf("%v: is %v", err, e)
 				}
@@ -272,5 +277,53 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 	c, _ := api(t, reply{status: 307, header: map[string]string{"Location": other.URL}})
 	if _, err := c.Run(t.Context(), guide.Request{Model: "m"}, ignore); err == nil || asked {
 		t.Errorf("followed: %v, %v", asked, err)
+	}
+}
+
+// Some servers give every call the index 0 and tell them apart by ID only.
+func TestCallsWithTheSameIndex(t *testing.T) {
+	c, _ := api(t, stream(call(0, "a", "symbol", `{"symbol":"X"}`), call(0, "b", "symbol", `{"symbol":`), call(0, "b", "", `"Y"}`), end("tool_calls")), stream(say("ok"), end("stop")))
+	srv, calls := tools(t)
+	if _, err := c.Run(t.Context(), guide.Request{Model: "m", Tools: srv}, ignore); err != nil {
+		t.Fatal(err)
+	}
+	if s := strings.Join(*calls, "|"); s != `symbol{"symbol":"X"}|symbol{"symbol":"Y"}` {
+		t.Errorf("calls %s", s)
+	}
+}
+
+// Models such as DeepSeek refuse to go on without their thoughts.
+func TestThoughtsAreSentBack(t *testing.T) {
+	think := func(s string) string { return fmt.Sprintf(`{"choices":[{"delta":{"reasoning_content":%q}}]}`, s) }
+	c, got := api(t, stream(think("let "), think("me see"), call(0, "a", "symbol", `{}`), end("tool_calls")), stream(say("ok"), end("stop")))
+	srv, _ := tools(t)
+	if a, err := c.Run(t.Context(), guide.Request{Model: "m", Tools: srv}, ignore); err != nil || a.Text != "ok" {
+		t.Fatalf("%+v, %v", a, err)
+	}
+	if s := (*got)[1].Messages[1].Thoughts; s != "let me see" {
+		t.Errorf("thoughts %q", s)
+	}
+}
+
+func TestTryTools(t *testing.T) {
+	c, got := api(t, stream(call(0, "a", "answer", `{"word":"OK"}`), end("tool_calls")))
+	if a, err := c.TryTools(t.Context(), "m"); err != nil || a.Usage.InputTokens != 10 {
+		t.Errorf("%+v, %v", a, err)
+	}
+	if r := (*got)[0]; len(*got) != 1 || r.Model != "m" || len(r.Tools) != 1 {
+		t.Errorf("asked %+v", *got)
+	}
+	for name, r := range map[string]reply{
+		"only talks": stream(say("OK"), end("stop")),
+		"refuses":    {status: 400, body: `{"error":{"message":"m does not support tools"}}`},
+	} {
+		c, _ := api(t, r)
+		if _, err := c.TryTools(t.Context(), "m"); !errors.Is(err, guide.ErrNoTools) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	c, _ = api(t, reply{status: 404, body: `{"error":{"message":"model m not found"}}`})
+	if _, err := c.TryTools(t.Context(), "m"); !errors.Is(err, guide.ErrUnknownModel) {
+		t.Errorf("unknown: %v", err)
 	}
 }

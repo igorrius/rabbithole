@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/igorrius/rabbithole/internal/guide"
 )
@@ -20,6 +19,7 @@ type chunk struct {
 			Content   string           `json:"content"`
 			ToolCalls []toolCall       `json:"tool_calls"`
 			Reasoning []map[string]any `json:"reasoning_details"`
+			Thoughts  string           `json:"reasoning_content"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -73,6 +73,7 @@ func (t *turn) add(c chunk, on func(guide.Event)) {
 			t.text.WriteString(ch.Delta.Content)
 			on(guide.Event{Kind: guide.EventText, Text: ch.Delta.Content})
 		}
+		t.thoughts.WriteString(ch.Delta.Thoughts)
 		for _, d := range ch.Delta.ToolCalls {
 			t.addCall(d)
 		}
@@ -85,10 +86,14 @@ func (t *turn) add(c chunk, on func(guide.Event)) {
 	}
 }
 
-// addCall joins the pieces of a call, which have the same index.
+// addCall joins the pieces of a call, which have the same index. Some servers
+// give all calls the same one; then another ID begins another call.
 func (t *turn) addCall(d toolCall) {
-	i := slices.IndexFunc(t.calls, func(c toolCall) bool { return c.Index == d.Index })
-	if i < 0 {
+	i := len(t.calls) - 1
+	for i >= 0 && t.calls[i].Index != d.Index {
+		i--
+	}
+	if i < 0 || (d.ID != "" && t.calls[i].ID != "" && d.ID != t.calls[i].ID) {
 		d.Type = "function"
 		t.calls = append(t.calls, d)
 		return

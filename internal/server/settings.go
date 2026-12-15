@@ -41,8 +41,10 @@ type providerResp struct {
 	// ModelsError says why Models is empty or old.
 	ModelsError string `json:"modelsError,omitempty"`
 	// AllowRetention is missing if the provider has no such choice, see guide.RetentionChoice.
-	AllowRetention *bool        `json:"allowRetention,omitempty"`
-	Status         guide.Status `json:"status"`
+	AllowRetention *bool `json:"allowRetention,omitempty"`
+	// TriesTools means that a check shows whether a model can use tools, see guide.ToolTrier.
+	TriesTools bool         `json:"triesTools,omitempty"`
+	Status     guide.Status `json:"status"`
 }
 
 func (s *Server) settingsRoutes(mux *http.ServeMux) {
@@ -182,6 +184,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 				allow := c.Providers[p.ID()].AllowRetention
 				out[i].AllowRetention = &allow
 			}
+			_, out[i].TriesTools = p.(guide.ToolTrier)
 			access, err := s.access(c, p.ID())
 			switch {
 			case err != nil:
@@ -251,7 +254,12 @@ func (s *Server) checkModel(ctx context.Context, c config.Config, p guide.Provid
 	ctx, cancel := context.WithTimeout(ctx, checkLimit)
 	defer cancel()
 	start := time.Now()
-	a, err := p.Run(ctx, access, guide.Request{System: "You answer with one word.", Prompt: "Answer with the word OK.", Model: model, Quick: true}, func(guide.Event) {})
+	var a guide.Answer
+	if t, ok := p.(guide.ToolTrier); ok {
+		a, err = t.TryTools(ctx, access, model)
+	} else {
+		a, err = p.Run(ctx, access, guide.Request{System: "You answer with one word.", Prompt: "Answer with the word OK.", Model: model, Quick: true}, func(guide.Event) {})
+	}
 	out := modelCheckResp{TookMS: time.Since(start).Milliseconds(), Cost: a.Usage.Cost}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {

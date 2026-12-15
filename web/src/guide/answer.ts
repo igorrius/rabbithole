@@ -81,6 +81,8 @@ export function advice(problem: string, detail: string): { text: string; command
       return { text: `The usage limit of your account is reached. ${detail}` };
     case "unknown-model":
       return { text: `This model is not available. ${detail}`, settings: true };
+    case "no-tools":
+      return { text: `This model cannot use tools, so it cannot read the code. Choose another one. ${detail}`, settings: true };
     case "stopped":
       return { text: "There is no answer yet." };
     default:

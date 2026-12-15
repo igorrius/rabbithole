@@ -102,3 +102,21 @@ type Provider interface {
 	// the method has one. It fails if the access does not work.
 	Login(ctx context.Context, a Access, lio LoginIO) (secret string, err error)
 }
+
+// Connections is a Provider that only stands for those a person makes of it:
+// each has a name and an address. It answers nothing itself.
+type Connections interface {
+	Provider
+	// Connection returns the provider with this ID, which begins with ID() and a dash.
+	Connection(id, name string) Provider
+	// SuggestName returns a name for a connection to url, see ParseURL.
+	SuggestName(url string) string
+}
+
+// ToolTrier is a Provider that does not know which of its models can use tools.
+// Without them a model sees no code, so one is tried as soon as it is chosen.
+type ToolTrier interface {
+	// TryTools asks the model to use a harmless tool. It fails with ErrNoTools
+	// if the model does not; the answer has only Usage.
+	TryTools(ctx context.Context, a Access, model string) (Answer, error)
+}

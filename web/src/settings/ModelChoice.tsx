@@ -107,8 +107,11 @@ export function ModelChoice({ api, label, value, canFollow = false, providers, r
             rows={canFollow ? [SAME_ROW, ...models] : models}
             hint="Type a part of the name or the provider, e.g. opus"
             onPick={(i) => {
-              onChange(i < extra ? null : models[i - extra].model);
+              const picked = i < extra ? null : models[i - extra].model;
+              onChange(picked);
               setPicking(false);
+              // Whether it can read the code at all is better known before it is asked.
+              if (picked && known.find((p) => p.id === picked.provider)?.triesTools) void check(picked);
             }}
             onClose={() => setPicking(false)}
           />,

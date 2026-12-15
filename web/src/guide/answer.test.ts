@@ -44,12 +44,15 @@ describe("apply", () => {
 
 describe("words", () => {
   it("explains every problem", () => {
-    const all = ["not-set-up", "no-model", "not-installed", "signed-out", "rate-limited", "unknown-model", "failed"];
+    const all = ["not-set-up", "no-model", "not-installed", "signed-out", "rate-limited", "unknown-model", "no-tools", "failed"];
     const texts = all.map((p) => advice(p, "detail").text);
     expect(new Set(texts).size).toBe(all.length);
     expect(advice("no-model", "").settings).toBe(true);
     expect(advice("signed-out", "").settings).toBe(true); // which provider it is shows there
     expect(advice("failed", "detail").text).toContain("detail");
+  });
+  it("says why a model without tools is of no use", () => {
+    expect(advice("no-tools", "It only wrote text.")).toEqual({ text: "This model cannot use tools, so it cannot read the code. Choose another one. It only wrote text.", settings: true });
   });
   it("lets the provider say how to install it", () => {
     expect(advice("not-installed", "the provider is not installed. Get it there")).toMatchObject({ text: "The guide cannot answer: the provider is not installed. Get it there, then run:", command: "rabbithole init" });
