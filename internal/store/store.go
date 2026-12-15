@@ -84,7 +84,7 @@ func (s *Store) save() error {
 		return fmt.Errorf("write store: %w", err)
 	}
 	if _, err := tmp.Write(raw); err != nil {
-		tmp.Close()
+		_ = tmp.Close() // the write error is what matters
 		os.Remove(tmp.Name())
 		return fmt.Errorf("write store: %w", err)
 	}

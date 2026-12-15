@@ -53,7 +53,7 @@ func TestInstallScript(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer script.Close()
+		defer func() { _ = script.Close() }()
 		cmd := exec.Command("sh")
 		cmd.Stdin = script
 		cmd.Env = append(os.Environ(), "HOME="+home, "RABBITHOLE_RELEASES_URL="+srv.URL,

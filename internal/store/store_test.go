@@ -20,7 +20,7 @@ func open(t *testing.T) (*Store, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s, p
 }
 
@@ -81,9 +81,23 @@ func TestCommentValidation(t *testing.T) {
 	}
 }
 
+func add(t *testing.T, s *Store, c Comment) {
+	t.Helper()
+	if _, err := s.AddComment(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setReviewed(t *testing.T, s *Store, key ReviewKey, hunk string, on bool) {
+	t.Helper()
+	if err := s.SetReviewed(ctx, key, hunk, on); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCommentOutdated(t *testing.T) {
 	s, _ := open(t)
-	s.AddComment(ctx, sample())
+	add(t, s, sample())
 	l, _ := s.ListComments(ctx, key1, "bbb")
 	if !l[0].Outdated {
 		t.Fatal("want outdated")
@@ -96,7 +110,7 @@ func TestCommentOutdated(t *testing.T) {
 
 func TestCommentsScopedByKey(t *testing.T) {
 	s, _ := open(t)
-	s.AddComment(ctx, sample())
+	add(t, s, sample())
 	l, _ := s.ListComments(ctx, key2, "aaa")
 	if len(l) != 0 {
 		t.Fatalf("leaked across keys: %+v", l)
@@ -111,7 +125,7 @@ func TestCommentsOrdered(t *testing.T) {
 	}{{"b.go", 1}, {"a.go", 9}, {"a.go", 2}} {
 		x := sample()
 		x.Path, x.Line = c.path, c.line
-		s.AddComment(ctx, x)
+		add(t, s, x)
 	}
 	l, _ := s.ListComments(ctx, key1, "aaa")
 	if l[0].Path != "a.go" || l[0].Line != 2 || l[1].Line != 9 || l[2].Path != "b.go" {
@@ -133,8 +147,8 @@ func TestReviewedToggle(t *testing.T) {
 	if m2, _ := s.Reviewed(ctx, key2); len(m2) != 0 {
 		t.Fatalf("leaked %v", m2)
 	}
-	s.SetReviewed(ctx, key1, "h1", false)
-	s.SetReviewed(ctx, key1, "h1", false)
+	setReviewed(t, s, key1, "h1", false)
+	setReviewed(t, s, key1, "h1", false)
 	m, _ = s.Reviewed(ctx, key1)
 	if len(m) != 0 {
 		t.Fatalf("%v", m)
@@ -143,14 +157,16 @@ func TestReviewedToggle(t *testing.T) {
 
 func TestReopenPersists(t *testing.T) {
 	s, p := open(t)
-	s.AddComment(ctx, sample())
-	s.SetReviewed(ctx, key1, "h1", true)
-	s.Close()
+	add(t, s, sample())
+	setReviewed(t, s, key1, "h1", true)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s2, err := Open(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s2.Close()
+	defer func() { _ = s2.Close() }()
 	l, _ := s2.ListComments(ctx, key1, "aaa")
 	m, _ := s2.Reviewed(ctx, key1)
 	if len(l) != 1 || !m["h1"] {

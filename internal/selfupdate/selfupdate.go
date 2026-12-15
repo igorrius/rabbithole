@@ -154,7 +154,7 @@ func replaceFile(target string, data []byte) (err error) {
 	}
 	defer func() {
 		if err != nil {
-			f.Close()
+			_ = f.Close() // the first error is what matters
 			os.Remove(f.Name())
 			err = fmt.Errorf("replace %s: %w", target, err)
 		}
