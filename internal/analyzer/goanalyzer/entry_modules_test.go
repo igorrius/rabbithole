@@ -360,3 +360,54 @@ func Run(g sarama.ConsumerGroup) { _ = g.Consume(context.Background(), []string{
 		t.Error("the analysis has changed")
 	}
 }
+
+// With a single implementation the built-in module sees through the wrapper too.
+func TestHandlerFoundTwiceIsThereOnce(t *testing.T) {
+	const src = saramaStubs + saramaHandler + `
+-- kit/kit.go --
+package kit
+
+import (
+	"context"
+
+	"github.com/IBM/sarama"
+)
+
+type Runner struct {
+	topics  []string
+	handler sarama.ConsumerGroupHandler
+}
+
+func NewRunner(topics []string, h sarama.ConsumerGroupHandler) *Runner { return &Runner{topics, h} }
+func (r *Runner) Run(g sarama.ConsumerGroup)                         { _ = g.Consume(context.Background(), r.topics, r.handler) }
+-- app/app.go --
+package app
+
+import (
+	"m/kit"
+	"m/orders"
+)
+
+func Wire(topics []string) *kit.Runner { return kit.NewRunner(topics, orders.New()) }
+`
+	js, err := modules.NewScript(t.Context(), "runner", `export const info = () => ({name: "kit", tag: "kafka", description: "Runners."});
+export const interests = () => ({calls: [{pkg: "m/kit", name: "NewRunner"}]});
+export const detect = ({facts}) => facts.map((f) => ({fact: f.id, label: "consume " + f.call.args[0].text, run: {value: f.call.args[1].id, method: "ConsumeClaim"}}));`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, own := range []bool{false, true} {
+		a := New(t.TempDir())
+		want := "sarama consume r.topics → orders.(Handler).ConsumeClaim"
+		if own {
+			a.Modules = append(a.Modules, js)
+			want = "runner consume topics → orders.(Handler).ConsumeClaim"
+		}
+		if _, err := a.Load(t.Context(), fakeSource{head: files(src), base: files(src)}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := entryList(a); got != want {
+			t.Errorf("own module %v: %s", own, got)
+		}
+	}
+}

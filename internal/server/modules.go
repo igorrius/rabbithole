@@ -25,13 +25,31 @@ type moduleInfo struct {
 	Used     bool     `json:"used"`
 	LooksFor []string `json:"looksFor"`
 	// Found in this review: the first places and their number.
-	Found  []analyzer.Entry `json:"found"`
-	Total  int              `json:"total"`
+	Found []foundEntry `json:"found"`
+	Total int          `json:"total"`
+	// Leads is how many of all that were found have a route to the change.
+	Leads  int              `json:"leads"`
 	Unseen []analyzer.Entry `json:"unseen"`
 	// Failed says why the module did not finish in this review.
 	Failed string `json:"failed,omitempty"`
 	// Own is set for modules of the user.
 	Own *ownInfo `json:"own,omitempty"`
+}
+
+// foundEntry is an entry point as the window shows it.
+type foundEntry struct {
+	analyzer.Entry
+	Handler *analyzer.Symbol `json:"handler"` // what runs
+	// Leads: this change is reached from it, so it is among the routes.
+	Leads bool `json:"leads"`
+}
+
+func (s *Server) foundEntry(e analyzer.Entry) foundEntry {
+	f := foundEntry{Entry: e, Leads: s.an.tree.Leads(e.Symbol)}
+	if sym, ok := s.d.Analyzer.Symbol(e.Symbol); ok {
+		f.Handler = &sym
+	}
+	return f
 }
 
 type ownInfo struct {
@@ -134,13 +152,18 @@ func (s *Server) handleModules(w http.ResponseWriter, r *http.Request) {
 		was, ok := used[m.Info().ID]
 		info := moduleInfo{
 			Info: m.Info(), On: !slices.Contains(c.ModulesOff, m.Info().ID), Used: ok && was == hashOf(m), Failed: st.Failed[analyzer.EntryKind(m.Info().ID)],
-			LooksFor: looksFor(m.Interests()), Found: []analyzer.Entry{}, Unseen: []analyzer.Entry{},
+			LooksFor: looksFor(m.Interests()), Found: []foundEntry{}, Unseen: []analyzer.Entry{},
 		}
 		if st.State == "ready" {
 			for _, e := range s.d.Analyzer.EntryPoints() {
 				if string(e.Kind) == info.ID {
-					if info.Total++; len(info.Found) < maxFound {
-						info.Found = append(info.Found, e)
+					f := s.foundEntry(e)
+					info.Total++
+					if f.Leads {
+						info.Leads++
+					}
+					if len(info.Found) < maxFound {
+						info.Found = append(info.Found, f)
 					}
 				}
 			}
@@ -159,7 +182,7 @@ func (s *Server) handleModules(w http.ResponseWriter, r *http.Request) {
 	for _, id := range slices.Sorted(maps.Keys(own)) { // those that cannot run
 		o := own[id]
 		out = append(out, moduleInfo{
-			Info: entries.Info{ID: id, Name: id, Tag: "?", Description: o.Problem, Libraries: []string{}}, LooksFor: []string{}, Found: []analyzer.Entry{}, Unseen: []analyzer.Entry{},
+			Info: entries.Info{ID: id, Name: id, Tag: "?", Description: o.Problem, Libraries: []string{}}, LooksFor: []string{}, Found: []foundEntry{}, Unseen: []analyzer.Entry{},
 			Own: &ownInfo{Meta: o.Meta, Code: o.Code, Previous: o.Previous, Problem: o.Problem},
 		})
 	}

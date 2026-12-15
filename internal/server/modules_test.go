@@ -23,7 +23,7 @@ func TestModules(t *testing.T) {
 		return out
 	}
 	l := list()
-	if h := l["http"]; !h.On || !h.Used || h.Total != 1 || len(h.Found) != 1 || !slices.Contains(h.LooksFor, "net/http: Handle, HandleFunc") {
+	if h := l["http"]; !h.On || !h.Used || h.Total != 1 || len(h.Found) != 1 || h.Leads != 1 || !h.Found[0].Leads || h.Found[0].Handler == nil || !slices.Contains(h.LooksFor, "net/http: Handle, HandleFunc") {
 		t.Errorf("%+v", h)
 	}
 	if g := l["grpc"]; g.Total != 0 || g.Found == nil || !slices.Contains(g.LooksFor, "functions that take google.golang.org/grpc.ServiceRegistrar") {
@@ -100,7 +100,7 @@ func TestDraftsAreAcceptedByAPerson(t *testing.T) {
 	}
 	list := func() []draftInfo { return decode[[]draftInfo](t, f.do(t, "GET", "/api/drafts", nil)) }
 	propose("d_1", "", modules.Example)
-	if l := list(); len(l) != 1 || string(l[0].Found) != `{"total":1}` {
+	if l := list(); len(l) != 1 || l[0].Found.Total != 1 {
 		t.Fatalf("%+v", l)
 	}
 	rec := f.do(t, "POST", "/api/drafts/d_1/accept", map[string]string{})

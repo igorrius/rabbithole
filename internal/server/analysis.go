@@ -244,7 +244,13 @@ type symbolContext struct {
 	Callers      []linkedSymbol  `json:"callers"`
 	CallersTotal int             `json:"callersTotal"`
 	Calls        []linkedSymbol  `json:"calls"`
+	// Similar are functions a new one looks like.
+	Similar []analyzer.Similar `json:"similar"`
 }
+
+// minAlike is the score from which the editor points to a similar function. The
+// guide also looks at weaker candidates.
+const minAlike = 0.45
 
 type contextResp struct {
 	Symbols []symbolContext `json:"symbols"`
@@ -261,6 +267,14 @@ func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(callers) > maxCallers {
 			sc.Callers = callers[:maxCallers]
+		}
+		sc.Similar = []analyzer.Similar{}
+		if c.Change == analyzer.Added && !c.Test {
+			for _, l := range s.d.Analyzer.Similar(c.ID, 2) {
+				if l.Score >= minAlike {
+					sc.Similar = append(sc.Similar, l)
+				}
+			}
 		}
 		resp.Symbols = append(resp.Symbols, sc)
 	}

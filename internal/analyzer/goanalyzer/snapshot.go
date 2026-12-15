@@ -46,6 +46,7 @@ type symbolSnapshot struct {
 type declSnapshot struct {
 	Sym        symbolSnapshot
 	Start, End int
+	Features   []uint32
 }
 
 const (
@@ -89,7 +90,7 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 		fs := fileSnapshot{Path: num(p), Pkg: num(f.pkgPath), Name: num(f.pkgName), CGO: f.cgo}
 		for j, d := range f.decls {
 			places[d] = [2]int{i, j}
-			fs.Decls = append(fs.Decls, declSnapshot{Sym: symbol(d.sym), Start: d.start, End: d.end})
+			fs.Decls = append(fs.Decls, declSnapshot{Sym: symbol(d.sym), Start: d.start, End: d.end, Features: d.features})
 		}
 		idents, indexed := a.nav.idents[p]
 		fs.Indexed = indexed
@@ -184,7 +185,7 @@ func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
 	for _, fs := range s.Files {
 		f := &fileIndex{pkgPath: str(fs.Pkg), pkgName: str(fs.Name), cgo: fs.CGO}
 		for _, d := range fs.Decls {
-			f.decls = append(f.decls, &decl{sym: symbol(d.Sym), start: d.Start, end: d.End})
+			f.decls = append(f.decls, &decl{sym: symbol(d.Sym), start: d.Start, end: d.End, features: d.Features})
 		}
 		p := str(fs.Path)
 		ix.files[p] = f

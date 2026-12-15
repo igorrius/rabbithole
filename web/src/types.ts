@@ -57,6 +57,19 @@ export type CommentKind = "question" | "remark" | "blocker" | "note";
 export const COMMENT_KINDS: CommentKind[] = ["question", "remark", "blocker", "note"];
 export type Side = "old" | "new";
 
+/** An entry point a module has found. */
+export interface FoundEntry {
+  kind: string;
+  tag: string;
+  label: string;
+  /** Where it is registered. */
+  site: Location;
+  /** What runs. */
+  handler: CodeSymbol | null;
+  /** The change is reached from it, so it is among the routes. */
+  leads: boolean;
+}
+
 /** Something that finds entry points of one kind. */
 export interface ModuleInfo {
   id: string;
@@ -69,8 +82,10 @@ export interface ModuleInfo {
   /** It took part in this analysis. */
   used: boolean;
   looksFor: string[];
-  found: { kind: string; tag: string; label: string; site: Location }[];
+  found: FoundEntry[];
   total: number;
+  /** How many of them have a route to the change. */
+  leads: number;
   unseen: { kind: string; tag: string; label: string; site: Location }[];
   /** Why it did not finish in this review. */
   failed?: string;
@@ -86,7 +101,7 @@ export interface ModuleDraft {
   was?: string;
   code: string;
   by: string;
-  found: { info: { name: string; tag: string; description: string }; places: ModuleInfo["found"]; total: number; unseen: ModuleInfo["found"] };
+  found: { info: { name: string; tag: string; description: string }; places: FoundEntry[]; total: number; leads: number; unseen: ModuleInfo["unseen"] };
 }
 
 /** New commits in the repository. */
@@ -175,6 +190,8 @@ export interface SymbolContext {
   callers: LinkedSymbol[];
   callersTotal: number;
   calls: LinkedSymbol[];
+  /** Functions a new one looks like. */
+  similar: { symbol: CodeSymbol; score: number }[];
 }
 
 export interface FileContext {

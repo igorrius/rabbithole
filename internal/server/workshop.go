@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/store"
 	"github.com/igorrius/rabbithole/internal/workshop"
@@ -72,8 +74,18 @@ func (s *Server) aboutModules(ctx context.Context, id string) string {
 	return b.String()
 }
 
+type draftFound struct {
+	Info   entries.Info     `json:"info"`
+	Places []foundEntry     `json:"places"`
+	Total  int              `json:"total"`
+	Leads  int              `json:"leads"`
+	Unseen []analyzer.Entry `json:"unseen"`
+}
+
 type draftInfo struct {
 	store.Draft
+	// Found is told with what is known now: the code may have changed since.
+	Found draftFound `json:"found"`
 	// Was is the name of the module it changes.
 	Was string `json:"was,omitempty"`
 }
@@ -93,6 +105,21 @@ func (s *Server) draftRoutes(mux *http.ServeMux) {
 		out := []draftInfo{}
 		for _, d := range l {
 			i := draftInfo{Draft: d}
+			var f workshop.Found
+			if err := json.Unmarshal(d.Found, &f); err != nil {
+				writeErr(w, err)
+				return
+			}
+			i.Found = draftFound{Info: f.Info, Places: []foundEntry{}, Total: f.Total, Unseen: f.Unseen}
+			if st, _ := s.an.get(); st.State == "ready" {
+				for _, e := range f.Places {
+					p := s.foundEntry(e)
+					if p.Leads {
+						i.Found.Leads++
+					}
+					i.Found.Places = append(i.Found.Places, p)
+				}
+			}
 			if o, ok := own[d.Module]; !ok {
 				i.Module = "" // deleted meanwhile, so it is a new one
 			} else if o.Module != nil {

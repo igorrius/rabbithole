@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "../api";
 import type { ModuleDraft, ModuleInfo } from "../types";
 import { DraftCard } from "./DraftCard";
-import { arrange, countOf, isOn, offList, pendingCount, toggle, type Filter } from "./moduleList";
-
-const FEW = 8;
+import { FoundList } from "./FoundList";
+import { arrange, countOf, families, isOn, offList, pendingCount, toggle, type Filter } from "./moduleList";
 
 interface Props {
   api: Api;
@@ -16,8 +15,8 @@ interface Props {
   onWrite?: (m?: ModuleInfo) => void;
   /** Drafts were accepted or discarded. */
   onDrafts: () => void;
-  /** Analyzes the code again; the page is loaded anew afterwards. Resolves with a problem, if there is one. */
-  onUpdate: () => Promise<string>;
+  /** Analyzes the code again; the page is loaded anew afterwards and shows this module. Resolves with a problem, if there is one. */
+  onUpdate: (show: string) => Promise<string>;
 }
 
 /** What finds entry points: easy to find, understand, and turn on or off. */
@@ -71,13 +70,13 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
     }
   };
 
-  const update = async () => {
+  const update = async (show = "") => {
     if (!all) return;
     setBusy(true);
     setProblem("");
     try {
       await api.setModules(offList(all, changes));
-      setProblem(await onUpdate());
+      setProblem(await onUpdate(show));
     } catch (e) {
       setProblem(String((e as Error).message ?? e));
     }
@@ -86,7 +85,7 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
   // Switches do what they say, also if the window is just closed.
   const close = () => {
     if (busy) return;
-    if (pending > 0) void update();
+    if (pending > 0) void update(picked);
     else onClose();
   };
 
@@ -101,6 +100,20 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
     e.preventDefault();
   };
   const open = drafts.find((d) => d.id === draft);
+  /** One click: the module is kept, turned on, and the routes are updated. */
+  const accept = async (id: string) => {
+    setBusy(true);
+    setProblem("");
+    try {
+      const added = await api.acceptDraft(id);
+      onDrafts();
+      await update(added.id);
+      await load(); // only if the page stays
+    } catch (e) {
+      setProblem(String((e as Error).message ?? e));
+    }
+    setBusy(false);
+  };
   const row = (m: ModuleInfo) => {
     const on = isOn(m, changes);
     return (
@@ -110,14 +123,27 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
         <span className="module-name">
           <span>
             <b>{m.name}</b>
-            {m.own && <span className="module-own"> yours</span>}
           </span>
-          <span className="ctx-dim">{m.description}</span>
+          <span className="ctx-dim">{m.own ? `${m.own.by === "you" ? "Added by you" : `Written by ${m.own.by}`} · ${m.description}` : `Built in · ${m.description}`}</span>
         </span>
         <span className="ctx-dim">{m.own?.problem || m.failed ? "problem" : !on ? "off" : m.total > 0 ? `${m.total} found` : ""}</span>
       </div>
     );
   };
+
+  const group = (list: ModuleInfo[]) =>
+    families(list).map((f) =>
+      f.modules.length === 1 ? (
+        row(f.modules[0])
+      ) : (
+        <div key={f.tag} className="module-family">
+          <div className="module-family-head" title="One knows the library itself, others how your code wraps it. What both find is shown once.">
+            <span className="route-kind">{f.tag}</span> {f.modules.length} modules work together
+          </div>
+          {f.modules.map(row)}
+        </div>
+      ),
+    );
 
   return (
     <div className="qo-backdrop" onMouseDown={close}>
@@ -130,15 +156,11 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
               {{ all: "All", on: "On", off: "Off", own: "Yours" }[f]} {countOf(all ?? [], f, changes)}
             </button>
           ))}
-          {onWrite && (
-            <button onClick={() => onWrite()} title="Say which library or wrapper it is about; the guide writes the module">
-              Ask the guide
-            </button>
-          )}
-          <button onClick={() => setEditing("")} title="Add a module from its code">
-            + Add
+          <button className="primary" disabled={!onWrite} onClick={() => onWrite?.()} title={onWrite ? "Say which library or wrapper it is about. The guide writes the module and tries it on this code; you decide." : "Set up the guide first: it writes modules"}>
+            Write with the guide
           </button>
         </div>
+        <div className="modules-about">A module tells rabbithole where a library starts your code: an HTTP handler, a Kafka consumer, a job. What it finds becomes a route when this change is reached from it.</div>
         <div className="modules-body">
           <div className="modules-list">
             {drafts.length > 0 && (
@@ -152,11 +174,14 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
               </div>
             )}
             {used.length > 0 && <div className="panel-title">Used in this review</div>}
-            {used.map(row)}
+            {group(used)}
             {rest.length > 0 && <div className="panel-title">Nothing in this review</div>}
-            {rest.map(row)}
+            {group(rest)}
             {all && shown.length === 0 && <div className="empty">No module fits. Turn off the filter or search for something else.</div>}
             {!all && !problem && <div className="empty">Loading…</div>}
+            <button className="guide-small modules-code" onClick={() => setEditing("")}>
+              Add a module from code…
+            </button>
           </div>
           {editing !== null ? (
             <Editor
@@ -177,7 +202,7 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
               d={open}
               busy={busy}
               onOpen={onOpen}
-              onAccept={() => void act(api.acceptDraft(open.id)).then(onDrafts)}
+              onAccept={() => void accept(open.id)}
               onDiscard={() => void api.discardDraft(open.id).then(load, (e) => setProblem(String(e.message ?? e))).then(onDrafts)}
             />
           ) : (
@@ -202,7 +227,7 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
             <button disabled={busy || Object.keys(changes).length === 0} onClick={() => setChanges({})}>
               Undo
             </button>
-            <button disabled={busy || pending === 0} onClick={() => void update()}>
+            <button disabled={busy || pending === 0} onClick={() => void update(picked)}>
               Update routes
             </button>
           </div>
@@ -258,9 +283,7 @@ interface DetailProps {
 function Detail({ m, on, onOpen, onWrite, onEdit, onRestore, onDelete }: DetailProps) {
   const [showCode, setShowCode] = useState(false);
   const [sure, setSure] = useState(false);
-  const [more, setMore] = useState(false);
-  const found = more ? m.found : m.found.slice(0, FEW);
-  const place = (e: ModuleInfo["found"][number], i: number) => (
+  const place = (e: ModuleInfo["unseen"][number], i: number) => (
     <button key={i} className="module-found" onClick={() => onOpen(e.site.path, e.site.line, e.label)}>
       <span>{e.label}</span>
       <span className="ctx-dim">{`${e.site.path}:${e.site.line}`}</span>
@@ -275,13 +298,7 @@ function Detail({ m, on, onOpen, onWrite, onEdit, onRestore, onDelete }: DetailP
       </div>
       <p>{m.description}</p>
       {m.failed && <div className="guide-problem">It did not finish in this review and found nothing: {m.failed}</div>}
-      <div className="panel-title">Found in this review · {m.total}</div>
-      {found.map(place)}
-      {m.found.length > found.length && (
-        <button className="guide-link" onClick={() => setMore(true)}>
-          Show {m.found.length - found.length} more
-        </button>
-      )}
+      <FoundList found={m.found} total={m.total} leads={m.leads} onOpen={onOpen} />
       {m.total === 0 && <div className="ctx-dim">{m.used ? "Nothing in this code." : "It was off when this code was analyzed."}</div>}
       {m.unseen.length > 0 && (
         <>

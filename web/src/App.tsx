@@ -26,6 +26,7 @@ import { createNames, type CodeLinks } from "./guide/names";
 import { PickBar, type Picked } from "./pick/PickBar";
 import type { OnPick } from "./pick/fragment";
 import { PickPopup } from "./nav/PickPopup";
+import { keepModule, takeModule } from "./modules/after";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
 import { FlowPanel } from "./flow/FlowPanel";
@@ -80,7 +81,7 @@ export function App() {
     api.files().then(setAllFiles).catch(() => setAllFiles([])); // the changed ones are still there
   }, []);
   const [help, setHelp] = useState(false);
-  const [modules, setModules] = useState<{ at?: string } | null>(null);
+  const [modules, setModules] = useState<{ at?: string } | null>(takeModule); // after an update of the routes: what it has brought
   const [drafts, setDrafts] = useState(0);
   const countDrafts = useCallback(() => void api.drafts().then((l) => setDrafts(l.length), () => {}), []);
   useEffect(countDrafts, [countDrafts]);
@@ -758,9 +759,10 @@ export function App() {
                 }
               : undefined
           }
-          onUpdate={async () => {
+          onUpdate={async (show) => {
             if (!(await leave())) return "Save or close the open comment first";
             await api.reopen();
+            if (show) keepModule(show);
             window.location.reload();
             return "";
           }}
