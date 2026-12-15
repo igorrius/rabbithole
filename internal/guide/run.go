@@ -35,6 +35,8 @@ type EventKind string
 const (
 	EventText EventKind = "text" // more of the answer
 	EventTool EventKind = "tool" // the model looks something up
+	// EventAlive says only that the provider is at work, for example thinking.
+	EventAlive EventKind = "alive"
 )
 
 // Event is a piece of an answer on its way.

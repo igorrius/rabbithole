@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import type { FileSummary } from "../types";
+import { hintsByPath } from "../guide/hints";
+import type { FileSummary, Hint } from "../types";
 import { keysOf } from "../keys";
 import { buildTree, type TreeNode } from "./buildTree";
 import { fileMark } from "./reviewed";
@@ -12,13 +13,15 @@ interface Props {
   files: FileSummary[];
   active: string | null;
   reviewed: Record<string, boolean>;
+  hints: Hint[];
   onOpen: (path: string) => void;
   onToggleReviewed: (f: FileSummary) => void;
 }
 
-export function FileTree({ files, active, reviewed, onOpen, onToggleReviewed }: Props) {
+export function FileTree({ files, active, reviewed, hints, onOpen, onToggleReviewed }: Props) {
   const tree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
+  const hinted = useMemo(() => hintsByPath(hints), [hints]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const toggle = (p: string) =>
@@ -54,6 +57,11 @@ export function FileTree({ files, active, reviewed, onOpen, onToggleReviewed }: 
         >
           <span className={`st st-${f.status}`}>{STATUS_LETTER[f.status]}</span>
           <span className="fname">{n.name}</span>
+          {hinted.has(n.path) && (
+            <span className="hinted" title={`The guide suggests to look at ${hinted.get(n.path)} ${hinted.get(n.path) === 1 ? "place" : "places"} here`}>
+              ⚠
+            </span>
+          )}
           <span className="counts">
             {f.added > 0 && <span className="plus">+{f.added}</span>}
             {f.deleted > 0 && <span className="minus">−{f.deleted}</span>}

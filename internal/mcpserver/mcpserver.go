@@ -149,7 +149,7 @@ func (s *Server) shorten(ctx context.Context, tool, text string) string {
 	note := ""
 	if len(text) > maxOutput {
 		note = fmt.Sprintf(" Only the first %d of %d bytes are kept: ask for something narrower.", maxOutput, len(text))
-		text = strings.ToValidUTF8(text[:strings.LastIndexByte(text[:maxOutput], '\n')+1], "")
+		text = strings.ToValidUTF8(text[:maxOutput], "")
 	}
 	s.mu.Lock()
 	sweep := s.saved%sweepEvery == 0

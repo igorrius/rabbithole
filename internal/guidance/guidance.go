@@ -277,7 +277,9 @@ func (s *Service) run(ctx context.Context, q Question, set Settings, on func(gui
 	}
 	a, err := set.Runner.Run(ctx, set.Access, r, func(e guide.Event) {
 		silent.Reset(s.silence)
-		on(e)
+		if e.Kind != guide.EventAlive {
+			on(e)
+		}
 	})
 	if err != nil && errors.Is(context.Cause(ctx), ErrTimeout) {
 		return "", ErrTimeout

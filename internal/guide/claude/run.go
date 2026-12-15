@@ -147,6 +147,8 @@ func readStream(r io.Reader, on func(guide.Event)) (*streamLine, error) {
 				on(guide.Event{Kind: guide.EventTool, Tool: strings.TrimPrefix(l.Event.ContentBlock.Name, toolPrefix)})
 			case l.Type == "stream_event" && l.Event.Type == "content_block_delta" && l.Event.Delta.Type == "text_delta":
 				on(guide.Event{Kind: guide.EventText, Text: l.Event.Delta.Text})
+			default:
+				on(guide.Event{Kind: guide.EventAlive})
 			}
 		}
 		if errors.Is(err, io.EOF) {

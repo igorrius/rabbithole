@@ -15,6 +15,11 @@ describe("apply", () => {
   it("keeps what has arrived when it fails", () => {
     expect(run({ kind: "text", text: "half" }, { kind: "error", problem: "failed", text: "boom" })).toMatchObject({ state: "error", text: "half", problem: "failed", detail: "boom" });
   });
+  it("takes the hints with the finished answer", () => {
+    const hint = { id: "1", path: "a.go", line: 1, hunkId: "h", kind: "risk" as const, text: "x" };
+    expect(run({ kind: "done", text: "a", hints: [hint] }).hints).toEqual([hint]);
+    expect(run({ kind: "done", text: "a" }).hints).toEqual([]);
+  });
   it("knows that nothing is cached", () => {
     expect(run({ kind: "none" }).state).toBe("idle");
   });

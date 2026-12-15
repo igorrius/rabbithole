@@ -223,8 +223,20 @@ export interface GuideQuestion {
   cachedOnly?: boolean;
 }
 
+/** A place in the change the guide asks to look at. */
+export interface Hint {
+  id: string;
+  path: string;
+  /** On the new side. */
+  line: number;
+  hunkId: string;
+  kind: "risk" | "question";
+  text: string;
+}
+
 export interface GuideEvent {
   kind: "text" | "tool" | "done" | "none" | "error";
+  hints?: Hint[];
   text?: string;
   tool?: string;
   problem?: string;

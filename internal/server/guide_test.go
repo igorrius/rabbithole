@@ -19,7 +19,8 @@ type answering struct {
 	stubProvider
 	err   error
 	hold  bool
-	tools *int // status code of the MCP server for the given token
+	more  string // after the answer
+	tools *int   // status code of the MCP server for the given token
 }
 
 func (p answering) Run(ctx context.Context, a guide.Access, r guide.Request, on func(guide.Event)) (guide.Answer, error) {
@@ -40,8 +41,8 @@ func (p answering) Run(ctx context.Context, a guide.Access, r guide.Request, on 
 		*p.tools = res.StatusCode
 		_ = res.Body.Close()
 	}
-	on(guide.Event{Kind: guide.EventText, Text: "зміна"})
-	return guide.Answer{Text: "Це зміна"}, nil
+	on(guide.Event{Kind: guide.EventText, Text: "зміна" + p.more})
+	return guide.Answer{Text: "Це зміна" + p.more}, nil
 }
 
 func guideFixture(t *testing.T, p answering, model string) (*fixture, *httptest.Server, *int) {
@@ -190,6 +191,22 @@ func TestGuideFile(t *testing.T) {
 		}
 		if (got == nil) != (want == "") || got != nil && *got != want {
 			t.Errorf("%q → %v, want %q", asked, got, want)
+		}
+	}
+}
+
+func TestOverviewBringsHints(t *testing.T) {
+	f, ts, _ := guideFixture(t, answering{more: "\n---hints---\n[{\"path\":\"a.go\",\"line\":3,\"kind\":\"risk\",\"text\":\"check\"}]"}, "opus")
+	for _, body := range []string{`{"kind": "overview"}`, `{"kind": "overview", "cachedOnly": true}`} {
+		_, ev := ask(t, f, ts, body)
+		last := ev[len(ev)-1]
+		if last.Text != "Це зміна" || len(last.Hints) != 1 || last.Hints[0].Line != 3 || last.Hints[0].HunkID == "" {
+			t.Errorf("%s: %+v", body, last)
+		}
+		for _, e := range ev {
+			if strings.Contains(e.Text, "hints") {
+				t.Errorf("the reviewer sees %q", e.Text)
+			}
 		}
 	}
 }
