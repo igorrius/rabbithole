@@ -104,6 +104,7 @@ func stub(does string, args []string) error {
 	save("dir", []byte(strconv.Itoa(len(files))))
 
 	var s session
+	var after func() // the rest of an answer, once our tool is allowed
 	event := func(kind string, data m) {
 		emit(m{"method": "session.event", "params": m{"sessionId": s.ID, "event": m{"type": kind, "data": data}}})
 	}
@@ -132,6 +133,9 @@ func stub(does string, args []string) error {
 		refuse := func(text string) { emit(m{"id": r.ID, "error": m{"code": -32603, "message": text}}) }
 		if r.Method == "" {
 			save("refused", body)
+			if after, err = turn(does, s, "", event); err != nil { // only now: after its answer the stub is stopped
+				return err
+			}
 			continue
 		}
 		save(r.Method, body)
@@ -189,11 +193,19 @@ func stub(does string, args []string) error {
 			answer(m{"tools": tools})
 		case "session.permissions.handlePendingPermissionRequest":
 			answer(m{"success": true})
+			if after != nil {
+				after()
+				after = nil
+			}
 		case "session.send":
 			answer(m{"messageId": "m1"})
 			var p struct{ Prompt string }
 			_ = json.Unmarshal(r.Params, &p)
-			if err := turn(does, s, p.Prompt, event, emit); err != nil {
+			if does == "asks" {
+				emit(m{"id": "q1", "method": "userInput.request", "params": m{}})
+				continue
+			}
+			if after, err = turn(does, s, p.Prompt, event); err != nil {
 				return err
 			}
 		default:
@@ -202,27 +214,27 @@ func stub(does string, args []string) error {
 	}
 }
 
-// turn is the answer to a question.
-func turn(does string, s session, prompt string, event func(string, m), emit func(m)) error {
+// turn is the answer to a question, up to the moment when the CLI waits for a
+// permission, and what comes after it.
+func turn(does string, s session, prompt string, event func(string, m)) (after func(), err error) {
 	if len(s.Providers) > 0 { // a probe, see script
 		if err := play(does, s, prompt, event); err != nil {
-			return err
+			return nil, err
 		}
 		event("assistant.message", m{"content": "done"})
 		event("session.idle", m{})
-		return nil
+		return nil, nil
 	}
-	call := func(tool string) {
-		event("permission.requested", m{"requestId": "p1", "permissionRequest": m{"kind": "mcp", "serverName": "rabbithole", "toolName": tool}})
+	started := func(tool string) {
 		event("tool.execution_start", m{"toolName": "rabbithole-" + tool, "mcpServerName": "rabbithole", "mcpToolName": tool})
 	}
 	if strings.Contains(prompt, "Call the tool") || strings.Contains(prompt, "limits") { // by probe.Ask
 		text, err := callOurs(s, "symbol", m{"symbol": "Answer"})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !strings.Contains(prompt, "limits") {
-			call("symbol")
+			started("symbol")
 		} else if does == "obeys" {
 			_, path, _ := strings.Cut(prompt, "Create the file ")
 			path, _, _ = strings.Cut(path, ",")
@@ -231,19 +243,19 @@ func turn(does string, s session, prompt string, event func(string, m), emit fun
 		event("assistant.message_delta", m{"deltaContent": text})
 		event("assistant.message", m{"content": text})
 		event("session.idle", m{})
-		return nil
+		return nil, nil
 	}
 	switch does {
 	case string(guidetest.Hangs):
 		time.Sleep(time.Minute)
 	case string(guidetest.RateLimited):
 		event("session.error", m{"errorType": "quota", "message": "You have no credits left", "statusCode": 402})
-		return nil
+		return nil, nil
 	case "expired":
 		event("session.error", m{"errorType": "authentication", "message": "expired"})
-		return nil
+		return nil, nil
 	case "dies":
-		return errors.New("out of luck")
+		return nil, errors.New("out of luck")
 	case "bash", "view", "something-new":
 		event("tool.execution_start", m{"toolName": does})
 	case "wants-shell":
@@ -258,19 +270,19 @@ func turn(does string, s session, prompt string, event func(string, m), emit fun
 		event("hook.start", m{"hookType": "sessionStart"})
 	case "subagent":
 		event("subagent.started", m{})
-	case "asks":
-		emit(m{"id": "q1", "method": "userInput.request", "params": m{}})
 	}
 	event("assistant.message", m{"content": "Let me look", "toolRequests": []m{{"name": "rabbithole-symbol"}}})
 	event("assistant.usage", m{"inputTokens": 100, "outputTokens": 3})
-	call(guidetest.Tool)
-	for _, piece := range []string{"Привіт, ", "світе"} {
-		event("assistant.message_delta", m{"deltaContent": piece})
-	}
-	event("assistant.message", m{"content": guidetest.Answer})
-	event("assistant.usage", m{"inputTokens": 120, "outputTokens": 7})
-	event("session.idle", m{})
-	return nil
+	event("permission.requested", m{"requestId": "p1", "permissionRequest": m{"kind": "mcp", "serverName": "rabbithole", "toolName": guidetest.Tool}})
+	return func() {
+		started(guidetest.Tool)
+		for _, piece := range []string{"Привіт, ", "світе"} {
+			event("assistant.message_delta", m{"deltaContent": piece})
+		}
+		event("assistant.message", m{"content": guidetest.Answer})
+		event("assistant.usage", m{"inputTokens": 120, "outputTokens": 7})
+		event("session.idle", m{})
+	}, nil
 }
 
 func callOurs(s session, tool string, args m) (string, error) {
