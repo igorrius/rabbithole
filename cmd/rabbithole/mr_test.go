@@ -32,7 +32,7 @@ type codeServer struct {
 	remote, clone, head string
 	opts                mrOptions
 	link                string
-	svc                 *service
+	svc                 *codeHost
 }
 
 func newGitLab(t *testing.T) *codeServer {

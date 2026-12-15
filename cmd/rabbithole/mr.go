@@ -37,8 +37,8 @@ type client interface {
 	User(ctx context.Context) (string, error)
 }
 
-// service is GitLab or GitHub.
-type service struct {
+// codeHost is GitLab or GitHub.
+type codeHost struct {
 	name    string
 	id      string // in commands and keys of tokens
 	request string // what it calls a request
@@ -49,8 +49,8 @@ type service struct {
 	token func(site string) string
 }
 
-func gitLab() *service {
-	return &service{
+func gitLab() *codeHost {
+	return &codeHost{
 		name: "GitLab", id: "gitlab", request: "merge request",
 		client: func(site, token string) client { return gitlab.Client{Site: site, Token: token} },
 		token: func(site string) string {
@@ -59,8 +59,8 @@ func gitLab() *service {
 	}
 }
 
-func gitHub() *service {
-	return &service{
+func gitHub() *codeHost {
+	return &codeHost{
 		name: "GitHub", id: "github", request: "pull request",
 		client: func(site, token string) client { return github.NewClient(site, token) },
 		signIn: ghToken,
@@ -86,7 +86,7 @@ func ghToken(ctx context.Context, site string) string {
 }
 
 // parseLink tells whose link it is.
-func parseLink(link string) (request, *service, error) {
+func parseLink(link string) (request, *codeHost, error) {
 	if mr, err := gitlab.ParseLink(link); err == nil {
 		return mr, gitLab(), nil
 	}
@@ -101,7 +101,7 @@ type mergeRequest struct {
 	git    *gitx.Runner
 	remote string
 	mr     request
-	svc    *service
+	svc    *codeHost
 	// task is the title and the description, if the service has told them.
 	task  string
 	rg    gitx.Range
@@ -127,7 +127,7 @@ type mrOptions struct {
 }
 
 // openMergeRequest finds the clone of a merge request and gets its commits.
-func openMergeRequest(ctx context.Context, mr request, svc *service, o mrOptions) (*mergeRequest, error) {
+func openMergeRequest(ctx context.Context, mr request, svc *codeHost, o mrOptions) (*mergeRequest, error) {
 	var err error
 	m := &mergeRequest{mr: mr, svc: svc, about: gitx.About{Name: mr.Name(), Link: mr.Link()}}
 	if m.git, m.remote, err = findClone(ctx, mr, o); err != nil {
@@ -268,10 +268,10 @@ func remoteOf(ctx context.Context, g *gitx.Runner, mr request, worst forge.Match
 }
 
 // secret is the key of a token; each site has its own.
-func (s *service) secret(site string) string { return s.id + ":" + site }
+func (s *codeHost) secret(site string) string { return s.id + ":" + site }
 
 // initService asks for a token to read requests and saves it if it works.
-func initService(ctx context.Context, dir, address string, ask *prompt, svc *service) error {
+func initService(ctx context.Context, dir, address string, ask *prompt, svc *codeHost) error {
 	site, err := forge.ParseSite(svc.name, address)
 	if err != nil {
 		return err

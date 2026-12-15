@@ -50,7 +50,7 @@ func runInit(args []string) error {
 		}
 		return err
 	}
-	var svc *service
+	var svc *codeHost
 	address := fs.Arg(1)
 	switch {
 	case fs.NArg() == 2 && fs.Arg(0) == "gitlab":
