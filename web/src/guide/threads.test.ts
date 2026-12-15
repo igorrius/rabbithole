@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CodeSymbol } from "../types";
-import { answered, asked, explained, moduleThread, pending, question, questionOf, restoreThreads, sorted, splitThreads, type Thread } from "./threads";
+import { threadGist, answered, asked, explained, moduleThread, pending, question, questionOf, restoreThreads, sorted, splitThreads, type Thread } from "./threads";
 
 const sym = { id: "m/a.F", name: "F", pkg: "m/a", kind: "func", signature: "", loc: { path: "a/a.go", line: 5, col: 1 } } as CodeSymbol;
 const at = { id: "1", head: "h1", now: 10 };
@@ -44,5 +44,30 @@ describe("threads", () => {
   it("skip saved data that is broken or newer", () => {
     expect(restoreThreads([q, { ...q, v: 2 }, null, { v: 1, id: 5 }, { ...q, messages: [{}] }])).toEqual([q]);
     expect(restoreThreads("x")).toEqual([]);
+  });
+});
+
+describe("threadGist", () => {
+  const t = (more: Partial<Thread>): Thread => ({ v: 1, id: "t", kind: "question", title: "What does it do?", head: "h", messages: [], read: true, closed: true, updatedAt: 0, ...more });
+  const talk = (text: string) => ({ messages: [{ role: "user" as const, text: "What does it do?" }, { role: "guide" as const, text }, { role: "user" as const, text: "And?" }, { role: "guide" as const, text: "Later." }] });
+
+  it("shows the code the question was about", () => {
+    expect(threadGist(t({ fragment: { text: "svc.Check(ctx)" }, symbol: "m/app/guardrail.accessControl" })).code).toBe("svc.Check(ctx)");
+    expect(threadGist(t({ fragment: { text: "if x {\n\treturn\n}" } })).code).toBe("if x { …");
+  });
+  it("falls back to the function it was asked from", () => {
+    expect(threadGist(t({ symbol: "m/app/guardrail.accessControl" })).code).toBe("guardrail.accessControl");
+    expect(threadGist(t({ symbol: "m/app/order.(Service).Place" })).code).toBe("order.Service.Place");
+    expect(threadGist(t({})).code).toBe("");
+  });
+  it("does not repeat a title that is the symbol already", () => {
+    expect(threadGist(t({ kind: "explain", title: "guardrail.accessControl", symbol: "m/guardrail.accessControl" })).code).toBe("");
+  });
+  it("shows how the first answer begins, as plain text", () => {
+    expect(threadGist(t(talk("## Short\n\n**It** checks `roles` of [the user](a.go:3).\n\nMore."))).answer).toBe("It checks roles of the user.");
+    expect(threadGist(t(talk("- first point\n- second"))).answer).toBe("first point");
+    expect(threadGist(t(talk("```go\nx()\n```\nCalls x."))).answer).toBe("Calls x.");
+    expect(threadGist(t(talk("## Only a heading"))).answer).toBe("Only a heading");
+    expect(threadGist(t({})).answer).toBe("");
   });
 });
