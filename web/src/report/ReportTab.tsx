@@ -1,125 +1,170 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { advice } from "../guide/answer";
+import { copyWidth, copyWidthCookie, DEFAULT_COPY, parseCopyWidth } from "../layout/sizes";
+import { Splitter } from "../layout/Splitter";
+import { PathText } from "../nav/PathText";
 import { plainLanguage } from "../settings/settings";
 import type { Comment, ReportTranslation } from "../types";
+import { gitlabText, inReport } from "./gitlab";
 
 interface Props {
   api: Api;
   comments: Comment[];
   fileName: string;
+  /** Whether the guide can translate; without it only what is translated already is offered. */
+  canTranslate: boolean;
+  /** Show the comments as they were written and not in the language of the report. */
+  asWritten: boolean;
+  onAsWritten: (on: boolean) => void;
 }
 
-/** GitLab-ready text for one comment. */
-export function gitlabText(c: Comment): string {
-  return `**${c.kind}** \`${c.path}:${c.line}\`\n\n${c.body.trim()}\n`;
-}
-
-async function copy(text: string) {
+async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
     const ta = document.createElement("textarea");
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
+    const ok = document.execCommand("copy");
     ta.remove();
+    return ok;
   }
 }
 
-export function ReportTab({ api, comments, fileName }: Props) {
+const count = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
+
+export function ReportTab({ api, comments, fileName, canTranslate, asWritten, onAsWritten }: Props) {
   const [original, setOriginal] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [translation, setTranslation] = useState<ReportTranslation | null>(null);
-  const [translated, setTranslated] = useState(false); // which tab is open
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
   useEffect(() => {
     api.reportMd().then(setOriginal).catch((e) => setOriginal(`Failed to load report: ${e.message ?? e}`));
   }, [api, comments]);
 
-  /** Only with ask the model gets to work. */
+  /** Only with ask the model gets to work. Resolves with null if something newer has started. */
   const load = useCallback(
-    async (ask: boolean) => {
+    async (ask: boolean): Promise<ReportTranslation | null> => {
       const n = ++latest.current;
       setBusy(ask);
       const t = await api.reportTranslation(ask).catch((e) => ({ problem: "failed", detail: String(e.message ?? e) }));
-      if (n !== latest.current) return;
+      if (n !== latest.current) return null;
       setBusy(false);
       setTranslation((old) => ("markdown" in t ? t : old && { ...old, ...t }));
+      return "markdown" in t ? t : null;
     },
     [api],
   );
   useEffect(() => void load(false), [load, comments]); // what is translated already is free
 
-  const language = translation?.language ? plainLanguage(translation.language) : "";
-  const shown = translated && translation && language ? translation : null;
+  const list = inReport(comments);
+  const language = translation?.language && list.length > 0 && (canTranslate || translation.missing === 0) ? plainLanguage(translation.language) : "";
+  const shown = !asWritten && translation && language ? translation : null;
+  const missing = shown?.missing ?? 0;
   const md = shown ? shown.markdown : original;
-  const bodyOf = (c: Comment) => shown?.bodies[c.id] ?? c.body;
-  const open = () => {
-    setTranslated(true);
-    if (translation?.missing) void load(true);
-  };
   const help = shown?.problem ? advice(shown.problem, shown.detail ?? "") : null;
 
-  const flash = (id: string) => {
-    setCopied(id);
-    setTimeout(() => setCopied((c) => (c === id ? null : c)), 1200);
+  /** Nothing leaves in the wrong language: what is not translated yet is translated first. */
+  const take = async (use: (t: ReportTranslation | null) => unknown) => {
+    const t = missing > 0 ? await load(true) : shown;
+    if (missing > 0 && (!t || t.missing > 0)) return; // the note says why
+    await use(t);
   };
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = shown ? fileName.replace(/\.md$/, `.${shown.language}.md`) : fileName;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const copyAs = (id: string, text: (t: ReportTranslation | null) => string) =>
+    take(async (t) => {
+      if (!(await copy(text(t)))) return;
+      setCopied(id);
+      setTimeout(() => setCopied((c) => (c === id ? null : c)), 1500);
+    });
+  const download = () =>
+    take((t) => {
+      const url = URL.createObjectURL(new Blob([t ? t.markdown : original], { type: "text/markdown" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = t ? fileName.replace(/\.md$/, `.${t.language}.md`) : fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  const first = missing > 0 ? "Translate and " : "";
+  const label = (id: string, text: string) => (copied === id ? "✓ Copied" : first ? first + text.toLowerCase() : text);
+
+  const body = useRef<HTMLDivElement>(null);
+  const items = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(() => parseCopyWidth(document.cookie));
+  useEffect(() => {
+    const t = setTimeout(() => (document.cookie = copyWidthCookie(width)), 200);
+    return () => clearTimeout(t);
+  }, [width]);
 
   return (
     <div className="report">
       <div className="report-tools">
-        {language && comments.length > 0 && (
-          <span className="report-languages" role="tablist">
-            <button role="tab" aria-selected={!shown} onClick={() => setTranslated(false)}>
-              As written
-            </button>
-            <button role="tab" aria-selected={!!shown} onClick={open} title={translation?.missing ? "The guide translates the comments when you open this" : undefined}>
+        {language && (
+          <span className="segments" role="tablist" aria-label="Language of the report">
+            <button role="tab" aria-selected={!!shown} onClick={() => onAsWritten(false)}>
               {language}
+            </button>
+            <button role="tab" aria-selected={!shown} onClick={() => onAsWritten(true)}>
+              As written
             </button>
           </span>
         )}
-        <button onClick={() => copy(md).then(() => flash("all"))}>{copied === "all" ? "Copied ✓" : "Copy all"}</button>
-        <button onClick={download}>Download .md</button>
+        <span className="report-actions">
+          <button disabled={busy} onClick={() => void copyAs("all", (t) => (t ? t.markdown : original))}>
+            {label("all", "Copy report")}
+          </button>
+          <button disabled={busy} onClick={() => void download()} title="Save as a Markdown file">
+            Download
+          </button>
+        </span>
       </div>
-      {shown && (busy || shown.missing > 0) && (
+      {shown && (busy || missing > 0) && (
         <div className="report-note" role="status">
-          {busy ? (
-            `Translating ${shown.missing} ${shown.missing === 1 ? "comment" : "comments"}…`
-          ) : (
-            <>
-              {help && `${help.text}${help.command ? ` ${help.command}` : ""} `}
-              {`${shown.missing} ${shown.missing === 1 ? "comment is" : "comments are"} not translated yet. `}
-              <button onClick={() => void load(true)}>Translate</button>
-            </>
-          )}
+          <span>
+            {busy
+              ? `Translating ${count(missing)} to ${language}…`
+              : `${help ? `${[help.text, help.command].filter(Boolean).join(" ")} ` : ""}${count(missing)} not translated to ${language} yet.`}
+          </span>
+          {!busy && <button onClick={() => void load(true)}>Translate</button>}
         </div>
       )}
-      <div className="report-body">
+      <div className="report-body" ref={body}>
         <pre className="report-md">{md}</pre>
-        {comments.length > 0 && (
-          <div className="report-items">
-            <div className="panel-title">Copy for GitLab</div>
-            {comments.map((c) => (
-              <div key={c.id} className="report-item">
-                <span className={`kind-badge kind-${c.kind}`}>{c.kind}</span>
-                <span className="cp-line">{c.path}:{c.line}</span>
-                <button onClick={() => copy(gitlabText({ ...c, body: bodyOf(c) })).then(() => flash(String(c.id)))}>
-                  {copied === String(c.id) ? "Copied ✓" : "Copy"}
-                </button>
+        {list.length > 0 && (
+          <>
+            <Splitter
+              axis="x"
+              after
+              className="report-edge"
+              label="Resize the list for GitLab"
+              measure={() => items.current!.offsetWidth}
+              onResize={(px) => setWidth(copyWidth(px, body.current!.clientWidth))}
+              onReset={() => setWidth(undefined)}
+            />
+            <div className="report-items" ref={items} style={{ flexBasis: width ?? DEFAULT_COPY }}>
+              <div className="panel-title">
+                Copy for GitLab{language && (shown ? ` in ${language}` : " as written")}
               </div>
-            ))}
-          </div>
+              {list.map((c) => {
+                const text = shown?.bodies[c.id] ?? c.body;
+                const id = String(c.id);
+                return (
+                  <div key={c.id} className="report-item">
+                    <span className={`kind-badge kind-${c.kind}`}>{c.kind}</span>
+                    <PathText path={`${c.path}:${c.line}`} />
+                    <button disabled={busy} title={first ? "Translate and copy" : `Copy${shown ? ` in ${language}` : ""}`} onClick={() => void copyAs(id, (t) => gitlabText(c, t?.bodies[c.id] ?? c.body))}>
+                      {copied === id ? "✓ Copied" : "Copy"}
+                    </button>
+                    <span className="report-text">{text.split("\n")[0]}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
     </div>

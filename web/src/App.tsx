@@ -68,6 +68,7 @@ export function App() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [overviewClosed, setOverviewClosed] = useState(false);
   const [bottom, setBottom] = useState<"comments" | "report">("comments");
+  const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [help, setHelp] = useState(false);
@@ -717,7 +718,7 @@ export function App() {
                   onSettle={(c, settled) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail)}
                 />
               ) : (
-                <ReportTab api={api} comments={comments} fileName={reportName} />
+                <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} />
               )}
             </div>
           </>
