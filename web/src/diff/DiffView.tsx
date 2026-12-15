@@ -5,6 +5,7 @@ import {
   type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
+import { commentHover } from "./commentHover";
 import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
 import { standardKeymap } from "@codemirror/commands";
@@ -181,6 +182,7 @@ export function DiffView(props: DiffViewProps) {
           lineClasses(getDoc, () => live.current.reviewed),
           path.endsWith(".go") ? go() : [],
           syntaxHighlighting(ideHighlight),
+          commentHover,
           EditorView.lineWrapping,
           ...live.current.extensions.map((f) => f(getDoc)),
           keymap.of(standardKeymap),

@@ -83,6 +83,21 @@ test("test files have a background of their own", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("orders/model.go");
+  await page.keyboard.press("Enter");
+  const comment = page.locator(".cm-line .tok-comment").first();
+  const color = () => comment.evaluate((e) => getComputedStyle(e).color);
+  await page.mouse.move(5, 5);
+  await expect(comment).toContainText("Order is what a customer buys");
+  const quiet = await color();
+  await comment.hover();
+  await expect.poll(color).not.toBe(quiet);
+  await page.mouse.move(5, 5);
+  await expect.poll(color).toBe(quiet);
+});
+
 test("any file of the project can be opened", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("runner");
