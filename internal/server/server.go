@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 
+	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -27,6 +29,9 @@ type Deps struct {
 	Res    gitx.Resolved
 	Store  *store.Store
 	Assets fs.FS
+	// Analyzer is optional; without it the review has no routes and navigation.
+	Analyzer analyzer.Analyzer
+	Source   analyzer.Source
 }
 
 // Server serves one review.
@@ -36,6 +41,9 @@ type Server struct {
 	files  []diffparse.FileDiff
 	byPath map[string]int
 	key    store.ReviewKey
+
+	an        *analysis
+	analyzing sync.WaitGroup
 }
 
 // New computes the diff once and prepares the server.
@@ -53,7 +61,7 @@ func New(d Deps) (*Server, error) {
 		return nil, fmt.Errorf("token: %w", err)
 	}
 	s := &Server{
-		d: d, token: hex.EncodeToString(buf), files: files, byPath: map[string]int{},
+		d: d, token: hex.EncodeToString(buf), files: files, byPath: map[string]int{}, an: newAnalysis(),
 		key: store.ReviewKey{BaseRef: d.Res.BaseRef, HeadRef: d.Res.HeadRef},
 	}
 	for i, f := range files {
@@ -79,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/reviewed/{hunk}", s.handleSetReviewed(true))
 	api.HandleFunc("DELETE /api/reviewed/{hunk}", s.handleSetReviewed(false))
 	api.HandleFunc("GET /api/report.md", s.handleReport)
+	s.analysisRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", s.requireToken(api))

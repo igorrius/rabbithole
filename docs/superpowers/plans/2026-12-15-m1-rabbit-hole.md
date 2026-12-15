@@ -283,14 +283,14 @@ Algorithm: walk callers up from every changed symbol, stopping at entry points, 
 
 The last five return 409 while the state is not `ready`.
 
-- [ ] **Step 1: Failing tests** with a fake analyzer:
+- [x] **Step 1: Failing tests** with a fake analyzer:
   - `TestReviewAvailableWhileAnalyzing`: analyzer blocks → `/api/review` and `/api/diff` answer 200, `/api/routes` 409.
   - `TestAnalysisFailureKeepsReviewWorking`: `Load` returns an error, and separately panics → state `failed` with the message, `/api/review` 200.
   - `TestEventsStream`: running → ready received; stream closes on context cancel.
   - `TestContextEndpoint`, `TestBlockEndpoint`, `TestDefinitionEndpoint`, `TestReferencesEndpoint`: shapes above.
   - `TestAnalysisRequiresToken`: every new endpoint → 401 without a token.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `go test -race ./internal/server/...` → PASS.
-- [ ] **Step 5: Commit** `feat(server): background analysis and navigation API`
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `go test -race ./internal/server/...` → PASS.
+- [x] **Step 5: Commit** `feat(server): background analysis and navigation API`
 
 ---
 
