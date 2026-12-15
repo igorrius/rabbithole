@@ -7,6 +7,8 @@ on:
   schedule:
     # Weekly run so new advisories surface even when the code does not change.
     - cron: "17 6 * * 1"
+  # Runs everything, also on a commit that changed only documentation (needed to release one).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,8 +20,46 @@ concurrency:
 # setup-go saves one cache per cache-dependency-path hash and never updates it, so jobs that
 # compile different things (-race, plain, govulncheck) list different files to get separate caches.
 jobs:
+  # When only documentation changed, the jobs below are skipped, and GitHub counts a skipped job as a
+  # passed required check. Not "paths-ignore": then the checks would never report and block the merge.
+  # Only what no build or test reads belongs in the list; internal/modules/guide.md is compiled in.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            git fetch --no-tags --depth=1 origin "$BEFORE"
+            base="$BEFORE"
+          else
+            base=HEAD^1 # HEAD is the merge of the pull request into its base
+          fi
+          # --no-renames: code moved into docs/ must show up as code that is gone.
+          files="$(git diff --name-only --no-renames "$base" HEAD)"
+          echo "$files"
+          docs='^(docs/.*|[^/]+\.md|LICENSE|NOTICE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
+          if [ -n "$files" ] && ! grep -qvE "$docs" <<<"$files"; then
+            echo "docs_only=true" >>"$GITHUB_OUTPUT"
+            echo "Only documentation changed, the other jobs are skipped." >>"$GITHUB_STEP_SUMMARY"
+          fi
+
   go:
     name: Go
+    needs: changes
+    # !cancelled(): if "changes" itself fails, run everything instead of skipping it.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,6 +83,8 @@ jobs:
 
   web:
     name: Web and build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -80,6 +122,8 @@ jobs:
 
   govulncheck:
     name: govulncheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -96,6 +140,8 @@ jobs:
 
   npm-audit:
     name: npm audit
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -111,6 +157,8 @@ jobs:
   # Advisory for now: not a required check until the existing findings are fixed.
   lint:
     name: golangci-lint (advisory)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

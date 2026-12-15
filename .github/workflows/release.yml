@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   # CI has already tested this commit on main, so wait for that result instead of testing again.
+  # A commit that changed only documentation was not tested: CI must first be started on it by hand.
   verify:
     name: Commit is on main and passed CI
     runs-on: ubuntu-latest
@@ -29,11 +30,15 @@ jobs:
           for check in "Go" "Web and build" "govulncheck" "npm audit"; do
             while :; do
               result="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
-                -f check_name="$check" -f filter=latest --jq '.check_runs[0].conclusion // "pending"')"
+                -f check_name="$check" -f filter=latest \
+                --jq '([.check_runs[] | select(.conclusion != "skipped")][0] // .check_runs[0]).conclusion // "pending"')"
               [ "$result" = pending ] || break
               sleep 10
             done
             echo "$check: $result"
+            if [ "$result" = skipped ]; then
+              echo "::error::Only documentation changed in this commit, so CI skipped its tests. Run CI on main by hand (gh workflow run ci.yml --ref main), then rerun this job."
+            fi
             [ "$result" = success ] || exit 1
           done
 
