@@ -294,19 +294,17 @@ export function App() {
             )}
           </>
         }
-        left={
-          <>
-            <RouteTree
-              analysis={analysis}
-              tree={tree}
-              hasGoFiles={review.files.some((f) => f.path.endsWith(".go"))}
-              reviewed={reviewed}
-              onDive={openRoute}
-              onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
-            />
-            <FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} />
-          </>
+        routes={
+          <RouteTree
+            analysis={analysis}
+            tree={tree}
+            hasGoFiles={review.files.some((f) => f.path.endsWith(".go"))}
+            reviewed={reviewed}
+            onDive={openRoute}
+            onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
+          />
         }
+        files={<FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} />}
         center={
           <>
             <div className="tabs">

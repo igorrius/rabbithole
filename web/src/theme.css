@@ -57,17 +57,26 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 
 .ide {
   display: grid; height: 100%;
-  grid-template-columns: 280px 1fr 320px;
+  grid-template-columns: var(--left) 1fr 320px;
   grid-template-rows: 32px 1fr 220px;
   grid-template-areas: "h h h" "l c r" "l b r";
 }
 .ide-header { grid-area: h; display: flex; gap: 12px; align-items: center; padding: 0 10px; background: var(--bg2); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
-.ide-left { grid-area: l; display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border-right: 1px solid var(--border); }
+.ide-left { grid-area: l; position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border-right: 1px solid var(--border); }
 .ide-center { grid-area: c; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ide-right { grid-area: r; overflow: auto; background: var(--bg2); border-left: 1px solid var(--border); }
 .ide-bottom { grid-area: b; overflow: auto; border-top: 1px solid var(--border); background: var(--bg2); display: flex; flex-direction: column; }
 
-.route-tree { flex: 0 1 auto; max-height: 65%; min-height: 80px; overflow: auto; outline: none; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.ide-routes { flex: 0 1 auto; max-height: 65%; min-height: 80px; display: flex; flex-direction: column; }
+.splitter { position: relative; z-index: 5; outline: none; touch-action: none; user-select: none; }
+.splitter-y { flex: none; height: 1px; background: var(--border); cursor: row-resize; }
+.splitter-x { position: absolute; top: 0; bottom: 0; right: -1px; width: 1px; cursor: col-resize; }
+/* The line is thin, the area to grab is not. */
+.splitter::before { content: ""; position: absolute; }
+.splitter-y::before { inset: -3px 0; }
+.splitter-x::before { inset: 0 -4px 0 -2px; }
+.splitter:hover::before, .splitter:active::before, .splitter:focus-visible::before { background: var(--accent); opacity: 0.6; }
+.route-tree { flex: 0 1 auto; min-height: 0; overflow: auto; outline: none; padding-bottom: 6px; }
 .file-tree { flex: 1 1 0; min-height: 120px; overflow: auto; }
 .route-row .fname { color: var(--fg2); }
 .route-row.changed .fname, .route-row.entry .fname { color: var(--fg); }

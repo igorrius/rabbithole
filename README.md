@@ -68,6 +68,8 @@ Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `-
 
 The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. The path you took stays above the editor.
 
+Drag the border between Routes and Changed files, or the right edge of the panel, to resize them; double-click a border to reset it. The sizes are kept for the next run.
+
 The analysis runs in the background; the diff is usable right away. The first run on a repository compiles its dependencies and can take a minute, later ones take seconds. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded with your own Go settings, as `go build` would do.
 
 Code behind a custom build tag is left out, as in a plain `go build`, so its changes show up as `no route`. Pass the tag the usual way: `GOFLAGS=-tags=mytag rabbithole …`.
