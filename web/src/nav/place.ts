@@ -13,6 +13,8 @@ export interface Place {
   bottom: "comments" | "report";
   /** IDs of hints the reviewer has dealt with. */
   dismissed?: string[];
+  /** The overview of the guide is collapsed. */
+  overviewClosed?: boolean;
 }
 
 const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");

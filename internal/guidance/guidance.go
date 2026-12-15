@@ -315,7 +315,7 @@ func (q Question) Validate() error {
 // key covers everything an answer depends on.
 func (s *Service) key(q Question, set Settings) string {
 	analyzed := s.d.Tools.Analysis() != nil // before that the guide knows much less
-	b, err := json.Marshal([]any{promptVersion, analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
+	b, err := json.Marshal([]any{promptVersion[q.Kind], analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
 	if err != nil {
 		panic(err) // strings always marshal
 	}

@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 
@@ -228,13 +227,8 @@ func (s *Server) handlePlace(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetPlace(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPlace))
-	if err != nil {
-		code := http.StatusBadRequest
-		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
-			code = http.StatusRequestEntityTooLarge
-		}
-		http.Error(w, err.Error(), code)
+	body, ok := readBody(w, r, maxPlace)
+	if !ok {
 		return
 	}
 	if err := s.d.Store.SetPlace(r.Context(), s.key, body); err != nil {

@@ -3,11 +3,15 @@ import type { Api } from "../api";
 import { keysOf } from "../keys";
 import { baseName, symbolLabel } from "../nav/symbols";
 import { SettingsPanel } from "../settings/SettingsPanel";
-import type { CodeSymbol, GuideMessage, Hint } from "../types";
-import { advice, lookingUp, type Answer } from "./answer";
+import type { CodeSymbol, Hint } from "../types";
+import { AnswerView } from "./AnswerView";
+import { Composer } from "./Composer";
 import type { CodeLinks, Near } from "./names";
-import { Rendered, Short } from "./Rendered";
+import { Short } from "./Rendered";
+import { ThreadCard } from "./ThreadCard";
+import { asked, explained, question, splitThreads, type Thread } from "./threads";
 import { useAnswer } from "./useAnswer";
+import { useThreads } from "./useThreads";
 
 export interface GuideCommands {
   explain: () => void;
@@ -18,12 +22,16 @@ interface Props {
   api: Api;
   /** False while the code analysis runs: the guide would know too little. */
   ready: boolean;
+  /** The commit under review. */
+  head: string;
   /** The declaration around the cursor. */
   symbol: CodeSymbol | null;
   trail: string[];
   place: { path: string; line: number } | null;
   onOpen: (path: string, line: number) => void;
   links: CodeLinks;
+  showOverview: boolean;
+  onShowOverview: (on: boolean) => void;
   /** Reports the hints that come with the overview. */
   onHints: (h: Hint[]) => void;
   /** Those the reviewer has not dealt with yet. */
@@ -31,23 +39,16 @@ interface Props {
   commands: React.RefObject<GuideCommands | null>;
 }
 
-/** A message and what the cursor was at when it was asked. */
-type Said = GuideMessage & { near: Near };
-
 const change: Near = {};
 
-/** The right panel: the change as a whole, the code at the cursor, a conversation. */
-export function GuidePanel({ api, ready, symbol, trail, place, onOpen, links, onHints, hints, commands }: Props) {
+/** The right panel: the change as a whole, conversations, the archive of read ones. */
+export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onHints, hints, commands }: Props) {
   const overview = useAnswer(api);
-  const explained = useAnswer(api);
-  const chat = useAnswer(api);
-  const [messages, setMessages] = useState<Said[]>([]);
-  const [draft, setDraft] = useState("");
+  const { threads, live, save, ask, stop, remove } = useThreads(api);
   const [settings, setSettings] = useState(false);
-  const [showOverview, setShowOverview] = useState(true);
+  const [showArchive, setShowArchive] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const here = useRef<HTMLElement>(null);
 
   // The overview prepares itself; it is cached, so it costs something once per change.
   const askOverview = overview.ask;
@@ -62,42 +63,35 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, links, on
   const found = overview.answer.hints;
   useEffect(() => onHints(found), [found, onHints]);
 
-  // An explanation costs something each time, so only an earlier one shows up by itself.
-  const id = symbol?.id ?? null;
-  const askExplain = explained.ask;
+  // A thread that was just started or asked for comes into view.
+  const [wanted, setWanted] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    if (ready && id) void askExplain({ kind: "explain", symbol: id, cachedOnly: true });
-    else explained.stop();
-  }, [ready, id, askExplain]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (wanted && !settings) body.current?.querySelector(`[data-thread="${wanted.id}"]`)?.scrollIntoView({ block: "start" });
+  }, [wanted, settings]);
 
-  const explain = useCallback((again = false) => id && void askExplain({ kind: "explain", symbol: id, again }), [id, askExplain]);
-
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || chat.answer.state === "running") return;
-    const near: Near = { symbol: id ?? undefined };
-    const next: Said[] = [...messages, { role: "user", text, near }];
-    setMessages(next);
-    setDraft("");
-    const a = await chat.ask({ kind: "chat", symbol: id ?? undefined, trail, path: place?.path, line: place?.line, messages: next.map(({ role, text }) => ({ role, text })) });
-    if (a?.state === "done") setMessages((m) => [...m, { role: "guide", text: a.text, near }]);
+  const begin = () => ({ id: crypto.randomUUID(), head, now: Date.now() });
+  const existing = symbol && threads.find((t) => t.kind === "explain" && t.symbol === symbol.id && t.head === head);
+  const explain = () => {
+    if (!symbol || !ready) return;
+    if (existing) {
+      if (existing.closed || existing.read) save({ ...existing, closed: false, read: false });
+      setWanted({ id: existing.id });
+      return;
+    }
+    const t = explained({ ...begin(), symbol });
+    void ask(t);
+    setWanted({ id: t.id });
   };
-  const stopChat = () => {
-    if (chat.answer.text) setMessages((m) => [...m, { role: "guide", text: chat.answer.text + " …", near: m[m.length - 1]?.near ?? change }]);
-    chat.stop();
+  const askNew = (text: string) => {
+    const t = question({ ...begin(), text, symbol, trail, place });
+    void ask(t);
+    setWanted({ id: t.id });
   };
-  // Follow the conversation, unless the reviewer has scrolled away from its end.
-  const atEnd = useRef(true);
-  useEffect(() => {
-    if (messages[messages.length - 1]?.role === "user" && chat.answer.text === "") atEnd.current = true; // just asked
-    if (messages.length && atEnd.current) body.current?.scrollTo({ top: body.current.scrollHeight });
-  }, [messages, chat.answer.text]);
 
   commands.current = {
     explain: () => {
       setSettings(false);
       explain();
-      here.current?.scrollIntoView({ block: "nearest" }); // a long conversation may hide it
     },
     ask: () => {
       setSettings(false);
@@ -112,24 +106,29 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, links, on
           <span className="panel-title">Guide settings</span>
           <button onClick={() => setSettings(false)}>Done</button>
         </div>
-        <SettingsPanel
-          api={api}
-          onSaved={() => {
-            void start();
-            if (id) void askExplain({ kind: "explain", symbol: id, cachedOnly: true });
-          }}
-        />
+        <SettingsPanel api={api} onSaved={() => void start()} />
       </div>
     );
 
   const openSettings = () => setSettings(true);
-  const view = (a: Answer, near: Near, retry?: () => void) => <AnswerView a={a} near={near} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={retry} />;
-  const again = (a: Answer, f: () => void) =>
-    a.state === "done" && (
-      <button className="guide-small" onClick={f} title="Ask again">
-        ↻
-      </button>
-    );
+  const card = (t: Thread) => (
+    <ThreadCard
+      key={t.id}
+      thread={t}
+      live={live[t.id]}
+      old={t.head !== head}
+      links={links}
+      onOpen={onOpen}
+      onSettings={openSettings}
+      onToggle={() => save({ ...t, closed: !t.closed })}
+      onRead={(read) => save({ ...t, read, closed: read })}
+      onReply={(text) => void ask(asked(t, text, Date.now()))}
+      onRetry={() => void ask(t.kind === "explain" && t.messages.length === 1 ? { ...t, head, messages: [] } : t, t.messages.length === 1 && t.kind === "explain")}
+      onStop={() => stop(t.id, live[t.id]?.text ?? "")}
+      onDelete={() => remove(t.id)}
+    />
+  );
+  const { open, archive } = splitThreads(threads);
 
   return (
     <div className="guide">
@@ -139,22 +138,24 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, links, on
           Settings
         </button>
       </div>
-      <div
-        className="guide-body"
-        ref={body}
-        onScroll={(e) => {
-          const b = e.currentTarget;
-          atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 30;
-        }}
-      >
+      <div className="guide-body" ref={body}>
         <section>
           <div className="guide-title">
-            <button className="guide-toggle" onClick={() => setShowOverview(!showOverview)} aria-expanded={showOverview}>
+            <button className="guide-toggle" onClick={() => onShowOverview(!showOverview)} aria-expanded={showOverview}>
               {showOverview ? "▾" : "▸"} This change
             </button>
-            {again(overview.answer, () => void askOverview({ kind: "overview", again: true }))}
+            {overview.answer.state === "done" && (
+              <button className="guide-small" onClick={() => void askOverview({ kind: "overview", again: true })} title="Ask again">
+                ↻
+              </button>
+            )}
           </div>
-          {showOverview && (ready ? view(overview.answer, change, () => void start()) : <div className="guide-wait">After the code is indexed…</div>)}
+          {showOverview &&
+            (ready ? (
+              <AnswerView a={overview.answer} near={change} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={() => void start()} />
+            ) : (
+              <div className="guide-wait">After the code is indexed…</div>
+            ))}
           {showOverview && hints.length > 0 && (
             <div className="guide-hints">
               <b>Look here</b>
@@ -166,106 +167,27 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, links, on
             </div>
           )}
         </section>
-
-        {symbol && (
-          <section ref={here}>
-            <div className="guide-title">
-              <span className="guide-symbol" title={symbol.signature}>
-                {symbolLabel(symbol)}
-              </span>
-              {again(explained.answer, () => explain(true))}
-            </div>
-            {explained.answer.state === "idle" ? (
-              <button onClick={() => explain()} title={keysOf("explain")} disabled={!ready}>
-                Explain
-              </button>
-            ) : (
-              view(explained.answer, { symbol: symbol.id }, () => explain())
-            )}
-          </section>
-        )}
-
-        {messages.length > 0 && (
-          <section>
-            <div className="guide-title">
-              <span>Conversation</span>
-              <button
-                className="guide-small"
-                onClick={() => {
-                  chat.stop();
-                  setMessages([]);
-                }}
-              >
-                Clear
-              </button>
-            </div>
-            {messages.map((m, i) =>
-              m.role === "user" ? (
-                <div key={i} className="guide-question">
-                  {m.text}
-                </div>
-              ) : (
-                <div key={i} className="guide-answer">
-                  <Rendered text={m.text} onOpen={onOpen} links={links} near={m.near} />
-                </div>
-              ),
-            )}
-            {(chat.answer.state === "running" || chat.answer.state === "error") && view(chat.answer, messages[messages.length - 1].near)}
+        {open.map(card)}
+        {archive.length > 0 && (
+          <section className="archive">
+            <button className="guide-toggle" onClick={() => setShowArchive(!showArchive)} aria-expanded={showArchive}>
+              {showArchive ? "▾" : "▸"} Archive ({archive.length})
+            </button>
+            {showArchive && archive.map(card)}
           </section>
         )}
       </div>
-      <form
-        className="guide-ask"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <textarea
-          ref={input}
-          rows={2}
-          value={draft}
-          placeholder={symbol ? `Ask about ${symbolLabel(symbol)} (${keysOf("ask")})` : `Ask about the change (${keysOf("ask")})`}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void send();
-            } else if (e.key === "Escape") {
-              e.currentTarget.blur();
-            }
-          }}
-        />
-        {chat.answer.state === "running" ? (
-          <button type="button" onClick={stopChat}>
-            Stop
-          </button>
-        ) : (
-          <button type="submit" disabled={!draft.trim()}>
-            Ask
-          </button>
-        )}
-      </form>
-    </div>
-  );
-}
-
-function AnswerView({ a, near, links, onOpen, onSettings, onRetry }: { a: Answer; near: Near; links: CodeLinks; onOpen: Props["onOpen"]; onSettings: () => void; onRetry?: () => void }) {
-  const help = a.state === "error" ? advice(a.problem, a.detail) : null;
-  return (
-    <div className="guide-answer" aria-busy={a.state === "running"}>
-      {a.text && <Rendered text={a.text} onOpen={onOpen} links={links} near={near} />}
-      {a.state === "running" && (!a.text || a.tool !== null) && <div className="guide-wait" role="status">{lookingUp(a.tool)}</div>}
-      {help && (
-        <div className="guide-problem">
-          <div>{help.text}</div>
-          {help.command && <code className="settings-command">{help.command}</code>}
-          <span className="settings-actions">
-            {help.settings && <button onClick={onSettings}>Open settings</button>}
-            {onRetry && <button onClick={onRetry}>Try again</button>}
+      {symbol && (
+        <div className="guide-here">
+          <span className="guide-symbol" title={symbol.signature}>
+            {symbolLabel(symbol)}
           </span>
+          <button onClick={explain} disabled={!ready} title={keysOf("explain")}>
+            {existing ? "Show explanation" : "Explain"}
+          </button>
         </div>
       )}
+      <Composer ref={input} rows={2} onSend={askNew} placeholder={symbol ? `Ask about ${symbolLabel(symbol)} (${keysOf("ask")})` : `Ask about the change (${keysOf("ask")})`} />
     </div>
   );
 }

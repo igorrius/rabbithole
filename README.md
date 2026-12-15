@@ -83,6 +83,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Your questions** go into the field below (`A`). The guide knows where you are and how you got there.
+- **Threads.** Every explanation and every question is a thread of its own, and you can reply in it. Collapse it, or mark it as read: it moves to the archive at the bottom, from where you can open it again or return it. Threads are kept with the review.
 
 Answers use your Claude subscription or account. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers, and reads the code only through rabbithole, which gives it nothing but read access. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
 

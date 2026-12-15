@@ -11,8 +11,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/codetools"
 )
 
-// promptVersion is part of the cache key: raise it when prompts change.
-const promptVersion = 2
+// promptVersion is part of the cache key: raise it for the kinds of questions
+// whose prompts change, so that the other answers are not paid for again.
+var promptVersion = map[Kind]int{KindOverview: 2, KindExplain: 3}
 
 // maxGiven limits the code put into a question up front. It saves the model the
 // most obvious lookups; the rest it reads with the tools.
@@ -49,7 +50,7 @@ Below is the result of the change tool. Unless it is marked as cut it is complet
 
 const explainPrompt = `Explain %s to a reviewer who is looking at it now.
 
-Use these lead-ins, one short paragraph each, about 120 words in total. Leave out those with nothing useful to say:
+Use these lead-ins, translated to %s, one short paragraph each, about 120 words in total. Leave out those with nothing useful to say:
 **What it does** in one or two sentences, for this code and not in general.
 **Depends on** what matters for understanding it: calls, configuration, state.
 **Why here** who uses it, and whether this is the place for it.
@@ -97,7 +98,7 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		b.WriteString(overviewPrompt)
 		give("change", codetools.Input{})
 	case KindExplain:
-		fmt.Fprintf(&b, explainPrompt, "`"+q.Symbol+"`")
+		fmt.Fprintf(&b, explainPrompt, "`"+q.Symbol+"`", languageName(lang))
 		for _, tool := range []string{"symbol", "source", "diff"} {
 			give(tool, codetools.Input{Symbol: q.Symbol})
 		}

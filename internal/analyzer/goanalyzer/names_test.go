@@ -96,6 +96,7 @@ func TestResolve(t *testing.T) {
 		{run, "total", "app/app.go:19:total"},
 		{run, "Save", "m/store.(Client).Save"},
 		{run, "s.store.Save(total)", "m/store.(Client).Save"},
+		{run, "s.store", "app/app.go:14:store"}, // not the package
 		{run, "strings.ToUpper", "strings.ToUpper"},
 		{run, "Run", run},
 		// An import may have a name of its own.
