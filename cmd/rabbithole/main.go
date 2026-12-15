@@ -48,7 +48,7 @@ func usage() {
        rabbithole init gitlab <url>  let rabbithole read merge requests
        rabbithole init github        let rabbithole read pull requests
        rabbithole update [--check]   install the latest release
-       rabbithole probe grok|codex   check that Grok Build or Codex only reads code
+       rabbithole probe <program>    check that grok, codex or copilot only reads code
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
 a single commit <sha>, or nothing (HEAD against the default remote branch).

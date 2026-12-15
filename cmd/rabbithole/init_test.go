@@ -405,7 +405,7 @@ func TestInitConnections(t *testing.T) {
 	dir := t.TempDir()
 	first, second := openAPI(t), openAPI(t)
 	// Provider, without a key, the address, the name that is offered.
-	out, err := connect(t, dir, answers("5", "2", first, ""), initOptions{})
+	out, err := connect(t, dir, answers("6", "2", first, ""), initOptions{})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -432,7 +432,7 @@ func TestInitConnections(t *testing.T) {
 	for _, p := range providers(c) {
 		names = append(names, p.ID()+"="+p.Name())
 	}
-	if got := strings.Join(names, "|"); !strings.Contains(got, "openrouter=OpenRouter|grok=Grok Build|codex=Codex|"+id+"="+host+"|api-2=Моя робота|api=") && !strings.Contains(got, "codex=Codex|api-2=Моя робота|"+id+"="+host+"|api=") {
+	if got := strings.Join(names, "|"); !strings.Contains(got, "openrouter=OpenRouter|grok=Grok Build|codex=Codex|copilot=GitHub Copilot|"+id+"="+host+"|api-2=Моя робота|api=") && !strings.Contains(got, "codex=Codex|copilot=GitHub Copilot|api-2=Моя робота|"+id+"="+host+"|api=") {
 		t.Errorf("providers: %s", got)
 	}
 
@@ -487,7 +487,7 @@ func TestOnlyProperConnectionsAreProviders(t *testing.T) {
 	for _, p := range providers(c) {
 		ids = append(ids, p.ID()+"="+p.Name())
 	}
-	if got := strings.Join(ids[:len(ids)-1], "|"); got != "claude=Claude|openrouter=OpenRouter|grok=Grok Build|codex=Codex|api-ok=api-ok" {
+	if got := strings.Join(ids[:len(ids)-1], "|"); got != "claude=Claude|openrouter=OpenRouter|grok=Grok Build|codex=Codex|copilot=GitHub Copilot|api-ok=api-ok" {
 		t.Errorf("%s", got)
 	}
 }
