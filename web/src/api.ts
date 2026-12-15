@@ -1,5 +1,6 @@
+import { readEvents } from "./guide/stream";
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, NewComment, ProviderInfo, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, NewComment, ProviderInfo, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -72,6 +73,21 @@ export function createApi(token: string) {
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),
     setPlace: (p: Place) => call<void>("PUT", "/api/place", p),
+    /** The declaration around a line, or null. */
+    at: (path: string, line: number) => call<CodeSymbol | null>("GET", `/api/at?path=${encodeURIComponent(path)}&line=${line}`),
+    /** The file the guide means by a path, or null. */
+    guideFile: (path: string) => call<string | null>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
+    /** Asks the guide; events arrive while it answers. */
+    ask: async (q: GuideQuestion, on: (e: GuideEvent) => void, signal: AbortSignal) => {
+      const res = await fetch("/api/guide/ask", {
+        method: "POST",
+        headers: { "X-Rabbithole-Token": token, "Content-Type": "application/json" },
+        body: JSON.stringify(q),
+        signal,
+      });
+      if (!res.ok || !res.body) throw new ApiError(res.status, (await res.text()).trim() || res.statusText);
+      await readEvents(res.body, on);
+    },
     settings: () => call<SettingsInfo>("GET", "/api/settings"),
     setSettings: (s: { review: ReviewSettings; makeDefault: boolean }) => call<SettingsInfo>("PUT", "/api/settings", s),
     providers: () => call<ProviderInfo[]>("GET", "/api/providers"),

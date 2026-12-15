@@ -1,0 +1,64 @@
+package guide
+
+import (
+	"context"
+	"errors"
+)
+
+// Errors that a person can do something about.
+var (
+	ErrNotInstalled = errors.New("the provider is not installed")
+	ErrSignedOut    = errors.New("the provider is signed out")
+	ErrRateLimited  = errors.New("the usage limit is reached")
+	ErrUnknownModel = errors.New("the model is not available")
+)
+
+// ToolServer is the MCP server a provider may use to read the code.
+type ToolServer struct {
+	URL   string
+	Token string   // never log it
+	Names []string // tools the model may call
+}
+
+// Request is one question to a model.
+type Request struct {
+	System string
+	Prompt string
+	Model  string
+	Quick  bool        // answer soon rather than think long
+	Tools  *ToolServer // nil: answer without reading the code
+}
+
+// EventKind of an Event.
+type EventKind string
+
+const (
+	EventText EventKind = "text" // more of the answer
+	EventTool EventKind = "tool" // the model looks something up
+)
+
+// Event is a piece of an answer on its way.
+type Event struct {
+	Kind EventKind `json:"kind"`
+	Text string    `json:"text,omitempty"`
+	Tool string    `json:"tool,omitempty"`
+}
+
+// Answer is a finished answer.
+type Answer struct {
+	Text  string
+	Usage Usage
+}
+
+// Usage tells what an answer took.
+type Usage struct {
+	InputTokens  int `json:"inputTokens"` // cached ones included
+	OutputTokens int `json:"outputTokens"`
+	Turns        int `json:"turns"`
+}
+
+// Runner answers questions. Every Provider is one.
+type Runner interface {
+	// Run asks the model and calls on for every event, in order, before it returns.
+	Run(ctx context.Context, a Access, r Request, on func(Event)) (Answer, error)
+}

@@ -18,7 +18,7 @@ describe("commandFor", () => {
     expect(commandFor(press("з", { ctrlKey: true }, "KeyP"))?.id).toBe("files");
   });
   it("follows the letter, not its position, on Latin layouts", () => {
-    expect(commandFor(press("e", {}, "KeyD"))).toBeNull();
+    expect(commandFor(press("z", {}, "KeyD"))).toBeNull();
   });
   it("tells the whole file from one change by Shift", () => {
     expect(commandFor(press("r"))?.id).toBe("reviewed");

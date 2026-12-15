@@ -27,6 +27,8 @@ func (f *fake) ChangedSymbols(context.Context, []diffparse.FileDiff) ([]analyzer
 func (f *fake) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) { return sym(string(id)), true }
 func (f *fake) EntryPoints() []analyzer.Entry                       { return f.entries }
 func (f *fake) Definition(string, int, int) (analyzer.Symbol, bool) { return analyzer.Symbol{}, false }
+func (f *fake) At(string, int) (analyzer.Symbol, bool)              { return analyzer.Symbol{}, false }
+func (f *fake) Find(string, int) []analyzer.Symbol                  { return nil }
 func (f *fake) References(analyzer.SymbolID, int) ([]analyzer.Location, int) {
 	return nil, 0
 }

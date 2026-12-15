@@ -97,6 +97,9 @@ func TestListFiles(t *testing.T) {
 	repo := newTestRepo(t)
 	sha := repo.commit(map[string]string{"r.go": "", "a/x.go": "", "a/з пробілом.go": "", "a/b/deep.go": ""}, "A")
 	r := &Runner{Root: repo.dir}
+	if all, err := r.AllFiles(ctx, sha); err != nil || !reflect.DeepEqual(all, []string{"a/b/deep.go", "a/x.go", "a/з пробілом.go", "r.go"}) {
+		t.Errorf("AllFiles = %q, %v", all, err)
+	}
 	for dir, want := range map[string][]string{
 		"a":       {"a/x.go", "a/з пробілом.go"},
 		".":       {"r.go"},

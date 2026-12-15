@@ -1,0 +1,322 @@
+// Package guidance asks the AI guide about a review: it builds the questions,
+// shares and caches the answers, and limits how much runs at once.
+package guidance
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/igorrius/rabbithole/internal/codetools"
+	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/store"
+)
+
+const maxChat = 100_000 // bytes of a conversation
+
+// A provider that stays silent or never ends must not block the guide.
+const (
+	silenceLimit = 3 * time.Minute
+	answerLimit  = 15 * time.Minute
+)
+
+// Kind of a question.
+type Kind string
+
+const (
+	KindOverview Kind = "overview" // what the change does and why
+	KindExplain  Kind = "explain"  // one declaration
+	KindChat     Kind = "chat"     // anything, in a conversation
+)
+
+var (
+	ErrInvalid = errors.New("invalid question")
+	ErrNoModel = errors.New("no model is chosen")
+	ErrTimeout = errors.New("the guide did not answer in time")
+)
+
+// Message of a conversation.
+type Message struct {
+	Role string `json:"role"` // "user" | "guide"
+	Text string `json:"text"`
+}
+
+// Question to the guide.
+type Question struct {
+	Kind     Kind      `json:"kind"`
+	Symbol   string    `json:"symbol"`   // what to explain, or where the reviewer is
+	Trail    []string  `json:"trail"`    // how the reviewer got here, from the entry point
+	Path     string    `json:"path"`     // the open file
+	Line     int       `json:"line"`     // of the cursor
+	Messages []Message `json:"messages"` // the conversation, the new question last
+	Again    bool      `json:"again"`    // ignore the cached answer
+}
+
+// SameModel as FastModel means the thorough one, even if the default is another.
+const SameModel = "same"
+
+// Settings say who answers and how.
+type Settings struct {
+	Runner    guide.Runner
+	Access    guide.Access
+	Provider  string
+	Model     string // thorough, for the change as a whole
+	FastModel string // for questions while reading; empty or SameModel: Model
+	Language  string // BCP 47 tag
+}
+
+// modelFor picks the model for a question.
+func (set Settings) modelFor(k Kind) string {
+	if k == KindOverview {
+		return set.Model
+	}
+	if set.FastModel == SameModel {
+		return set.Model
+	}
+	return cmp.Or(set.FastModel, set.Model)
+}
+
+// Deps of a Service.
+type Deps struct {
+	Base, Head string // commits of the review
+	Store      *store.Store
+	Tools      *codetools.Tools
+	// Grant opens the tools to a provider for one question; nil means no tools.
+	Grant func() (*guide.ToolServer, func())
+}
+
+// Service answers questions about one review.
+type Service struct {
+	ctx   context.Context // ends with the program
+	d     Deps
+	queue queue
+	wg    sync.WaitGroup
+	// silence is silenceLimit, shorter in tests.
+	silence time.Duration
+
+	mu      sync.Mutex
+	flights map[string]*flight
+}
+
+// New returns a service; cancelling ctx stops everything that is running.
+func New(ctx context.Context, d Deps) *Service {
+	return &Service{ctx: ctx, d: d, silence: silenceLimit, flights: map[string]*flight{}}
+}
+
+// Wait returns when no question is running any more.
+func (s *Service) Wait() { s.wg.Wait() }
+
+// flight is a running question with everybody who waits for it.
+type flight struct {
+	followers atomic.Int32 // changed under Service.mu
+	started   bool         // guarded by Service.mu
+	cancel    context.CancelFunc
+
+	mu      sync.Mutex
+	events  []guide.Event
+	changed chan struct{} // closed and replaced on every event
+	done    bool
+	answer  string
+	err     error
+}
+
+func (f *flight) update(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+	close(f.changed)
+	f.changed = make(chan struct{})
+}
+
+// follow reports all events, earlier ones included, until the answer is there.
+func (f *flight) follow(ctx context.Context, on func(guide.Event)) (string, error) {
+	for seen := 0; ; {
+		f.mu.Lock()
+		events, changed, done, answer, err := f.events[seen:], f.changed, f.done, f.answer, f.err
+		f.mu.Unlock()
+		for _, e := range events {
+			on(e)
+		}
+		seen += len(events)
+		if done {
+			return answer, err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+}
+
+// Ask answers a question. Events arrive on the caller's goroutine. Overviews and
+// explanations are finished and cached even if the caller leaves; a chat stops.
+func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
+	if err := q.Validate(); err != nil {
+		return "", err
+	}
+	if set.modelFor(q.Kind) == "" {
+		return "", ErrNoModel
+	}
+	if q.Kind == KindChat {
+		t := &ticket{urgent: true, watched: func() bool { return true }}
+		if err := s.queue.enter(ctx, t); err != nil {
+			return "", err
+		}
+		defer s.queue.leave(t)
+		return s.run(ctx, q, set, on)
+	}
+	key := s.key(q, set)
+	cached := func() (string, bool) {
+		if q.Again {
+			return "", false
+		}
+		a, err := s.d.Store.Answer(ctx, key)
+		return a, err == nil
+	}
+	if a, ok := cached(); ok {
+		on(guide.Event{Kind: guide.EventText, Text: a})
+		return a, nil
+	}
+	s.mu.Lock()
+	f := s.flights[key]
+	if f == nil {
+		// The same question may have been answered since the first look.
+		if a, ok := cached(); ok {
+			s.mu.Unlock()
+			on(guide.Event{Kind: guide.EventText, Text: a})
+			return a, nil
+		}
+		f = s.launch(key, q, set)
+	}
+	f.followers.Add(1)
+	s.mu.Unlock()
+	s.queue.next()
+
+	answer, err := f.follow(ctx, on)
+	s.mu.Lock()
+	if f.followers.Add(-1) == 0 && !f.started {
+		f.cancel() // it has cost nothing yet
+		s.forget(key, f)
+	}
+	s.mu.Unlock()
+	s.queue.next()
+	return answer, err
+}
+
+// launch starts answering in the background. Caller holds mu.
+func (s *Service) launch(key string, q Question, set Settings) *flight {
+	ctx, cancel := context.WithCancel(s.ctx)
+	f := &flight{changed: make(chan struct{}), cancel: cancel}
+	s.flights[key] = f
+	s.wg.Go(func() {
+		defer cancel()
+		answer, err := s.fly(ctx, f, q, set)
+		if err == nil {
+			_ = s.d.Store.SaveAnswer(s.ctx, key, answer) // without the cache it is only asked again
+		}
+		s.mu.Lock()
+		s.forget(key, f)
+		s.mu.Unlock()
+		f.update(func() { f.done, f.answer, f.err = true, answer, err })
+	})
+	return f
+}
+
+func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) (string, error) {
+	t := &ticket{watched: func() bool { return f.followers.Load() > 0 }}
+	if err := s.queue.enter(ctx, t); err != nil {
+		return "", err
+	}
+	defer s.queue.leave(t)
+	s.mu.Lock()
+	f.started = true
+	s.mu.Unlock()
+	return s.run(ctx, q, set, func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) })
+}
+
+// forget removes a flight unless a newer one took its place. Caller holds mu.
+func (s *Service) forget(key string, f *flight) {
+	if s.flights[key] == f {
+		delete(s.flights, key)
+	}
+}
+
+// Cached returns an earlier answer, or store.ErrNotFound. It never asks the model.
+func (s *Service) Cached(ctx context.Context, q Question, set Settings) (string, error) {
+	if err := q.Validate(); err != nil {
+		return "", err
+	}
+	if q.Kind == KindChat {
+		return "", store.ErrNotFound
+	}
+	return s.d.Store.Answer(ctx, s.key(q, set))
+}
+
+// run asks the provider and gives up on one that hangs.
+func (s *Service) run(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	overall := time.AfterFunc(answerLimit, func() { cancel(ErrTimeout) })
+	defer overall.Stop()
+	silent := time.AfterFunc(s.silence, func() { cancel(ErrTimeout) })
+	defer silent.Stop()
+
+	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview}
+	if s.d.Grant != nil {
+		tools, release := s.d.Grant()
+		defer release()
+		r.Tools = tools
+	}
+	a, err := set.Runner.Run(ctx, set.Access, r, func(e guide.Event) {
+		silent.Reset(s.silence)
+		on(e)
+	})
+	if err != nil && errors.Is(context.Cause(ctx), ErrTimeout) {
+		return "", ErrTimeout
+	}
+	return a.Text, err
+}
+
+// Validate checks what does not depend on the review.
+func (q Question) Validate() error {
+	switch q.Kind {
+	case KindOverview:
+	case KindExplain:
+		if q.Symbol == "" {
+			return fmt.Errorf("%w: nothing to explain", ErrInvalid)
+		}
+	case KindChat:
+		size := 0
+		for _, m := range q.Messages {
+			size += len(m.Text)
+		}
+		if n := len(q.Messages); n == 0 || q.Messages[n-1].Role != "user" || q.Messages[n-1].Text == "" {
+			return fmt.Errorf("%w: the last message must be a question", ErrInvalid)
+		}
+		if size > maxChat {
+			return fmt.Errorf("%w: the conversation is too long, start a new one", ErrInvalid)
+		}
+	default:
+		return fmt.Errorf("%w: kind %.20q", ErrInvalid, q.Kind)
+	}
+	return nil
+}
+
+// key covers everything an answer depends on.
+func (s *Service) key(q Question, set Settings) string {
+	analyzed := s.d.Tools.Analysis() != nil // before that the guide knows much less
+	b, err := json.Marshal([]any{promptVersion, analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
+	if err != nil {
+		panic(err) // strings always marshal
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}

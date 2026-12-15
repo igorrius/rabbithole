@@ -140,6 +140,7 @@ func run() error {
 		con.Print("Opening it in the browser; press Ctrl+C to stop")
 	}
 
+	srv.StartGuide(ctx, "http://"+ln.Addr().String())
 	srv.StartAnalysis(ctx)
 	go showAnalysis(ctx, con, srv)
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -163,7 +164,7 @@ func run() error {
 	}
 	// Let the analysis remove its temporary files; leftovers are cleaned up by a later run.
 	stopped := make(chan struct{})
-	go func() { srv.WaitAnalysis(); close(stopped) }()
+	go func() { srv.WaitAnalysis(); srv.WaitGuide(); close(stopped) }()
 	select {
 	case <-stopped:
 	case <-shutdownCtx.Done():

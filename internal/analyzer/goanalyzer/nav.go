@@ -1,10 +1,13 @@
 package goanalyzer
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/types"
+	"slices"
 	"sort"
+	"strings"
 
 	"golang.org/x/tools/go/packages"
 
@@ -234,4 +237,41 @@ func (a *Analyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Locat
 		}
 	}
 	return out, total
+}
+
+// Find looks for declarations by a part of their name.
+func (a *Analyzer) Find(query string, limit int) []analyzer.Symbol {
+	query = strings.ToLower(query)
+	var out []analyzer.Symbol
+	for _, d := range a.ix.syms {
+		if strings.Contains(strings.ToLower(d.sym.Name), query) {
+			out = append(out, d.sym)
+		}
+	}
+	rank := func(s analyzer.Symbol) int {
+		r := 2
+		switch last := strings.ToLower(s.Name[strings.LastIndex(s.Name, ".")+1:]); {
+		case last == query:
+			r = 0
+		case strings.HasPrefix(last, query):
+			r = 1
+		}
+		if s.Test {
+			r += 3
+		}
+		return r
+	}
+	slices.SortFunc(out, func(x, y analyzer.Symbol) int {
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(len(x.Name), len(y.Name)), cmp.Compare(x.ID, y.ID))
+	})
+	return out[:min(limit, len(out))]
+}
+
+// At returns the innermost declaration or handler around a line.
+func (a *Analyzer) At(path string, line int) (analyzer.Symbol, bool) {
+	list := a.ix.atLine(path, line)
+	if len(list) == 0 {
+		return analyzer.Symbol{}, false
+	}
+	return list[0].sym, true
 }

@@ -264,3 +264,27 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .settings-actions button:disabled { opacity: 0.5; cursor: default; }
 .settings-note { color: var(--fg2); font-size: 12px; }
 .settings-typing { display: flex; gap: 4px; }
+
+.guide { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.guide-head { display: flex; justify-content: space-between; align-items: center; padding: 0 10px 0 4px; flex: none; }
+.guide-body { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 8px; }
+.guide-body section { padding: 8px 0; border-top: 1px solid var(--border); }
+.guide-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; color: var(--fg2); }
+.guide-symbol { font-family: var(--mono); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide-toggle, .guide-small { border: 0; background: none; color: var(--fg2); padding: 0; }
+.guide-toggle:hover, .guide-small:hover { color: var(--accent); }
+.guide-answer { line-height: 1.5; overflow-wrap: anywhere; }
+.guide-answer p { margin: 0 0 8px; }
+.guide-answer ul { margin: 0 0 8px; padding-left: 18px; }
+.guide-answer li { margin-bottom: 4px; }
+.guide-answer code { font: 12px var(--mono); background: var(--bg3); border-radius: 3px; padding: 0 3px; }
+.guide-answer pre { margin: 0 0 8px; padding: 6px 8px; overflow: auto; font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; tab-size: 4; }
+.guide-link { display: inline; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; color: var(--accent); cursor: pointer; font: 12px var(--mono); }
+.guide-link:hover { text-decoration: underline; }
+.guide-wait { color: var(--fg2); font-style: italic; }
+.guide-problem { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--bg); }
+.guide-question { margin: 8px 0; padding: 5px 8px; background: var(--bg3); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide-ask { flex: none; display: flex; gap: 6px; align-items: flex-end; padding: 8px 12px; border-top: 1px solid var(--border); }
+.guide-ask textarea { flex: 1; min-width: 0; resize: vertical; padding: 5px 7px; font: inherit; }
+.guide-ask textarea:focus { outline: none; border-color: var(--accent); }
+.guide-ask button:disabled { opacity: 0.5; cursor: default; }

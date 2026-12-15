@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import type { GuideEvent } from "../types";
+import { advice, apply, idle, lookingUp, type Answer } from "./answer";
+
+const run = (...events: GuideEvent[]) => events.reduce(apply, { ...idle, state: "running" } as Answer);
+
+describe("apply", () => {
+  it("collects text and shows what is looked up", () => {
+    expect(run({ kind: "tool", tool: "source" })).toMatchObject({ state: "running", tool: "source", text: "" });
+    expect(run({ kind: "tool", tool: "source" }, { kind: "text", text: "a" }, { kind: "text", text: "b" })).toMatchObject({ state: "running", tool: null, text: "ab" });
+  });
+  it("drops thinking aloud before a lookup once the answer is complete", () => {
+    expect(run({ kind: "text", text: "Let me look." }, { kind: "tool", tool: "diff" }, { kind: "text", text: "It adds." }, { kind: "done", text: "It adds." }).text).toBe("It adds.");
+  });
+  it("keeps what has arrived when it fails", () => {
+    expect(run({ kind: "text", text: "half" }, { kind: "error", problem: "failed", text: "boom" })).toMatchObject({ state: "error", text: "half", problem: "failed", detail: "boom" });
+  });
+  it("knows that nothing is cached", () => {
+    expect(run({ kind: "none" }).state).toBe("idle");
+  });
+});
+
+describe("words", () => {
+  it("explains every problem", () => {
+    const all = ["not-set-up", "no-model", "not-installed", "signed-out", "rate-limited", "unknown-model", "failed"];
+    const texts = all.map((p) => advice(p, "detail").text);
+    expect(new Set(texts).size).toBe(all.length);
+    expect(advice("no-model", "").settings).toBe(true);
+    expect(advice("failed", "detail").text).toContain("detail");
+  });
+  it("names lookups for people", () => {
+    expect(lookingUp("callers")).toBe("Looking for callers…");
+    expect(lookingUp("brand_new")).toBe("Reading the code…");
+    expect(lookingUp(null)).toBe("Thinking…");
+  });
+});

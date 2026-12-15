@@ -38,6 +38,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **Context in place.** Open an unchanged function inside the diff, right where it is called.
 - **IDE navigation.** Go to definition, find usages, and step back along the path you took.
 - **Progress.** Mark hunks as reviewed and see what is left. After a restart the review opens where you stopped.
+- **An AI guide, if you want one.** What the change does, what the code at the cursor is for, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
 - **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
@@ -48,7 +49,7 @@ rabbithole                          # HEAD vs the default remote branch (origin/
 rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole 1a2b3c4                  # a single commit
-rabbithole init                     # set up access for the AI guide (coming next)
+rabbithole init                     # set up the AI guide
 rabbithole update                   # install the latest release
 ```
 
@@ -71,6 +72,16 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `R` | Mark the change reviewed |
 | `Shift+R` or a click on the mark in the file list | Mark the whole file reviewed |
 | Middle click on a tab | Close the file |
+
+### The guide
+
+The right panel explains the change in your language. Set it up once with `rabbithole init`: sign in with a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or use the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
+
+- **This change** is prepared when you open a review.
+- **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
+- **Your questions** go into the field below (`A`). The guide knows where you are and how you got there.
+
+Answers use your Claude subscription or account. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers, and reads the code only through rabbithole, which gives it nothing but read access. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
 
 ### Routes
 
@@ -111,7 +122,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next comes an AI guide that explains what a piece of code does, what it depends on, why it is there and what looks wrong. It will run through your own Claude Code and read the repository only through rabbithole. You can set up access and choose the model now: `rabbithole init` asks how to sign in, either with a separate token for your Claude subscription or with the account Claude Code already uses. The token is saved in `credentials.json`, readable only by you. The diff and navigation will keep working without it. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: questions about a name right where you read it, explanations prepared ahead, the report in another language. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

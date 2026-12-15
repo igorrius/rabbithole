@@ -43,7 +43,7 @@ func TestUpdateRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, err := Load(dir)
-	if err != nil || c.Defaults != (Defaults{"claude", "sonnet", "uk", "en"}) || c.Providers["claude"].Auth != "token" {
+	if err != nil || c.Defaults != (Defaults{Provider: "claude", Model: "sonnet", ExplainLanguage: "uk", ReportLanguage: "en"}) || c.Providers["claude"].Auth != "token" {
 		t.Errorf("config = %+v, %v", c, err)
 	}
 }

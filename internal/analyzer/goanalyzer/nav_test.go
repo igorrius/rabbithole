@@ -284,3 +284,27 @@ func New(p Provider) *Granting { return nil }
 		}
 	}
 }
+
+func TestFind(t *testing.T) {
+	a, _ := load(t, navFixture)
+	var got []string
+	for _, s := range a.Find("ADD", 10) {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, " ") != "Add TestAdd" {
+		t.Errorf("got %q", got)
+	}
+	if n := len(a.Find("", 2)); n != 2 {
+		t.Errorf("limit: %d", n)
+	}
+}
+
+func TestAt(t *testing.T) {
+	a, _ := load(t, navFixture)
+	if s, ok := a.At("a/a.go", 13); !ok || s.ID != "m/a.Run" {
+		t.Errorf("%+v, %v", s, ok)
+	}
+	if s, ok := a.At("a/a.go", 1); ok {
+		t.Errorf("found %+v", s)
+	}
+}

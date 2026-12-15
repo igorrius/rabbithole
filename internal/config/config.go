@@ -23,7 +23,8 @@ var ErrInvalid = errors.New("invalid settings")
 // Defaults apply to every review that does not choose for itself.
 type Defaults struct {
 	Provider        string `json:"provider"`
-	Model           string `json:"model"` // empty: not chosen yet
+	Model           string `json:"model"`     // for the change as a whole; empty: not chosen yet
+	FastModel       string `json:"fastModel"` // for questions while reading; empty: the same as Model
 	ExplainLanguage string `json:"explainLanguage"`
 	ReportLanguage  string `json:"reportLanguage"`
 }

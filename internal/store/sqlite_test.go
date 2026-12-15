@@ -225,7 +225,7 @@ func TestSettingsPerReview(t *testing.T) {
 	if got, err := s.Settings(ctx, key1); err != nil || got != (Settings{}) {
 		t.Errorf("nothing saved yet: %+v, %v", got, err)
 	}
-	want := Settings{Provider: "claude", Model: "opus", ExplainLanguage: "uk"}
+	want := Settings{Provider: "claude", Model: "opus", FastModel: "haiku", ExplainLanguage: "uk"}
 	for _, v := range []Settings{{Model: "x"}, want} {
 		if err := s.SetSettings(ctx, key1, v); err != nil {
 			t.Fatal(err)

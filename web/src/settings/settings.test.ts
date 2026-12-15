@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
-import { changed, draftOf, languageName, payload, providerAdvice } from "./settings";
+import { SAME, changed, draftOf, languageName, payload, providerAdvice } from "./settings";
 
-const defaults: ReviewSettings = { provider: "claude", model: "opus", explainLanguage: "uk", reportLanguage: "en" };
-const none: ReviewSettings = { provider: "", model: "", explainLanguage: "", reportLanguage: "" };
+const defaults: ReviewSettings = { provider: "claude", model: "opus", fastModel: "", explainLanguage: "uk", reportLanguage: "en" };
+const none: ReviewSettings = { provider: "", model: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
 const info = (review: Partial<ReviewSettings> = {}): SettingsInfo => {
   const r = { ...none, ...review };
   const effective = Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, r[k as keyof ReviewSettings] || v])) as unknown as ReviewSettings;
@@ -12,7 +12,7 @@ const info = (review: Partial<ReviewSettings> = {}): SettingsInfo => {
 
 describe("draft", () => {
   it("starts from what applies now", () => {
-    expect(draftOf(info({ model: "sonnet" }))).toEqual({ ...defaults, model: "sonnet" });
+    expect(draftOf(info({ model: "sonnet" }))).toEqual({ ...defaults, model: "sonnet", fastModel: SAME });
   });
   it("knows when there is something to save", () => {
     const i = info();
@@ -32,11 +32,23 @@ describe("payload", () => {
   });
   it("sends everything when it becomes the default", () => {
     const i = info({ model: "sonnet" });
-    expect(payload(draftOf(i), i, true)).toEqual({ review: { ...defaults, model: "sonnet" }, makeDefault: true });
+    expect(payload(draftOf(i), i, true)).toEqual({ review: { ...defaults, model: "sonnet", fastModel: SAME }, makeDefault: true });
   });
   it("trims what was typed", () => {
     const i = info();
     expect(payload({ ...draftOf(i), model: " haiku " }, i, false).review.model).toBe("haiku");
+  });
+});
+
+describe("the same model for questions", () => {
+  it("can be chosen against another default", () => {
+    const i = info();
+    i.defaults = { ...defaults, fastModel: "haiku" };
+    i.effective = { ...i.effective, fastModel: "haiku" };
+    const draft = { ...draftOf(i), fastModel: SAME };
+    expect(changed(draft, i)).toBe(true);
+    expect(payload(draft, i, false).review.fastModel).toBe(SAME);
+    expect(payload(draftOf(i), i, false).review.fastModel).toBe("");
   });
 });
 

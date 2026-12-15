@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "../api";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
-import { changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
+import { SAME, changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
 
 /** Provider, model and languages of this review, with an option to keep them for all. */
-export function SettingsPanel({ api }: { api: Api }) {
+export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void }) {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [draft, setDraft] = useState<ReviewSettings | null>(null);
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
@@ -37,7 +37,6 @@ export function SettingsPanel({ api }: { api: Api }) {
 
   if (!info || !draft) return (
       <div className="settings">
-        <div className="panel-title">AI guide</div>
         {error ? (
           <>
             <div className="comment-err">{error}</div>
@@ -65,6 +64,7 @@ export function SettingsPanel({ api }: { api: Api }) {
       accept(await api.setSettings(payload({ ...draft, provider: draft.provider || (provider?.id ?? "") }, info, makeDefault)));
       setMakeDefault(false);
       setSaved(true);
+      onSaved();
     } catch (e) {
       fail(e);
     } finally {
@@ -80,7 +80,6 @@ export function SettingsPanel({ api }: { api: Api }) {
         if (dirty && !busy) void save();
       }}
     >
-      <div className="panel-title">AI guide</div>
       <div className="settings-status" role="status">
         {!providers && !error && "Checking the provider…"}
         {provider && !advice && (
@@ -102,7 +101,7 @@ export function SettingsPanel({ api }: { api: Api }) {
       {providers && providers.length > 1 && (
         <label>
           Provider
-          <select value={draft.provider} onChange={(e) => set({ provider: e.target.value, model: "" })}>
+          <select value={draft.provider} onChange={(e) => set({ provider: e.target.value, model: "", fastModel: SAME })}>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -112,12 +111,20 @@ export function SettingsPanel({ api }: { api: Api }) {
         </label>
       )}
       <Choice
-        label="Model"
+        label="Model for the overview: thorough"
         value={draft.model}
         options={provider?.models.map((m) => m.id) ?? []}
         name={(id) => provider?.models.find((m) => m.id === id)?.name ?? id}
         hint="Model name, e.g. claude-opus-5-5"
         onChange={(model) => set({ model })}
+      />
+      <Choice
+        label="Model for explanations and questions: fast"
+        value={draft.fastModel}
+        options={[SAME, ...(provider?.models.map((m) => m.id) ?? [])]}
+        name={(id) => (id === SAME ? "The same as above" : (provider?.models.find((m) => m.id === id)?.name ?? id))}
+        hint="Model name, e.g. claude-haiku-5-5"
+        onChange={(fastModel) => set({ fastModel })}
       />
       <Choice label="Explanations in" value={draft.explainLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(explainLanguage) => set({ explainLanguage })} />
       <Choice label="Report in" value={draft.reportLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(reportLanguage) => set({ reportLanguage })} />
@@ -131,7 +138,6 @@ export function SettingsPanel({ api }: { api: Api }) {
         {saved && !dirty && <span className="settings-ok">✓ Saved</span>}
       </div>
       {error && <div className="comment-err">{error}</div>}
-      <div className="settings-note">The guide itself comes in the next version; it will use these settings.</div>
     </form>
   );
 }
@@ -139,13 +145,11 @@ export function SettingsPanel({ api }: { api: Api }) {
 const OTHER = "\u0000other";
 
 /** A list with an "Other…" entry that turns into a text field. */
-function Choice({ label, value, options, name = (o) => o, empty, hint, onChange }: {
+function Choice({ label, value, options, name = (o) => o, hint, onChange }: {
   label: string;
   value: string;
   options: string[];
   name?: (option: string) => string;
-  /** Shown while nothing is chosen. */
-  empty?: string;
   hint: string;
   onChange: (v: string) => void;
 }) {
@@ -167,7 +171,7 @@ function Choice({ label, value, options, name = (o) => o, empty, hint, onChange 
     <label>
       {label}
       <select value={value} onChange={(e) => (e.target.value === OTHER ? (onChange(""), setTyping(true)) : onChange(e.target.value))}>
-        {!value && <option value="">{empty ?? "Choose…"}</option>}
+        {!value && <option value="">Choose…</option>}
         {all.map((o) => (
           <option key={o} value={o}>
             {name(o)}
