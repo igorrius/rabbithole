@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -211,6 +212,36 @@ func (s *Server) handleSetReviewed(on bool) http.HandlerFunc {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// maxPlace is far more than a long review with many open files needs.
+const maxPlace = 1 << 20
+
+// handlePlace returns where the reviewer stopped, or null.
+func (s *Server) handlePlace(w http.ResponseWriter, r *http.Request) {
+	p, err := s.d.Store.Place(r.Context(), s.key)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) handleSetPlace(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPlace))
+	if err != nil {
+		code := http.StatusBadRequest
+		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			code = http.StatusRequestEntityTooLarge
+		}
+		http.Error(w, err.Error(), code)
+		return
+	}
+	if err := s.d.Store.SetPlace(r.Context(), s.key, body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {

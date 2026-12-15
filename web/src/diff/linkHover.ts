@@ -20,7 +20,8 @@ const linkField = StateField.define<DecorationSet>({
 interface Options {
   /** Explains the identifier that starts at a position, or null if nothing is known. */
   explain: (view: EditorView, pos: number) => Promise<Explained | null>;
-  onHint: (e: Explained | null, at?: HintAt) => void;
+  /** held: Ctrl/Cmd is down. */
+  onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
 }
 
 /**
@@ -38,7 +39,7 @@ export function linkHover({ explain, onHint }: Options): Extension {
         show: (w, found, held) => {
           this.link(held ? w : null);
           const c = this.view.coordsAtPos(w.from, 1);
-          if (c) onHint(found, { x: c.left, top: c.top, bottom: c.bottom });
+          if (c) onHint(found, { x: c.left, top: c.top, bottom: c.bottom }, held);
         },
         hide: () => {
           this.link(null);

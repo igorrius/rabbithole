@@ -159,6 +159,9 @@ type Analyzer interface {
 	EntryPoints() []Entry
 	Callers(id SymbolID) []Edge
 	Callees(id SymbolID) []Edge
+	// TypeUses returns the types of the repository a type declaration mentions.
+	// Callees does not list them: control does not flow through declarations.
+	TypeUses(id SymbolID) []Edge
 	// Definition resolves the identifier at a position of the head commit.
 	Definition(path string, line, col int) (Symbol, bool)
 	// References returns up to limit uses of a symbol and their total number.

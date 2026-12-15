@@ -41,6 +41,7 @@ func (f *fake) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
 	}
 	return out
 }
+func (f *fake) TypeUses(analyzer.SymbolID) []analyzer.Edge { return nil }
 func (f *fake) Callees(id analyzer.SymbolID) (out []analyzer.Edge) {
 	if f.out != nil {
 		return f.out[id]

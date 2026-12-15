@@ -1,0 +1,30 @@
+import type { Frame } from "./nav";
+
+/** Where the reviewer stopped. Kept by the server, so it survives a restart. */
+export interface Place {
+  v: 1;
+  /** The commit it was saved for. */
+  head: string;
+  tabs: string[];
+  stack: Frame[];
+  future: Frame[];
+  /** Keys of opened context blocks. */
+  blocks: string[];
+  bottom: "comments" | "report";
+}
+
+const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");
+const frames = (x: unknown): x is Frame[] => Array.isArray(x) && x.every((f) => typeof f?.path === "string" && typeof f.line === "number" && typeof f.label === "string");
+
+/** Checks a saved place and fits it to the review as it is now; files are the paths it contains. */
+export function restorePlace(saved: unknown, head: string, files: string[]): Place | null {
+  const p = saved as Place | null;
+  if (p?.v !== 1 || !strings(p.tabs) || !strings(p.blocks) || !frames(p.stack) || !frames(p.future)) return null;
+  if (p.head === head) return p;
+  // Other code: files outside the review may be gone, and the path of the dive may lead nowhere.
+  const known = new Set(files);
+  const tabs = p.tabs.filter((t) => known.has(t));
+  const last = p.stack.filter((f) => known.has(f.path)).slice(-1);
+  const tab = tabs[tabs.length - 1];
+  return { ...p, tabs, stack: last.length || !tab ? last : [{ path: tab, line: 0, label: tab.split("/").pop()! }], future: [] };
+}

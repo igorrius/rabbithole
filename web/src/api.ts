@@ -1,3 +1,4 @@
+import type { Place } from "./nav/place";
 import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, NewComment, Review, RouteTree, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
@@ -68,6 +69,9 @@ export function createApi(token: string) {
     definition: (path: string, line: number, col: number) =>
       call<Definition>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
+    /** Where the reviewer stopped last time, or null; see nav/place.ts. */
+    place: () => call<unknown>("GET", "/api/place"),
+    setPlace: (p: Place) => call<void>("PUT", "/api/place", p),
     reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
   };
 }

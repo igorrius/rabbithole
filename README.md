@@ -35,7 +35,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **Routes to the change.** A tree from entry points (`net/http`, chi, cobra, `main`, tests) that shows only the calls leading to changed code.
 - **Context in place.** Open an unchanged function inside the diff, right where it is called.
 - **IDE navigation.** Go to definition, find usages, and step back along the path you took.
-- **Progress.** Mark hunks as reviewed and see what is left.
+- **Progress.** Mark hunks as reviewed and see what is left. After a restart the review opens where you stopped.
 - **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
@@ -72,7 +72,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. The path you took stays above the editor.
 
-Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for.
+Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
 
 Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -241,7 +242,7 @@ func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
 		sort.SliceStable(callers, func(i, j int) bool { return !callers[i].Symbol.Test && callers[j].Symbol.Test })
 		sc := symbolContext{
 			Symbol: c.Symbol, Change: c.Change, Callers: callers, CallersTotal: len(callers),
-			Calls: s.link(s.d.Analyzer.Callees(c.ID), func(e analyzer.Edge) analyzer.SymbolID { return e.To }),
+			Calls: s.link(slices.Concat(s.d.Analyzer.Callees(c.ID), s.d.Analyzer.TypeUses(c.ID)), func(e analyzer.Edge) analyzer.SymbolID { return e.To }),
 		}
 		if len(callers) > maxCallers {
 			sc.Callers = callers[:maxCallers]

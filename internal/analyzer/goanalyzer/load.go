@@ -35,14 +35,15 @@ const (
 type Analyzer struct {
 	cacheDir string
 
-	src     analyzer.Source
-	root    string // export directory, valid during Load
-	ix      *index
-	callees map[analyzer.SymbolID][]analyzer.Edge
-	callers map[analyzer.SymbolID][]analyzer.Edge
-	entries []analyzer.Entry
-	regs    map[string][]registration // by file
-	nav     *navIndex
+	src      analyzer.Source
+	root     string // export directory, valid during Load
+	ix       *index
+	callees  map[analyzer.SymbolID][]analyzer.Edge
+	typeUses map[analyzer.SymbolID][]analyzer.Edge
+	callers  map[analyzer.SymbolID][]analyzer.Edge
+	entries  []analyzer.Entry
+	regs     map[string][]registration // by file
+	nav      *navIndex
 }
 
 var _ analyzer.Analyzer = (*Analyzer)(nil)
@@ -124,7 +125,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	if ctx.Err() != nil {
 		return analyzer.Status{}, ctx.Err()
 	}
-	a.callees, a.callers = gb.finish()
+	a.callees, a.callers, a.typeUses = gb.finish()
 	st.Problems = append(st.Problems, gb.problems...)
 	a.summarize(&st, loads)
 	a.entries = append(a.entries, a.declaredEntries(a.entries, st.Mode != analyzer.ModeAST)...)
@@ -149,6 +150,9 @@ func (a *Analyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 
 // Callees returns outgoing edges in source order.
 func (a *Analyzer) Callees(id analyzer.SymbolID) []analyzer.Edge { return a.callees[id] }
+
+// TypeUses returns the types a type declaration mentions, in source order.
+func (a *Analyzer) TypeUses(id analyzer.SymbolID) []analyzer.Edge { return a.typeUses[id] }
 
 // Callers returns incoming edges ordered by call site.
 func (a *Analyzer) Callers(id analyzer.SymbolID) []analyzer.Edge { return a.callers[id] }

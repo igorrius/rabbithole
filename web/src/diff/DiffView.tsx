@@ -122,7 +122,8 @@ export interface DiffViewProps {
   commands: RefObject<((id: CommandId) => void) | null>;
   /** Explains the name at a new-side place (line 0 = deleted line); qualifier is the column of the name before its dot. */
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
-  onHint: (e: Explained | null, at?: HintAt) => void;
+  /** held: Ctrl/Cmd is down. */
+  onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
   /** New-side place of the cursor (or the closest line above it). */
   onCursor: (line: number, col: number) => void;
 }
@@ -186,7 +187,7 @@ export function DiffView(props: DiffViewProps) {
               const line = getDoc().lineMeta[at.number - 1]?.newNo ?? 0;
               return live.current.explain({ path, line, col: byteCol(at.text, pos - at.from) }, q ? byteCol(at.text, q.from) : undefined);
             },
-            onHint: (e, at) => live.current.onHint(e, at),
+            onHint: (e, at, held) => live.current.onHint(e, at, held),
           }),
           EditorView.domEventHandlers({
             mousedown(e, v) {

@@ -76,6 +76,12 @@ func (s stubAnalyzer) Callees(id analyzer.SymbolID) []analyzer.Edge {
 	}
 	return nil
 }
+func (stubAnalyzer) TypeUses(id analyzer.SymbolID) []analyzer.Edge {
+	if id == "m.A" {
+		return []analyzer.Edge{{From: id, To: "m.Caller2", Kind: analyzer.EdgeUse, Site: analyzer.Location{Path: "a.go", Line: 3}}}
+	}
+	return nil
+}
 func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
 	if path == "alias.go" {
 		return analyzer.Symbol{ID: "m.T", Kind: analyzer.KindType, AliasOf: "m.A"}, true
@@ -254,7 +260,7 @@ func TestContextEndpoint(t *testing.T) {
 	if s.Symbol.ID != "m.A" || s.Change != analyzer.Modified || s.CallersTotal != 31 || len(s.Callers) != 20 || s.Callers[0].Symbol.Test {
 		t.Errorf("symbol = %+v", s)
 	}
-	if len(s.Calls) != 1 || s.Calls[0].Symbol.ID != "m.Caller1" || s.Calls[0].Site.Line != 3 {
+	if len(s.Calls) != 2 || s.Calls[1].Symbol.ID != "m.Caller2" || s.Calls[0].Symbol.ID != "m.Caller1" || s.Calls[0].Site.Line != 3 {
 		t.Errorf("calls = %+v", s.Calls)
 	}
 	var empty contextResp

@@ -50,4 +50,8 @@ describe("navReducer", () => {
     const none = at();
     expect(navReducer(none, { type: "cursor", line: 3, col: 1 })).toBe(none);
   });
+  it("restore brings back both directions", () => {
+    const nav: Nav = { stack: [f("a")], future: [f("b")] };
+    expect(navReducer(at(), { type: "restore", nav })).toBe(nav);
+  });
 });

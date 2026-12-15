@@ -274,3 +274,30 @@ func TestReportEndpoint(t *testing.T) {
 		t.Fatalf("%s %s", rec.Header().Get("Content-Type"), rec.Body.String())
 	}
 }
+
+func TestPlaceFlow(t *testing.T) {
+	f := newFixture(t, nil)
+	put := func(body string) int {
+		req := httptest.NewRequest("PUT", "/api/place", strings.NewReader(body))
+		req.Header.Set("X-Rabbithole-Token", f.token)
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, req)
+		return w.Code
+	}
+	var got map[string]any
+	if code := f.get(t, "/api/place", &got); code != 200 || got != nil {
+		t.Errorf("nothing saved yet: %d %v", code, got)
+	}
+	if code := put(`{"head":"x"}`); code != 204 {
+		t.Errorf("put = %d", code)
+	}
+	if f.get(t, "/api/place", &got); got["head"] != "x" {
+		t.Errorf("got %v", got)
+	}
+	if code := put(`{`); code != 400 {
+		t.Errorf("bad json = %d", code)
+	}
+	if code := put(`"` + strings.Repeat("x", maxPlace) + `"`); code != 413 {
+		t.Errorf("too large = %d", code)
+	}
+}
