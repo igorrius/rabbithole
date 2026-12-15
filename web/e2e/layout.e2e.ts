@@ -110,6 +110,15 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-right", "settings");
     });
 
+    test("settings with two providers and no list of models", async ({ review: page }) => {
+      const status = { program: "", version: "", problem: "", detail: "", fix: "" };
+      const modelsError = "Get https://gateway.internal.example.com/v1/models: connection refused";
+      await page.route("**/api/providers", (r) => r.fulfill({ json: ["first", "second"].map((id) => ({ id, name: `The ${id} provider`, models: [], modelsError, status })) }));
+      await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+      await page.locator(".settings-note").waitFor();
+      await look(page, ".ide-right", "settings-providers");
+    });
+
     test("usages", async ({ review: page }) => {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".cm-line", { hasText: "func ValidateAndCalculateTotals" }).locator("span", { hasText: /^ValidateAndCalculateTotals$/ }).first().click();

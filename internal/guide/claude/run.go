@@ -104,7 +104,7 @@ func (c *Claude) Run(ctx context.Context, a guide.Access, r guide.Request, on fu
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
-			return guide.Answer{}, guide.ErrNotInstalled
+			return guide.Answer{}, fmt.Errorf("%w. %s", guide.ErrNotInstalled, getIt)
 		}
 		return guide.Answer{}, fmt.Errorf("ask Claude: %w", err)
 	}

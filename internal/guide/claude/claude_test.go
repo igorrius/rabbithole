@@ -121,7 +121,7 @@ func login(t *testing.T, ctx context.Context, c *Claude, paste func() (string, e
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	secret, err := c.Login(ctx, MethodToken, guide.LoginIO{In: tty, Out: &out, ReadSecret: func(string) (string, error) { return paste() }})
+	secret, err := c.Login(ctx, guide.Access{Method: MethodToken}, guide.LoginIO{In: tty, Out: &out, ReadSecret: func(string) (string, error) { return paste() }})
 	return secret, out.String(), err
 }
 
@@ -173,7 +173,7 @@ func TestCtrlCInsideLoginCancels(t *testing.T) {
 	// The terminal passes Ctrl+C on as a key only after Login has set it up.
 	time.AfterFunc(400*time.Millisecond, func() { _, _ = user.Write([]byte{3}) })
 	c := fake(t, "trap 'exit 0' INT\nsleep 2 & wait")
-	_, err = c.Login(t.Context(), MethodToken, guide.LoginIO{In: tty, Out: &bytes.Buffer{}, ReadSecret: func(string) (string, error) { return noPaste() }})
+	_, err = c.Login(t.Context(), guide.Access{Method: MethodToken}, guide.LoginIO{In: tty, Out: &bytes.Buffer{}, ReadSecret: func(string) (string, error) { return noPaste() }})
 	if !errors.Is(err, guide.ErrCancelled) {
 		t.Errorf("err = %v", err)
 	}
@@ -191,14 +191,14 @@ func TestLoginFailures(t *testing.T) {
 }
 
 func TestLoginWithCurrentAccount(t *testing.T) {
-	if s, err := fake(t, signedIn).Login(t.Context(), MethodCurrent, guide.LoginIO{}); s != "" || err != nil {
+	if s, err := fake(t, signedIn).Login(t.Context(), guide.Access{Method: MethodCurrent}, guide.LoginIO{}); s != "" || err != nil {
 		t.Errorf("%q, %v", s, err)
 	}
 	c := fake(t, strings.Replace(signedIn, "true", "false", 1))
-	if _, err := c.Login(t.Context(), MethodCurrent, guide.LoginIO{}); err == nil || !strings.Contains(err.Error(), "claude auth login") {
+	if _, err := c.Login(t.Context(), guide.Access{Method: MethodCurrent}, guide.LoginIO{}); err == nil || !strings.Contains(err.Error(), "claude auth login") {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := c.Login(t.Context(), "magic", guide.LoginIO{}); err == nil {
+	if _, err := c.Login(t.Context(), guide.Access{Method: "magic"}, guide.LoginIO{}); err == nil {
 		t.Error("unknown method accepted")
 	}
 }

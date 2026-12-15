@@ -47,6 +47,15 @@ describe("payload", () => {
   });
 });
 
+describe("another provider", () => {
+  it("is sent with its models, also when they have the name of a default one", () => {
+    const i = info();
+    i.defaults = { ...defaults, fastModel: "haiku" };
+    const draft = { ...draftOf(i), provider: "other", model: "opus", fastModel: "haiku" };
+    expect(payload(draft, i, false).review).toEqual({ ...none, provider: "other", model: "opus", fastModel: "haiku" });
+  });
+});
+
 describe("the same model for questions", () => {
   it("can be chosen against another default", () => {
     const i = info();
@@ -69,7 +78,7 @@ describe("languages", () => {
 
 describe("providerAdvice", () => {
   const p = (problem: ProviderInfo["status"]["problem"], fix = ""): ProviderInfo => ({
-    id: "claude", name: "Claude", models: [], status: { version: "2.1", problem, detail: "some detail", fix },
+    id: "claude", name: "Claude", models: [], status: { program: "", version: "2.1", problem, detail: "some detail.", fix },
   });
   it("is silent when the provider is ready", () => {
     expect(providerAdvice(p(""))).toBeNull();
@@ -77,7 +86,8 @@ describe("providerAdvice", () => {
   it("names the command that helps", () => {
     expect(providerAdvice(p("not-set-up", "rabbithole init"))?.command).toBe("rabbithole init");
     expect(providerAdvice(p("signed-out", "claude auth login"))?.command).toBe("claude auth login");
-    expect(providerAdvice(p("not-installed"))?.text).toContain("Claude Code");
+    expect(providerAdvice(p("not-installed", "rabbithole init"))).toEqual({ text: "some detail. Then run:", command: "rabbithole init" });
+    expect(providerAdvice(p("not-installed"))?.text).toBe("some detail.");
     expect(providerAdvice(p("unknown"))?.text).toContain("some detail");
   });
 });

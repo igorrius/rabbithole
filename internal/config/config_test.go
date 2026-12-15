@@ -143,3 +143,19 @@ func TestValidLanguage(t *testing.T) {
 		t.Error("bad language accepted")
 	}
 }
+
+func TestSecretsBelongToAnAddress(t *testing.T) {
+	dir := t.TempDir()
+	const a, b = "https://a.example.com/v1", "https://b.example.com/v1"
+	if err := SaveSecret(dir, SecretName("api", a), "for a"); err != nil {
+		t.Fatal(err)
+	}
+	for url, want := range map[string]string{a: "for a", b: "", "": ""} {
+		if s, err := LoadSecret(dir, SecretName("api", url)); s != want || err != nil {
+			t.Errorf("%q: %q, %v", url, s, err)
+		}
+	}
+	if SecretName("claude", "") != "claude" {
+		t.Error("tokens saved by earlier versions are lost")
+	}
+}

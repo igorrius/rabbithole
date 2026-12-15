@@ -128,6 +128,8 @@ CREATE TABLE drafts (
 	proposed   INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL
 );
+`, `
+UPDATE settings SET provider = 'claude' WHERE provider = '' AND (model <> '' OR fast_model <> '');
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.
