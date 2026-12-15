@@ -13,8 +13,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"time"
 
-	_ "modernc.org/sqlite" // the "sqlite" driver
+	"modernc.org/sqlite" // also registers the "sqlite" driver
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var (
@@ -49,7 +51,7 @@ func Open(path, legacyJSON string) (*Store, []string, error) {
 		name = "/" + name // C:/… on Windows
 	}
 	dsn := url.URL{Scheme: "file", Path: name, RawQuery: url.Values{
-		"_pragma": {"busy_timeout(5000)", "journal_mode(wal)", "synchronous(normal)"},
+		"_pragma": {fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds()), "journal_mode(wal)", "synchronous(normal)"},
 		"_txlock": {"immediate"}, // take the write lock first instead of failing on upgrade
 	}.Encode()}
 	db, err := sql.Open("sqlite", dsn.String())
@@ -58,12 +60,26 @@ func Open(path, legacyJSON string) (*Store, []string, error) {
 	}
 	db.SetMaxOpenConns(1) // one writer at a time anyway
 	s := &Store{db: db}
-	warnings, err := s.migrate(context.Background(), legacyJSON)
+	var warnings []string
+	// SQLite does not wait for the lock while a new database is switched to WAL.
+	for deadline := time.Now().Add(busyTimeout); ; time.Sleep(10 * time.Millisecond) {
+		warnings, err = s.migrate(context.Background(), legacyJSON)
+		if !isBusy(err) || time.Now().After(deadline) {
+			break
+		}
+	}
 	if err != nil {
 		_ = db.Close() // the first error is what matters
 		return nil, nil, fmt.Errorf("open reviews %s: %w", path, err)
 	}
 	return s, warnings, nil
+}
+
+const busyTimeout = 5 * time.Second
+
+func isBusy(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
 // Close releases the database.
