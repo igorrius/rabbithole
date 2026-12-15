@@ -33,6 +33,8 @@ type guideEvent struct {
 	Text    string `json:"text,omitempty"`
 	Tool    string `json:"tool,omitempty"`
 	Problem string `json:"problem,omitempty"` // see guideProblem
+	// Hints come with the overview.
+	Hints []guidance.Hint `json:"hints,omitempty"`
 }
 
 // StartGuide makes the guide available. url is where this server is reached: the
@@ -102,6 +104,15 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		_ = rc.Flush() // a reader who left is noticed through the context
 	}
 
+	done := func(answer string) {
+		e := guideEvent{Kind: "done", Text: answer}
+		if in.Kind == guidance.KindOverview {
+			e.Text, e.Hints = guidance.SplitHints(answer, s.files)
+		}
+		send(e)
+	}
+	text, flush := guidance.HideHints(func(t string) { send(guideEvent{Kind: "text", Text: t}) })
+
 	set, err := s.guideSettings(ctx)
 	if err != nil {
 		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: err.Error()})
@@ -113,17 +124,23 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 			send(guideEvent{Kind: "none"})
 			return
 		}
-		send(guideEvent{Kind: "done", Text: answer})
+		done(answer)
 		return
 	}
 	answer, err := s.guide.Ask(ctx, in.Question, set, func(e guide.Event) {
-		send(guideEvent{Kind: string(e.Kind), Text: e.Text, Tool: e.Tool})
+		if e.Kind == guide.EventText {
+			text(e.Text)
+			return
+		}
+		flush()
+		send(guideEvent{Kind: string(e.Kind), Tool: e.Tool})
 	})
+	flush()
 	if err != nil {
 		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: err.Error()})
 		return
 	}
-	send(guideEvent{Kind: "done", Text: answer})
+	done(answer)
 }
 
 var errNotSetUp = errors.New("the guide is not set up; run `rabbithole init`")

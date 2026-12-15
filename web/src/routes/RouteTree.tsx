@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Frame } from "../nav/nav";
 import { symbolLabel } from "../nav/symbols";
-import type { Analysis, RouteTree as Tree } from "../types";
+import type { Analysis, Hint, RouteTree as Tree } from "../types";
+import { hintsIn } from "../guide/hints";
 import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, type Row } from "./routeState";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
   tree: Tree | null;
   hasGoFiles: boolean;
   reviewed: Record<string, boolean>;
+  hints: Hint[];
   onDive: (frames: Frame[]) => void;
   /** Opens the old file at a deleted declaration. */
   onDeleted: (path: string, oldLine: number) => void;
@@ -17,7 +19,7 @@ interface Props {
 const KIND_TAG: Record<string, string> = { http: "http", cmd: "cmd", main: "main", exported: "api", test: "test", unreached: "no route" };
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasGoFiles, reviewed, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -103,6 +105,11 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, onDive, onDele
           {r.depth === 0 && r.node.symbol.kind !== "handler" && r.label !== symbolLabel(r.node.symbol) && <span className="route-symbol"> {symbolLabel(r.node.symbol)}</span>}
         </span>
         {r.depth === 0 && <span className="route-kind">{KIND_TAG[r.route.entry.kind]}</span>}
+        {hintsIn(r.node, hints).length > 0 && (
+          <span className="hinted" title="The guide suggests to look here">
+            ⚠
+          </span>
+        )}
         <span className={`mark mark-${status}`} title={r.node.repeat ? "Shown above" : undefined}>
           {r.node.repeat ? "↑" : status === "reviewed" ? "✓" : status === "changed" ? "●" : ""}
         </span>

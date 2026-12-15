@@ -4,7 +4,8 @@ import { RangeSetBuilder, StateField, type EditorState, type Extension } from "@
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap, type DecorationSet } from "@codemirror/view";
 import type { DiffDoc } from "../diff/diffDoc";
 import { refresh } from "../diff/DiffView";
-import type { Comment, CommentKind } from "../types";
+import { HintCard } from "./HintCard";
+import type { Comment, CommentKind, Hint } from "../types";
 import { anchorFor, metaIndexFor, type Anchor } from "./anchor";
 import { CommentBox, CommentCard } from "./CommentBox";
 
@@ -13,10 +14,12 @@ export interface CommentHandlers {
   update: (id: number, kind: CommentKind, body: string) => Promise<void>;
   remove: (id: number) => Promise<void>;
   toggleReviewed: (hunkId: string) => void;
+  dismissHint: (id: string) => void;
 }
 
 interface Live {
   comments: Comment[];
+  hints: Hint[];
   draft: Anchor | null; // where the new-comment box is open
   h: CommentHandlers;
   setDraft: (a: Anchor | null) => void;
@@ -60,7 +63,7 @@ const plus = new PlusMarker();
 
 function widgets(getDoc: () => DiffDoc, live: () => Live) {
   const build = (state: EditorState): DecorationSet => {
-    const { comments, draft, h, setDraft } = live();
+    const { comments, hints, draft, h, setDraft } = live();
     const doc = getDoc();
     const draftIndex = draft ? metaIndexFor(doc.lineMeta, draft.side, draft.line) : -1;
     const byLine = new Map<number, Comment[]>();
@@ -68,11 +71,30 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
       const i = metaIndexFor(doc.lineMeta, c.side, c.line);
       if (i >= 0) byLine.set(i, [...(byLine.get(i) ?? []), c]);
     }
-    const lines = [...new Set([...byLine.keys(), ...(draftIndex >= 0 ? [draftIndex] : [])])].sort((a, b) => a - b);
+    const hintLines = new Map<number, Hint[]>();
+    for (const x of hints) {
+      const i = metaIndexFor(doc.lineMeta, "new", x.line);
+      if (i >= 0) hintLines.set(i, [...(hintLines.get(i) ?? []), x]);
+    }
+    const lines = [...new Set([...byLine.keys(), ...hintLines.keys(), ...(draftIndex >= 0 ? [draftIndex] : [])])].sort((a, b) => a - b);
     const b = new RangeSetBuilder<Decoration>();
     for (const i of lines) {
       if (i + 1 > state.doc.lines) continue;
       const pos = state.doc.line(i + 1).to;
+      for (const x of hintLines.get(i) ?? [])
+        b.add(pos, pos, Decoration.widget({
+          block: true, side: 1,
+          widget: new ReactWidget(`hint${x.id}`, () => (
+            <HintCard
+              hint={x}
+              onComment={async (k, body) => {
+                await live().h.add({ side: "new", line: x.line, hunkId: x.hunkId }, k, body);
+                live().h.dismissHint(x.id);
+              }}
+              onDismiss={() => live().h.dismissHint(x.id)}
+            />
+          )),
+        }));
       for (const c of byLine.get(i) ?? []) {
         const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}`;
         b.add(pos, pos, Decoration.widget({
@@ -115,11 +137,12 @@ function cursorIndex(view: EditorView): number {
  * Comment widgets, "+" gutter and the comment and reviewed commands for a DiffView. The returned extension
  * factory is stable for the component's lifetime; state changes are pushed via `refresh`.
  */
-export function useEditorComments(comments: Comment[], h: CommentHandlers) {
+export function useEditorComments(comments: Comment[], hints: Hint[], h: CommentHandlers) {
   const viewRef = useRef<EditorView | null>(null);
   const actions = useRef<Record<"comment" | "reviewed", (v: EditorView) => void> | null>(null);
-  const live = useRef<Live>({ comments, draft: null, h, setDraft: () => {} });
+  const live = useRef<Live>({ comments, hints, draft: null, h, setDraft: () => {} });
   live.current.comments = comments;
+  live.current.hints = hints;
   live.current.h = h;
   live.current.setDraft = (a) => {
     live.current.draft = a;
@@ -129,7 +152,7 @@ export function useEditorComments(comments: Comment[], h: CommentHandlers) {
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
-  }, [comments]);
+  }, [comments, hints]);
 
   const extensions = useCallback((getDoc: () => DiffDoc): Extension[] => {
     const openDraft = (i: number) => {

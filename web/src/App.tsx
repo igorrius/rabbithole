@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { CodeSymbol, Comment, Definition, FileContext, FileSummary, Review, RouteTree as Tree, Usages } from "./types";
+import type { CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, toggleFile } from "./files/reviewed";
 import { useFiles } from "./files/useFiles";
@@ -57,6 +57,9 @@ export function App() {
   const openBlocks = useRef(new Set<string>());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
+  const [allHints, setAllHints] = useState<Hint[]>([]);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const hints = useMemo(() => allHints.filter((h) => !dismissed.has(h.id)), [allHints, dismissed]);
   const [contexts, setContexts] = useState<Record<string, FileContext>>({});
   const cursor = useRef({ line: 0, col: 1 });
   const visit = useRef(0); // changes with every jump: late answers belong to an earlier one
@@ -140,7 +143,7 @@ export function App() {
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs, stack, future, bottom };
+  here.current = review && { head: review.head, tabs, stack, future, bottom, dismissed: [...dismissed] };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -153,7 +156,7 @@ export function App() {
       api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }).catch(() => {}); // not worth an error message
     }, 400);
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, dismissed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -168,6 +171,7 @@ export function App() {
         openBlocks.current = new Set(p.blocks);
         setTabs(p.tabs);
         setBottom(p.bottom);
+        setDismissed(new Set(p.dismissed ?? []));
         navigate({ type: "restore", nav: p });
         const top = p.stack[p.stack.length - 1];
         if (!top) return;
@@ -359,15 +363,17 @@ export function App() {
         await api.deleteComment(id);
         await reloadComments();
       },
+      dismissHint: (id) => setDismissed((d) => new Set([...d, id])),
       toggleReviewed: (hunkId) => mark([hunkId], !marks.current[hunkId]),
     }),
     [active, reloadComments, mark],
   );
 
+  const fileHints = useMemo(() => hints.filter((h) => h.path === active), [hints, active]);
   const fileComments = useMemo(() => comments.filter((c) => c.path === active), [comments, active]);
-  const editor = useEditorComments(fileComments, handlers);
+  const editor = useEditorComments(fileComments, fileHints, handlers);
 
-  const commented = useMemo(() => new Set(fileComments.filter((c) => c.side === "new").map((c) => c.line)), [fileComments]);
+  const commented = useMemo(() => new Set([...fileComments.filter((c) => c.side === "new").map((c) => c.line), ...fileHints.map((h) => h.line)]), [fileComments, fileHints]);
   /** The source of a declaration; it never changes during a review. */
   const texts = useRef(new Map<string, Promise<string>>());
   const loadBlock = useCallback((id: string) => {
@@ -492,11 +498,12 @@ export function App() {
             tree={tree}
             hasGoFiles={review.files.some((f) => f.path.endsWith(".go"))}
             reviewed={reviewed}
+            hints={hints}
             onDive={openRoute}
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
         }
-        files={<FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} onToggleReviewed={markFile} />}
+        files={<FileTree files={review.files} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => open(p)} onToggleReviewed={markFile} />}
         center={
           <>
             <div className="tabs">
@@ -560,7 +567,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} commands={guideCommands} />}
+        right={<GuidePanel api={api} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} onHints={setAllHints} hints={hints} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">

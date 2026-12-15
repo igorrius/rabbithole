@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { keysOf } from "../keys";
-import { symbolLabel } from "../nav/symbols";
+import { baseName, symbolLabel } from "../nav/symbols";
 import { SettingsPanel } from "../settings/SettingsPanel";
-import type { CodeSymbol, GuideMessage } from "../types";
+import type { CodeSymbol, GuideMessage, Hint } from "../types";
 import { advice, lookingUp, type Answer } from "./answer";
 import { Rendered } from "./Rendered";
 import { useAnswer } from "./useAnswer";
@@ -22,11 +22,15 @@ interface Props {
   trail: string[];
   place: { path: string; line: number } | null;
   onOpen: (path: string, line: number) => void;
+  /** Reports the hints that come with the overview. */
+  onHints: (h: Hint[]) => void;
+  /** Those the reviewer has not dealt with yet. */
+  hints: Hint[];
   commands: React.RefObject<GuideCommands | null>;
 }
 
 /** The right panel: the change as a whole, the code at the cursor, a conversation. */
-export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands }: Props) {
+export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, hints, commands }: Props) {
   const overview = useAnswer(api);
   const explained = useAnswer(api);
   const chat = useAnswer(api);
@@ -47,6 +51,9 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
   useEffect(() => {
     if (ready) void start();
   }, [ready, start]);
+
+  const found = overview.answer.hints;
+  useEffect(() => onHints(found), [found, onHints]);
 
   // An explanation costs something each time, so only an earlier one shows up by itself.
   const id = symbol?.id ?? null;
@@ -140,6 +147,16 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
             {again(overview.answer, () => void askOverview({ kind: "overview", again: true }))}
           </div>
           {showOverview && (ready ? view(overview.answer, () => void start()) : <div className="guide-wait">After the code is indexed…</div>)}
+          {showOverview && hints.length > 0 && (
+            <div className="guide-hints">
+              <b>Look here</b>
+              {hints.map((h) => (
+                <button key={h.id} onClick={() => onOpen(h.path, h.line)} title={`${h.path}:${h.line}`}>
+                  <span className="hint-mark">{h.kind === "question" ? "?" : "⚠"}</span> <span className="guide-place">{`${baseName(h.path)}:${h.line}`}</span> {h.text}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         {symbol && (
