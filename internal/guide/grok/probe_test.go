@@ -333,7 +333,7 @@ func TestRealGrokIsKeptIn(t *testing.T) {
 		t.Skip("set RABBITHOLE_TEST_GROK=1 to run the grok in PATH")
 	}
 	g := New("")
-	r := &Report{clean: cleaner(nil)}
+	r := &Report{Clean: cleaner(nil)}
 	g.trap(t.Context(), r)
 	if r.Verdict() != Passed {
 		t.Errorf("report:\n%s", r)
