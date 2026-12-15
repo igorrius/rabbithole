@@ -19,7 +19,8 @@ export function FullRow({ panel }: { panel: RefObject<HTMLElement | null> }) {
     };
     const show = (next: HTMLElement) => {
       const name = next.querySelector<HTMLElement>(".fname");
-      if (!name || name.scrollWidth <= name.clientWidth) return hide();
+      const cut = (e: HTMLElement): boolean => e.scrollWidth > e.clientWidth || [...e.children].some((c) => cut(c as HTMLElement));
+      if (!name || !cut(name)) return hide();
       row = next;
       const r = next.getBoundingClientRect();
       const copy = next.cloneNode(true) as HTMLElement;

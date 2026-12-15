@@ -9,9 +9,10 @@ import type { Frame } from "../nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
 import type { Explained, HintAt } from "../nav/SymbolHint";
 import type { OnPick } from "../pick/fragment";
-import type { CodeSymbol, FileContext } from "../types";
+import type { CodeSymbol, EntryMark, FileContext } from "../types";
 import { annotationsFor, foldsFor, type Annotation } from "./annotations";
 import { CodeBlock } from "./CodeBlock";
+import { routeMarks, RouteMarkWidget } from "./routeMarks";
 
 const SHOWN_CALLERS = 3;
 
@@ -28,6 +29,8 @@ export interface ContextHandlers {
   onPick: OnPick;
   /** held: Ctrl/Cmd is down. */
   onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
+  /** Shows an entry point in the routes, or its other end if it does not lead to the change. */
+  openRoute: (e: EntryMark) => void;
   /** Set while the mouse is over a block: navigation keys then mean the name under it. */
   underMouse: RefObject<((what: "definition" | "usages" | "ask") => boolean) | null>;
 }
@@ -141,6 +144,12 @@ function contextField(getDoc: () => DiffDoc, live: () => Live, measure: () => vo
     const out: Range<Decoration>[] = [];
     const keep = new Set(commented);
     for (const s of context?.symbols ?? []) keep.add(s.symbol.loc.line);
+    const marks = routeMarks(context?.entries ?? [], doc);
+    for (const m of marks) {
+      keep.add(m.line);
+      const at = state.doc.line(m.index + 1);
+      out.push(Decoration.line({ class: "cm-route-line" }).range(at.from), Decoration.widget({ side: 0.5, widget: new RouteMarkWidget(m, (e) => h().openRoute(e)) }).range(at.to));
+    }
     for (const f of foldsFor(doc, keep, opened)) {
       const n = f.to - f.from + 1;
       const first = doc.lineMeta[f.from].newNo;

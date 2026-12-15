@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Frame } from "../nav/nav";
 import { symbolLabel } from "../nav/symbols";
-import type { Analysis, Hint, RouteTree as Tree } from "../types";
+import type { Analysis, Hint, Route, RouteTree as Tree } from "../types";
 import { hintsOn } from "../guide/hints";
-import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, unseenText, visibleRows, withAncestors, type Row } from "./routeState";
+import { firstOccurrence, framesTo, initialExpanded, matchRoutes, nodeStatus, panelMessage, splitLabel, unseenText, visibleRows, type Matches, withAncestors, type Row } from "./routeState";
+import { keysOf } from "../keys";
+import { Gear } from "../nav/Gear";
+import { PathText } from "../nav/PathText";
 
 interface Props {
   analysis: Analysis;
@@ -13,6 +16,10 @@ interface Props {
   hints: Hint[];
   /** Opens the window with the modules, at one of them if given. */
   onModules: (id?: string) => void;
+  /** A route to show; a new object means a new request. */
+  wanted: { index: number } | null;
+  /** The field to search in, for the shortcut. */
+  search: RefObject<HTMLInputElement | null>;
   /** Modules the guide proposes. */
   drafts: number;
   /** Lets the guide write a module for handlers that are not visible; absent if it cannot. */
@@ -23,7 +30,7 @@ interface Props {
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModules, drafts, onFind, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -36,13 +43,29 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
     if (tree) setExpanded(initialExpanded(tree));
   }, [tree]);
 
-  const routeRows = useMemo(() => (tree ? visibleRows(tree.routes, "r", expanded) : []), [tree, expanded]);
-  const testRows = useMemo(() => (tree && showTests ? visibleRows(tree.tests, "t", expanded) : []), [tree, expanded, showTests]);
+  const [query, setQuery] = useState("");
+  const hits = useMemo(() => (tree ? matchRoutes(tree.routes, "r", query) : null), [tree, query]);
+  const testHits = useMemo(() => (tree ? matchRoutes(tree.tests, "t", query) : null), [tree, query]);
+  const testsOpen = showTests || (testHits?.roots.size ?? 0) > 0;
+  // A search opens what it needs and forgets it afterwards.
+  const opened = useMemo(() => new Set([...expanded, ...(hits?.open ?? []), ...(testHits?.open ?? [])]), [expanded, hits, testHits]);
+  const rowsOf = (routes: Route[], prefix: string, found: Matches | null) => visibleRows(routes, prefix, opened).filter((x) => !found || found.roots.has(x.key.split(".")[0]));
+  const routeRows = useMemo(() => (tree ? rowsOf(tree.routes, "r", hits) : []), [tree, opened, hits]);
+  const testRows = useMemo(() => (tree && testsOpen ? rowsOf(tree.tests, "t", testHits) : []), [tree, opened, testsOpen, testHits]);
   const rows = useMemo(() => [...routeRows, ...testRows], [routeRows, testRows]);
+  useEffect(() => {
+    if (query.trim()) setSelected(rows[0]?.key ?? null);
+  }, [query]);
 
   useEffect(() => {
     box.current?.querySelector(".tree-row.active")?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+
+  useEffect(() => {
+    if (!wanted) return;
+    setQuery("");
+    setSelected(`r${wanted.index}`);
+  }, [wanted]);
 
   const toggle = (key: string, open?: boolean) =>
     setExpanded((s) => {
@@ -64,17 +87,25 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    const inField = e.target === search.current;
+    if (inField && e.key === "Escape") {
+      setQuery("");
+      search.current?.blur();
+      e.preventDefault();
+      return;
+    }
+    if (inField && !["ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
     const i = rows.findIndex((r) => r.key === selected);
     const row = rows[i];
     const go = (j: number) => rows[j] && setSelected(rows[j].key);
     if (e.key === "ArrowDown") go(i + 1);
     else if (e.key === "ArrowUp") go(Math.max(i - 1, 0));
     else if (e.key === "ArrowRight" && row && !e.altKey) {
-      if (row.node.children?.length && !expanded.has(row.key)) toggle(row.key, true);
+      if (row.node.children?.length && !opened.has(row.key)) toggle(row.key, true);
       else if (row.node.children?.length) go(i + 1);
     } else if (e.key === "ArrowLeft" && row && !e.altKey) {
       const parent = row.key.lastIndexOf(".");
-      if (expanded.has(row.key)) toggle(row.key, false);
+      if (opened.has(row.key)) toggle(row.key, false);
       else if (parent > 0) setSelected(row.key.slice(0, parent));
     } else if (e.key === "Enter" && row) activate(row);
     else return;
@@ -87,6 +118,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
   const renderRow = (r: Row) => {
     const status = nodeStatus(r.node, reviewed);
     const kids = r.node.children?.length ?? 0;
+    const split = r.depth === 0 ? splitLabel(r.label) : null;
     return (
       <div
         key={r.key}
@@ -103,14 +135,23 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
             toggle(r.key);
           }}
         >
-          {kids > 0 ? (expanded.has(r.key) ? "▾" : "▸") : ""}
+          {kids > 0 ? (opened.has(r.key) ? "▾" : "▸") : ""}
         </span>
-        <span className="fname">
-          {r.label}
+        <span className={`fname${split ? " split" : ""}`}>
+          {split ? (
+            <>
+              {split[0] && <span className="route-method">{split[0]}</span>}
+              <span className="route-path">
+                <bdi dir="ltr">{split[1]}</bdi>
+              </span>
+            </>
+          ) : (
+            r.label
+          )}
           {r.depth === 0 && r.node.symbol.kind !== "handler" && r.label !== symbolLabel(r.node.symbol) && <span className="route-symbol"> {symbolLabel(r.node.symbol)}</span>}
         </span>
         {r.depth === 0 && <button className="route-kind" tabIndex={-1} title="What finds such routes" onClick={(e) => (e.stopPropagation(), onModules(r.route.entry.kind))}>{r.route.entry.tag}</button>}
-        {hintsOn(r.node, hints, expanded.has(r.key)).length > 0 && (
+        {hintsOn(r.node, hints, opened.has(r.key)).length > 0 && (
           <span className="hinted" title="The guide suggests to look here">
             ⚠
           </span>
@@ -124,17 +165,39 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
 
   return (
     <div className="route-tree" ref={box} tabIndex={0} onKeyDown={onKeyDown}>
-      <div className="panel-title routes-title">
-        Routes{tree ? ` (${tree.routes.length + tree.hiddenEntries})` : ""}
-        <button className="guide-small" onClick={() => onModules()} title="What finds entry points: HTTP, gRPC, Kafka and others">
-          Modules
-        </button>
+      <div className="routes-top">
+        <div className="panel-title routes-title">
+          <span>Routes{tree ? ` (${hits ? `${hits.roots.size} of ` : ""}${tree.routes.length + tree.hiddenEntries})` : ""}</span>
+          <button className="panel-button" onClick={() => onModules()} title="Entry point modules: what finds HTTP, gRPC, Kafka and other routes">
+            <Gear /> Modules
+          </button>
+        </div>
+        {tree && tree.routes.length + tree.tests.length > 0 && (
+          <input
+            ref={search}
+            className="route-search"
+            type="search"
+            value={query}
+            placeholder={`Find a route (${keysOf("routes")})`}
+            title="By method, path, topic or any function on the way"
+            aria-label="Find a route"
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
       </div>
       {incomplete && (
         <div className="route-banner">
-          <div onClick={() => setShowProblems((v) => !v)}>
+          <div>
             ⚠ {analysis.mode === "ast" ? "The code could not be type-checked: no call graph." : "Some packages do not compile: routes may be incomplete."}
-            {analysis.problems.length > 0 && <span className="link"> {showProblems ? "Hide" : "Details"}</span>}
+            {analysis.problems.length > 0 && (
+              <>
+                {" "}
+                <button className="banner-action" onClick={() => setShowProblems((v) => !v)}>
+                  {showProblems ? "Hide" : "Details"}
+                </button>
+              </>
+            )}
           </div>
           {showProblems &&
             analysis.problems.map((p, i) => (
@@ -145,15 +208,20 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
         </div>
       )}
       {drafts > 0 && (
-        <div className="route-banner link" onClick={() => onModules()}>
-          {drafts === 1 ? "A module is" : `${drafts} modules are`} waiting for your decision
+        <div className="route-banner">
+          <button className="banner-action" onClick={() => onModules()}>
+            {drafts === 1 ? "A module is" : `${drafts} modules are`} waiting for your decision
+          </button>
         </div>
       )}
       {analysis.unseen.length > 0 && (
         <div className="route-banner">
-          <div onClick={() => setShowUnseen((v) => !v)} title="The handler is passed in from elsewhere, for example through a wrapper of the library">
+          <div title="The handler is passed in from elsewhere, for example through a wrapper of the library">
             {unseenText(analysis.unseen)}
-            <span className="link"> {showUnseen ? "Hide" : "Show"}</span>
+{" "}
+            <button className="banner-action" onClick={() => setShowUnseen((v) => !v)}>
+              {showUnseen ? "Hide" : "Show"}
+            </button>
           </div>
           {onFind && drafts === 0 && (
             <button onClick={onFind} title="The guide writes a module that knows your wrapper. You decide whether to use it.">
@@ -162,33 +230,35 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
           )}
           {showUnseen &&
             analysis.unseen.map((u, i) => (
-              <div key={i} className="route-problem link" onClick={() => onDive([{ path: u.site.path, line: u.site.line, col: u.site.col, label: u.label }])}>
-                {u.label} <span className="ctx-dim">{`${u.site.path}:${u.site.line}`}</span>
-              </div>
+              <button key={i} className="route-unseen" onClick={() => onDive([{ path: u.site.path, line: u.site.line, col: u.site.col, label: u.label }])}>
+                <span>{u.label}</span>
+                <PathText path={`${u.site.path}:${u.site.line}`} />
+              </button>
             ))}
         </div>
       )}
       {message && <div className="empty">{message}</div>}
+      {hits && rows.length === 0 && <div className="route-more">No route has all of these words</div>}
       {routeRows.map(renderRow)}
-      {tree && tree.hiddenEntries > 0 && <div className="route-more">{tree.hiddenEntries} more entry points lead here</div>}
-      {tree?.truncated && <div className="route-more">Long routes are shortened</div>}
-      {tree && tree.tests.length > 0 && (
-        <div className="tree-row tree-dir" onClick={() => setShowTests((v) => !v)}>
-          <span className="caret">{showTests ? "▾" : "▸"}</span> Tests ({tree.tests.length + tree.hiddenTests})
+      {tree && !hits && tree.hiddenEntries > 0 && <div className="route-more">{tree.hiddenEntries} more entry points lead here</div>}
+      {tree?.truncated && !hits && <div className="route-more">Long routes are shortened</div>}
+      {tree && tree.tests.length > 0 && (!hits || testHits!.roots.size > 0) && (
+        <div className="tree-row tree-dir route-part" onClick={() => setShowTests((v) => !v)}>
+          <span className="caret">{testsOpen ? "▾" : "▸"}</span> Tests ({tree.tests.length + tree.hiddenTests})
         </div>
       )}
       {testRows.map(renderRow)}
-      {showTests && tree && (tree.hiddenTests > 0 || tree.testsTruncated) && (
+      {testsOpen && !testHits && tree && (tree.hiddenTests > 0 || tree.testsTruncated) && (
         <div className="route-more">{tree.hiddenTests > 0 ? `${tree.hiddenTests} more tests lead here` : "Long routes are shortened"}</div>
       )}
-      {tree && tree.deleted.length > 0 && (
-        <div className="tree-row tree-dir" onClick={() => setShowDeleted((v) => !v)}>
+      {tree && !hits && tree.deleted.length > 0 && (
+        <div className="tree-row tree-dir route-part" onClick={() => setShowDeleted((v) => !v)}>
           <span className="caret">{showDeleted ? "▾" : "▸"}</span> Deleted ({tree.deleted.length})
         </div>
       )}
-      {showDeleted &&
+      {showDeleted && !hits &&
         tree?.deleted.map((d) => (
-          <div key={d.id} className="tree-row route-row" style={{ paddingLeft: 24 }} title={d.signature} onClick={() => onDeleted(d.loc.path, d.loc.line)}>
+          <div key={d.id} className="tree-row route-row" style={{ paddingLeft: 22 }} title={d.signature} onClick={() => onDeleted(d.loc.path, d.loc.line)}>
             <span className="fname deleted">{`${d.pkg.split("/").pop()}.${d.name}`}</span>
           </div>
         ))}

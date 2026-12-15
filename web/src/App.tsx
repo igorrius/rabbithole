@@ -75,12 +75,14 @@ export function App() {
   const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const routeSearch = useRef<HTMLInputElement>(null);
+  const [wantedRoute, setWantedRoute] = useState<{ index: number } | null>(null);
   const [filesMode, setFilesMode] = useState<"changed" | "all">("changed");
   const [allFiles, setAllFiles] = useState<string[] | null>(null);
-  const wantAll = quickOpen || filesMode === "all";
   useEffect(() => {
-    if (wantAll && !allFiles) api.files().then(setAllFiles).catch(() => setAllFiles([])); // the changed ones are still there
-  }, [wantAll, allFiles]);
+    // At once, so that Ctrl+P and Enter in one go find any file.
+    api.files().then(setAllFiles).catch(() => setAllFiles([])); // the changed ones are still there
+  }, []);
   const [help, setHelp] = useState(false);
   const [modules, setModules] = useState<{ at?: string } | null>(takeModule); // after an update of the routes: what it has brought
   const [drafts, setDrafts] = useState(0);
@@ -519,9 +521,15 @@ export function App() {
       explain,
       onHint,
       underMouse,
+      openRoute: (e) => {
+        const index = tree?.routes.findIndex((r) => r.entry.kind === e.kind && r.entry.label === e.label) ?? -1;
+        if (index >= 0) setWantedRoute({ index });
+        else if (e.at === "site") dive(symbolFrame(e.symbol), e.line);
+        else if (e.site) dive({ path: e.site.path, line: e.site.line, col: e.site.col, label: e.label, range: { from: e.site.line - 5, to: e.site.line + 5 } }, e.line);
+      },
       onPick,
     }),
-    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick],
+    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick, tree],
   );
   // Flow: the route as a picture, next to the files. It steps back when code is opened.
   const [flow, setFlow] = useState<"closed" | "behind" | "front">("closed");
@@ -554,6 +562,10 @@ export function App() {
   const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
   const run = (id: CommandId) => {
     if (id === "files") setQuickOpen(true);
+    else if (id === "routes") {
+      routeSearch.current?.focus();
+      routeSearch.current?.select();
+    }
     else if (id === "help") setHelp(true);
     else if (id === "flow") {
       if (flow === "front") setFlow("behind");
@@ -647,6 +659,8 @@ export function App() {
             hints={hints}
             onModules={(at) => setModules({ at })}
             drafts={drafts}
+            search={routeSearch}
+            wanted={wantedRoute}
             onFind={
               usable
                 ? () => {

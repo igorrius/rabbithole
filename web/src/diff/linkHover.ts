@@ -79,7 +79,7 @@ export function linkHover({ explain, onHint }: Options): Extension {
         if (e.key === "Control" || e.key === "Meta") this.hover.over(this.wordUnderMouse(), e.type === "keydown");
       };
       onMove = (e: MouseEvent) => {
-        const inWidget = (e.target as Element).closest(".cm-context-widget, .cm-comment-widget");
+        const inWidget = (e.target as Element).closest(".cm-context-widget, .cm-comment-widget, .cm-route-mark");
         this.mouse = inWidget ? null : { x: e.clientX, y: e.clientY };
         this.hover.over(this.wordUnderMouse(), e.ctrlKey || e.metaKey);
       };
