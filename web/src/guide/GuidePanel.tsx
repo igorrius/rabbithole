@@ -71,16 +71,23 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
     if (chat.answer.text) setMessages((m) => [...m, { role: "guide", text: chat.answer.text + " …" }]);
     chat.stop();
   };
+  // Follow the conversation, unless the reviewer has scrolled away from its end.
+  const atEnd = useRef(true);
   useEffect(() => {
-    if (messages.length) body.current?.scrollTo({ top: body.current.scrollHeight });
-  }, [messages.length, chat.answer.text]);
+    if (messages[messages.length - 1]?.role === "user" && chat.answer.text === "") atEnd.current = true; // just asked
+    if (messages.length && atEnd.current) body.current?.scrollTo({ top: body.current.scrollHeight });
+  }, [messages, chat.answer.text]);
 
   commands.current = {
     explain: () => {
+      setSettings(false);
       explain();
       here.current?.scrollIntoView({ block: "nearest" }); // a long conversation may hide it
     },
-    ask: () => input.current?.focus(),
+    ask: () => {
+      setSettings(false);
+      setTimeout(() => input.current?.focus()); // after the field is back
+    },
   };
 
   if (settings)
@@ -101,9 +108,9 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
     );
 
   const openSettings = () => setSettings(true);
-  const view = (a: Answer) => <AnswerView a={a} onOpen={onOpen} onSettings={openSettings} />;
+  const view = (a: Answer, retry?: () => void) => <AnswerView a={a} onOpen={onOpen} onSettings={openSettings} onRetry={retry} />;
   const again = (a: Answer, f: () => void) =>
-    (a.state === "done" || (a.state === "error" && a.problem !== "not-set-up" && a.problem !== "no-model")) && (
+    a.state === "done" && (
       <button className="guide-small" onClick={f} title="Ask again">
         ↻
       </button>
@@ -117,7 +124,14 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
           Settings
         </button>
       </div>
-      <div className="guide-body" ref={body}>
+      <div
+        className="guide-body"
+        ref={body}
+        onScroll={(e) => {
+          const b = e.currentTarget;
+          atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 30;
+        }}
+      >
         <section>
           <div className="guide-title">
             <button className="guide-toggle" onClick={() => setShowOverview(!showOverview)} aria-expanded={showOverview}>
@@ -125,7 +139,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
             </button>
             {again(overview.answer, () => void askOverview({ kind: "overview", again: true }))}
           </div>
-          {showOverview && (ready ? view(overview.answer) : <div className="guide-wait">After the code is indexed…</div>)}
+          {showOverview && (ready ? view(overview.answer, () => void start()) : <div className="guide-wait">After the code is indexed…</div>)}
         </section>
 
         {symbol && (
@@ -141,7 +155,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
                 Explain
               </button>
             ) : (
-              view(explained.answer)
+              view(explained.answer, () => explain())
             )}
           </section>
         )}
@@ -211,17 +225,20 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
   );
 }
 
-function AnswerView({ a, onOpen, onSettings }: { a: Answer; onOpen: Props["onOpen"]; onSettings: () => void }) {
+function AnswerView({ a, onOpen, onSettings, onRetry }: { a: Answer; onOpen: Props["onOpen"]; onSettings: () => void; onRetry?: () => void }) {
   const help = a.state === "error" ? advice(a.problem, a.detail) : null;
   return (
-    <div className="guide-answer" aria-live="polite" aria-busy={a.state === "running"}>
+    <div className="guide-answer" aria-busy={a.state === "running"}>
       {a.text && <Rendered text={a.text} onOpen={onOpen} />}
-      {a.state === "running" && (!a.text || a.tool !== null) && <div className="guide-wait">{lookingUp(a.tool)}</div>}
+      {a.state === "running" && (!a.text || a.tool !== null) && <div className="guide-wait" role="status">{lookingUp(a.tool)}</div>}
       {help && (
         <div className="guide-problem">
           <div>{help.text}</div>
           {help.command && <code className="settings-command">{help.command}</code>}
-          {help.settings && <button onClick={onSettings}>Open settings</button>}
+          <span className="settings-actions">
+            {help.settings && <button onClick={onSettings}>Open settings</button>}
+            {onRetry && <button onClick={onRetry}>Try again</button>}
+          </span>
         </div>
       )}
     </div>

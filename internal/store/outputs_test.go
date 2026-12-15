@@ -2,45 +2,19 @@ package store
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 )
 
-func bigText() string {
-	var b strings.Builder
-	for i := 1; i <= 200; i++ {
-		fmt.Fprintf(&b, "line %d\n", i)
-		if i == 150 {
-			b.WriteString("func handleAddComment(w http.ResponseWriter) // сюди пишемо \"коментар\"\n")
-		}
-	}
-	return b.String()
-}
-
 func TestOutputs(t *testing.T) {
 	s, _ := open(t)
-	id, err := s.SaveOutput(ctx, "callers", bigText())
+	id, err := s.SaveOutput(ctx, "callers", "текст")
 	if err != nil || !strings.HasPrefix(id, "o_") {
 		t.Fatalf("%q, %v", id, err)
 	}
-	o, err := s.Output(ctx, id)
-	if err != nil || o.Tool != "callers" || o.Text != bigText() {
-		t.Errorf("tool %q, %d bytes, %v", o.Tool, len(o.Text), err)
-	}
-	for _, q := range []string{"AddComment", "handleaddcomment", "коментар", `"`, `(w http`, "Nope OR line", `* NEAR( "`, "ad"} {
-		hits, err := s.SearchOutputs(ctx, id, q, 5)
-		if err != nil {
-			t.Errorf("%q: %v", q, err)
-		}
-		want := !strings.Contains(q, "Nope") && !strings.Contains(q, "NEAR")
-		if want != (len(hits) > 0 && hits[0].Line == 151) {
-			t.Errorf("%q: %+v", q, hits)
-		}
-	}
-	if hits, _ := s.SearchOutputs(ctx, "", "AddComment", 5); len(hits) != 1 || hits[0].ID != id || !strings.Contains(hits[0].Text, "handleAddComment") {
-		t.Errorf("search in all: %+v", hits)
+	if o, err := s.Output(ctx, id); err != nil || o != (Output{ID: id, Tool: "callers", Text: "текст"}) {
+		t.Errorf("%+v, %v", o, err)
 	}
 	for _, id := range []string{"o_nope", "", "' OR 1=1"} {
 		if _, err := s.Output(ctx, id); !errors.Is(err, ErrNotFound) {
@@ -60,7 +34,10 @@ func TestOutputsAreSwept(t *testing.T) {
 	}
 	a, _ := s.SaveOutput(ctx, "x", strings.Repeat("a", 600))
 	b, _ := s.SaveOutput(ctx, "x", strings.Repeat("b", 600))
-	if err := s.SweepOutputs(ctx, 7*24*time.Hour, 1000); err != nil {
+	if err := s.SaveAnswer(ctx, "fresh", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sweep(ctx, 7*24*time.Hour, 1000, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]bool{old: false, a: false, b: true} {
@@ -68,8 +45,14 @@ func TestOutputsAreSwept(t *testing.T) {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
-	if hits, err := s.SearchOutputs(ctx, "", "old text", 5); err != nil || len(hits) != 0 {
-		t.Errorf("a swept output is still found: %+v, %v", hits, err)
+	if _, err := s.Answer(ctx, "fresh"); err != nil {
+		t.Error("a fresh answer was deleted")
+	}
+	if err := s.Sweep(ctx, time.Hour, 1000, -time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Answer(ctx, "fresh"); err == nil {
+		t.Error("an old answer stays forever")
 	}
 }
 

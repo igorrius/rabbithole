@@ -58,7 +58,6 @@ CREATE TABLE outputs (
 	bytes      INTEGER NOT NULL,
 	text       TEXT NOT NULL
 );
-CREATE VIRTUAL TABLE outputs_fts USING fts5(text, n UNINDEXED, line UNINDEXED, tokenize = 'trigram');
 CREATE TABLE answers (
 	key        TEXT PRIMARY KEY,
 	created_at INTEGER NOT NULL,

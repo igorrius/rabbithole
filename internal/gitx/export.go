@@ -36,6 +36,15 @@ func (r *Runner) Export(ctx context.Context, sha, dir string) error {
 	return nil
 }
 
+// AllFiles lists every file at commit sha.
+func (r *Runner) AllFiles(ctx context.Context, sha string) ([]string, error) {
+	out, err := r.Run(ctx, "ls-tree", "-r", "-z", "--name-only", "--full-tree", sha)
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(string(out), func(c rune) bool { return c == 0 }), nil
+}
+
 // ListFiles lists files directly inside dir ("." for the root) at commit sha.
 // A directory that does not exist there has no files.
 func (r *Runner) ListFiles(ctx context.Context, sha, dir string) ([]string, error) {

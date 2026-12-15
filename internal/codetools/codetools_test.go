@@ -3,6 +3,7 @@ package codetools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -233,4 +234,56 @@ func TestBigFileIsLimited(t *testing.T) {
 	}
 	has(t, out, "5000 lines")
 	_ = analyzer.KindFunc
+}
+
+// crowd is a graph with many tests and many symbols of the same name.
+type crowd struct{ analyzer.Analyzer }
+
+func (crowd) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
+	s := string(id)
+	if !strings.HasPrefix(s, "m/") {
+		return analyzer.Symbol{}, false
+	}
+	return analyzer.Symbol{ID: id, Name: s[strings.LastIndex(s, ".")+1:], Pkg: s[:strings.LastIndex(s, ".")], Kind: analyzer.KindFunc, Test: strings.Contains(s, "Test")}, true
+}
+func (crowd) EntryPoints() []analyzer.Entry {
+	out := []analyzer.Entry{}
+	for i := range 30 {
+		out = append(out, analyzer.Entry{Symbol: analyzer.SymbolID(fmt.Sprintf("m/p.Test%d", i)), Kind: analyzer.EntryTest, Label: fmt.Sprintf("Test%d", i)})
+	}
+	return append(out, analyzer.Entry{Symbol: "m/p.Create", Kind: analyzer.EntryHTTP, Label: "POST /order"})
+}
+func (c crowd) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
+	if id != "m/p.Save" {
+		return nil
+	}
+	for _, e := range c.EntryPoints() {
+		out = append(out, analyzer.Edge{From: e.Symbol, To: id, Kind: analyzer.EdgeCall})
+	}
+	return out
+}
+func (crowd) Find(q string, limit int) (out []analyzer.Symbol) {
+	for i := range 300 {
+		out = append(out, analyzer.Symbol{ID: analyzer.SymbolID(fmt.Sprintf("m/p%d.New", i)), Name: "New", Pkg: fmt.Sprintf("m/p%d", i), Kind: analyzer.KindFunc, Signature: "func New()"})
+	}
+	return out[:min(limit, len(out))]
+}
+func (crowd) Callees(analyzer.SymbolID) []analyzer.Edge { return nil }
+
+func TestProductionRoutesAreNotLostBehindTests(t *testing.T) {
+	x := &Tools{Analysis: func() *Analysis { return &Analysis{Analyzer: crowd{}} }}
+	out, err := x.Call(t.Context(), "routes_to", Input{Symbol: "m/p.Save"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(t, out, "POST /order: p.Create → p.Save", "30 tests reach it")
+}
+
+func TestCommonNamesAreFoundByPackage(t *testing.T) {
+	x := &Tools{Analysis: func() *Analysis { return &Analysis{Analyzer: crowd{}} }}
+	out, err := x.Call(t.Context(), "symbol", Input{Symbol: "p240.New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(t, out, "m/p240.New")
 }

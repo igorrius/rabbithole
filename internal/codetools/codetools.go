@@ -126,7 +126,7 @@ func lookup(an *Analysis, name string) (analyzer.Symbol, string) {
 		return s, ""
 	}
 	last := name[strings.LastIndexAny(name, "./)")+1:]
-	candidates := an.Analyzer.Find(last, 200)
+	candidates := an.Analyzer.Find(last, 1<<20) // all: the package narrows them down below
 	var exact []analyzer.Symbol
 	for _, s := range candidates {
 		if s.Name == name || label(s) == name {
@@ -397,14 +397,17 @@ func routesTo(an *Analysis, s analyzer.Symbol) string {
 		entries[e.Symbol] = e
 	}
 	next := map[analyzer.SymbolID]analyzer.SymbolID{s.ID: ""}
-	var out []string
+	var out, tests []string
 	more := 0
 	for queue := []analyzer.SymbolID{s.ID}; len(queue) > 0; queue = queue[1:] {
 		id := queue[0]
 		if e, ok := entries[id]; ok {
-			if len(out) == maxRoutes {
+			switch {
+			case e.Kind == analyzer.EntryTest:
+				tests = append(tests, e.Label)
+			case len(out) == maxRoutes:
 				more++
-			} else {
+			default:
 				var parts []string
 				for at := id; at != ""; at = next[at] {
 					sym, _ := an.Analyzer.Symbol(at)
@@ -424,10 +427,13 @@ func routesTo(an *Analysis, s analyzer.Symbol) string {
 		}
 	}
 	if len(out) == 0 {
-		return "No entry point leads to " + label(s) + "."
+		out = append(out, "No entry point leads to "+label(s)+".")
 	}
 	if more > 0 {
 		out = append(out, fmt.Sprintf("… and %d more", more))
+	}
+	if n := len(tests); n > 0 {
+		out = append(out, fmt.Sprintf("%d tests reach it, for example %s.", n, strings.Join(tests[:min(n, 5)], ", ")))
 	}
 	return strings.Join(out, "\n")
 }

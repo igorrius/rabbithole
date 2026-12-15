@@ -37,7 +37,7 @@ First paragraph: what the change does and, as far as the code shows, why. Two or
 Then a list "**Where to start**" with two to four places to read first, in a sensible order, each with its place and half a sentence on why.
 Then, only if there is something real, a list "**Look closely**" with at most three risks or oddities, each with its place.
 
-Below is the result of the change tool. It is complete: do not call it again. Read the diff of the important parts before you write, and only of those.
+Below is the result of the change tool. Unless it is marked as cut it is complete: do not call it again. Read the diff of the important parts before you write, and only of those.
 
 `
 
@@ -50,7 +50,7 @@ Use these lead-ins, one short paragraph each, about 120 words in total. Leave ou
 **Changed** what is different now, if it existed before the change. Leave it out for new code.
 **Look closely** at most two points, the most serious first: something that can really go wrong, a case that is missing, or code in the repository that already does the same (use find if that is plausible). What works as intended does not belong here. Usually there is nothing to say, and then this part is left out.
 
-Below is what the tools say about it. It is complete: do not ask for it again, and use the tools only for what is missing.
+Below is what the tools say about it. Where a result is not marked as cut, it is complete: do not ask for it again, and use the tools only for what is missing.
 
 `
 
@@ -74,9 +74,14 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		if err != nil {
 			return
 		}
-		if len(out) > maxGiven-given {
-			fmt.Fprintf(&b, "(%s is long, call it yourself)\n\n", tool)
+		room := maxGiven - given
+		if room < 500 {
+			fmt.Fprintf(&b, "Result of %s: too long to be shown here, call it if you need it.\n\n", tool)
 			return
+		}
+		if len(out) > room {
+			cut := strings.LastIndexByte(out[:room], '\n') + 1
+			out = fmt.Sprintf("%s[cut here: %d of %d bytes shown; call %s for the rest]", strings.ToValidUTF8(out[:cut], ""), cut, len(out), tool)
 		}
 		given += len(out)
 		fmt.Fprintf(&b, "Result of %s:\n%s\n\n", tool, strings.TrimSpace(out))

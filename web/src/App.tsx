@@ -428,7 +428,13 @@ export function App() {
 
   /** Opens a place the guide mentions. */
   const openPlace = useCallback(
-    (path: string, line: number) => dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) }),
+    async (written: string, line: number) => {
+      const asked = visit.current;
+      const path = await api.guideFile(written).catch(() => null);
+      if (asked !== visit.current) return;
+      if (path === null) return setNotice({ text: `${written} is not a file of this commit`, x: window.innerWidth - 440, y: 80 });
+      dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) });
+    },
     [dive],
   );
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);

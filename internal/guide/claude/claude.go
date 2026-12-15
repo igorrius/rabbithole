@@ -110,7 +110,8 @@ func (c *Claude) command(ctx context.Context, a guide.Access, dir string, args .
 	cmd := exec.CommandContext(ctx, c.binary, args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second // a child of the CLI may keep the pipes open
-	cmd.Env = os.Environ()
+	// Our tools are on this computer: a proxy must not see them or their token.
+	cmd.Env = append(os.Environ(), "NO_PROXY="+noProxy(os.Getenv("NO_PROXY")), "no_proxy="+noProxy(os.Getenv("no_proxy")))
 	if a.Method == MethodToken {
 		kept := cmd.Env[:0]
 		for _, v := range cmd.Env {
@@ -127,6 +128,8 @@ func (c *Claude) command(ctx context.Context, a guide.Access, dir string, args .
 	}
 	return cmd
 }
+
+func noProxy(v string) string { return strings.TrimPrefix(v+",127.0.0.1,localhost", ",") }
 
 // Login implements guide.Provider.
 func (c *Claude) Login(ctx context.Context, method string, lio guide.LoginIO) (string, error) {

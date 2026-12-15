@@ -44,6 +44,12 @@ func setup(t *testing.T) (*Server, *store.Store, func(token string) (*mcp.Client
 			switch p {
 			case "long.txt":
 				return long(), nil
+			case "huge.txt":
+				lines := make([]string, 400)
+				for i := range lines {
+					lines[i] = strings.Repeat("x", 10_000)
+				}
+				return lines, nil
 			case "short.txt":
 				return []string{"hello"}, nil
 			}
@@ -141,10 +147,26 @@ func TestLargeResultsGoToTheStore(t *testing.T) {
 	if len(all) > 9000 || !strings.Contains(all, "continue from") {
 		t.Errorf("one read returned %d bytes", len(all))
 	}
+	if out, _ := call(t, cs, "output_search", map[string]any{"id": id, "query": "SOME line"}); strings.Count(out, "\nline ")+1 != 30 || !strings.Contains(out, "359 more lines") {
+		t.Errorf("many hits: %s", out[max(0, len(out)-100):])
+	}
 	for _, tool := range []string{"output_read", "output_search"} {
-		if out, isErr := call(t, cs, tool, map[string]any{"id": "o_0000000000", "query": "x"}); isErr || !strings.Contains(out, "expired") && !strings.Contains(out, "No line") {
+		if out, isErr := call(t, cs, tool, map[string]any{"id": "o_0000000000", "query": "x"}); isErr || !strings.Contains(out, "expired") {
 			t.Errorf("%s of an unknown handle: %v %s", tool, isErr, out)
 		}
+	}
+}
+
+func TestHugeResultIsCapped(t *testing.T) {
+	s, _, connect := setup(t)
+	token, release := s.Grant()
+	defer release()
+	cs, err := connect(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := call(t, cs, "file", map[string]any{"path": "huge.txt"}); !strings.Contains(out, "are kept") || len(out) > 3500 {
+		t.Errorf("%d bytes: %.300s", len(out), out)
 	}
 }
 

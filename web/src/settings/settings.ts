@@ -2,10 +2,15 @@ import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
 
 const FIELDS = ["provider", "model", "fastModel", "explainLanguage", "reportLanguage"] as const;
 
-/** What the form shows at first: the values that apply now. */
-export const draftOf = (s: SettingsInfo): ReviewSettings => ({ ...s.effective });
+/** The fast model that follows the thorough one; said outright, because an empty value follows the default. */
+export const SAME = "same";
 
-export const differs = (draft: ReviewSettings, from: ReviewSettings): boolean => FIELDS.some((f) => draft[f].trim() !== from[f]);
+const shown = (s: ReviewSettings): ReviewSettings => ({ ...s, fastModel: s.fastModel || SAME });
+
+/** What the form shows at first: the values that apply now. */
+export const draftOf = (s: SettingsInfo): ReviewSettings => shown(s.effective);
+
+export const differs = (draft: ReviewSettings, from: ReviewSettings): boolean => FIELDS.some((f) => draft[f].trim() !== shown(from)[f]);
 
 export const changed = (draft: ReviewSettings, s: SettingsInfo): boolean => differs(draft, s.effective);
 
@@ -14,7 +19,7 @@ export function payload(draft: ReviewSettings, s: SettingsInfo, makeDefault: boo
   const review = { ...draft };
   for (const f of FIELDS) {
     const v = draft[f].trim();
-    review[f] = !makeDefault && v === s.defaults[f] ? "" : v;
+    review[f] = !makeDefault && v === shown(s.defaults)[f] ? "" : v;
   }
   return { review, makeDefault };
 }

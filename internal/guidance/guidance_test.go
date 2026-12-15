@@ -3,6 +3,7 @@ package guidance
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -201,6 +202,107 @@ func TestFailuresAreNotCached(t *testing.T) {
 	}
 }
 
+// waitFor polls until ok.
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 200 {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out: %s", what)
+}
+
+func explain(sym string) Question { return Question{Kind: KindExplain, Symbol: sym} }
+
+func (r *runner) asked(part string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, q := range r.requests {
+		if strings.Contains(q.Prompt, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestConversationGoesFirst(t *testing.T) {
+	r := &runner{hold: make(chan struct{})}
+	s := service(t, r)
+	ask := func(q Question) { go func() { _, _ = s.Ask(t.Context(), q, with(r), func(guide.Event) {}) }() }
+	ask(explain("running-1"))
+	ask(explain("running-2"))
+	waitFor(t, "two running", func() bool { return r.calls.Load() == 2 })
+	ask(explain("queued"))
+	time.Sleep(30 * time.Millisecond)
+	ask(Question{Kind: KindChat, Messages: []Message{{Role: "user", Text: "urgent?"}}})
+	time.Sleep(30 * time.Millisecond)
+	r.hold <- struct{}{} // one slot gets free
+	waitFor(t, "the next question", func() bool { return r.calls.Load() == 3 })
+	if !r.asked("urgent?") || r.asked("queued") {
+		t.Error("the conversation had to wait")
+	}
+	close(r.hold)
+}
+
+func TestAbandonedQuestionsDoNotBlock(t *testing.T) {
+	r := &runner{hold: make(chan struct{})}
+	s := service(t, r)
+	ctx, leave := context.WithCancel(t.Context())
+	for _, sym := range []string{"a", "b"} {
+		go func() { _, _ = s.Ask(ctx, explain(sym), with(r), func(guide.Event) {}) }()
+	}
+	waitFor(t, "two running", func() bool { return r.calls.Load() == 2 })
+	queued, leaveQueued := context.WithCancel(t.Context())
+	for _, sym := range []string{"never-1", "never-2"} {
+		go func() { _, _ = s.Ask(queued, explain(sym), with(r), func(guide.Event) {}) }()
+	}
+	time.Sleep(50 * time.Millisecond)
+	leaveQueued()
+	time.Sleep(50 * time.Millisecond)
+	leave()
+	go func() { _, _ = s.Ask(t.Context(), explain("wanted"), with(r), func(guide.Event) {}) }()
+	waitFor(t, "the wanted question", func() bool { return r.asked("wanted") })
+	close(r.hold)
+	s.Wait()
+	if r.asked("never") {
+		t.Error("a question was paid for although nobody waited for it")
+	}
+	for _, sym := range []string{"a", "b"} {
+		if _, err := s.Cached(t.Context(), explain(sym), with(r)); err != nil {
+			t.Errorf("%s: what had started must be kept: %v", sym, err)
+		}
+	}
+}
+
+func TestReturningToAQueuedQuestion(t *testing.T) {
+	r := &runner{hold: make(chan struct{})}
+	s := service(t, r)
+	for _, sym := range []string{"a", "b"} {
+		go func() { _, _ = s.Ask(t.Context(), explain(sym), with(r), func(guide.Event) {}) }()
+	}
+	waitFor(t, "two running", func() bool { return r.calls.Load() == 2 })
+	ctx, leave := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer leave()
+	_, _ = s.Ask(ctx, explain("c"), with(r), func(guide.Event) {})
+	time.AfterFunc(50*time.Millisecond, func() { close(r.hold) })
+	if a, err := s.Ask(t.Context(), explain("c"), with(r), func(guide.Event) {}); err != nil || a != "Hello world" {
+		t.Errorf("%q, %v", a, err)
+	}
+}
+
+func TestSilentProviderIsGivenUp(t *testing.T) {
+	r := &runner{hold: make(chan struct{})}
+	s := service(t, r)
+	s.silence = 100 * time.Millisecond
+	for _, q := range []Question{{Kind: KindOverview}, {Kind: KindChat, Messages: []Message{{Role: "user", Text: "x"}}}} {
+		if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); !errors.Is(err, ErrTimeout) {
+			t.Errorf("%s: %v", q.Kind, err)
+		}
+	}
+}
+
 func TestAtMostTwoAtOnce(t *testing.T) {
 	r := &runner{hold: make(chan struct{})}
 	s := service(t, r)
@@ -281,7 +383,7 @@ func TestModelPerKind(t *testing.T) {
 		fast, want string
 	}{
 		{Question{Kind: KindOverview}, "haiku", "opus"}, {explain, "haiku", "haiku"}, {chat, "haiku", "haiku"},
-		{explain, "", "opus"}, {chat, "", "opus"},
+		{explain, "", "opus"}, {chat, "", "opus"}, {chat, SameModel, "opus"},
 	} {
 		r := &runner{}
 		set := with(r)
@@ -317,3 +419,19 @@ func TestAnswerBeforeTheAnalysisIsNotReused(t *testing.T) {
 }
 
 type nothing struct{ analyzer.Analyzer }
+
+// On a big change the model must see as much as fits, and be told that it is not all.
+func TestLongResultsAreCutHonestly(t *testing.T) {
+	r := &runner{}
+	s := service(t, r)
+	for i := range 800 {
+		s.d.Tools.Files = append(s.d.Tools.Files, diffparse.FileDiff{NewPath: fmt.Sprintf("some/long/directory/name/%d/%s.go", i, strings.Repeat("x", 120)), Status: diffparse.StatusModified})
+	}
+	if _, err := s.Ask(t.Context(), Question{Kind: KindOverview}, with(r), func(guide.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	p := r.requests[0].Prompt
+	if !strings.Contains(p, "some/long/directory/name/0/") || !strings.Contains(p, "cut here") || len(p) > maxGiven+4000 {
+		t.Errorf("%d bytes, cut: %v", len(p), strings.Contains(p, "cut here"))
+	}
+}

@@ -180,3 +180,16 @@ func TestToolsNeedTheirOwnToken(t *testing.T) {
 }
 
 func copyAll(w *strings.Builder, res *http.Response) (int64, error) { return io.Copy(w, res.Body) }
+
+func TestGuideFile(t *testing.T) {
+	f := newFixture(t, nil) // has a.go, a/b/c.go and big.txt
+	for asked, want := range map[string]string{"a/b/c.go": "a/b/c.go", "b/c.go": "a/b/c.go", "c.go": "a/b/c.go", "./a.go": "a.go", "nope.go": "", "old.txt": "", "": "", "../a.go": "a.go"} {
+		var got *string
+		if code := f.get(t, "/api/guide/file?path="+asked, &got); code != 200 {
+			t.Errorf("%q: %d", asked, code)
+		}
+		if (got == nil) != (want == "") || got != nil && *got != want {
+			t.Errorf("%q → %v, want %q", asked, got, want)
+		}
+	}
+}

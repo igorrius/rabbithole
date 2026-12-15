@@ -11,9 +11,9 @@ function Line({ text, onOpen }: Props) {
     switch (t.kind) {
       case "link":
         return (
-          <a key={i} className="guide-link" title="Open" onClick={() => onOpen(t.path, t.line)}>
+          <button key={i} type="button" className="guide-link" title="Open" onClick={() => onOpen(t.path, t.line)}>
             {t.text}
-          </a>
+          </button>
         );
       case "bold":
         return <b key={i}>{t.text}</b>;

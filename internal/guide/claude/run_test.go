@@ -117,14 +117,16 @@ func TestRunErrors(t *testing.T) {
 		want error
 		text string
 	}{
-		"signed out":    {result("Not logged in · Please run /login", "null"), guide.ErrSignedOut, ""},
-		"bad token":     {result("Failed to authenticate. API Error: 401", "401"), guide.ErrSignedOut, ""},
-		"rate limit":    {result("You have hit your session limit · resets 3pm", "429"), guide.ErrRateLimited, "resets 3pm"},
-		"unknown model": {result("There is an issue with the selected model (nope). It may not exist", "404"), guide.ErrUnknownModel, "nope"},
-		"other":         {result("API Error: 529 overloaded", "529"), nil, "overloaded"},
-		"crash":         {"echo 'boom' >&2; exit 2", nil, "boom"},
-		"no result":     {"exit 0", nil, "without an answer"},
-		"not json":      {"echo hello; exit 0", nil, "without an answer"},
+		"signed out":     {result("Not logged in · Please run /login", "null"), guide.ErrSignedOut, ""},
+		"bad token":      {result("Failed to authenticate. API Error: 401", "401"), guide.ErrSignedOut, ""},
+		"rate limit":     {result("You have hit your session limit · resets 3pm", "429"), guide.ErrRateLimited, "resets 3pm"},
+		"unknown model":  {result("There is an issue with the selected model (nope). It may not exist", "404"), guide.ErrUnknownModel, "nope"},
+		"other":          {result("API Error: 529 overloaded", "529"), nil, "overloaded"},
+		"crash":          {"echo 'boom' >&2; exit 2", nil, "boom"},
+		"no result":      {"exit 0", nil, "without an answer"},
+		"empty":          {`cat >/dev/null; echo '{"type":"result","is_error":false,"result":""}'`, nil, "empty"},
+		"error, no text": {`cat >/dev/null; echo '{"type":"result","is_error":true}'; exit 1`, nil, "without a reason"},
+		"not json":       {"echo hello; exit 0", nil, "without an answer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := fake(t, tt.body).Run(t.Context(), guide.Access{Method: MethodCurrent}, guide.Request{Prompt: "x"}, func(guide.Event) {})
@@ -135,6 +137,14 @@ func TestRunErrors(t *testing.T) {
 	}
 	if _, err := New("/nonexistent/claude").Run(t.Context(), guide.Access{}, guide.Request{}, func(guide.Event) {}); !errors.Is(err, guide.ErrNotInstalled) {
 		t.Errorf("missing CLI: %v", err)
+	}
+}
+
+func TestRunDoesNotWaitForLeftovers(t *testing.T) {
+	start := time.Now()
+	a, err := fake(t, `cat >/dev/null; sleep 20 & echo '{"type":"result","is_error":false,"result":"ok"}'`).Run(t.Context(), guide.Access{}, guide.Request{Prompt: "x"}, func(guide.Event) {})
+	if err != nil || a.Text != "ok" || time.Since(start) > 5*time.Second {
+		t.Errorf("%+v, %v after %s", a, err, time.Since(start))
 	}
 }
 

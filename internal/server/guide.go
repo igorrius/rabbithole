@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
+	"slices"
+	"strings"
 
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/config"
@@ -163,4 +166,34 @@ func guideProblem(err error) string {
 		}
 	}
 	return "failed"
+}
+
+// handleGuideFile turns a path as the guide wrote it into one of the reviewed
+// commit: models like to shorten them. Null means there is no such file, or
+// several.
+func (s *Server) handleGuideFile(w http.ResponseWriter, r *http.Request) {
+	all, err := s.d.Git.AllFiles(r.Context(), s.d.Res.HeadSHA)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	asked := strings.TrimPrefix(path.Clean("/"+r.URL.Query().Get("path")), "/")
+	var found []string
+	for _, f := range all {
+		if f == asked {
+			found = []string{f}
+			break
+		}
+		if strings.HasSuffix(f, "/"+asked) {
+			found = append(found, f)
+		}
+	}
+	if len(found) > 1 { // a file of the change is probably meant
+		found = slices.DeleteFunc(found, func(f string) bool { _, ok := s.byPath[f]; return !ok })
+	}
+	if len(found) != 1 {
+		writeJSON(w, http.StatusOK, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, found[0])
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "../api";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
-import { changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
+import { SAME, changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
 
 /** Provider, model and languages of this review, with an option to keep them for all. */
 export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void }) {
@@ -101,7 +101,7 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
       {providers && providers.length > 1 && (
         <label>
           Provider
-          <select value={draft.provider} onChange={(e) => set({ provider: e.target.value, model: "", fastModel: "" })}>
+          <select value={draft.provider} onChange={(e) => set({ provider: e.target.value, model: "", fastModel: SAME })}>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -121,10 +121,8 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
       <Choice
         label="Model for explanations and questions: fast"
         value={draft.fastModel}
-        options={provider?.models.map((m) => m.id) ?? []}
-        name={(id) => provider?.models.find((m) => m.id === id)?.name ?? id}
-        empty="The same as above"
-        clearable
+        options={[SAME, ...(provider?.models.map((m) => m.id) ?? [])]}
+        name={(id) => (id === SAME ? "The same as above" : (provider?.models.find((m) => m.id === id)?.name ?? id))}
         hint="Model name, e.g. claude-haiku-5-5"
         onChange={(fastModel) => set({ fastModel })}
       />
@@ -147,15 +145,11 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
 const OTHER = "\u0000other";
 
 /** A list with an "Other…" entry that turns into a text field. */
-function Choice({ label, value, options, name = (o) => o, empty, clearable, hint, onChange }: {
+function Choice({ label, value, options, name = (o) => o, hint, onChange }: {
   label: string;
   value: string;
   options: string[];
   name?: (option: string) => string;
-  /** Shown while nothing is chosen. */
-  empty?: string;
-  /** Whether "nothing" stays a choice. */
-  clearable?: boolean;
   hint: string;
   onChange: (v: string) => void;
 }) {
@@ -177,7 +171,7 @@ function Choice({ label, value, options, name = (o) => o, empty, clearable, hint
     <label>
       {label}
       <select value={value} onChange={(e) => (e.target.value === OTHER ? (onChange(""), setTyping(true)) : onChange(e.target.value))}>
-        {(clearable || !value) && <option value="">{empty ?? "Choose…"}</option>}
+        {!value && <option value="">Choose…</option>}
         {all.map((o) => (
           <option key={o} value={o}>
             {name(o)}

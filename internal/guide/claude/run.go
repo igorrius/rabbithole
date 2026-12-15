@@ -3,6 +3,7 @@ package claude
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/guide"
 )
@@ -109,6 +111,9 @@ func (c *Claude) Run(ctx context.Context, a guide.Access, r guide.Request, on fu
 	last, readErr := readStream(out, on)
 	if readErr != nil {
 		_ = cmd.Cancel() // nobody reads the output any more
+	} else if last != nil {
+		late := time.AfterFunc(2*time.Second, func() { _ = cmd.Cancel() })
+		defer late.Stop()
 	}
 	waitErr := cmd.Wait()
 	switch {
@@ -120,6 +125,8 @@ func (c *Claude) Run(ctx context.Context, a guide.Access, r guide.Request, on fu
 		return guide.Answer{}, errors.New("claude ended without an answer")
 	case last.IsError:
 		return guide.Answer{}, explain(*last)
+	case strings.TrimSpace(last.Result) == "":
+		return guide.Answer{}, errors.New("the answer is empty")
 	}
 	u := last.Usage
 	return guide.Answer{Text: last.Result, Usage: guide.Usage{InputTokens: u.Input + u.CacheCreation + u.CacheRead, OutputTokens: u.Output, Turns: last.NumTurns}}, nil
@@ -135,7 +142,7 @@ func readStream(r io.Reader, on func(guide.Event)) (*streamLine, error) {
 		if json.Unmarshal(line, &l) == nil { // lines of other types may look different in later versions
 			switch {
 			case l.Type == "result":
-				last = &l
+				return &l, nil // whatever still holds the output open does not matter
 			case l.Type == "stream_event" && l.Event.Type == "content_block_start" && l.Event.ContentBlock.Type == "tool_use":
 				on(guide.Event{Kind: guide.EventTool, Tool: strings.TrimPrefix(l.Event.ContentBlock.Name, toolPrefix)})
 			case l.Type == "stream_event" && l.Event.Type == "content_block_delta" && l.Event.Delta.Type == "text_delta":
@@ -170,7 +177,7 @@ func explain(l streamLine) error {
 	case has("issue with the selected model"):
 		return fmt.Errorf("%w: %s", guide.ErrUnknownModel, l.Result)
 	}
-	return errors.New(l.Result)
+	return errors.New(cmp.Or(l.Result, "claude reported an error without a reason"))
 }
 
 func writeMCPConfig(file string, t guide.ToolServer) error {

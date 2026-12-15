@@ -75,6 +75,8 @@ export function createApi(token: string) {
     setPlace: (p: Place) => call<void>("PUT", "/api/place", p),
     /** The declaration around a line, or null. */
     at: (path: string, line: number) => call<CodeSymbol | null>("GET", `/api/at?path=${encodeURIComponent(path)}&line=${line}`),
+    /** The file the guide means by a path, or null. */
+    guideFile: (path: string) => call<string | null>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
     /** Asks the guide; events arrive while it answers. */
     ask: async (q: GuideQuestion, on: (e: GuideEvent) => void, signal: AbortSignal) => {
       const res = await fetch("/api/guide/ask", {

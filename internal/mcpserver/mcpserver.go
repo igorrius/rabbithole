@@ -28,8 +28,13 @@ const (
 	tailBytes   = 1000
 	readBytes   = 8 << 10 // of one output_read
 
-	outputTTL = 7 * 24 * time.Hour
-	outputMax = 256 << 20
+	maxOutput = 1 << 20 // kept of one result
+	maxHits   = 30      // of one search
+
+	outputTTL  = 7 * 24 * time.Hour
+	outputMax  = 64 << 20 // in total
+	answerTTL  = 90 * 24 * time.Hour
+	sweepEvery = 100 // saved results
 )
 
 // Server is the MCP server of one review.
@@ -41,7 +46,7 @@ type Server struct {
 
 	mu     sync.Mutex
 	tokens map[string]bool
-	sweep  sync.Once
+	saved  int
 }
 
 // New returns a server over tools that keeps large results in outputs.
@@ -78,14 +83,17 @@ var argDocs = map[string][2]string{
 }
 
 func (s *Server) add(m *mcp.Server, spec codetools.Spec, run func(ctx context.Context, in codetools.Input, id string) (string, error)) {
-	props := map[string]any{}
+	props, required := map[string]any{}, []string{}
 	for _, a := range spec.Args {
+		if a == "id" || a == "query" {
+			required = append(required, a)
+		}
 		props[a] = map[string]any{"type": argDocs[a][0], "description": argDocs[a][1]}
 	}
 	s.names = append(s.names, spec.Name)
 	m.AddTool(&mcp.Tool{
 		Name: spec.Name, Description: spec.Description,
-		InputSchema: map[string]any{"type": "object", "properties": props},
+		InputSchema: map[string]any{"type": "object", "properties": props, "required": required},
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var in struct {
@@ -138,7 +146,18 @@ func (s *Server) shorten(ctx context.Context, tool, text string) string {
 	if len(text) <= inlineBytes {
 		return text
 	}
-	s.sweep.Do(func() { _ = s.outputs.SweepOutputs(ctx, outputTTL, outputMax) })
+	note := ""
+	if len(text) > maxOutput {
+		note = fmt.Sprintf(" Only the first %d of %d bytes are kept: ask for something narrower.", maxOutput, len(text))
+		text = strings.ToValidUTF8(text[:strings.LastIndexByte(text[:maxOutput], '\n')+1], "")
+	}
+	s.mu.Lock()
+	sweep := s.saved%sweepEvery == 0
+	s.saved++
+	s.mu.Unlock()
+	if sweep {
+		_ = s.outputs.Sweep(ctx, outputTTL, outputMax, answerTTL) // next time, then
+	}
 	id, err := s.outputs.SaveOutput(ctx, tool, text)
 	if err != nil {
 		return text
@@ -154,8 +173,8 @@ func (s *Server) shorten(ctx context.Context, tool, text string) string {
 		n += len(lines[tail-1]) + 1
 		tail--
 	}
-	return fmt.Sprintf("[%s: %d bytes, %d lines. Lines %d-%d are left out; get them with output_search or output_read]\n%s\n…\n%s\n",
-		id, len(text), len(lines), head+1, tail, strings.Join(lines[:head], "\n"), strings.Join(lines[tail:], "\n"))
+	return fmt.Sprintf("[%s: %d bytes, %d lines. Lines %d-%d are left out; get them with output_search or output_read.%s]\n%s\n…\n%s\n",
+		id, len(text), len(lines), head+1, tail, note, strings.Join(lines[:head], "\n"), strings.Join(lines[tail:], "\n"))
 }
 
 const expired = "There is no such result, or it has expired. Call the tool again."
@@ -189,24 +208,35 @@ func (s *Server) read(ctx context.Context, in codetools.Input, id string) (strin
 	return b.String(), nil
 }
 
+// search scans one result; an index would cost far more than it saves here.
 func (s *Server) search(ctx context.Context, in codetools.Input, id string) (string, error) {
-	if strings.TrimSpace(in.Query) == "" {
+	query := strings.ToLower(strings.TrimSpace(in.Query))
+	if query == "" {
 		return "Say what to look for.", nil
 	}
-	hits, err := s.outputs.SearchOutputs(ctx, id, in.Query, 30)
+	o, err := s.outputs.Output(ctx, id)
 	if err != nil {
-		return "", err
-	}
-	if len(hits) == 0 {
-		return fmt.Sprintf("No line contains %q.", in.Query), nil
+		return expired, nil
 	}
 	var b strings.Builder
-	for _, h := range hits {
-		text := h.Text
-		if len(text) > 300 {
-			text = strings.ToValidUTF8(text[:300], "") + "…"
+	hits := 0
+	for i, line := range strings.Split(o.Text, "\n") {
+		if !strings.Contains(strings.ToLower(line), query) {
+			continue
 		}
-		fmt.Fprintf(&b, "%s line %d: %s\n", h.ID, h.Line, text)
+		if hits++; hits > maxHits {
+			continue
+		}
+		if len(line) > 300 {
+			line = strings.ToValidUTF8(line[:300], "") + "…"
+		}
+		fmt.Fprintf(&b, "line %d: %s\n", i+1, line)
+	}
+	switch {
+	case hits == 0:
+		return fmt.Sprintf("No line of %s contains %q.", id, in.Query), nil
+	case hits > maxHits:
+		fmt.Fprintf(&b, "… and %d more lines\n", hits-maxHits)
 	}
 	return b.String(), nil
 }
