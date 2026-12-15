@@ -101,7 +101,7 @@ The left panel starts at entry points (`net/http`, chi and `map[string]handler` 
 
 Entry points are found by modules, one for each kind. **Modules** above the routes, or a click on a tag such as `grpc`, opens the list: what each one has found in this review, what it looks for, and a switch. Choices apply to all reviews.
 
-If a library is unknown, or your team hides it behind a wrapper, **Ask the guide** to write a module. It looks at how handlers are registered in your code, tries the module on it, and shows what it finds. You turn it on, change it, or go back to the version before. Modules are JavaScript in a WebAssembly sandbox without files or network; they are kept for you in the application directory, never in the repository, and work in later reviews without the guide.
+If a library is unknown, or your team hides it behind a wrapper, choose **Write with the guide**. It looks at how handlers are registered in your code, writes a module, tries it, and shows what it finds. You turn it on, have it changed, or go back to the version before. It works together with the built-in module for the library, and what both find is there once. Routes shows only entry points that lead to the change; the window lists the others too. Modules are JavaScript in a WebAssembly sandbox without files or network; they are kept for you in the application directory, never in the repository, and work in later reviews without the guide.
 
 **Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code.
 
@@ -140,7 +140,9 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: existing code that does the same, and review strategies of your own. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
+
+Next: review strategies of your own, and settings kept in a repository. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

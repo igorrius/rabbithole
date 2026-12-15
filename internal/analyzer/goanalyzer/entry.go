@@ -67,11 +67,29 @@ func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []a
 	for _, f := range all {
 		r.register(f.Found, a.Modules[f.module].Info(), c.wants[f.module].Handler)
 	}
-	// A module of the user for a wrapper finds the handlers that the module for the
-	// library behind it cannot see: then nothing is left to tell.
+	// A module of the user for a wrapper knows its topics and names better than the
+	// one for the library behind it: a handler both have found is there once.
+	own := map[analyzer.EntryKind]bool{}
+	for _, m := range a.Modules {
+		if _, ok := m.(interface{ Hash() string }); ok {
+			own[analyzer.EntryKind(m.Info().ID)] = true
+		}
+	}
+	type handled struct {
+		tag string
+		id  analyzer.SymbolID
+	}
+	byOwn := map[handled]bool{}
+	for _, e := range r.out {
+		if own[e.Kind] {
+			byOwn[handled{e.Tag, e.Symbol}] = true
+		}
+	}
+	r.out = slices.DeleteFunc(r.out, func(e analyzer.Entry) bool { return !own[e.Kind] && byOwn[handled{e.Tag, e.Symbol}] })
+	// It also finds handlers that the other cannot see: then nothing is left to tell.
 	for _, m := range a.Modules {
 		info := m.Info()
-		if _, own := m.(interface{ Hash() string }); own && slices.ContainsFunc(r.out, func(e analyzer.Entry) bool { return e.Kind == analyzer.EntryKind(info.ID) }) {
+		if own[analyzer.EntryKind(info.ID)] && slices.ContainsFunc(r.out, func(e analyzer.Entry) bool { return e.Kind == analyzer.EntryKind(info.ID) }) {
 			r.unseen = slices.DeleteFunc(r.unseen, func(e analyzer.Entry) bool { return e.Tag == info.Tag })
 		}
 	}

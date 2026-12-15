@@ -47,7 +47,13 @@ type Tree struct {
 	Truncated     bool                     `json:"truncated"`
 	// TestsTruncated is the same for Tests, which have their own limits.
 	TestsTruncated bool `json:"testsTruncated"`
+
+	leads map[id]int // what execution has to pass on its way to a change
 }
+
+// Leads reports whether the change is reached from a declaration outside tests.
+// Only such entry points have a route.
+func (t Tree) Leads(s analyzer.SymbolID) bool { _, ok := t.leads[s]; return ok }
 
 type id = analyzer.SymbolID
 
@@ -84,6 +90,7 @@ func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree {
 
 	// Production code: tests are invisible.
 	prod := b.climb(live, func(from analyzer.Symbol) bool { return !from.Test })
+	b.tree.leads = prod.dist
 	var prodLive, testLive []id
 	for _, s := range live {
 		if b.changed[s].Test {
