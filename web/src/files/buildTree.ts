@@ -51,3 +51,6 @@ export function above(path: string): string[] {
   const parts = path.split("/").slice(0, -1);
   return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }
+
+/** The class of a row about a place in test code: it needs less attention. */
+export const testClass = (path: string) => (path.endsWith("_test.go") ? " test-code" : "");

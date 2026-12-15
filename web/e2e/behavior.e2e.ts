@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./app";
 
 const CHECKOUT = "internal/application/checkout/checkout.go";
@@ -59,6 +59,28 @@ test("the list of usages is filtered by typing and closed with one Esc", async (
   await expect(rows).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator(".usages")).toHaveCount(0);
+});
+
+test("test files have a background of their own", async ({ review: page }) => {
+  const look = (l: Locator) => l.evaluate((e) => (({ backgroundColor, backgroundImage }) => backgroundColor + backgroundImage)(getComputedStyle(e)));
+  await open(page, CHECKOUT);
+  await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
+  await page.keyboard.press("u");
+  const rows = page.locator(".usages .qo-row");
+  const inTest = rows.filter({ hasText: "checkout_test.go" });
+  await rows.filter({ hasText: "handlers.go" }).first().hover(); // selects it
+  const plain = await look(inTest);
+  expect(plain).not.toBe(await look(rows.filter({ hasText: "handlers.go" }).nth(1)));
+  await inTest.hover();
+  await expect(inTest).toHaveClass(/sel/);
+  expect(await look(inTest), "the selection stays visible").not.toBe(plain);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("tab", { name: "All files" }).click();
+  const files = page.locator(".tree-file");
+  const test = files.filter({ hasText: "checkout_test.go" });
+  expect(await look(test)).not.toBe(await look(page.locator('.tree-file[title="README.md"]')));
+  await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
 test("any file of the project can be opened", async ({ review: page }) => {

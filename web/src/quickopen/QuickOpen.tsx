@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { rank } from "./fuzzy";
+import { testClass } from "../files/buildTree";
 
 interface Props {
   paths: string[];
@@ -42,7 +43,7 @@ export function QuickOpen({ paths, changed, onPick, onClose }: Props) {
         />
         <div className="qo-list">
           {results.map((p, i) => (
-            <div key={p} className={`qo-row${i === sel ? " sel" : ""}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(p)}>
+            <div key={p} className={`qo-row${testClass(p)}${i === sel ? " sel" : ""}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(p)}>
               <span className="qo-base">{p.split("/").pop()}</span> <span className="qo-dir">{p}</span>
               {changed.has(p) && <span className="qo-changed">changed</span>}
             </div>

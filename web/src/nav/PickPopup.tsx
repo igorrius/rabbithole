@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { testClass } from "../files/buildTree";
 import { filterRows } from "./filterRows";
 
 interface Props {
   title: ReactNode;
-  rows: { text: string; place: string }[];
+  /** path: the file of the place, to tell tests apart. */
+  rows: { text: string; place: string; path?: string }[];
   onPick: (index: number) => void;
   onClose: () => void;
 }
@@ -60,7 +62,7 @@ export function PickPopup({ title, rows, onPick, onClose }: Props) {
         />
         <div className="qo-list" ref={list}>
           {shown.map((row, i) => (
-            <div key={row} className={`qo-row${i === sel ? " sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => onPick(row)}>
+            <div key={row} className={`qo-row${testClass(rows[row].path ?? "")}${i === sel ? " sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => onPick(row)}>
               <span className="usage-text">{rows[row].text}</span>
               <span className="qo-dir">{rows[row].place}</span>
             </div>

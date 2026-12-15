@@ -15,7 +15,7 @@ export function UsagesPopup({ symbol, usages, onPick, onClose }: Props) {
   return (
     <PickPopup
       title={`Usages of ${symbolLabel(symbol)} (${list.length < usages.total ? `${list.length} of ${usages.total}` : usages.total})`}
-      rows={list.map((u) => ({ text: u.text, place: `${u.path}:${u.line}` }))}
+      rows={list.map((u) => ({ text: u.text, place: `${u.path}:${u.line}`, path: u.path }))}
       onPick={(i) => onPick(list[i])}
       onClose={onClose}
     />
