@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guide"
@@ -293,3 +294,23 @@ func TestModelPerKind(t *testing.T) {
 		}
 	}
 }
+
+// An answer given while the code was still being indexed must not stick.
+func TestAnswerBeforeTheAnalysisIsNotReused(t *testing.T) {
+	r := &runner{}
+	s := service(t, r)
+	q := Question{Kind: KindOverview}
+	for want, analysis := range []*codetools.Analysis{nil, {Analyzer: nothing{}}} {
+		s.d.Tools.Analysis = func() *codetools.Analysis { return analysis }
+		for range 2 {
+			if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := int(r.calls.Load()); n != want+1 {
+			t.Errorf("%d calls, want %d", n, want+1)
+		}
+	}
+}
+
+type nothing struct{ analyzer.Analyzer }

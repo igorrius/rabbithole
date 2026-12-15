@@ -159,6 +159,14 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 	}
 	s.mu.Lock()
 	f := s.flights[key]
+	if f == nil && !q.Again {
+		// The same question may have been answered since the look into the cache.
+		if a, err := s.d.Store.Answer(ctx, key); err == nil {
+			s.mu.Unlock()
+			on(guide.Event{Kind: guide.EventText, Text: a})
+			return a, nil
+		}
+	}
 	if f == nil {
 		f = &flight{changed: make(chan struct{})}
 		s.flights[key] = f
@@ -232,7 +240,8 @@ func (q Question) Validate() error {
 
 // key covers everything an answer depends on.
 func (s *Service) key(q Question, set Settings) string {
-	b, err := json.Marshal([]any{promptVersion, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
+	analyzed := s.d.Tools.Analysis() != nil // before that the guide knows much less
+	b, err := json.Marshal([]any{promptVersion, analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
 	if err != nil {
 		panic(err) // strings always marshal
 	}
