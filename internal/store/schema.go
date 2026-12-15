@@ -64,6 +64,7 @@ CREATE TABLE answers (
 	created_at INTEGER NOT NULL,
 	answer     TEXT NOT NULL
 ) WITHOUT ROWID;
+ALTER TABLE settings ADD COLUMN fast_model TEXT NOT NULL DEFAULT '';
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

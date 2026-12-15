@@ -82,11 +82,17 @@ func TestUpdateFromFirstSchema(t *testing.T) {
 	if _, err := s.AddComment(ctx, sample()); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO settings VALUES (?, ?, 'claude', 'opus', 'uk', 'en')`, key1.BaseRef, key1.HeadRef); err != nil {
+		t.Fatal(err)
+	}
 	_ = s.Close()
 	migrations = all
 	s, _ = mustOpen(t, db, "")
 	if l, _ := s.ListComments(ctx, key1, ""); len(l) != 1 {
 		t.Errorf("comments: %+v", l)
+	}
+	if got, err := s.Settings(ctx, key1); err != nil || got != (Settings{Provider: "claude", Model: "opus", ExplainLanguage: "uk", ReportLanguage: "en"}) {
+		t.Errorf("settings: %+v, %v", got, err)
 	}
 	if _, err := s.SaveOutput(ctx, "x", "y"); err != nil {
 		t.Error(err)

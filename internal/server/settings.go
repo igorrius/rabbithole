@@ -63,6 +63,7 @@ func overlay(base, top store.Settings) store.Settings {
 	return store.Settings{
 		Provider:        cmp.Or(top.Provider, base.Provider),
 		Model:           cmp.Or(top.Model, base.Model),
+		FastModel:       cmp.Or(top.FastModel, base.FastModel),
 		ExplainLanguage: cmp.Or(top.ExplainLanguage, base.ExplainLanguage),
 		ReportLanguage:  cmp.Or(top.ReportLanguage, base.ReportLanguage),
 	}
@@ -106,8 +107,10 @@ func (s *Server) validate(c config.Config, v store.Settings) error {
 	if err := config.Defaults(v).Validate(); err != nil {
 		return err
 	}
-	if v.Model != "" && !modelName.MatchString(v.Model) {
-		return fmt.Errorf("%.60q is not a model name", v.Model)
+	for _, m := range []string{v.Model, v.FastModel} {
+		if m != "" && !modelName.MatchString(m) {
+			return fmt.Errorf("%.60q is not a model name", m)
+		}
 	}
 	if v.Provider == "" {
 		return nil

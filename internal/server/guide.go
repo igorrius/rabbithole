@@ -147,7 +147,7 @@ func (s *Server) guideSettings(ctx context.Context) (guidance.Settings, error) {
 		if access.Method == "" {
 			break
 		}
-		return guidance.Settings{Runner: p, Access: access, Provider: p.ID(), Model: eff.Model, Language: eff.ExplainLanguage}, nil
+		return guidance.Settings{Runner: p, Access: access, Provider: p.ID(), Model: eff.Model, FastModel: eff.FastModel, Language: eff.ExplainLanguage}, nil
 	}
 	return guidance.Settings{}, errNotSetUp
 }

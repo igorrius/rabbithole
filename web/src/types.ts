@@ -177,7 +177,10 @@ export interface RouteTree {
 
 export interface ReviewSettings {
   provider: string;
+  /** Thorough, for the change as a whole. */
   model: string;
+  /** For questions while reading; empty: the same model. */
+  fastModel: string;
   explainLanguage: string;
   reportLanguage: string;
 }

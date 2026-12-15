@@ -1,6 +1,6 @@
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
 
-const FIELDS = ["provider", "model", "explainLanguage", "reportLanguage"] as const;
+const FIELDS = ["provider", "model", "fastModel", "explainLanguage", "reportLanguage"] as const;
 
 /** What the form shows at first: the values that apply now. */
 export const draftOf = (s: SettingsInfo): ReviewSettings => ({ ...s.effective });

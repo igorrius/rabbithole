@@ -3,6 +3,7 @@
 package guidance
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -54,11 +55,20 @@ type Question struct {
 
 // Settings say who answers and how.
 type Settings struct {
-	Runner   guide.Runner
-	Access   guide.Access
-	Provider string
-	Model    string
-	Language string // BCP 47 tag
+	Runner    guide.Runner
+	Access    guide.Access
+	Provider  string
+	Model     string // thorough, for the change as a whole
+	FastModel string // for questions while reading; empty: Model
+	Language  string // BCP 47 tag
+}
+
+// modelFor picks the model for a question.
+func (set Settings) modelFor(k Kind) string {
+	if k == KindOverview {
+		return set.Model
+	}
+	return cmp.Or(set.FastModel, set.Model)
 }
 
 // Deps of a Service.
@@ -134,7 +144,7 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 	if err := q.Validate(); err != nil {
 		return "", err
 	}
-	if set.Model == "" {
+	if set.modelFor(q.Kind) == "" {
 		return "", ErrNoModel
 	}
 	if q.Kind == KindChat {
@@ -185,7 +195,7 @@ func (s *Service) run(ctx context.Context, q Question, set Settings, on func(gui
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
-	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.Model}
+	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.modelFor(q.Kind)}
 	if s.d.Grant != nil {
 		tools, release := s.d.Grant()
 		defer release()
@@ -222,7 +232,7 @@ func (q Question) Validate() error {
 
 // key covers everything an answer depends on.
 func (s *Service) key(q Question, set Settings) string {
-	b, err := json.Marshal([]any{promptVersion, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.Model, set.Language})
+	b, err := json.Marshal([]any{promptVersion, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
 	if err != nil {
 		panic(err) // strings always marshal
 	}

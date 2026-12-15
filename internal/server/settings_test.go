@@ -89,7 +89,7 @@ func TestMakeDefault(t *testing.T) {
 func TestSettingsValidation(t *testing.T) {
 	f, dir, _ := settingsFixture(t)
 	for _, body := range []string{
-		`{"review": {"provider": "nope"}}`, `{"review": {"explainLanguage": "українська"}}`, `{"review": {"model": "--mcp-config=x"}}`,
+		`{"review": {"provider": "nope"}}`, `{"review": {"explainLanguage": "українська"}}`, `{"review": {"model": "--mcp-config=x"}}`, `{"review": {"fastModel": "--x"}}`,
 		`{"review": {"model": "a b"}}`, `{`, `{"review": {"model": "` + strings.Repeat("m", 300) + `"}}`,
 	} {
 		if code, _ := f.put("/api/settings", strings.Replace(body, "}}", `}, "makeDefault": true}`, 1)); code != 400 {

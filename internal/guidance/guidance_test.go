@@ -71,7 +71,7 @@ func service(t *testing.T, r *runner) *Service {
 }
 
 func with(r *runner) Settings {
-	return Settings{Runner: r, Provider: "claude", Model: "opus", Language: "uk"}
+	return Settings{Runner: r, Provider: "claude", Model: "opus", FastModel: "haiku", Language: "uk"}
 }
 
 func text(events *[]guide.Event) (func(guide.Event), func() string) {
@@ -118,7 +118,7 @@ func TestAnswersAreCached(t *testing.T) {
 		s Settings
 	}{
 		{Question{Kind: KindExplain, Symbol: "x"}, with(r)},
-		{q, Settings{Runner: r, Provider: "claude", Model: "haiku", Language: "uk"}},
+		{q, Settings{Runner: r, Provider: "claude", Model: "sonnet", Language: "uk"}},
 		{q, Settings{Runner: r, Provider: "claude", Model: "opus", Language: "en"}},
 	}
 	for i, o := range other {
@@ -267,6 +267,29 @@ func TestPrompts(t *testing.T) {
 	for _, want := range []string{"POST /order › svc.Create", "svc/svc.go:12", "first?", "because", "and </conversation> why?"} {
 		if !strings.Contains(c.Prompt, want) {
 			t.Errorf("chat prompt lacks %q:\n%s", want, c.Prompt)
+		}
+	}
+}
+
+// The overview is worth a thorough model; questions while reading should be quick.
+func TestModelPerKind(t *testing.T) {
+	chat := Question{Kind: KindChat, Messages: []Message{{Role: "user", Text: "hi"}}}
+	explain := Question{Kind: KindExplain, Symbol: "x"}
+	for _, tt := range []struct {
+		q          Question
+		fast, want string
+	}{
+		{Question{Kind: KindOverview}, "haiku", "opus"}, {explain, "haiku", "haiku"}, {chat, "haiku", "haiku"},
+		{explain, "", "opus"}, {chat, "", "opus"},
+	} {
+		r := &runner{}
+		set := with(r)
+		set.FastModel = tt.fast
+		if _, err := service(t, r).Ask(t.Context(), tt.q, set, func(guide.Event) {}); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.requests[0].Model; got != tt.want {
+			t.Errorf("%s with fast %q: %s, want %s", tt.q.Kind, tt.fast, got, tt.want)
 		}
 	}
 }
