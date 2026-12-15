@@ -21,9 +21,9 @@ for platform in ${PLATFORMS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64};
 	echo "building $os/$arch"
 	CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
 		-ldflags "-s -w -X main.version=$version" -o "$out/rabbithole" ./cmd/rabbithole
-	cp LICENSE "$out/"
-	tar -czf "$out/rabbithole_${os}_${arch}.tar.gz" -C "$out" rabbithole LICENSE
-	rm "$out/rabbithole" "$out/LICENSE"
+	cp LICENSE NOTICE "$out/"
+	tar -czf "$out/rabbithole_${os}_${arch}.tar.gz" -C "$out" rabbithole LICENSE NOTICE
+	rm "$out/rabbithole" "$out/LICENSE" "$out/NOTICE"
 done
 cd "$out"
 sha256sum rabbithole_*.tar.gz >checksums.txt
