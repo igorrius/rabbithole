@@ -3,7 +3,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, ModuleDraft, ModuleInfo, News, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Look, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, ModuleDraft, ModuleInfo, News, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -108,6 +108,10 @@ export function createApi(token: string) {
     /** What the change was supposed to do, as the reviewer pasted it. */
     task: () => call<{ text: string }>("GET", "/api/task"),
     setTask: (text: string) => call<void>("PUT", "/api/task", { text }),
+    looks: () => call<Look[]>("GET", "/api/looks"),
+    /** Adds a look of the user, or changes the one with its id. */
+    saveLook: (l: Omit<Look, "own">) => call<Look[]>("PUT", "/api/looks", l),
+    deleteLook: (id: string) => call<Look[]>("DELETE", `/api/looks/${encodeURIComponent(id)}`),
     /** Conversations with the guide; see guide/threads.ts. */
     threads: () => call<unknown>("GET", "/api/threads"),
     setThread: (t: Thread) => call<void>("PUT", `/api/threads/${encodeURIComponent(t.id)}`, t),

@@ -44,7 +44,7 @@ func (s *Server) StartGuide(ctx context.Context, url string) {
 	s.guideDone = ctx.Done()
 	s.guide = guidance.New(ctx, guidance.Deps{
 		Review: s.key, Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
-		Delta: s.since, Task: s.task,
+		Delta: s.since, Task: s.task, Looks: s.looks,
 		Modules: s.aboutModules,
 		Grant: func(k guidance.Kind) (*guide.ToolServer, func()) {
 			token, release := s.mcp.Grant(k == guidance.KindModule)
@@ -102,7 +102,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 
 	done := func(answer string, outdated []string) {
 		e := guideEvent{Kind: "done", Text: answer, Outdated: outdated}
-		if in.Kind == guidance.KindOverview {
+		if in.Kind == guidance.KindOverview || in.Kind == guidance.KindLook {
 			e.Text, e.Hints = guidance.SplitHints(answer, s.files)
 		}
 		send(e)

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { keysOf } from "../keys";
-import { baseName, symbolLabel } from "../nav/symbols";
+import { symbolLabel } from "../nav/symbols";
 import { SettingsPanel } from "../settings/SettingsPanel";
 import type { CodeSymbol, Hint } from "../types";
 import type { Fragment } from "../pick/fragment";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
-import { hintMark } from "./hints";
+import { distinct } from "./looks";
+import { HintList } from "./HintList";
+import { LooksSection } from "./LooksSection";
 import type { CodeLinks, Near } from "./names";
-import { Short } from "./Rendered";
 import { TaskSection } from "./TaskSection";
 import { ThreadCard } from "./ThreadCard";
 import { asked, explained, moduleThread, question, splitThreads, type Thread } from "./threads";
@@ -74,7 +75,8 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
   }, [ready, start]);
 
   const found = overview.answer.hints;
-  useEffect(() => onHints(found), [found, onHints]);
+  const [looked, setLooked] = useState<Hint[]>([]);
+  useEffect(() => onHints(distinct([...found, ...looked])), [found, looked, onHints]);
 
   const usable = !["not-set-up", "no-model", "not-installed"].includes(overview.answer.problem);
   useEffect(() => onUsable(usable), [usable, onUsable]);
@@ -200,18 +202,10 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
             ) : (
               <div className="guide-wait">After the code is indexed…</div>
             ))}
-          {showOverview && hints.length > 0 && (
-            <div className="guide-hints">
-              <b>Look here</b>
-              {hints.map((h) => (
-                <button key={h.id} className={`hint-${h.kind}`} onClick={() => onOpen(h.path, h.line)} title={`${h.path}:${h.line}`}>
-                  <span className="hint-mark">{hintMark[h.kind]}</span> <span className="guide-place">{`${baseName(h.path)}:${h.line}`}</span> <Short text={h.text} />
-                </button>
-              ))}
-            </div>
-          )}
+          {showOverview && <HintList title="Look here" hints={hints.filter((h) => !h.look)} onOpen={onOpen} />}
         </section>
         <TaskSection api={api} ready={ready} links={links} onOpen={onOpen} onSettings={openSettings} />
+        <LooksSection api={api} ready={ready} links={links} onOpen={onOpen} onSettings={openSettings} onHints={setLooked} hints={hints} />
         {open.map(card)}
         {archive.length > 0 && (
           <section className="archive">
