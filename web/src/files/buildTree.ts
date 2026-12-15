@@ -45,3 +45,9 @@ function toNodes(d: Dir, prefix: string): TreeNode[] {
   const files = [...d.files].sort().map((name) => ({ name, path: prefix + name, kind: "file" as const, children: [] }));
   return [...dirs, ...files];
 }
+
+/** The folders a file is in, outermost first. A collapsed chain of folders in the tree has the path of the last one. */
+export function above(path: string): string[] {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -299,5 +300,26 @@ func TestPlaceFlow(t *testing.T) {
 	}
 	if code := put(`"` + strings.Repeat("x", maxPlace) + `"`); code != 413 {
 		t.Errorf("too large = %d", code)
+	}
+}
+
+func TestAllFiles(t *testing.T) {
+	f := newFixture(t, nil)
+	rec := f.do(t, "GET", "/api/files", nil)
+	files := decode[[]string](t, rec)
+	if rec.Code != 200 || !slices.Contains(files, "a.go") || !slices.Contains(files, "a/b/c.go") || slices.Contains(files, "old.txt") {
+		t.Errorf("files of the head commit: %d %v", rec.Code, files)
+	}
+}
+
+func TestContentThatIsNotText(t *testing.T) {
+	if got := contentOf([]byte("GIF89a\x00\x01")); got.Skipped != "binary" || got.Text != "" {
+		t.Errorf("binary: %+v", got)
+	}
+	if got := contentOf(bytes.Repeat([]byte("x"), maxContent+1)); got.Skipped != "large" || got.Text != "" {
+		t.Errorf("large: %q, %d bytes", got.Skipped, len(got.Text))
+	}
+	if got := contentOf([]byte("привіт\n")); got.Skipped != "" || got.Text != "привіт\n" {
+		t.Errorf("text: %+v", got)
 	}
 }

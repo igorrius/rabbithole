@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -39,6 +40,21 @@ type diffResp struct {
 
 type contentResp struct {
 	Text string `json:"text"`
+	// Skipped says why there is no text: "binary" or "large".
+	Skipped string `json:"skipped,omitempty"`
+}
+
+// maxContent is more than any source file worth reading.
+const maxContent = 5 << 20
+
+func contentOf(b []byte) contentResp {
+	switch {
+	case bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0: // as git tells binary files
+		return contentResp{Skipped: "binary"}
+	case len(b) > maxContent:
+		return contentResp{Skipped: "large"}
+	}
+	return contentResp{Text: string(b)}
 }
 
 type commentReq struct {
@@ -129,7 +145,17 @@ func (s *Server) handleContent(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	writeJSON(w, http.StatusOK, contentResp{Text: string(out)})
+	writeJSON(w, http.StatusOK, contentOf(out))
+}
+
+// handleFiles lists every file of the head commit.
+func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
+	files, err := s.d.Git.AllFiles(r.Context(), s.d.Res.HeadSHA)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, append([]string{}, files...))
 }
 
 func (s *Server) handleListComments(w http.ResponseWriter, r *http.Request) {
