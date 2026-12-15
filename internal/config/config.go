@@ -37,6 +37,8 @@ type Defaults struct {
 type Provider struct {
 	Auth   string `json:"auth"`             // how to sign in, see guide.AuthMethod
 	Binary string `json:"binary,omitempty"` // executable to use instead of the one in PATH
+	// Name is what the user calls a connection, see guide.Connections.
+	Name string `json:"name,omitempty"`
 	// URL is the address of the API. Its key is saved for this address only, see SecretName.
 	URL string `json:"url,omitempty"`
 	// AllowRetention lets questions go to services that keep data, see guide.RetentionChoice.

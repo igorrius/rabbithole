@@ -488,3 +488,28 @@ func TestNotSetUpTellsTheCommand(t *testing.T) {
 		t.Errorf("%d %+v", code, got)
 	}
 }
+
+// tries is a provider whose models may be unable to use tools.
+type tries struct{ *guidetest.Fake }
+
+func (tries) TryTools(_ context.Context, a guide.Access, model string) (guide.Answer, error) {
+	if a.Secret != "fake-key" || model != "small" {
+		return guide.Answer{}, errors.New("asked wrongly")
+	}
+	return guide.Answer{Usage: guide.Usage{Cost: 0.5}}, guide.ErrNoTools
+}
+
+func TestCheckTellsWhenAModelCannotUseTools(t *testing.T) {
+	f, _, fake := twoProviders(t)
+	f.srv.d.Providers = func(config.Config) []guide.Provider { return []guide.Provider{fake, tries{fake}} }
+	var list []providerResp
+	if code := f.get(t, "/api/providers", &list); code != 200 || list[0].TriesTools || !list[1].TriesTools {
+		t.Errorf("%d %+v", code, list)
+	}
+	f.srv.d.Providers = func(config.Config) []guide.Provider { return []guide.Provider{tries{fake}} }
+	code, text := f.post("/api/providers/fake/check", `{"model": "small"}`)
+	var got modelCheckResp
+	if err := json.Unmarshal([]byte(text), &got); err != nil || code != 200 || got.Problem != "no-tools" || got.Cost != 0.5 || len(fake.Asked) != 0 {
+		t.Errorf("%d %s, %v", code, text, err)
+	}
+}

@@ -107,6 +107,36 @@ test("a model is tried with one click", async ({ review: page }) => {
   await expect(settings.getByRole("button", { name: "Model for the overview: thorough" })).toHaveText("Opus");
 });
 
+test("a model that may lack tools is tried as soon as it is chosen", async ({ review: page }) => {
+  await page.route("**/api/providers", (r) =>
+    r.fulfill({
+      json: [
+        { id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus" }, { id: "haiku", name: "Haiku" }], status: READY },
+        { id: "api-ollama", name: "Ollama", models: [{ id: "gemma:2b", name: "gemma:2b" }], triesTools: true, status: READY },
+      ],
+    }),
+  );
+  await fakeSettings(page);
+  const asked: unknown[] = [];
+  await page.route("**/api/providers/*/check", (r) => {
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ json: { problem: "no-tools", detail: "It only wrote text.", tookMs: 10, cost: 0 } });
+  });
+  const settings = await openSettings(page);
+  const model = settings.getByRole("button", { name: "Model for the overview: thorough" });
+  const pick = async (name: string) => {
+    await model.click();
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+    await expect(model).toHaveText(new RegExp(name, "i"));
+  };
+  await pick("gemma");
+  await expect(settings).toContainText("This model cannot use tools, so it cannot read the code.");
+  await pick("haiku"); // this provider has only models with tools
+  await expect(settings).not.toContainText("cannot use tools");
+  expect(asked).toEqual([{ model: "gemma:2b" }]);
+});
+
 test("a model is found among hundreds, also those that keep data", async ({ review: page }) => {
   const models = Array.from({ length: 300 }, (_, i) => ({ id: `vendor/model-${i}`, name: `Vendor: Model ${i}` }));
   let allowRetention = false;

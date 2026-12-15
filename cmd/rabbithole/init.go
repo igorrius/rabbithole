@@ -6,29 +6,42 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/signal"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/github"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/claude"
+	"github.com/igorrius/rabbithole/internal/guide/compatible"
 	"github.com/igorrius/rabbithole/internal/guide/openrouter"
 )
 
-// providers lists every supported provider.
+// providers lists every supported provider and the connections of the user.
 func providers(c config.Config) []guide.Provider {
-	return []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New()}
+	all := []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New()}
+	other := compatible.New()
+	for _, id := range slices.Sorted(maps.Keys(c.Providers)) {
+		if strings.HasPrefix(id, other.ID()+"-") && connectionID.MatchString(id) {
+			all = append(all, other.Connection(id, cmp.Or(c.Providers[id].Name, id)))
+		}
+	}
+	return append(all, other)
 }
 
 type initOptions struct {
 	refresh        bool
 	provider, auth string
 	url            string // of the API
+	name           string // of a connection, see guide.Connections
 }
 
 // runInit implements "rabbithole init".
@@ -40,6 +53,7 @@ func runInit(args []string) error {
 	fs.StringVar(&opts.provider, "provider", "", "AI provider: "+ids)
 	fs.StringVar(&opts.auth, "auth", "", "how to sign in: "+methods)
 	fs.StringVar(&opts.url, "url", "", "address of the API, for a provider that needs one")
+	fs.StringVar(&opts.name, "name", "", "what to call the new connection, with --provider api")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n       rabbithole init gitlab <address>   let rabbithole read merge requests\n       rabbithole init github [address]   let rabbithole read pull requests\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
 		fs.PrintDefaults()
@@ -83,8 +97,8 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		return err
 	}
 	if opts.refresh {
-		if opts.auth != "" || opts.url != "" {
-			return errors.New("--refresh signs in the same way as before; leave out --auth and --url, or leave out --refresh")
+		if opts.auth != "" || opts.url != "" || opts.name != "" {
+			return errors.New("--refresh signs in the same way as before; leave out --auth, --url and --name, or leave out --refresh")
 		}
 		if opts.provider == "" {
 			opts.provider = c.Defaults.Provider
@@ -104,6 +118,10 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 	}
 	if opts.url != "" && p.URLExample() == "" {
 		return fmt.Errorf("%s has no address to choose; leave out --url", p.Name())
+	}
+	several, isNew := p.(guide.Connections)
+	if opts.name != "" && !isNew {
+		return fmt.Errorf("%s has a name already; leave out --name", p.Name())
 	}
 	step := ask.con.Start("Checking " + p.Name())
 	st := p.Status(ctx, guide.Access{})
@@ -135,6 +153,12 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 	if err != nil {
 		return err
 	}
+	if isNew {
+		if p, err = newConnection(ctx, ask, opts.name, url, c, several); err != nil {
+			return err
+		}
+		before = c.Providers[p.ID()]
+	}
 	name := config.SecretName(p.ID(), url)
 	old, err := config.LoadSecret(dir, name) // also: is the file usable? Better to know before the browser opens
 	if err != nil {
@@ -152,6 +176,9 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 	if err := config.Update(dir, func(c *config.Config) {
 		pc := c.Providers[p.ID()]
 		pc.Auth, pc.URL = method, url
+		if isNew {
+			pc.Name = p.Name()
+		}
 		c.Providers[p.ID()] = pc
 		kept = c.Defaults.Provider != p.ID() && c.Defaults.Model != "" && c.Providers[c.Defaults.Provider].Auth != ""
 		if c.Defaults.Provider != p.ID() && !kept {
@@ -255,6 +282,63 @@ func chooseURL(ctx context.Context, ask *prompt, opts initOptions, saved string,
 		}
 		ask.con.Print("%v", err)
 	}
+}
+
+const longestName = 40
+
+// connectionID is strict because the ID is a part of commands and addresses.
+var (
+	connectionID = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)+$`)
+	notInID      = regexp.MustCompile(`[^a-z0-9]+`)
+)
+
+// newConnection gives a connection to url a name. It never replaces another one;
+// the same name for the same address is the same connection.
+func newConnection(ctx context.Context, ask *prompt, name, url string, c config.Config, p guide.Connections) (guide.Provider, error) {
+	suggested := p.SuggestName(url)
+	if r := []rune(suggested); len(r) > longestName {
+		suggested = string(r[:longestName])
+	}
+	typed := name == "" && ask.terminal
+	for {
+		if typed {
+			var err error
+			if name, err = ask.line(ctx, fmt.Sprintf("What to call it [%s]: ", suggested)); err != nil {
+				return nil, err
+			}
+		}
+		name = strings.TrimSpace(cmp.Or(name, suggested))
+		id, err := idOfConnection(name, url, c, p.ID())
+		if err == nil {
+			return p.Connection(id, name), nil
+		}
+		if !typed {
+			return nil, err
+		}
+		ask.con.Print("%v", err)
+	}
+}
+
+func idOfConnection(name, url string, c config.Config, kind string) (string, error) {
+	if name == "" || utf8.RuneCountInString(name) > longestName || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", fmt.Errorf("a name has 1 to %d characters", longestName)
+	}
+	for id, other := range c.Providers {
+		if !strings.HasPrefix(id, kind+"-") || !strings.EqualFold(cmp.Or(other.Name, id), name) {
+			continue
+		}
+		if other.URL == url {
+			return id, nil
+		}
+		return "", fmt.Errorf("there is already a connection %q to %s; choose another name, or change that one with `rabbithole init --provider %s`", name, other.URL, id)
+	}
+	slug := strings.Trim(notInID.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	base := strings.TrimSuffix(kind+"-"+slug, "-")
+	id := base
+	for n := 2; id == kind || c.Providers[id] != (config.Provider{}); n++ {
+		id = fmt.Sprintf("%s-%d", base, n)
+	}
+	return id, nil
 }
 
 // providerWith returns the only provider with this way to sign in, or "".

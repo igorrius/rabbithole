@@ -145,10 +145,13 @@ The right panel explains the change in your language. Set it up once with `rabbi
 
 - **Claude** works with your subscription, through [Claude Code](https://code.claude.com), which has to be installed. Use a separate token or the account Claude Code is signed in to.
 - **[OpenRouter](https://openrouter.ai)** has models of many companies, paid for by use. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. The list of models comes from OpenRouter; only those that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
+- **Any API like that of OpenAI**: OpenAI itself, [Ollama](https://ollama.com), LM Studio, the gateway of your company. Give its address, such as `https://api.openai.com/v1` or `http://localhost:11434/v1`, a key if it needs one, and a name of your choice. You can have several. Only a server on this computer may be reached without `https://`. The models come from the server if it lists them; otherwise type the name. Not every model can use tools, and one that cannot sees no code, so rabbithole tries that as soon as you choose a model from the list.
+
+With a model on your computer the guide needs no internet, and your code goes nowhere. Such a model needs room for the code it reads: Ollama starts with as little as 4K tokens on many computers and drops what does not fit without a word, so start it with more, for example `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
 
 The settings show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
 
-Tokens and keys are kept in `credentials.json`, readable only by you. To add a provider, run `rabbithole init` again; the models you use stay until you choose others.
+Tokens and keys are kept in `credentials.json`, readable only by you. To add a provider, run `rabbithole init` again; the models you use stay until you choose others. In a script, pass everything: `rabbithole init --provider api --auth none --url http://localhost:11434/v1 --name Ollama`. To remove such a connection, delete it from `config.json` in the same directory.
 
 ![A question about a picked piece of code and the answer in the right panel](docs/images/ask.png)
 
@@ -174,7 +177,7 @@ Tokens and keys are kept in `credentials.json`, readable only by you. To add a p
 </tr>
 </table>
 
-The model reads the code only through rabbithole, which gives it nothing but read access. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers; models of OpenRouter have no other tools at all. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
+The model reads the code only through rabbithole, which gives it nothing but read access. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers; models of OpenRouter and other APIs have no other tools at all. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
 
 ## Entry point modules
 

@@ -28,6 +28,12 @@ func ParseURL(address string) (string, error) {
 	return u.Scheme + "://" + strings.ToLower(u.Host) + strings.TrimRight(u.EscapedPath(), "/"), nil
 }
 
+// OnThisComputer reports whether an address of ParseURL leads to this computer.
+func OnThisComputer(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && thisComputer(u.Hostname())
+}
+
 func thisComputer(host string) bool {
 	ip := net.ParseIP(host)
 	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
