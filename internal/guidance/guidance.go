@@ -93,6 +93,7 @@ func (set Settings) modelFor(k Kind) string {
 
 // Deps of a Service.
 type Deps struct {
+	Review     store.ReviewKey
 	Base, Head string // commits of the review
 	Store      *store.Store
 	Tools      *codetools.Tools
@@ -296,7 +297,7 @@ func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached,
 
 func (s *Service) result(q Question, set Settings, text string) store.Result {
 	return store.Result{
-		Base: s.d.Base, Head: s.d.Head, Kind: string(q.Kind), Symbol: q.Symbol, Provider: set.Provider, Model: set.modelFor(q.Kind), Language: set.Language,
+		Review: s.d.Review, Base: s.d.Base, Head: s.d.Head, Kind: string(q.Kind), Symbol: q.Symbol, Provider: set.Provider, Model: set.modelFor(q.Kind), Language: set.Language,
 		Prompt: promptVersion[q.Kind], Analyzed: s.d.Tools.Analysis() != nil, Text: text,
 	}
 }
