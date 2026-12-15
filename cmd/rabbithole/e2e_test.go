@@ -41,7 +41,9 @@ func buildRepo(t *testing.T, base, head map[string]string) string {
 	write := func(files map[string]string) {
 		for name, src := range files {
 			p := filepath.Join(repo, name)
-			os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +75,7 @@ func start(t *testing.T, repo string) *app {
 	if err := a.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { a.cmd.Process.Kill() })
+	t.Cleanup(func() { _ = a.cmd.Process.Kill() })
 	lines := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(stdout)
@@ -110,7 +112,9 @@ func (a *app) do(t *testing.T, method, path, body string) (int, string) {
 // interrupt sends SIGINT and expects a clean exit in time.
 func (a *app) interrupt(t *testing.T, limit time.Duration) {
 	t.Helper()
-	a.cmd.Process.Signal(syscall.SIGINT)
+	if err := a.cmd.Process.Signal(syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() { done <- a.cmd.Wait() }()
 	select {

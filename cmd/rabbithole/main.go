@@ -96,7 +96,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }() // every change is already on disk
 
 	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets()}
 	if !*noAnalysis {

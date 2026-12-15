@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      # Best-effort calls: nothing useful can be done when they fail.
+      exclude-functions:
+        - os.Remove
+        - os.RemoveAll
+        - fmt.Fprint
+        - fmt.Fprintln
+        - (io.Closer).Close
+        - (net/http.ResponseWriter).Write

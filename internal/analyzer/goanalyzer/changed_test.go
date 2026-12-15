@@ -38,7 +38,9 @@ func diffOf(t *testing.T, old, new map[string]string) []diffparse.FileDiff {
 		}
 		for name, src := range files {
 			p := filepath.Join(dir, name)
-			os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 				t.Fatal(err)
 			}
