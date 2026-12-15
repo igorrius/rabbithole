@@ -80,7 +80,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 
 - **This change** is prepared when you open a review.
 - **Names are links.** Functions, types, flags and errors marked as code in an answer lead to their declarations. The code analysis resolves them, not the model, starting from the code the answer is about.
-- **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
+- **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Your questions** go into the field below (`A`). The guide knows where you are and how you got there.
 - **Threads.** Every explanation and every question is a thread of its own, and you can reply in it. Collapse it, or mark it as read: it moves to the archive at the bottom, from where you can open it again or return it. Threads are kept with the review.

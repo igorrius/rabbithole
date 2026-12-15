@@ -6,6 +6,7 @@ import { SettingsPanel } from "../settings/SettingsPanel";
 import type { CodeSymbol, Hint } from "../types";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
+import { hintMark } from "./hints";
 import type { CodeLinks, Near } from "./names";
 import { Short } from "./Rendered";
 import { ThreadCard } from "./ThreadCard";
@@ -160,8 +161,8 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
             <div className="guide-hints">
               <b>Look here</b>
               {hints.map((h) => (
-                <button key={h.id} onClick={() => onOpen(h.path, h.line)} title={`${h.path}:${h.line}`}>
-                  <span className="hint-mark">{h.kind === "question" ? "?" : "⚠"}</span> <span className="guide-place">{`${baseName(h.path)}:${h.line}`}</span> <Short text={h.text} />
+                <button key={h.id} className={`hint-${h.kind}`} onClick={() => onOpen(h.path, h.line)} title={`${h.path}:${h.line}`}>
+                  <span className="hint-mark">{hintMark[h.kind]}</span> <span className="guide-place">{`${baseName(h.path)}:${h.line}`}</span> <Short text={h.text} />
                 </button>
               ))}
             </div>

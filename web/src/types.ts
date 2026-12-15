@@ -230,7 +230,7 @@ export interface Hint {
   /** On the new side. */
   line: number;
   hunkId: string;
-  kind: "risk" | "question";
+  kind: "security" | "risk" | "question";
   text: string;
 }
 
