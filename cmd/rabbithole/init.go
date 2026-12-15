@@ -296,6 +296,9 @@ var (
 // the same name for the same address is the same connection.
 func newConnection(ctx context.Context, ask *prompt, name, url string, c config.Config, p guide.Connections) (guide.Provider, error) {
 	suggested := p.SuggestName(url)
+	if r := []rune(suggested); len(r) > longestName {
+		suggested = string(r[:longestName])
+	}
 	typed := name == "" && ask.terminal
 	for {
 		if typed {

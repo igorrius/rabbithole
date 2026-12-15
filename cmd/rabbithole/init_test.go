@@ -14,6 +14,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/guide/compatible"
 	"github.com/igorrius/rabbithole/internal/guide/guidetest"
 )
 
@@ -488,5 +489,14 @@ func TestOnlyProperConnectionsAreProviders(t *testing.T) {
 	}
 	if got := strings.Join(ids[:len(ids)-1], "|"); got != "claude=Claude|openrouter=OpenRouter|api-ok=api-ok" {
 		t.Errorf("%s", got)
+	}
+}
+
+// The gateway of a company may have a long address; Enter has to accept what is offered.
+func TestNameOfferedForALongAddress(t *testing.T) {
+	const url = "https://language-models.gateway.internal.some-company.example.com/v1"
+	p, err := newConnection(t.Context(), answers(""), "", url, config.Config{}, compatible.New())
+	if err != nil || p.Name() != "language-models.gateway.internal.some-co" {
+		t.Errorf("%v, %v", p, err)
 	}
 }
