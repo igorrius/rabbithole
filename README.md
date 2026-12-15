@@ -60,6 +60,8 @@ Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `-
 | `F12` or `Ctrl/Cmd`+click | Go to definition |
 | `Shift+F12` | Find usages |
 | `Alt+←` or `Esc` | One level up |
+| `Alt+→` | Forward again |
+| Middle click on a tab | Close the file |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
 | `R` | Mark the hunk reviewed |
@@ -67,6 +69,8 @@ Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `-
 ### Routes
 
 The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. The path you took stays above the editor.
+
+Drag the border between Routes and Changed files, or the right edge of the panel, to resize them; double-click a border to reset it. The sizes are kept for the next run.
 
 The analysis runs in the background; the diff is usable right away. The first run on a repository compiles its dependencies and can take a minute, later ones take seconds. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded with your own Go settings, as `go build` would do.
 
