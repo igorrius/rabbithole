@@ -3,6 +3,7 @@ package gitx
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +36,28 @@ type Resolved struct {
 	BaseRef, HeadRef               string
 	BaseSHA, MergeBaseSHA, HeadSHA string
 	Warnings                       []string
+	// About is set by those who know more than git does; it stays with the review when new commits come.
+	About About
 }
+
+// About tells where a change comes from.
+type About struct {
+	// Name is how people call the head, instead of its ref, Link where it can be seen; both may be empty.
+	Name, Link string
+	// Notes to show next to the review.
+	Notes []string
+}
+
+// HeadName is how people call the head of the review.
+func (r Resolved) HeadName() string {
+	if r.About.Name != "" {
+		return r.About.Name
+	}
+	return r.HeadRef
+}
+
+// AllWarnings are those of git and the notes.
+func (r Resolved) AllWarnings() []string { return slices.Concat(r.Warnings, r.About.Notes) }
 
 // Resolve fills defaults, optionally fetches remotes referenced by the range,
 // and computes the merge-base. fetching, if set, is told about every fetch.

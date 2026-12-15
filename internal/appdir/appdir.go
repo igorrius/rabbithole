@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 )
 
 // Dir is the directory for settings and reviews, created on demand:
@@ -56,4 +58,55 @@ func CacheDir(repoRoot string) (string, error) {
 func repoID(root string) string {
 	sum := sha256.Sum256([]byte(root))
 	return hex.EncodeToString(sum[:])[:12]
+}
+
+const repoFile = "repo"
+
+// Remember notes that a repository is being reviewed, so that KnownRepos finds it.
+func Remember(repoRoot string) error {
+	dir, err := ReviewDir(repoRoot)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("remember the repository: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, repoFile), []byte(repoRoot), 0o600); err != nil {
+		return fmt.Errorf("remember the repository: %w", err)
+	}
+	return nil
+}
+
+// KnownRepos returns the repositories that were reviewed, the last one first.
+func KnownRepos() ([]string, error) {
+	dir, err := Dir()
+	if err != nil {
+		return nil, err
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "reviews", "*", repoFile))
+	if err != nil {
+		return nil, fmt.Errorf("known repositories: %w", err)
+	}
+	type known struct {
+		root string
+		at   time.Time
+	}
+	var all []known
+	for _, f := range files {
+		fi, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
+		root, err := os.ReadFile(f)
+		if err != nil || len(root) == 0 {
+			continue
+		}
+		all = append(all, known{string(root), fi.ModTime()})
+	}
+	slices.SortStableFunc(all, func(a, b known) int { return b.at.Compare(a.at) })
+	roots := make([]string, len(all))
+	for i, k := range all {
+		roots[i] = k.root
+	}
+	return roots, nil
 }

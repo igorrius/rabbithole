@@ -25,7 +25,8 @@ type fileSummary struct {
 type reviewResp struct {
 	Version   string        `json:"version"` // of rabbithole
 	BaseRef   string        `json:"baseRef"`
-	HeadRef   string        `json:"headRef"`
+	HeadRef   string        `json:"headRef"` // as people call it
+	Link      string        `json:"link,omitempty"`
 	MergeBase string        `json:"mergeBase"`
 	Head      string        `json:"head"`
 	Warnings  []string      `json:"warnings"`
@@ -86,9 +87,9 @@ func writeErr(w http.ResponseWriter, err error) {
 func (s *Server) handleReview(w http.ResponseWriter, _ *http.Request) {
 	resp := reviewResp{
 		Version: s.d.Version,
-		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadRef,
+		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadName(), Link: s.d.Res.About.Link,
 		MergeBase: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA,
-		Warnings: append([]string{}, s.d.Res.Warnings...), Files: []fileSummary{},
+		Warnings: append([]string{}, s.d.Res.AllWarnings()...), Files: []fileSummary{},
 	}
 	for _, f := range s.files {
 		ids := make([]string, len(f.Hunks))

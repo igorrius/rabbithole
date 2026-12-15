@@ -23,6 +23,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/console"
+	"github.com/igorrius/rabbithole/internal/gitlab"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/live"
 	"github.com/igorrius/rabbithole/internal/modules"
@@ -41,12 +42,14 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range>]
+	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range> | <link to a GitLab merge request>]
        rabbithole init               set up the AI guide
+       rabbithole init gitlab <url>  let rabbithole read merge requests
        rabbithole update [--check]   install the latest release
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
 a single commit <sha>, or nothing (HEAD against the default remote branch).
+A link finds the clone here or among repositories reviewed before.
 Remote refs like origin/feature are fetched first unless --no-fetch.
 
 Flags:
@@ -67,6 +70,7 @@ func run() error {
 	noFetch := flag.Bool("no-fetch", false, "do not fetch remotes referenced by the range")
 	port := flag.Int("port", 0, "port to listen on (0 = random)")
 	repo := flag.String("repo", ".", "path inside the repository to review")
+	baseFlag := flag.String("base", "", "target branch of a merge request opened by its link")
 	noAnalysis := flag.Bool("no-analysis", false, "skip Go code analysis (no routes and navigation)")
 	reindex := flag.Bool("reindex", false, "analyze the code again instead of using the saved index")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -84,23 +88,45 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	g, err := gitx.Open(ctx, *repo)
-	if err != nil {
-		return err
-	}
-	rg, err := gitx.ParseRange(flag.Arg(0))
+	home, err := appdir.Dir()
 	if err != nil {
 		return err
 	}
 	con := console.ForFile(os.Stderr)
+	var g *gitx.Runner
+	var rg gitx.Range
+	mr := &mergeRequest{}
+	if gitlab.IsLink(flag.Arg(0)) {
+		step := con.Start("Opening the merge request")
+		given := false
+		flag.Visit(func(f *flag.Flag) { given = given || f.Name == "repo" })
+		mr, err = openMergeRequest(ctx, flag.Arg(0), mrOptions{repo: *repo, repoGiven: given, base: *baseFlag, fetch: !*noFetch, home: home, client: gitlabClient, progress: step.Progress})
+		if err != nil {
+			step.Fail("Could not open the merge request")
+			return err
+		}
+		step.Done("Found %s in %s", mr.mr.Name(), mr.git.Root)
+		g, rg = mr.git, mr.rg
+	} else {
+		if *baseFlag != "" {
+			return errors.New("--base is for links to merge requests; write a range as <base>..<head>")
+		}
+		if g, err = gitx.Open(ctx, *repo); err != nil {
+			return err
+		}
+		if rg, err = gitx.ParseRange(flag.Arg(0)); err != nil {
+			return err
+		}
+	}
 	step := con.Start("Reading the commits")
 	res, err := gitx.Resolve(ctx, g, rg, !*noFetch, func(remote string) { step.Progress("fetching %s", remote) })
 	if err != nil {
 		step.Fail("Could not read the commits")
 		return err
 	}
-	step.Done("Reviewing %s → %s (%s..%s)", res.HeadRef, res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
-	for _, w := range res.Warnings {
+	res.About = mr.about
+	step.Done("Reviewing %s → %s (%s..%s)", res.HeadName(), res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
+	for _, w := range res.AllWarnings() {
 		con.Print("warning: %s", w)
 	}
 
@@ -121,9 +147,17 @@ func run() error {
 	}
 	defer func() { _ = st.Close() }() // every change is already on disk
 
-	home, err := appdir.Dir()
-	if err != nil {
-		return err
+	if err := appdir.Remember(g.Root); err != nil {
+		con.Print("warning: %v", err)
+	}
+	if mr.task != "" {
+		key := store.ReviewKey{BaseRef: res.BaseRef, HeadRef: res.HeadRef}
+		// What the reviewer has written stays.
+		if have, err := st.Task(ctx, key); err == nil && have == "" {
+			if err := st.SetTask(ctx, key, mr.task); err != nil {
+				con.Print("warning: %v", err)
+			}
+		}
 	}
 	own := modules.NewStore(filepath.Join(home, "modules"))
 	token, err := server.NewToken()
@@ -134,9 +168,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	var pull func(context.Context) error
+	if mr.git != nil {
+		pull = mr.pull
+	}
 	base := "http://" + ln.Addr().String()
 	first := true
-	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
+	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Pull: pull, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
 		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version, OwnModules: own}
 		if !*noAnalysis {
 			c, err := config.Load(home)

@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestDirOverride(t *testing.T) {
@@ -47,5 +49,25 @@ func TestReviewAndCacheDir(t *testing.T) {
 	const id = "32f42ee62410"
 	if filepath.Base(review) != id || filepath.Base(filepath.Dir(review)) != "reviews" || cache != filepath.Join("/cache", "rabbithole", id) {
 		t.Errorf("review %q, cache %q", review, cache)
+	}
+}
+
+func TestKnownRepos(t *testing.T) {
+	t.Setenv("RABBITHOLE_HOME", filepath.Join(t.TempDir(), "h"))
+	if got, err := KnownRepos(); err != nil || len(got) != 0 {
+		t.Fatalf("at first: %v, %v", got, err)
+	}
+	for i, root := range []string{"/a", "/b", "/a"} {
+		if err := Remember(root); err != nil {
+			t.Fatal(err)
+		}
+		dir, _ := ReviewDir(root)
+		at := time.Unix(int64(1000+i), 0)
+		if err := os.Chtimes(filepath.Join(dir, "repo"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := KnownRepos(); err != nil || !slices.Equal(got, []string{"/a", "/b"}) {
+		t.Errorf("KnownRepos() = %v, %v", got, err)
 	}
 }

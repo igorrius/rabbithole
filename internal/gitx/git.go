@@ -98,6 +98,52 @@ func (r *Runner) Fetch(ctx context.Context, remote string) error {
 	return err
 }
 
+// RemoteURLs are the addresses of a remote: as it is configured, and as it is
+// fetched from after url.<base>.insteadOf of the user.
+func (r *Runner) RemoteURLs(ctx context.Context, remote string) []string {
+	var out []string
+	for _, args := range [][]string{{"config", "--get", "remote." + remote + ".url"}, {"remote", "get-url", remote}} {
+		if u, err := r.runTrim(ctx, args...); err == nil && u != "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// FetchRef copies one ref of a remote into a ref of rabbithole. Branches stay as they are.
+func (r *Runner) FetchRef(ctx context.Context, remote, from, to string) error {
+	if !strings.HasPrefix(to, OwnRefs) {
+		return fmt.Errorf("fetch into %s: not a ref of rabbithole", to)
+	}
+	_, err := r.Run(ctx, "fetch", "--quiet", "--no-tags", remote, "+"+from+":"+to)
+	return err
+}
+
+// OwnRefs is where rabbithole keeps refs: they are not branches, and only keep
+// the commits of a review from being cleaned up.
+const OwnRefs = "refs/rabbithole/"
+
+// RemoteDefault returns the default branch of a remote, such as origin/main.
+func (r *Runner) RemoteDefault(ctx context.Context, remote string, ask bool) (string, error) {
+	if ref, err := r.runTrim(ctx, "symbolic-ref", "--short", "refs/remotes/"+remote+"/HEAD"); err == nil && ref != "" {
+		return ref, nil
+	}
+	if ask {
+		// "ref: refs/heads/main\tHEAD"
+		if out, err := r.runTrim(ctx, "ls-remote", "--symref", remote, "HEAD"); err == nil {
+			if f := strings.Fields(out); len(f) > 1 && f[0] == "ref:" && strings.HasPrefix(f[1], "refs/heads/") {
+				return remote + "/" + strings.TrimPrefix(f[1], "refs/heads/"), nil
+			}
+		}
+	}
+	for _, b := range []string{"main", "master"} {
+		if _, err := r.RevParse(ctx, remote+"/"+b); err == nil {
+			return remote + "/" + b, nil
+		}
+	}
+	return "", fmt.Errorf("cannot determine the default branch of %s", remote)
+}
+
 // Diff returns the unified diff between two commits.
 func (r *Runner) Diff(ctx context.Context, baseSHA, headSHA string) ([]byte, error) {
 	return r.Run(ctx, "diff", "--no-color", "--no-ext-diff", "-M", "--full-index", baseSHA, headSHA)
