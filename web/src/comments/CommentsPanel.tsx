@@ -2,6 +2,7 @@ import { useState } from "react";
 import { advice } from "../guide/answer";
 import { Linked } from "../guide/Rendered";
 import type { CodeLinks } from "../guide/names";
+import { PathText } from "../nav/PathText";
 import type { Comment } from "../types";
 import { byState, STATUS, unchecked } from "./checks";
 
@@ -37,7 +38,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
   };
 
   const row = (c: Comment) => (
-    <div key={c.id} className="cp-item">
+    <div key={c.id} className={`cp-item${c.check && c.check.status !== "open" && !c.settled ? " to-confirm" : ""}`}>
       <div className="cp-row" onClick={() => onJump(c)}>
         <span className={`kind-badge kind-${c.kind}`}>{c.kind}</span>
         <span className="cp-line">
@@ -52,7 +53,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
             ) : (
               <>
                 <button onClick={() => onSettle(c, true)} title="Nothing is left to do: fold it and leave it out of the report">
-                  ✓ Settled
+                  Settle
                 </button>
                 {c.check && c.check.status !== "open" && (
                   <button onClick={() => onSettle(c, false)} title="The guide is wrong: the comment stays open">
@@ -66,8 +67,8 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
       </div>
       {c.check && !c.settled && (
         <div className="cp-check">
-          <span className={`status status-${c.check.status}`}>{STATUS[c.check.status]}</span>{" "}
-          {c.check.by === "reviewer" ? "as you said" : <Linked text={c.check.reason} links={links} onOpen={onOpen} near={{ path: c.path, line: c.line }} />}
+          <span className={`status status-${c.check.status}`}>{STATUS[c.check.status]}</span>
+          <span>{c.check.by === "reviewer" ? "as you said" : <Linked text={c.check.reason} links={links} onOpen={onOpen} near={{ path: c.path, line: c.line }} />}</span>
         </div>
       )}
     </div>
@@ -77,7 +78,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
     for (const c of list) byFile.set(c.path, [...(byFile.get(c.path) ?? []), c]);
     return [...byFile.entries()].map(([path, cs]) => (
       <div key={path} className="cp-file">
-        <div className="cp-path">{path}</div>
+        <PathText path={path} className="cp-path" />
         {cs.map(row)}
       </div>
     ));
@@ -96,7 +97,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
     <div className="comments-panel">
       {((left > 0 && canCheck) || problem) && (
         <div className="cp-news" role="status">
-          {problem || `The code has changed since ${left === 1 ? "1 comment was" : `${left} comments were`} written.`}{" "}
+          <span>{problem || `The code has changed since ${left === 1 ? "1 comment was" : `${left} comments were`} written.`}</span>
           <button onClick={() => void check()} disabled={busy}>
             {busy ? "Checking…" : "Check what is fixed"}
           </button>

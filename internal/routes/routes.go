@@ -226,7 +226,7 @@ func (b *builder) unreached(entries []analyzer.Entry, r reach, live []id) []anal
 	}
 	var out []analyzer.Entry
 	for _, s := range left {
-		if seen[s] || b.changed[s].Symbol.Name == "_" { // var _ = …: nothing runs it, and there is no name to show
+		if seen[s] || b.changed[s].Name == "_" { // var _ = …: nothing runs it, and there is no name to show
 			continue
 		}
 		b.covered(s, r, seen)

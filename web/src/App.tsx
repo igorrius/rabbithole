@@ -69,6 +69,7 @@ export function App() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [overviewClosed, setOverviewClosed] = useState(false);
   const [bottom, setBottom] = useState<Place["bottom"]>("comments");
+  const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [help, setHelp] = useState(false);
@@ -155,13 +156,11 @@ export function App() {
     picking.current++;
     setPicked(null);
   }, []);
-  // A click outside of the picked lines only lets go of the piece. One that
-  // lands on other code picks there the next time, not at once.
-  const letGo = useRef(false);
+  // A question somebody is writing is not lost to a click beside it; Esc closes it.
+  const writing = () => !!document.querySelector<HTMLTextAreaElement>(".pick-bar textarea")?.value.trim();
   const onPick = useCallback<OnPick>(
     async (surface, from, to, ask = false) => {
-      const click = from && to && from.line === to.line && from.col === to.col;
-      if (letGo.current && click && !ask) return;
+      if (writing()) return;
       const asked = ++picking.current;
       const info = from && to ? await api.fragment(surface.path, from, to).catch(() => null) : null;
       if (asked !== picking.current) return;
@@ -177,12 +176,7 @@ export function App() {
     if (!pickedOn || !pickedCode) return;
     const onDown = (e: MouseEvent) => {
       if (e.target instanceof Element && e.target.closest(".pick-bar")) return;
-      if (pickedOn.holds(e, pickedCode)) return;
-      if (document.querySelector<HTMLTextAreaElement>(".pick-bar textarea")?.value.trim()) return; // a question somebody is writing; Esc closes it
-      letGo.current = true;
-      // The click picks, if it does, right after the button is released.
-      window.addEventListener("mouseup", () => setTimeout(() => (letGo.current = false), 50), { once: true, capture: true });
-      unpick();
+      if (!pickedOn.holds(e, pickedCode) && !writing()) unpick(); // a click on other code picks there when the button is released
     };
     window.addEventListener("mousedown", onDown, true);
     return () => window.removeEventListener("mousedown", onDown, true);
@@ -681,7 +675,7 @@ export function App() {
                 onHint={onHint}
                 onPick={onPick}
                 onCursor={(line, col) => {
-                  unpick();
+                  if (!writing()) unpick();
                   cursor.current = { line, col };
                   savePlace();
                   follow();
@@ -723,7 +717,7 @@ export function App() {
                   onSettle={(c, settled) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail)}
                 />
               ) : (
-                <ReportTab api={api} comments={comments} fileName={reportName} />
+                <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} />
               )}
             </div>
           </>

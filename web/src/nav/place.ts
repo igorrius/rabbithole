@@ -1,4 +1,4 @@
-import type { Frame } from "./nav";
+import { unrolled, type Frame } from "./nav";
 
 /** Where the reviewer stopped. Kept by the server, so it survives a restart. */
 export interface Place {
@@ -24,7 +24,7 @@ const frames = (x: unknown): x is Frame[] => Array.isArray(x) && x.every((f) => 
 export function restorePlace(saved: unknown, head: string, files: string[]): Place | null {
   const p = saved as Place | null;
   if (p?.v !== 1 || !strings(p.tabs) || !strings(p.blocks) || !frames(p.stack) || !frames(p.future)) return null;
-  if (p.head === head) return p;
+  if (p.head === head) return { ...p, stack: unrolled(p.stack) };
   // Other code: files outside the review may be gone, and the path of the dive may lead nowhere.
   const known = new Set(files);
   const tabs = p.tabs.filter((t) => known.has(t));
