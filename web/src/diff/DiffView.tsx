@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { EditorState, RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import {
   Decoration, EditorView, GutterMarker, ViewPlugin, drawSelection, gutter, highlightActiveLine, keymap,
@@ -9,6 +9,7 @@ import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
 import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
+import type { CommandId } from "../keys";
 import type { DiffDoc } from "./diffDoc";
 import { docEdits, lineKey } from "./expand";
 import { qualifierOf } from "./identifier";
@@ -117,8 +118,8 @@ export interface DiffViewProps {
   reveal: Reveal | null;
   onDefinition: (t: CursorTarget) => void;
   onUsages: (t: CursorTarget) => void;
-  onBack: () => void;
-  onForward: () => void;
+  /** Receives the function that runs editor commands, while the editor exists. */
+  commands: RefObject<((id: CommandId) => void) | null>;
   /** Explains the name at a new-side place (line 0 = deleted line); qualifier is the column of the name before its dot. */
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
   onHint: (e: Explained | null, at?: HintAt) => void;
@@ -177,14 +178,6 @@ export function DiffView(props: DiffViewProps) {
           syntaxHighlighting(ideHighlight),
           EditorView.lineWrapping,
           ...live.current.extensions.map((f) => f(getDoc)),
-          keymap.of([
-            { key: "F7", run: (v) => jumpHunk(v, getDoc(), 1), preventDefault: true },
-            { key: "Shift-F7", run: (v) => jumpHunk(v, getDoc(), -1), preventDefault: true },
-            { key: "F12", run: (v) => (live.current.onDefinition(targetAt(v, path, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
-            { key: "Shift-F12", run: (v) => (live.current.onUsages(targetAt(v, path, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
-            { key: "Alt-ArrowLeft", run: () => (live.current.onBack(), true), preventDefault: true },
-            { key: "Alt-ArrowRight", run: () => (live.current.onForward(), true), preventDefault: true },
-          ]),
           keymap.of(standardKeymap),
           linkHover({
             explain: (v, pos) => {
@@ -214,7 +207,17 @@ export function DiffView(props: DiffViewProps) {
     viewRef.current = view;
     onView(view);
     view.focus();
+    const { commands } = live.current;
+    commands.current = (id) => {
+      const here = () => targetAt(view, path, getDoc(), view.state.selection.main.head);
+      if (id === "next" || id === "previous") jumpHunk(view, getDoc(), id === "next" ? 1 : -1);
+      else if (id === "definition") live.current.onDefinition(here());
+      else if (id === "usages") live.current.onUsages(here());
+      else return;
+      view.focus();
+    };
     return () => {
+      commands.current = null;
       onView(null);
       viewRef.current = null;
       view.destroy();

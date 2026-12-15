@@ -99,9 +99,11 @@ export function linkHover({ explain, onHint }: Options): Extension {
         const line = this.view.state.doc.lineAt(pos);
         const word = identifierAt(line.text, pos - line.from);
         if (!word) return null;
-        // Beside the end of a line the closest position still belongs to its last word.
-        if (pos === line.to && this.mouse.x > (this.view.coordsAtPos(pos, -1)?.right ?? 0)) return null;
-        return { from: line.from + word.from, to: line.from + word.to };
+        const span = { from: line.from + word.from, to: line.from + word.to };
+        // The closest position may belong to a word the mouse is not on, as beside the end of a line.
+        const [a, b] = [this.view.coordsAtPos(span.from, 1), this.view.coordsAtPos(span.to, -1)];
+        const wrapped = a && b && b.top > a.bottom;
+        return a && b && (wrapped || (this.mouse.x >= a.left - 1 && this.mouse.x <= b.right + 1)) ? span : null;
       }
     },
     { provide: () => linkField },

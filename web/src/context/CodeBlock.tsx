@@ -95,15 +95,20 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       }),
   );
 
+  const run = useRef((what: "definition" | "usages") => {
+    if (hover.word === null || !live.current.parts[hover.word].word) return false;
+    live.current.go(what, hover.word);
+    return true;
+  });
+  const left = () => {
+    hover.over(null, false);
+    const { underMouse } = h();
+    if (underMouse.current === run.current) underMouse.current = null;
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Control" || e.key === "Meta") hover.hold(e.type === "keydown");
-      else if (e.key === "F12" && e.type === "keydown" && hover.word !== null) {
-        // The name under the mouse wins over the cursor of the editor around the block.
-        e.preventDefault();
-        e.stopPropagation();
-        live.current.go(e.shiftKey ? "usages" : "definition", hover.word);
-      }
     };
     const leave = () => hover.over(null, false);
     window.addEventListener("keydown", onKey, true);
@@ -114,8 +119,10 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       window.removeEventListener("keyup", onKey, true);
       window.removeEventListener("blur", leave);
       hover.stop();
+      const { underMouse } = h();
+      if (underMouse.current === run.current) underMouse.current = null;
     };
-  }, [hover]);
+  }, [hover, h]);
 
   const wordAt = (e: React.MouseEvent) => {
     const i = (e.target as Element).closest<HTMLElement>("[data-i]")?.dataset.i;
@@ -126,7 +133,8 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       className="ctx-code"
       ref={pre}
       onMouseMove={(e) => hover.over(wordAt(e), e.ctrlKey || e.metaKey)}
-      onMouseLeave={() => hover.over(null, false)}
+      onMouseEnter={() => (h().underMouse.current = run.current)}
+      onMouseLeave={left}
       onScroll={() => hover.over(null, false)}
       onMouseDown={(e) => {
         const i = wordAt(e);

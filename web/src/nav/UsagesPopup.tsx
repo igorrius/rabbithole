@@ -9,7 +9,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Shift+F12 list. Arrows select, Enter dives, Esc closes. */
+/** The list of usages. Arrows select, Enter dives, Esc closes. */
 export function UsagesPopup({ symbol, usages, onPick, onClose }: Props) {
   const [sel, setSel] = useState(0);
   const box = useRef<HTMLDivElement>(null);

@@ -18,7 +18,9 @@ import { useEditorContext, type ContextHandlers } from "./context/editorContext"
 import { CommentsPanel } from "./comments/CommentsPanel";
 import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
+import { KeyHelp } from "./KeyHelp";
 import { useGlobalKeys } from "./keymap";
+import { keysOf, type CommandId } from "./keys";
 
 const api = createApi(takeToken());
 
@@ -34,6 +36,9 @@ export function App() {
   const [bottom, setBottom] = useState<"comments" | "report">("comments");
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const editorCommands = useRef<((id: CommandId) => void) | null>(null);
+  const underMouse = useRef<((what: "definition" | "usages") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
   const [hint, setHint] = useState<(Explained & { at: HintAt }) | null>(null);
   const blocks = useRef<ContextHandlers["blocks"]>(new Map());
@@ -285,6 +290,7 @@ export function App() {
       usages: onUsages,
       explain,
       onHint,
+      underMouse,
     }),
     [dive, showUsages, onDefinition, onUsages, explain, onHint],
   );
@@ -300,8 +306,16 @@ export function App() {
     [onCommentsView, onContextView],
   );
 
-  const keys = useMemo(() => ({ quickOpen: () => setQuickOpen(true), back: () => (usages ? setUsages(null) : back()), forward }), [usages, back, forward]);
-  useGlobalKeys(keys);
+  const run = (id: CommandId) => {
+    if (id === "files") setQuickOpen(true);
+    else if (id === "help") setHelp(true);
+    else if (id === "back") back();
+    else if (id === "forward") forward();
+    else if (id === "comment" || id === "reviewed") editor.run(id);
+    else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
+    else editorCommands.current?.(id);
+  };
+  useGlobalKeys(run, back, quickOpen || help || usages !== null);
 
   const { fd, doc, empty } = files.view;
   const title = review ? `${review.headRef} → ${review.baseRef}` : "rabbithole";
@@ -339,6 +353,9 @@ export function App() {
                 ⚠ {error}
               </span>
             )}
+            <button className="keys-button" onClick={() => setHelp(true)} title={`Keyboard shortcuts (${keysOf("help")})`}>
+              Keys
+            </button>
           </>
         }
         routes={
@@ -379,8 +396,7 @@ export function App() {
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined} />}
             {!active && (
               <div className="empty">
-                Pick a file on the left or press Ctrl/Cmd+P. In the editor: F12 or Ctrl/Cmd+click definition, Shift+F12 usages, Alt+← or Esc back, F7 / Shift+F7
-                next/previous change, C comment, R mark hunk reviewed.
+                Pick a route or a file on the left, or press {keysOf("files")}. Press {keysOf("help")} to see all keys.
               </div>
             )}
             {active && !doc && !empty && <div className="empty">Loading…</div>}
@@ -401,8 +417,7 @@ export function App() {
                 reveal={reveal}
                 onDefinition={onDefinition}
                 onUsages={onUsages}
-                onBack={back}
-                onForward={forward}
+                commands={editorCommands}
                 explain={explain}
                 onHint={onHint}
                 onCursor={(line, col) => (cursor.current = { line, col })}
@@ -431,6 +446,7 @@ export function App() {
           </>
         }
       />
+      {help && <KeyHelp onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen
           paths={review.files.map((f) => f.path)}

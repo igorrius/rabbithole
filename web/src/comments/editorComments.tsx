@@ -112,11 +112,12 @@ function cursorIndex(view: EditorView): number {
 }
 
 /**
- * Comment widgets, "+" gutter and C/R keys for a DiffView. The returned extension
+ * Comment widgets, "+" gutter and the comment and reviewed commands for a DiffView. The returned extension
  * factory is stable for the component's lifetime; state changes are pushed via `refresh`.
  */
 export function useEditorComments(comments: Comment[], h: CommentHandlers) {
   const viewRef = useRef<EditorView | null>(null);
+  const actions = useRef<Record<"comment" | "reviewed", (v: EditorView) => void> | null>(null);
   const live = useRef<Live>({ comments, draft: null, h, setDraft: () => {} });
   live.current.comments = comments;
   live.current.h = h;
@@ -138,6 +139,13 @@ export function useEditorComments(comments: Comment[], h: CommentHandlers) {
       live.current.setDraft(a);
       return true;
     };
+    actions.current = {
+      comment: (v) => void openDraft(cursorIndex(v)),
+      reviewed: (v) => {
+        const id = getDoc().lineMeta[cursorIndex(v)]?.hunkId;
+        if (id) live.current.h.toggleReviewed(id);
+      },
+    };
     return [
       widgets(getDoc, () => live.current),
       gutter({
@@ -158,16 +166,6 @@ export function useEditorComments(comments: Comment[], h: CommentHandlers) {
             return true;
           },
         },
-        { key: "c", run: (v) => openDraft(cursorIndex(v)) },
-        {
-          key: "r",
-          run: (v) => {
-            const m = getDoc().lineMeta[cursorIndex(v)];
-            if (!m?.hunkId) return false;
-            live.current.h.toggleReviewed(m.hunkId);
-            return true;
-          },
-        },
       ]),
     ];
   }, []);
@@ -177,5 +175,10 @@ export function useEditorComments(comments: Comment[], h: CommentHandlers) {
     if (v === null) live.current.draft = null;
   }, []);
 
-  return { extensions, onView };
+  /** Runs a comment command at the cursor of the open editor. */
+  const run = useCallback((id: "comment" | "reviewed") => {
+    if (viewRef.current) actions.current?.[id](viewRef.current);
+  }, []);
+
+  return { extensions, onView, run };
 }

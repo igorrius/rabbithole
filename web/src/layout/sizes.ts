@@ -4,18 +4,30 @@ export interface Sizes {
   left?: number;
   /** Part of the sidebar height given to the routes, 0..1. */
   routes?: number;
+  /** Guide width in pixels. */
+  right?: number;
+  /** Height of the comments and report panel in pixels. */
+  bottom?: number;
 }
 
-export const DEFAULT_LEFT = 280;
-const MIN_LEFT = 180;
-const GUIDE = 320; // .ide-right
+export const DEFAULTS = { left: 280, right: 320, bottom: 220 };
+export const MIN_WIDTH = 180;
+const HEADER = 32; // .ide-header
 const MIN_CENTER = 320;
+const MIN_EDITOR = 160;
+const MIN_BOTTOM = 30; // its tabs
 const MIN_ROUTES = 80;
 const MIN_FILES = 120;
 
-/** Sidebar width that keeps the sidebar and the editor usable. */
-export function leftWidth(px: number, windowWidth: number): number {
-  return Math.round(Math.max(MIN_LEFT, Math.min(px, windowWidth - GUIDE - MIN_CENTER)));
+const within = (min: number, px: number, max: number) => Math.round(Math.max(min, Math.min(px, max)));
+
+/** Width of a side panel that keeps it and the editor usable; other is the panel on the other side. */
+export function panelWidth(px: number, windowWidth: number, other: number): number {
+  return within(MIN_WIDTH, px, windowWidth - other - MIN_CENTER);
+}
+
+export function bottomHeight(px: number, windowHeight: number): number {
+  return within(MIN_BOTTOM, px, windowHeight - HEADER - MIN_EDITOR);
 }
 
 /** Share of the sidebar for the routes that leaves both lists visible. */
@@ -28,8 +40,9 @@ export function routesShare(px: number, sidebarHeight: number): number {
 const COOKIE = "rabbithole.layout";
 const YEAR = 365 * 24 * 60 * 60;
 
-export function sizesCookie({ left, routes }: Sizes): string {
-  return `${COOKIE}=${left ?? ""}_${routes?.toFixed(4) ?? ""}; path=/; max-age=${YEAR}; samesite=strict`;
+export function sizesCookie({ left, routes, right, bottom }: Sizes): string {
+  const value = [left, routes?.toFixed(4), right, bottom].map((v) => v ?? "").join("_");
+  return `${COOKIE}=${value}; path=/; max-age=${YEAR}; samesite=strict`;
 }
 
 export function parseSizes(cookies: string): Sizes {
@@ -37,6 +50,11 @@ export function parseSizes(cookies: string): Sizes {
     .split("; ")
     .find((c) => c.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1);
-  const [left, routes] = (value ?? "").split("_").map(Number);
-  return { ...(left > 0 ? { left } : {}), ...(routes > 0 && routes < 1 ? { routes } : {}) };
+  const [left, routes, right, bottom] = (value ?? "").split("_").map(Number);
+  return {
+    ...(left > 0 ? { left } : {}),
+    ...(routes > 0 && routes < 1 ? { routes } : {}),
+    ...(right > 0 ? { right } : {}),
+    ...(bottom > 0 ? { bottom } : {}),
+  };
 }

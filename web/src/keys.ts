@@ -1,0 +1,65 @@
+// The only list of shortcuts: both the handler and the cheat sheet read it.
+
+export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "comment" | "reviewed" | "help";
+
+export interface Command {
+  id: CommandId;
+  label: string;
+  group: "Navigate" | "Review";
+  /** The main key first. Mod is Ctrl or Cmd. */
+  keys: string[];
+}
+
+export const COMMANDS: Command[] = [
+  { id: "definition", label: "Go to definition", group: "Navigate", keys: ["D", "Mod+B", "F12"] },
+  { id: "usages", label: "Find usages", group: "Navigate", keys: ["U", "Shift+F12"] },
+  { id: "back", label: "Back, one level up", group: "Navigate", keys: ["Alt+ArrowLeft"] },
+  { id: "forward", label: "Forward again", group: "Navigate", keys: ["Alt+ArrowRight"] },
+  { id: "files", label: "Go to file", group: "Navigate", keys: ["Mod+P"] },
+  { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },
+  { id: "previous", label: "Previous change", group: "Review", keys: ["P", "Shift+F7"] },
+  { id: "comment", label: "Comment on the line", group: "Review", keys: ["C"] },
+  { id: "reviewed", label: "Mark the change reviewed", group: "Review", keys: ["R"] },
+  { id: "help", label: "Show these keys", group: "Review", keys: ["?", "F1"] },
+];
+
+export type KeyPress = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
+
+/** The Latin letter of a key, also on other alphabets; otherwise the key itself. */
+function nameOf(e: KeyPress): string {
+  if (/^Key[A-Z]$/.test(e.code) && e.key.length === 1 && e.key.charCodeAt(0) > 127) return e.code.slice(3);
+  return e.key.length === 1 ? e.key.toUpperCase() : e.key;
+}
+
+/** plain: an ordinary character, which a text field needs for itself. */
+export function commandFor(e: KeyPress): { id: CommandId; plain: boolean } | null {
+  const name = nameOf(e);
+  const mod = e.ctrlKey || e.metaKey;
+  for (const c of COMMANDS) {
+    for (const k of c.keys) {
+      const parts = k.split("+");
+      const key = parts.pop();
+      if (key !== name) continue;
+      const [needMod, needAlt, needShift] = ["Mod", "Alt", "Shift"].map((m) => parts.includes(m));
+      // Alt+arrows also work with Ctrl held; "?" needs Shift on most layouts.
+      if (needAlt !== e.altKey || (!needAlt && needMod !== mod) || (key !== "?" && needShift !== e.shiftKey)) continue;
+      return { id: c.id, plain: parts.length === 0 && key.length === 1 };
+    }
+  }
+  return null;
+}
+
+export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+const SYMBOLS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+
+export function keyLabel(key: string, mac = isMac): string {
+  const names: Record<string, string> = mac ? { Mod: "⌘", Alt: "⌥", Shift: "⇧" } : { Mod: "Ctrl" };
+  return key
+    .split("+")
+    .map((p) => names[p] ?? SYMBOLS[p] ?? p)
+    .join(mac ? "" : "+");
+}
+
+/** All keys of a command, for tooltips. */
+export const keysOf = (id: CommandId) => COMMANDS.find((c) => c.id === id)!.keys.map((k) => keyLabel(k)).join(" or ");
