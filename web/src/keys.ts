@@ -22,7 +22,7 @@ export const COMMANDS: Command[] = [
   { id: "previous", label: "Previous change", group: "Review", keys: ["P", "Shift+F7"] },
   { id: "comment", label: "Comment on the line", group: "Review", keys: ["C"] },
   { id: "reviewed", label: "Mark the change reviewed", group: "Review", keys: ["R"] },
-  { id: "fileReviewed", label: "Mark the whole file reviewed", group: "Review", keys: ["Shift+R"] },
+  { id: "fileReviewed", label: "Mark the file reviewed, open the next", group: "Review", keys: ["Shift+R"] },
   { id: "explain", label: "Explain the code at the cursor", group: "Guide", keys: ["E"] },
   { id: "ask", label: "Ask the guide about the code at the cursor", group: "Guide", keys: ["A"] },
   { id: "wider", label: "Highlight more code around", group: "Guide", keys: ["Alt+ArrowUp"] },
