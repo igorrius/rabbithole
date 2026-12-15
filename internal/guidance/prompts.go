@@ -105,6 +105,32 @@ Below is what the tools say about it. Where a result is not marked as cut, it is
 
 `
 
+const modulePrompt = `rabbithole finds entry points, the places where a library starts code of the repository, with modules. Write a module for what the reviewer asks, or change the one shown below.
+
+Work like this:
+1. Find out in the code how handlers are registered: the functions people call for it, and what their arguments are. With a wrapper of a library, look at who calls the wrapper.
+2. Call module_facts with the interests you have in mind and look at the real data.
+3. Write the module and call module_test. Every registration in the code has to lead to the handler that really runs; compare the result with the places you know. Correct it until that is so.
+4. Call module_propose once with the last draft. You cannot turn a module on, and you must not say that it is on.
+
+Keep the module small and about one library or wrapper. It is used for all repositories of this person, so it must not depend on names that only this change has, except the import path of a wrapper.
+
+Your final message has two to four sentences: what the module finds, how many entry points there are in this code, what it cannot see, and that it waits in the Modules window. If no module can do it, say why, and propose nothing.
+
+`
+
+// conversation writes down what was said so far.
+func conversation(b *strings.Builder, messages []Message) {
+	b.WriteString("\nThe conversation:\n")
+	for _, m := range messages {
+		who := "Reviewer"
+		if m.Role != "user" {
+			who = "You"
+		}
+		fmt.Fprintf(b, "\n%s: %s\n", who, m.Text)
+	}
+}
+
 func system(lang string) string { return fmt.Sprintf(systemPrompt, languageName(lang)) }
 
 // languageName is the English name of a language tag.
@@ -149,6 +175,12 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		for _, tool := range []string{"symbol", "source", "diff"} {
 			give(tool, codetools.Input{Symbol: q.Symbol})
 		}
+	case KindModule:
+		b.WriteString(modulePrompt)
+		if s.d.Modules != nil {
+			b.WriteString(s.d.Modules(ctx, q.Module) + "\n")
+		}
+		conversation(&b, q.Messages)
 	case KindChat:
 		b.WriteString("The reviewer asks you while reading the change. Answer the last question, usually in one to five sentences.\n\n" + s.taskContext(ctx))
 		if len(q.Trail) > 0 {
@@ -169,14 +201,7 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 			give("symbol", codetools.Input{Symbol: q.Symbol})
 			give("source", codetools.Input{Symbol: q.Symbol})
 		}
-		b.WriteString("\nThe conversation:\n")
-		for _, m := range q.Messages {
-			who := "Reviewer"
-			if m.Role != "user" {
-				who = "You"
-			}
-			fmt.Fprintf(&b, "\n%s: %s\n", who, m.Text)
-		}
+		conversation(&b, q.Messages)
 	}
 	fmt.Fprintf(&b, "\nYour final message is shown as it is: it must contain only the answer, no words about your work, and everything in it, bold lead-ins and notes included, must be in %s.", languageName(lang))
 	return b.String()

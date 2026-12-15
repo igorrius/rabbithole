@@ -1,14 +1,18 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/entries"
+	"github.com/igorrius/rabbithole/internal/modules"
 )
 
 // maxFound limits the places listed for one module.
@@ -24,19 +28,112 @@ type moduleInfo struct {
 	Found  []analyzer.Entry `json:"found"`
 	Total  int              `json:"total"`
 	Unseen []analyzer.Entry `json:"unseen"`
+	// Failed says why the module did not finish in this review.
+	Failed string `json:"failed,omitempty"`
+	// Own is set for modules of the user.
+	Own *ownInfo `json:"own,omitempty"`
 }
 
-func (s *Server) handleModules(w http.ResponseWriter, _ *http.Request) {
+type ownInfo struct {
+	modules.Meta
+	Code     string `json:"code"`
+	Previous bool   `json:"previous"` // there is a version to go back to
+	Problem  string `json:"problem,omitempty"`
+}
+
+func (s *Server) moduleRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/modules", s.handleModules)
+	mux.HandleFunc("PUT /api/modules", s.handleSetModules)
+	mux.HandleFunc("GET /api/modules/example", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"code": modules.Example})
+	})
+	mux.HandleFunc("POST /api/modules", s.changeModule(func(r *http.Request, code string) (string, error) {
+		return s.d.OwnModules.Add(r.Context(), code, "you")
+	}))
+	mux.HandleFunc("PUT /api/modules/{id}", s.changeModule(func(r *http.Request, code string) (string, error) {
+		return r.PathValue("id"), s.d.OwnModules.Change(r.Context(), r.PathValue("id"), code, "you")
+	}))
+	mux.HandleFunc("POST /api/modules/{id}/restore", s.changeModule(func(r *http.Request, _ string) (string, error) {
+		return r.PathValue("id"), s.d.OwnModules.Restore(r.Context(), r.PathValue("id"))
+	}))
+	mux.HandleFunc("DELETE /api/modules/{id}", s.changeModule(func(r *http.Request, _ string) (string, error) {
+		return r.PathValue("id"), s.d.OwnModules.Delete(r.PathValue("id"))
+	}))
+}
+
+// changeModule answers with the ID of the module. Only the page can reach this:
+// the model has no tool for it.
+func (s *Server) changeModule(change func(r *http.Request, code string) (string, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.d.OwnModules == nil {
+			http.NotFound(w, r)
+			return
+		}
+		var in struct {
+			Code string `json:"code"`
+		}
+		if r.Method != http.MethodDelete {
+			body, ok := readBody(w, r, 1<<20)
+			if !ok {
+				return
+			}
+			if err := json.Unmarshal(body, &in); err != nil {
+				http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
+		id, err := change(r, in.Code)
+		switch {
+		case errors.Is(err, modules.ErrInvalid):
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		case errors.Is(err, modules.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			writeErr(w, err)
+		default:
+			writeJSON(w, http.StatusOK, map[string]string{"id": id})
+		}
+	}
+}
+
+// allModules lists the built-in modules and those of the user as they are now,
+// which may be others than the analysis has used.
+func (s *Server) allModules(ctx context.Context) ([]entries.Module, map[string]modules.Own, error) {
+	byID := map[string]modules.Own{}
+	if s.d.OwnModules == nil {
+		return modules.Builtin(), byID, nil
+	}
+	own, err := s.d.OwnModules.List(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, o := range own {
+		byID[o.ID] = o
+	}
+	return modules.Usable(own), byID, nil
+}
+
+func (s *Server) handleModules(w http.ResponseWriter, r *http.Request) {
 	c, err := config.Load(s.d.ConfigDir)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
+	all, own, err := s.allModules(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	used := map[string]string{} // IDs of the modules in this analysis with the hash of their code
+	for _, m := range s.d.Modules {
+		used[m.Info().ID] = hashOf(m)
+	}
 	st, _ := s.an.get()
 	out := []moduleInfo{}
-	for _, m := range s.d.Modules {
+	for _, m := range all {
+		was, ok := used[m.Info().ID]
 		info := moduleInfo{
-			Info: m.Info(), On: !slices.Contains(c.ModulesOff, m.Info().ID), Used: !slices.Contains(s.d.ModulesOff, m.Info().ID),
+			Info: m.Info(), On: !slices.Contains(c.ModulesOff, m.Info().ID), Used: ok && was == hashOf(m), Failed: st.Failed[analyzer.EntryKind(m.Info().ID)],
 			LooksFor: looksFor(m.Interests()), Found: []analyzer.Entry{}, Unseen: []analyzer.Entry{},
 		}
 		if st.State == "ready" {
@@ -53,9 +150,27 @@ func (s *Server) handleModules(w http.ResponseWriter, _ *http.Request) {
 				}
 			}
 		}
+		if o, ok := own[info.ID]; ok {
+			info.Own = &ownInfo{Meta: o.Meta, Code: o.Code, Previous: o.Previous}
+			delete(own, info.ID)
+		}
 		out = append(out, info)
 	}
+	for _, id := range slices.Sorted(maps.Keys(own)) { // those that cannot run
+		o := own[id]
+		out = append(out, moduleInfo{
+			Info: entries.Info{ID: id, Name: id, Tag: "?", Description: o.Problem, Libraries: []string{}}, LooksFor: []string{}, Found: []analyzer.Entry{}, Unseen: []analyzer.Entry{},
+			Own: &ownInfo{Meta: o.Meta, Code: o.Code, Previous: o.Previous, Problem: o.Problem},
+		})
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func hashOf(m entries.Module) string {
+	if h, ok := m.(interface{ Hash() string }); ok {
+		return h.Hash()
+	}
+	return ""
 }
 
 // looksFor tells in words what a module is interested in.
@@ -103,8 +218,13 @@ func (s *Server) handleSetModules(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	all, _, err := s.allModules(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	for _, id := range in.Off {
-		if !slices.ContainsFunc(s.d.Modules, func(m entries.Module) bool { return m.Info().ID == id }) {
+		if !slices.ContainsFunc(all, func(m entries.Module) bool { return m.Info().ID == id }) {
 			http.Error(w, fmt.Sprintf("no module %.40q", id), http.StatusBadRequest)
 			return
 		}

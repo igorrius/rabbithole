@@ -32,13 +32,14 @@ type AnalysisState struct {
 	Done  int    `json:"done"` // of Total, if the stage counts
 	Total int    `json:"total"`
 	// StartedAt is in Unix milliseconds; TookMS is set once the analysis has ended.
-	StartedAt int64              `json:"startedAt"`
-	TookMS    int64              `json:"tookMs"`
-	Cached    bool               `json:"cached"` // taken from an earlier launch
-	Mode      analyzer.Mode      `json:"mode"`
-	Problems  []analyzer.Problem `json:"problems"`
-	Unseen    []analyzer.Entry   `json:"unseen"` // see analyzer.Status
-	Error     string             `json:"error"`
+	StartedAt int64                         `json:"startedAt"`
+	TookMS    int64                         `json:"tookMs"`
+	Cached    bool                          `json:"cached"` // taken from an earlier launch
+	Mode      analyzer.Mode                 `json:"mode"`
+	Problems  []analyzer.Problem            `json:"problems"`
+	Unseen    []analyzer.Entry              `json:"unseen"` // see analyzer.Status
+	Failed    map[analyzer.EntryKind]string `json:"failed,omitempty"`
+	Error     string                        `json:"error"`
 }
 
 // analysis holds the state and, once ready, the results, which never change afterwards.
@@ -96,7 +97,7 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 			s.an.set(end)
 			return
 		}
-		end.State, end.Mode, end.Problems, end.Unseen, end.Cached = "ready", st.Mode, st.Problems, st.Unseen, st.Cached
+		end.State, end.Mode, end.Problems, end.Unseen, end.Failed, end.Cached = "ready", st.Mode, st.Problems, st.Unseen, st.Failed, st.Cached
 		s.an.set(end)
 		if k, ok := s.d.Analyzer.(analyzer.Keeper); ok {
 			// Nobody waits for this, but stopping right after the analysis must not lose it.

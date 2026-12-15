@@ -10,6 +10,7 @@ import (
 	"context"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/entries"
 )
 
 // SymbolID identifies a declaration: "<pkgpath>.Func", "<pkgpath>.(Recv).Method" or "<pkgpath>.Name".
@@ -128,7 +129,9 @@ type Status struct {
 	// Unseen are places that register a handler which could not be found, as when a
 	// library is wrapped. They have no Symbol.
 	Unseen []Entry `json:"unseen,omitempty"`
-	Cached bool    `json:"cached,omitempty"` // taken from an earlier run
+	// Failed are entry point modules that did not finish, with the reason.
+	Failed map[EntryKind]string `json:"failed,omitempty"`
+	Cached bool                 `json:"cached,omitempty"` // taken from an earlier run
 }
 
 // Stages of Load, in order. StageCache may be missing, or the only one. With several modules Load and Check alternate.
@@ -210,4 +213,18 @@ type Analyzer interface {
 	Definition(path string, line, col int) (Symbol, bool)
 	// References returns up to limit uses of a symbol and their total number.
 	References(id SymbolID, limit int) (locs []Location, total int)
+}
+
+// Prober is an Analyzer that can try entry point modules.
+type Prober interface {
+	// Probe type-checks the head commit again: after Load nothing is left to
+	// collect facts from. It does not change the analyzer.
+	Probe(ctx context.Context, src Source) (Probe, error)
+}
+
+// Probe answers to modules that are being written. It is safe for concurrent use.
+type Probe interface {
+	Facts(entries.Interests) entries.Facts
+	// Try returns what a module finds, and the places where it is not certain what runs.
+	Try(entries.Module) (found, unseen []Entry, err error)
 }

@@ -13,13 +13,17 @@ interface Props {
   hints: Hint[];
   /** Opens the window with the modules, at one of them if given. */
   onModules: (id?: string) => void;
+  /** Modules the guide proposes. */
+  drafts: number;
+  /** Lets the guide write a module for handlers that are not visible; absent if it cannot. */
+  onFind?: () => void;
   onDive: (frames: Frame[]) => void;
   /** Opens the old file at a deleted declaration. */
   onDeleted: (path: string, oldLine: number) => void;
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModules, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModules, drafts, onFind, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -140,12 +144,22 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
             ))}
         </div>
       )}
+      {drafts > 0 && (
+        <div className="route-banner link" onClick={() => onModules()}>
+          {drafts === 1 ? "A module is" : `${drafts} modules are`} waiting for your decision
+        </div>
+      )}
       {analysis.unseen.length > 0 && (
         <div className="route-banner">
           <div onClick={() => setShowUnseen((v) => !v)} title="The handler is passed in from elsewhere, for example through a wrapper of the library">
             {unseenText(analysis.unseen)}
             <span className="link"> {showUnseen ? "Hide" : "Show"}</span>
           </div>
+          {onFind && drafts === 0 && (
+            <button onClick={onFind} title="The guide writes a module that knows your wrapper. You decide whether to use it.">
+              Find them with the guide
+            </button>
+          )}
           {showUnseen &&
             analysis.unseen.map((u, i) => (
               <div key={i} className="route-problem link" onClick={() => onDive([{ path: u.site.path, line: u.site.line, col: u.site.col, label: u.label }])}>

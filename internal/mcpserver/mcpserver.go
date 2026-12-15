@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/store"
+	"github.com/igorrius/rabbithole/internal/workshop"
 )
 
 // A result larger than inlineBytes is sent as its beginning and end with a
@@ -42,20 +44,43 @@ type Server struct {
 	tools   *codetools.Tools
 	outputs *store.Store
 	handler http.Handler
+	writing http.Handler // with the tools for modules
 	names   []string
+	// more are the tools for writing modules, offered only to questions about that.
+	more []string
 
 	mu     sync.Mutex
-	tokens map[string]bool
+	tokens map[string]bool // true: with the tools for modules
 	saved  int
 }
 
 // New returns a server over tools that keeps large results in outputs.
-func New(tools *codetools.Tools, outputs *store.Store) *Server {
+func New(tools *codetools.Tools, outputs *store.Store, shop *workshop.Workshop) *Server {
 	s := &Server{tools: tools, outputs: outputs, tokens: map[string]bool{}}
-	m := mcp.NewServer(&mcp.Implementation{Name: "rabbithole", Version: "1"}, nil)
+	read := mcp.NewServer(&mcp.Implementation{Name: "rabbithole", Version: "1"}, nil)
+	s.addRead(read)
+	s.handler = handlerOf(read)
+	s.writing = s.handler
+	if shop != nil {
+		write := mcp.NewServer(&mcp.Implementation{Name: "rabbithole", Version: "1"}, nil)
+		s.names = nil
+		s.addRead(write)
+		for _, t := range shop.Tools() {
+			s.addTool(write, t)
+		}
+		s.writing = handlerOf(write)
+	}
+	return s
+}
+
+func handlerOf(m *mcp.Server) http.Handler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+
+func (s *Server) addRead(m *mcp.Server) {
 	for _, spec := range codetools.Specs {
 		s.add(m, spec, func(ctx context.Context, in codetools.Input, _ string) (string, error) {
-			out, err := tools.Call(ctx, spec.Name, in)
+			out, err := s.tools.Call(ctx, spec.Name, in)
 			if err != nil {
 				return "", err
 			}
@@ -66,12 +91,27 @@ func New(tools *codetools.Tools, outputs *store.Store) *Server {
 		Description: "Lines of an earlier result that was too long to be sent whole, by its handle (o_…)."}, s.read)
 	s.add(m, codetools.Spec{Name: "output_search", Args: []string{"id", "query"},
 		Description: "Lines of an earlier long result that contain a text, ignoring case. Cheaper than reading it."}, s.search)
-	s.handler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	return s
+}
+
+// addTool offers a tool for writing modules.
+func (s *Server) addTool(m *mcp.Server, t workshop.Tool) {
+	s.more = append(s.more, t.Name)
+	m.AddTool(&mcp.Tool{Name: t.Name, Description: t.Description, InputSchema: t.Schema}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		text, err := t.Run(ctx, req.Params.Arguments)
+		if err != nil {
+			text = err.Error()
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s.shorten(ctx, t.Name, text)}}, IsError: err != nil}, nil
+	})
 }
 
 // ToolNames lists what a model may call.
-func (s *Server) ToolNames() []string { return s.names }
+func (s *Server) ToolNames(modules bool) []string {
+	if !modules {
+		return s.names
+	}
+	return slices.Concat(s.names, s.more)
+}
 
 var argDocs = map[string][2]string{
 	"symbol": {"string", "full symbol ID, or a name such as svc.Service.Create"},
@@ -110,14 +150,15 @@ func (s *Server) add(m *mcp.Server, spec codetools.Spec, run func(ctx context.Co
 	})
 }
 
-// Grant returns a token that opens the server until release is called.
-func (s *Server) Grant() (token string, release func()) {
+// Grant returns a token that opens the server until release is called; modules
+// adds the tools for writing entry point modules.
+func (s *Server) Grant(modules bool) (token string, release func()) {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b) // never fails, see crypto/rand
 	token = hex.EncodeToString(b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tokens[token] = true
+	s.tokens[token] = modules
 	return token, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -130,10 +171,14 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		s.mu.Lock()
-		ok = ok && s.tokens[token]
+		modules, known := s.tokens[token]
 		s.mu.Unlock()
-		if !ok {
+		if !ok || !known {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if modules {
+			s.writing.ServeHTTP(w, r)
 			return
 		}
 		s.handler.ServeHTTP(w, r)

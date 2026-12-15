@@ -3,7 +3,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, ModuleInfo, News, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, ModuleDraft, ModuleInfo, News, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -63,6 +63,16 @@ export function createApi(token: string) {
       call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
     deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
     modules: () => call<ModuleInfo[]>("GET", "/api/modules"),
+    addModule: (code: string) => call<{ id: string }>("POST", "/api/modules", { code }),
+    changeModule: (id: string, code: string) => call<{ id: string }>("PUT", `/api/modules/${id}`, { code }),
+    /** Swaps the current and the previous version. */
+    restoreModule: (id: string) => call<{ id: string }>("POST", `/api/modules/${id}/restore`, {}),
+    deleteModule: (id: string) => call<{ id: string }>("DELETE", `/api/modules/${id}`),
+    moduleExample: () => call<{ code: string }>("GET", "/api/modules/example"),
+    drafts: () => call<ModuleDraft[]>("GET", "/api/drafts"),
+    /** Turns a draft into a module of the user. */
+    acceptDraft: (id: string) => call<{ id: string }>("POST", `/api/drafts/${id}/accept`, {}),
+    discardDraft: (id: string) => call<void>("DELETE", `/api/drafts/${id}`),
     setModules: (off: string[]) => call<void>("PUT", "/api/modules", { off }),
     /** Analyzes the same commit again with the settings of now; the page has to be loaded again. */
     reopen: () => call<void>("POST", "/api/reopen"),

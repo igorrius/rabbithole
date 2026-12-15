@@ -23,6 +23,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
+	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -41,9 +42,10 @@ type Deps struct {
 	// ConfigDir is the application directory with the settings.
 	ConfigDir string
 	Providers func(config.Config) []guide.Provider
-	// Modules are all entry point modules, ModulesOff those the Analyzer works without.
-	Modules    []entries.Module
-	ModulesOff []string
+	// Modules are the entry point modules the Analyzer works with.
+	Modules []entries.Module
+	// OwnModules are those added by the user, for all reviews.
+	OwnModules *modules.Store
 	// Version of rabbithole, shown in the UI.
 	Version string
 	// Token is the secret of the API; empty means a new one.
@@ -134,8 +136,8 @@ func (s *Server) Handler() http.Handler {
 	s.settingsRoutes(api)
 	s.threadRoutes(api)
 	s.taskRoutes(api)
-	api.HandleFunc("GET /api/modules", s.handleModules)
-	api.HandleFunc("PUT /api/modules", s.handleSetModules)
+	s.moduleRoutes(api)
+	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/file", s.handleGuideFile)
 
