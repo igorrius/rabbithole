@@ -117,6 +117,46 @@ test("one click moves the highlight, a click beside the code removes it", async 
   await expect(marked).toHaveCount(0);
 });
 
+test.describe("the question never covers the highlighted code", () => {
+  /** Highlights more and more code; what covers it at each step. */
+  const widen = async (page: Page) => {
+    const bar = page.locator(".pick-bar.asking");
+    const more = bar.getByRole("button", { name: "More code" });
+    const steps: { lines: number; covered: number; hidden: number }[] = [];
+    for (;;) {
+      await page.waitForTimeout(100); // the place follows scrolling
+      await expect(bar).toBeVisible();
+      steps.push(
+        await page.evaluate(() => {
+          const b = document.querySelector(".pick-bar")!.getBoundingClientRect();
+          const area = document.querySelector(".diff-host > .cm-editor .cm-scroller")!.getBoundingClientRect();
+          const all = [...document.querySelectorAll(".cm-picked")].map((e) => e.getBoundingClientRect());
+          return {
+            lines: new Set(all.map((r) => Math.round(r.top))).size,
+            covered: all.filter((r) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top).length,
+            hidden: all.filter((r) => r.top < area.top - 1 || r.bottom > area.bottom + 1).length,
+          };
+        }),
+      );
+      if (!(await more.isVisible())) return steps;
+      await more.click();
+    }
+  };
+  for (const height of [950, 720])
+    test(`in a window ${height} high`, async ({ review: page }) => {
+      await page.setViewportSize({ width: 1280, height });
+      await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
+      await page.reload();
+      await open(page, CHECKOUT);
+      await word(page, "if quantity < 1", "1").click();
+      await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
+      const steps = await widen(page);
+      expect(Math.max(...steps.map((s) => s.lines))).toBeGreaterThan(5);
+      expect(steps.filter((s) => s.covered || s.hidden), JSON.stringify(steps)).toEqual([]);
+      await page.screenshot({ path: `e2e/out/question-${height}.png` });
+    });
+});
+
 test("the list of usages is filtered by typing and closed with one Esc", async ({ review: page }) => {
   await open(page, CHECKOUT);
   await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
