@@ -40,6 +40,9 @@ const LOOKUPS: Record<string, string> = {
   callees: "Looking at what it calls…",
   routes_to: "Looking for entry points…",
   find: "Looking for similar code…",
+  module_facts: "Looking at the facts for a module…",
+  module_test: "Trying the module on this code…",
+  module_propose: "Preparing the draft…",
 };
 
 const CAUSES: Record<string, string> = { instruction: "an earlier review instruction", model: "another model", language: "another language", analysis: "no code analysis" };

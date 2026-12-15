@@ -45,9 +45,10 @@ func (s *Server) StartGuide(ctx context.Context, url string) {
 	s.guide = guidance.New(ctx, guidance.Deps{
 		Review: s.key, Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
 		Delta: s.since, Task: s.task,
-		Grant: func() (*guide.ToolServer, func()) {
-			token, release := s.mcp.Grant()
-			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames()}, release
+		Modules: s.aboutModules,
+		Grant: func(k guidance.Kind) (*guide.ToolServer, func()) {
+			token, release := s.mcp.Grant(k == guidance.KindModule)
+			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames(k == guidance.KindModule)}, release
 		},
 	})
 }
@@ -66,7 +67,7 @@ func (s *Server) initTools() {
 		}
 		return &codetools.Analysis{Analyzer: s.d.Analyzer, Changed: s.an.symbols, Tree: s.an.tree}
 	}}
-	s.mcp = mcpserver.New(s.tools, s.d.Store)
+	s.mcp = mcpserver.New(s.tools, s.d.Store, s.newWorkshop())
 }
 
 func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {

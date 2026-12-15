@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/store"
+	"github.com/igorrius/rabbithole/internal/workshop"
 )
 
 type bearer string
@@ -59,7 +61,7 @@ func setup(t *testing.T) (*Server, *store.Store, func(token string) (*mcp.Client
 			return nil, errors.New("no")
 		},
 		Analysis: func() *codetools.Analysis { return nil },
-	}, st)
+	}, st, nil)
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
 	return s, st, func(token string) (*mcp.ClientSession, error) {
@@ -83,13 +85,13 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any)
 
 func TestToolsOverHTTP(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant()
+	token, release := s.Grant(false)
 	cs, err := connect(token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	list, err := cs.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != len(s.ToolNames()) || len(list.Tools) != len(codetools.Specs)+2 {
+	if err != nil || len(list.Tools) != len(s.ToolNames(false)) || len(list.Tools) != len(codetools.Specs)+2 {
 		t.Fatalf("%d tools, %v", len(list.Tools), err)
 	}
 	for _, tool := range list.Tools {
@@ -111,7 +113,7 @@ func TestToolsOverHTTP(t *testing.T) {
 
 func TestTokenIsRequired(t *testing.T) {
 	s, _, connect := setup(t)
-	_, release := s.Grant()
+	_, release := s.Grant(false)
 	defer release()
 	for _, token := range []string{"", "wrong"} {
 		if _, err := connect(token); err == nil {
@@ -122,7 +124,7 @@ func TestTokenIsRequired(t *testing.T) {
 
 func TestLargeResultsGoToTheStore(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant()
+	token, release := s.Grant(false)
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -162,7 +164,7 @@ func TestLargeResultsGoToTheStore(t *testing.T) {
 
 func TestHugeResultIsCapped(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant()
+	token, release := s.Grant(false)
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -175,7 +177,7 @@ func TestHugeResultIsCapped(t *testing.T) {
 
 func TestHugeLineIsNotLost(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant()
+	token, release := s.Grant(false)
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -190,7 +192,7 @@ func TestHugeLineIsNotLost(t *testing.T) {
 
 func TestBrokenStoreDoesNotBreakTools(t *testing.T) {
 	s, st, connect := setup(t)
-	token, release := s.Grant()
+	token, release := s.Grant(false)
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -199,5 +201,29 @@ func TestBrokenStoreDoesNotBreakTools(t *testing.T) {
 	_ = st.Close()
 	if out, isErr := call(t, cs, "file", map[string]any{"path": "long.txt"}); isErr || !strings.Contains(out, "needleInTheMiddle") {
 		t.Errorf("%v, %d bytes", isErr, len(out))
+	}
+}
+
+// Only questions about modules get the tools for writing them.
+func TestModuleToolsNeedTheirOwnToken(t *testing.T) {
+	st, _, err := store.Open(filepath.Join(t.TempDir(), "r.db"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	s := New(&codetools.Tools{}, st, &workshop.Workshop{Drafts: st, By: func() string { return "" }})
+	for _, modules := range []bool{false, true} {
+		token, release := s.Grant(modules)
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, `"find"`) || strings.Contains(body, `"module_propose"`) != modules || slices.Contains(s.ToolNames(modules), "module_propose") != modules {
+			t.Errorf("modules %v: %d %s", modules, w.Code, body)
+		}
+		release()
 	}
 }

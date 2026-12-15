@@ -125,6 +125,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	own := modules.NewStore(filepath.Join(home, "modules"))
 	token, err := server.NewToken()
 	if err != nil {
 		return err
@@ -136,15 +137,19 @@ func run() error {
 	base := "http://" + ln.Addr().String()
 	first := true
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version, Modules: modules.Builtin()}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version, OwnModules: own}
 		if !*noAnalysis {
 			c, err := config.Load(home)
 			if err != nil {
 				return nil, err
 			}
 			an := goanalyzer.New(cache)
-			an.Modules = modules.Enabled(deps.Modules, c.ModulesOff)
-			deps.ModulesOff = c.ModulesOff
+			list, err := own.List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			deps.Modules = modules.Enabled(modules.Usable(list), c.ModulesOff)
+			an.Modules = deps.Modules
 			an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex && first, Warn: func(err error) { con.Print("warning: %v", err) }}
 			deps.Analyzer, deps.Source = an, gitSource{g, res}
 		}

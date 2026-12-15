@@ -119,8 +119,12 @@ func (a *Analyzer) cacheKey(ctx context.Context, src analyzer.TreeSource) (strin
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%q %q %q\n", program, tree, os.Getenv("GOPACKAGESDRIVER"))
-	for _, m := range a.Modules { // their code is part of the program
-		fmt.Fprintf(h, "module %q\n", m.Info().ID)
+	for _, m := range a.Modules {
+		fmt.Fprintf(h, "module %q", m.Info().ID)
+		if s, ok := m.(interface{ Hash() string }); ok { // the others are part of the program
+			fmt.Fprintf(h, " %s", s.Hash())
+		}
+		fmt.Fprintln(h)
 	}
 	for _, name := range slices.Sorted(maps.Keys(env)) {
 		fmt.Fprintf(h, "%s=%q\n", name, env[name])

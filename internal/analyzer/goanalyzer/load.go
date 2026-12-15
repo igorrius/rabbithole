@@ -93,49 +93,14 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	if ctx.Err() != nil {
 		return analyzer.Status{}, ctx.Err()
 	}
-	dir, err := a.exportDir()
+	loads, st, err := a.typeCheck(ctx, src, progress)
 	if err != nil {
 		return analyzer.Status{}, err
 	}
-	defer os.RemoveAll(dir)
-	a.root = dir
-
-	stage(analyzer.StageExport)
-	if err := src.Export(ctx, dir); err != nil {
-		return analyzer.Status{}, fmt.Errorf("export head commit: %w", err)
-	}
-	if err := a.indexTree(ctx); err != nil {
-		return analyzer.Status{}, err
-	}
-
-	st := analyzer.Status{Mode: analyzer.ModeAST, Problems: []analyzer.Problem{}}
-	var loads [][]*packages.Package
-	checker := newChecker()
-	checker.progress = func(done, total int) {
-		progress(analyzer.Progress{Stage: analyzer.StageCheck, Done: done, Total: total})
-	}
-	for _, g := range a.loadGroups() {
-		stage(analyzer.StageLoad)
-		pkgs, err := a.loadPackages(ctx, checker, g)
-		if ctx.Err() != nil {
-			return analyzer.Status{}, ctx.Err()
-		}
-		if err != nil {
-			if !errors.Is(err, errNoPackages) {
-				a.key = "" // may work next time
-			}
-			st.Problems = append(st.Problems, analyzer.Problem{Package: g.name, Message: a.cleanMessage(err.Error())})
-			continue
-		}
-		loads = append(loads, pkgs)
-	}
-
-	// Nothing reads the files from here on, and building the graph cannot be interrupted.
-	os.RemoveAll(dir)
 
 	stage(analyzer.StageGraph)
 	a.ix.prefer(a.typeChecked(loads))
-	a.entries, st.Unseen = a.detectEntries(loads)
+	a.entries, st.Unseen, st.Failed = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
 	var names sync.WaitGroup // independent of the graph, so built next to it
 	names.Go(func() {
@@ -162,6 +127,50 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 	a.status = st
 	return st, nil
+}
+
+// typeCheck exports the head commit, indexes its declarations and type-checks it.
+func (a *Analyzer) typeCheck(ctx context.Context, src analyzer.Source, progress func(analyzer.Progress)) (loads [][]*packages.Package, st analyzer.Status, err error) {
+	stage := func(name string) { progress(analyzer.Progress{Stage: name}) }
+	dir, err := a.exportDir()
+	if err != nil {
+		return nil, analyzer.Status{}, err
+	}
+	defer os.RemoveAll(dir)
+	a.root = dir
+
+	stage(analyzer.StageExport)
+	if err := src.Export(ctx, dir); err != nil {
+		return nil, analyzer.Status{}, fmt.Errorf("export head commit: %w", err)
+	}
+	if err := a.indexTree(ctx); err != nil {
+		return nil, analyzer.Status{}, err
+	}
+
+	st = analyzer.Status{Mode: analyzer.ModeAST, Problems: []analyzer.Problem{}}
+	checker := newChecker()
+	checker.progress = func(done, total int) {
+		progress(analyzer.Progress{Stage: analyzer.StageCheck, Done: done, Total: total})
+	}
+	for _, g := range a.loadGroups() {
+		stage(analyzer.StageLoad)
+		pkgs, err := a.loadPackages(ctx, checker, g)
+		if ctx.Err() != nil {
+			return nil, analyzer.Status{}, ctx.Err()
+		}
+		if err != nil {
+			if !errors.Is(err, errNoPackages) {
+				a.key = "" // may work next time
+			}
+			st.Problems = append(st.Problems, analyzer.Problem{Package: g.name, Message: a.cleanMessage(err.Error())})
+			continue
+		}
+		loads = append(loads, pkgs)
+	}
+
+	// Nothing reads the files from here on, and building the graph cannot be interrupted.
+	os.RemoveAll(dir)
+	return loads, st, nil
 }
 
 // ChangedSymbols maps the diff to declarations.
