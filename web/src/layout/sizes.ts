@@ -58,3 +58,25 @@ export function parseSizes(cookies: string): Sizes {
     ...(bottom > 0 ? { bottom } : {}),
   };
 }
+
+const COPY_COOKIE = "rabbithole.report";
+export const DEFAULT_COPY = 340;
+
+/** Width of the list to copy from in the report. */
+export function copyWidth(px: number, total: number): number {
+  return within(220, px, total - 260);
+}
+
+export function copyWidthCookie(px: number | undefined): string {
+  return `${COPY_COOKIE}=${px ?? ""}; path=/; max-age=${YEAR}; samesite=strict`;
+}
+
+export function parseCopyWidth(cookies: string): number | undefined {
+  const px = Number(
+    cookies
+      .split("; ")
+      .find((c) => c.startsWith(`${COPY_COOKIE}=`))
+      ?.slice(COPY_COOKIE.length + 1),
+  );
+  return px > 0 ? px : undefined;
+}

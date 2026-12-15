@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bottomHeight, panelWidth, parseSizes, routesShare, sizesCookie } from "./sizes";
+import { bottomHeight, copyWidth, copyWidthCookie, panelWidth, parseCopyWidth, parseSizes, routesShare, sizesCookie } from "./sizes";
 
 describe("panelWidth", () => {
   it("follows the pointer within the limits", () => {
@@ -59,5 +59,20 @@ describe("saved sizes", () => {
     expect(parseSizes("")).toEqual({});
     expect(parseSizes("rabbithole.layout=abc_7")).toEqual({});
     expect(parseSizes("rabbithole.layout=-5_NaN_x_-1")).toEqual({});
+  });
+});
+
+describe("copyWidth", () => {
+  it("follows the pointer and leaves both parts of the report readable", () => {
+    expect(copyWidth(300, 1000)).toBe(300);
+    expect(copyWidth(10, 1000)).toBe(220);
+    expect(copyWidth(900, 1000)).toBe(740);
+  });
+  it("comes back as saved, next to the other sizes", () => {
+    const cookies = `${sizesCookie({ left: 300 }).split(";")[0]}; ${copyWidthCookie(333).split(";")[0]}`;
+    expect(parseCopyWidth(cookies)).toBe(333);
+    expect(parseSizes(cookies)).toEqual({ left: 300 });
+    expect(parseCopyWidth(copyWidthCookie(undefined).split(";")[0])).toBeUndefined();
+    expect(parseCopyWidth("")).toBeUndefined();
   });
 });
