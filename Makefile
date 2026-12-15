@@ -1,4 +1,4 @@
-.PHONY: build web go test clean
+.PHONY: build web go test dist clean
 
 build: web go
 
@@ -11,6 +11,10 @@ go:
 test:
 	go test ./...
 	cd web && npm test
+
+# Release archives for every supported platform: make dist VERSION=v1.2.3
+dist: web
+	./scripts/dist.sh "$(VERSION)"
 
 clean:
 	rm -rf bin web/node_modules

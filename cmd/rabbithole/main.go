@@ -37,6 +37,7 @@ func main() {
 
 func usage() {
 	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range>]
+       rabbithole update [--check]   install the latest release
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
 a single commit <sha>, or nothing (HEAD against the default remote branch).
@@ -48,6 +49,9 @@ Flags:
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		return runUpdate(os.Args[2:])
+	}
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
 	noFetch := flag.Bool("no-fetch", false, "do not fetch remotes referenced by the range")
 	port := flag.Int("port", 0, "port to listen on (0 = random)")
