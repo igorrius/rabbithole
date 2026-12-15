@@ -18,6 +18,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
@@ -40,6 +41,9 @@ type Deps struct {
 	// ConfigDir is the application directory with the settings.
 	ConfigDir string
 	Providers func(config.Config) []guide.Provider
+	// Modules are all entry point modules, ModulesOff those the Analyzer works without.
+	Modules    []entries.Module
+	ModulesOff []string
 	// Token is the secret of the API; empty means a new one.
 	Token string
 }
@@ -128,6 +132,8 @@ func (s *Server) Handler() http.Handler {
 	s.settingsRoutes(api)
 	s.threadRoutes(api)
 	s.taskRoutes(api)
+	api.HandleFunc("GET /api/modules", s.handleModules)
+	api.HandleFunc("PUT /api/modules", s.handleSetModules)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/file", s.handleGuideFile)
 

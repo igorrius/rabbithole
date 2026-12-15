@@ -55,6 +55,23 @@ export type CommentKind = "question" | "remark" | "blocker" | "note";
 export const COMMENT_KINDS: CommentKind[] = ["question", "remark", "blocker", "note"];
 export type Side = "old" | "new";
 
+/** Something that finds entry points of one kind. */
+export interface ModuleInfo {
+  id: string;
+  name: string;
+  tag: string;
+  description: string;
+  libraries: string[];
+  /** By the settings. */
+  on: boolean;
+  /** It took part in this analysis. */
+  used: boolean;
+  looksFor: string[];
+  found: { kind: string; tag: string; label: string; site: Location }[];
+  total: number;
+  unseen: { kind: string; tag: string; label: string; site: Location }[];
+}
+
 /** New commits in the repository. */
 export interface News {
   /** Commit of the review that is served. */

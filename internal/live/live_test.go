@@ -221,3 +221,31 @@ func TestMovedBaseAloneIsNoNews(t *testing.T) {
 		t.Errorf("the change is the same: %+v", f.News().Next)
 	}
 }
+
+func TestReopen(t *testing.T) {
+	dir := repo(t)
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "work"})
+	commit(t, dir, "second")
+	eventually(t, "news", func() bool { return f.News().Next != nil })
+	head := f.served()
+	done := make(chan error, 1)
+	go func() { done <- f.Reopen(t.Context()) }()
+	eventually(t, "the same commit opened again", func() bool { p := f.page(2); return p != nil && p.head == head })
+	if f.page(0).ctx.Err() != nil {
+		t.Error("the old version must work until the new one is ready")
+	}
+	close(f.page(2).ready)
+	if err := <-done; err != nil || f.served() != head {
+		t.Fatalf("%v, served %s", err, f.served())
+	}
+	eventually(t, "the old versions end", func() bool { return f.page(0).ctx.Err() != nil && f.page(1).ctx.Err() != nil })
+	eventually(t, "the new commit is prepared with the new settings", func() bool { return f.page(3) != nil && f.News().Next != nil })
+
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { done <- f.Reopen(ctx) }()
+	eventually(t, "once more", func() bool { return f.page(4) != nil })
+	cancel()
+	if err := <-done; err == nil || f.page(2).ctx.Err() != nil {
+		t.Errorf("given up: %v", err)
+	}
+}

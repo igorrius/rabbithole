@@ -40,6 +40,8 @@ type Config struct {
 	Version   int                 `json:"version"`
 	Defaults  Defaults            `json:"defaults"`
 	Providers map[string]Provider `json:"providers"`
+	// ModulesOff are the IDs of entry point modules that are turned off; new ones are on.
+	ModulesOff []string `json:"modulesOff,omitempty"`
 }
 
 // Load reads config.json from dir; without the file it returns the built-in defaults.

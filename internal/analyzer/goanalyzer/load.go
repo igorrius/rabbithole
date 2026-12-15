@@ -25,6 +25,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/entries"
+	"github.com/igorrius/rabbithole/internal/modules"
 )
 
 const (
@@ -36,6 +37,8 @@ const (
 type Analyzer struct {
 	// Cache is optional; set it before Load.
 	Cache *Cache
+	// Modules find registered entry points; set them before Load if not all are wanted.
+	Modules []entries.Module
 
 	cacheDir string
 	key      string // of a result worth keeping, or ""
@@ -47,7 +50,6 @@ type Analyzer struct {
 	callees  map[analyzer.SymbolID][]analyzer.Edge
 	typeUses map[analyzer.SymbolID][]analyzer.Edge
 	callers  map[analyzer.SymbolID][]analyzer.Edge
-	modules  []entries.Module // find registered entry points
 	entries  []analyzer.Entry
 	regs     map[string][]registration // by file
 	nav      *navIndex
@@ -63,7 +65,7 @@ var (
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
 func New(cacheDir string) *Analyzer {
-	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex(), modules: builtinModules()}
+	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex(), Modules: modules.Builtin()}
 }
 
 // Load exports, type-checks and indexes the head commit. Code that does not

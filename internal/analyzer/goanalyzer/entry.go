@@ -16,10 +16,6 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/entries"
-	"github.com/igorrius/rabbithole/internal/entries/cobramod"
-	"github.com/igorrius/rabbithole/internal/entries/grpcmod"
-	"github.com/igorrius/rabbithole/internal/entries/httpmod"
-	"github.com/igorrius/rabbithole/internal/entries/saramamod"
 )
 
 // registration is the byte span of a handler expression: what it mentions is
@@ -27,11 +23,6 @@ import (
 type registration struct {
 	from, to int
 	target   analyzer.SymbolID
-}
-
-// builtinModules lists the modules that come with rabbithole.
-func builtinModules() []entries.Module {
-	return []entries.Module{httpmod.Module{}, cobramod.Module{}, grpcmod.Module{}, saramamod.Module{}}
 }
 
 // registrar turns what modules have found into entry points.
@@ -48,13 +39,13 @@ type registrar struct {
 // built, because function literals it registers become symbols of their own.
 func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []analyzer.Entry) {
 	a.regs = map[string][]registration{}
-	c := a.collect(loads, a.modules)
+	c := a.collect(loads, a.Modules)
 	type foundBy struct {
 		entries.Found
 		module int
 	}
 	var all []foundBy
-	for i, m := range a.modules {
+	for i, m := range a.Modules {
 		if len(c.facts[i]) == 0 {
 			continue
 		}
@@ -70,7 +61,7 @@ func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []a
 	sort.SliceStable(all, func(i, j int) bool { return c.order[all[i].Fact] < c.order[all[j].Fact] })
 	r := &registrar{Analyzer: a, c: c, seen: map[analyzer.Entry]bool{}}
 	for _, f := range all {
-		r.register(f.Found, a.modules[f.module].Info(), c.wants[f.module].Handler)
+		r.register(f.Found, a.Modules[f.module].Info(), c.wants[f.module].Handler)
 	}
 	return r.out, r.unseen
 }
