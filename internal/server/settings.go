@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,7 +33,9 @@ type providerResp struct {
 	ID     string        `json:"id"`
 	Name   string        `json:"name"`
 	Models []guide.Model `json:"models"`
-	Status guide.Status  `json:"status"`
+	// ModelsError says why Models is empty or old.
+	ModelsError string       `json:"modelsError,omitempty"`
+	Status      guide.Status `json:"status"`
 }
 
 func (s *Server) settingsRoutes(mux *http.ServeMux) {
@@ -58,8 +59,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, settingsResp{Review: review, Defaults: d, Effective: overlay(d, review), Languages: languages})
 }
 
-// overlay returns base with the non-empty fields of top.
+// overlay returns base with the non-empty fields of top. Models of one provider
+// are never used with another.
 func overlay(base, top store.Settings) store.Settings {
+	if top.Provider != "" && top.Provider != base.Provider {
+		base.Model, base.FastModel = "", ""
+	}
 	return store.Settings{
 		Provider:        cmp.Or(top.Provider, base.Provider),
 		Model:           cmp.Or(top.Model, base.Model),
@@ -84,6 +89,9 @@ func (s *Server) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if in.Review.Provider == "" && (in.Review.Model != "" || in.Review.FastModel != "") {
+		in.Review.Provider = c.Defaults.Provider // the models are chosen for this one, whatever the default is later
+	}
 	if in.MakeDefault {
 		err := config.Update(s.d.ConfigDir, func(c *config.Config) {
 			c.Defaults = config.Defaults(overlay(store.Settings(c.Defaults), in.Review))
@@ -100,15 +108,12 @@ func (s *Server) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 	s.handleSettings(w, r)
 }
 
-// modelName is strict because the name becomes an argument of a command.
-var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,127}$`)
-
 func (s *Server) validate(c config.Config, v store.Settings) error {
 	if err := config.Defaults(v).Validate(); err != nil {
 		return err
 	}
 	for _, m := range []string{v.Model, v.FastModel} {
-		if m != "" && !modelName.MatchString(m) {
+		if m != "" && !guide.ValidModel(m) {
 			return fmt.Errorf("%.60q is not a model name", m)
 		}
 	}
@@ -137,7 +142,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	var wg sync.WaitGroup
 	for i, p := range all {
 		wg.Go(func() {
-			out[i] = providerResp{ID: p.ID(), Name: p.Name(), Models: p.Models()}
+			out[i] = providerResp{ID: p.ID(), Name: p.Name(), Models: []guide.Model{}}
 			access, err := s.access(c, p.ID())
 			switch {
 			case err != nil:
@@ -147,6 +152,14 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			default:
 				out[i].Status = p.Status(r.Context(), access)
 			}
+			if err != nil {
+				return // the access must not be used
+			}
+			models, err := s.d.Models.Models(r.Context(), p, access)
+			if err != nil {
+				out[i].ModelsError = err.Error()
+			}
+			out[i].Models = append(out[i].Models, models...)
 		})
 	}
 	wg.Wait()
@@ -155,6 +168,17 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 
 // access returns what `rabbithole init` saved for a provider.
 func (s *Server) access(c config.Config, provider string) (guide.Access, error) {
-	secret, err := config.LoadSecret(s.d.ConfigDir, provider)
-	return guide.Access{Method: c.Providers[provider].Auth, Secret: secret}, err
+	p := c.Providers[provider]
+	if p.URL != "" { // may have been edited by hand
+		url, err := guide.ParseURL(p.URL)
+		if err != nil {
+			return guide.Access{}, fmt.Errorf("the address of %s in config.json: %w", provider, err)
+		}
+		p.URL = url
+	}
+	secret, err := config.LoadSecret(s.d.ConfigDir, config.SecretName(provider, p.URL))
+	if err != nil {
+		return guide.Access{}, err
+	}
+	return guide.Access{Method: p.Auth, URL: p.URL, Secret: secret}, nil
 }

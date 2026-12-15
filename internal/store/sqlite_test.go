@@ -250,3 +250,27 @@ func TestPathWithSpecialCharacters(t *testing.T) {
 		t.Errorf("the database is somewhere else: %v", err)
 	}
 }
+
+// Until version 8 of the schema Claude was the only provider, and a review could have a model of its own without naming it.
+func TestModelsGetTheirProvider(t *testing.T) {
+	db := t.TempDir() + "/review.db"
+	all := migrations
+	defer func() { migrations = all }()
+	migrations = all[:8]
+	s, _ := mustOpen(t, db, "")
+	with, without := Settings{FastModel: "haiku"}, Settings{ExplainLanguage: "uk"}
+	for key, v := range map[ReviewKey]Settings{key1: with, key2: without} {
+		if err := s.SetSettings(ctx, key, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = s.Close()
+	migrations = all
+	s, _ = mustOpen(t, db, "")
+	with.Provider = "claude"
+	for key, want := range map[ReviewKey]Settings{key1: with, key2: without} {
+		if got, err := s.Settings(ctx, key); got != want || err != nil {
+			t.Errorf("%+v, %v; want %+v", got, err, want)
+		}
+	}
+}

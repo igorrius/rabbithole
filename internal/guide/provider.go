@@ -19,6 +19,8 @@ type Model struct {
 type AuthMethod struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`
+	// Terminal means that the login asks the person something in a terminal.
+	Terminal bool `json:"-"`
 }
 
 // Problem says why a provider cannot be used.
@@ -34,6 +36,7 @@ const (
 
 // Status of a provider on this computer.
 type Status struct {
+	Program string  `json:"program"` // what is behind the provider, if it is a program, such as Claude Code
 	Version string  `json:"version"`
 	Problem Problem `json:"problem"`
 	Detail  string  `json:"detail"` // for people, without secrets
@@ -46,6 +49,7 @@ func (s Status) Ready() bool { return s.Problem == ProblemNone }
 // Access is how to reach a provider, as chosen in `rabbithole init`.
 type Access struct {
 	Method string
+	URL    string // of a provider that needs an address, see ParseURL
 	Secret string // never log it
 }
 
@@ -65,10 +69,15 @@ type Provider interface {
 	Runner
 	ID() string
 	Name() string
-	Models() []Model
+	// Models lists what can be chosen; other names may work as well. It may ask
+	// the provider, so use a ModelCache.
+	Models(ctx context.Context, a Access) ([]Model, error)
 	// AuthMethods lists ways to sign in, the recommended one first.
 	AuthMethods() []AuthMethod
 	Status(ctx context.Context, a Access) Status
-	// Login gets access interactively and returns the secret to keep, if the method has one.
-	Login(ctx context.Context, method string, lio LoginIO) (secret string, err error)
+	// URLExample is an address to show when asking for one; empty: the provider needs none.
+	URLExample() string
+	// Login gets access with a.Method at a.URL and returns the secret to keep, if
+	// the method has one. It fails if the access does not work.
+	Login(ctx context.Context, a Access, lio LoginIO) (secret string, err error)
 }

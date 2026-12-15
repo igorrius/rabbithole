@@ -39,6 +39,9 @@ describe("words", () => {
     expect(advice("no-model", "").settings).toBe(true);
     expect(advice("failed", "detail").text).toContain("detail");
   });
+  it("lets the provider say how to install it", () => {
+    expect(advice("not-installed", "the provider is not installed. Get it there")).toMatchObject({ text: "The guide cannot answer: the provider is not installed. Get it there, then run:", command: "rabbithole init" });
+  });
   it("names lookups for people", () => {
     expect(lookingUp("callers")).toBe("Looking for callers…");
     expect(lookingUp("brand_new")).toBe("Reading the code…");
