@@ -233,7 +233,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .cp-row { position: relative; display: grid; grid-template-columns: 66px 40px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 26px; padding: 2px 12px; cursor: pointer; }
 .cp-row:hover { background: var(--bg3); }
 .cp-line { font-family: var(--mono); color: var(--fg2); text-align: right; }
-.cp-body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* in one line a long link would vanish as a whole */
 .cp-tools { display: flex; gap: 6px; }
 .cp-tools button { padding: 0 8px; font-size: 12px; line-height: 20px; }
 /* Over the end of the text, so the text has the whole row and nothing moves. */

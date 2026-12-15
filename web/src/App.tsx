@@ -411,13 +411,19 @@ export function App() {
     [dive, resolve, showUsages],
   );
 
-  /** Opens a place the guide mentions. */
+  /** Files a short path in an answer may stand for. */
+  const [sameName, setSameName] = useState<{ written: string; paths: string[]; line: number } | null>(null);
+  /** Opens a place the guide mentions, in any file of the project. */
   const openPlace = useCallback(
     async (written: string, line: number) => {
       const asked = visit.current;
-      const path = await api.guideFile(written).catch(() => null);
+      const at = { x: window.innerWidth - 440, y: 80 };
+      const paths = await api.guideFiles(written).catch(() => null);
       if (asked !== visit.current) return;
-      if (path === null) return setNotice({ text: `${written} is not a file of this commit`, x: window.innerWidth - 440, y: 80 });
+      if (!paths) return setNotice({ text: `${written} could not be opened, try again`, ...at });
+      if (paths.length === 0) return setNotice({ text: `${written} is not in this commit`, ...at });
+      if (paths.length > 1) return setSameName({ written, paths, line });
+      const [path] = paths;
       dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) });
     },
     [dive],
@@ -850,6 +856,17 @@ export function App() {
           usages={usages.usages}
           onPick={(u) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } }, usages.from)}
           onClose={() => setUsages(null)}
+        />
+      )}
+      {sameName && (
+        <PickPopup
+          title={`Files named ${sameName.written} (${sameName.paths.length})`}
+          rows={sameName.paths.map((p) => ({ text: p, place: sameName.line ? `line ${sameName.line}` : "" }))}
+          onPick={(i) => {
+            setSameName(null);
+            void openPlace(sameName.paths[i], sameName.line);
+          }}
+          onClose={() => setSameName(null)}
         />
       )}
       {choice && (

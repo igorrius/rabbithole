@@ -189,12 +189,31 @@ func copyAll(w *strings.Builder, res *http.Response) (int64, error) { return io.
 func TestGuideFile(t *testing.T) {
 	f := newFixture(t, nil) // has a.go, a/b/c.go and big.txt
 	for asked, want := range map[string]string{"a/b/c.go": "a/b/c.go", "b/c.go": "a/b/c.go", "c.go": "a/b/c.go", "./a.go": "a.go", "nope.go": "", "old.txt": "", "": "", "../a.go": "a.go"} {
-		var got *string
+		var got []string
 		if code := f.get(t, "/api/guide/file?path="+asked, &got); code != 200 {
 			t.Errorf("%q: %d", asked, code)
 		}
-		if (got == nil) != (want == "") || got != nil && *got != want {
+		if strings.Join(got, " ") != want {
 			t.Errorf("%q → %v, want %q", asked, got, want)
+		}
+	}
+}
+
+func TestFilesMeant(t *testing.T) {
+	all := []string{"main.go", "orders/model.go", "orders/service.go", "payments/model.go", "payments/service.go", "users/service.go"}
+	changed := func(f string) bool { return f == "users/service.go" }
+	for asked, want := range map[string]string{
+		"orders/model.go":                   "orders/model.go",
+		"model.go":                          "orders/model.go payments/model.go", // neither is changed: the reviewer chooses
+		"service.go":                        "users/service.go",                  // probably the changed one
+		"shop/orders/model.go":              "orders/model.go",                   // with the directory of the repository
+		"example.com/team/shop/orders/a.go": "",
+		"cmd/worker/main.go":                "", // not the one at the top
+		"/home/me/shop/payments/service.go": "payments/service.go",
+		"billing/model.go":                  "", // another file, not one of the same name
+	} {
+		if got := strings.Join(filesMeant(all, asked, changed), " "); got != want {
+			t.Errorf("%q → %q, want %q", asked, got, want)
 		}
 	}
 }

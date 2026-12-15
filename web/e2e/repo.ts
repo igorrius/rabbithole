@@ -100,6 +100,9 @@ func TestValidateAndCalculateTotalsRejectsTooLargeOrders(t *testing.T) {
 	}
 }
 `,
+  // Two files of one name, neither of them changed.
+  "internal/domain/orders/model.go": "package orders\n\n// Order is what a customer buys.\ntype Order struct{ ID string }\n",
+  "internal/domain/payments/model.go": "package payments\n\n// Payment pays for an order.\ntype Payment struct{ ID string }\n",
   // The handler comes in from elsewhere, as with wrappers in real services.
   "internal/interface/kafka/consumergroup/runner.go": `package consumergroup
 
