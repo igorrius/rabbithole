@@ -43,6 +43,8 @@ export interface FileSummary {
 }
 
 export interface Review {
+  /** Of rabbithole: a release tag, or "dev". */
+  version: string;
   baseRef: string;
   headRef: string;
   mergeBase: string;

@@ -20,7 +20,7 @@ import (
 const (
 	analysisTimeout = 10 * time.Minute
 	maxCallers      = 20
-	maxReferences   = 200
+	maxReferences   = 5000 // the page filters them, so it needs practically all
 	// progressEvery limits how often counting alone is announced.
 	progressEvery = 100 * time.Millisecond
 )
@@ -302,11 +302,15 @@ func (s *Server) headLines(ctx context.Context, path string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
+	return textLines(b), nil
+}
+
+func textLines(b []byte) []string {
 	lines := strings.Split(strings.ToValidUTF8(string(b), "�"), "\n")
 	for i := range lines {
 		lines[i] = strings.TrimSuffix(lines[i], "\r")
 	}
-	return lines, nil
+	return lines
 }
 
 type definitionResp struct {
@@ -403,12 +407,19 @@ func (s *Server) handleReferences(w http.ResponseWriter, r *http.Request) {
 	locs, total := s.d.Analyzer.References(analyzer.SymbolID(r.URL.Query().Get("symbol")), maxReferences)
 	resp := referencesResp{Locations: []reference{}, Total: total}
 	files := map[string][]string{}
+	var paths []string
 	for _, l := range locs {
-		lines, ok := files[l.Path]
-		if !ok {
-			lines, _ = s.headLines(r.Context(), l.Path) // without the text the location is still useful
-			files[l.Path] = lines
+		if _, ok := files[l.Path]; !ok {
+			files[l.Path] = nil
+			paths = append(paths, l.Path)
 		}
+	}
+	contents, _ := s.d.Git.ShowAll(r.Context(), s.d.Res.HeadSHA, paths) // without the text a location is still useful
+	for p, b := range contents {
+		files[p] = textLines(b)
+	}
+	for _, l := range locs {
+		lines := files[l.Path]
 		ref := reference{Location: l}
 		if l.Line >= 1 && l.Line <= len(lines) {
 			ref.Text = strings.TrimSpace(lines[l.Line-1])

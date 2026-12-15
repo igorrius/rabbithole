@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { filterRows } from "./filterRows";
 
 interface Props {
   title: ReactNode;
@@ -7,43 +8,65 @@ interface Props {
   onClose: () => void;
 }
 
-/** A list of places to choose from. Arrows select, Enter picks, Esc closes. */
+const SHOWN = 300; // a longer list is for filtering, not for reading
+
+/** A list of places to choose from. Typing filters it, arrows select, Enter picks, Esc closes. */
 export function PickPopup({ title, rows, onPick, onClose }: Props) {
+  const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const found = useMemo(() => filterRows(rows, query), [rows, query]);
+  const shown = found.slice(0, SHOWN);
   useEffect(() => {
-    box.current?.focus();
+    input.current?.focus();
   }, []);
   // Braces matter: browsers may return a promise here, and React would take it for a cleanup.
   useEffect(() => {
-    box.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
-  }, [sel]);
+    list.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  }, [sel, query]);
 
   return (
     <div className="qo-backdrop" onMouseDown={onClose}>
       <div
         className="qo usages"
-        ref={box}
-        tabIndex={-1}
-        onMouseDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          if (e.target !== input.current) e.preventDefault(); // typing goes on after a click
+        }}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, rows.length - 1));
+          if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, shown.length - 1));
           else if (e.key === "ArrowUp") setSel((s) => Math.max(s - 1, 0));
-          else if (e.key === "Enter" && rows[sel]) onPick(sel);
+          else if (e.key === "Enter" && shown[sel] !== undefined) onPick(shown[sel]);
           else if (e.key === "Escape") onClose();
           else return;
           e.preventDefault();
         }}
       >
-        <div className="panel-title">{title}</div>
-        <div className="qo-list">
-          {rows.map((r, i) => (
-            <div key={i} className={`qo-row${i === sel ? " sel" : ""}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(i)}>
-              <span className="usage-text">{r.text}</span>
-              <span className="qo-dir">{r.place}</span>
+        <div className="panel-title">
+          {title}
+          {query.trim() && ` · ${found.length} match`}
+        </div>
+        <input
+          ref={input}
+          value={query}
+          placeholder="Type to filter by package, path or text…"
+          spellCheck={false}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setSel(0);
+          }}
+        />
+        <div className="qo-list" ref={list}>
+          {shown.map((row, i) => (
+            <div key={row} className={`qo-row${i === sel ? " sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => onPick(row)}>
+              <span className="usage-text">{rows[row].text}</span>
+              <span className="qo-dir">{rows[row].place}</span>
             </div>
           ))}
+          {found.length === 0 && <div className="empty">No matches</div>}
+          {found.length > SHOWN && <div className="route-more">{found.length - SHOWN} more, type to narrow the list</div>}
         </div>
       </div>
     </div>

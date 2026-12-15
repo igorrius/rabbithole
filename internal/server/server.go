@@ -40,6 +40,8 @@ type Deps struct {
 	// ConfigDir is the application directory with the settings.
 	ConfigDir string
 	Providers func(config.Config) []guide.Provider
+	// Version of rabbithole, shown in the UI.
+	Version string
 	// Token is the secret of the API; empty means a new one.
 	Token string
 }

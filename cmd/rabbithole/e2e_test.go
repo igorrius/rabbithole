@@ -149,7 +149,7 @@ func (a *app) exports(t *testing.T) []string {
 
 func TestE2E(t *testing.T) {
 	a := start(t, buildRepo(t, map[string]string{"a.go": "package a\n"}, map[string]string{"a.go": "package a\n\nfunc A() {}\n"}))
-	if code, body := a.do(t, "GET", "/api/review", ""); code != 200 || !strings.Contains(body, `"a.go"`) {
+	if code, body := a.do(t, "GET", "/api/review", ""); code != 200 || !strings.Contains(body, `"a.go"`) || !strings.Contains(body, `"version":"dev"`) {
 		t.Fatalf("review %d %s", code, body)
 	}
 	if code, body := a.do(t, "POST", "/api/comments", `{"path":"a.go","side":"new","line":3,"hunkId":"x","kind":"question","body":"why empty?"}`); code != 201 {

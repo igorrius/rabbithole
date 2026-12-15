@@ -134,7 +134,7 @@ func run() error {
 	base := "http://" + ln.Addr().String()
 	first := true
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version}
 		if !*noAnalysis {
 			an := goanalyzer.New(cache)
 			an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex, Warn: func(err error) { con.Print("warning: %v", err) }}
