@@ -155,23 +155,27 @@ export function FlowPanel({ tree, current, entry, reviewed, hints, onDive, large
       <div
         className="flow-box"
         ref={box}
+        // The browser would begin to select text, also outside of the flow.
+        onMouseDown={(e) => e.target !== box.current && e.preventDefault()}
         onPointerDown={(e) => {
           const b = box.current;
           if (e.button === 0 && b && e.target !== b) drag.current = { x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop, moved: false };
         }}
         onPointerMove={(e) => {
-          const d = drag.current;
-          if (!d || !box.current) return;
+          const [d, b] = [drag.current, box.current];
+          if (!d || !b) return;
           if (e.buttons === 0) return (drag.current = null), undefined;
-          if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) d.moved = true;
-          if (!d.moved) return;
-          box.current.scrollLeft = d.left - (e.clientX - d.x);
-          box.current.scrollTop = d.top - (e.clientY - d.y);
+          if (!d.moved) {
+            if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) <= 4) return;
+            d.moved = true;
+            b.setPointerCapture(e.pointerId); // until the button is released, wherever the pointer goes
+          }
+          b.scrollLeft = d.left - (e.clientX - d.x);
+          b.scrollTop = d.top - (e.clientY - d.y);
         }}
-        onClickCapture={(e) => {
-          if (drag.current?.moved) e.stopPropagation();
-          drag.current = null;
-        }}
+        onPointerUp={() => setTimeout(() => (drag.current = null))} // after the click, if there is one
+        onPointerCancel={() => (drag.current = null)}
+        onClickCapture={(e) => drag.current?.moved && e.stopPropagation()}
       >
         <svg width={flow.width * scale} height={flow.height * scale} viewBox={`0 0 ${flow.width} ${flow.height}`} role="img" aria-label={`Calls of ${route.entry.label}`}>
           <defs>

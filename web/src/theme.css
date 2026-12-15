@@ -513,6 +513,7 @@ button.primary:disabled { opacity: 0.5; }
 .flow-over { position: absolute; inset: 34px 0 0; z-index: 12; background: var(--bg); }
 .flow-tools { display: flex; gap: 4px; margin-left: auto; }
 .flow-tools button { padding: 1px 8px; font-size: 12px; }
+.flow { user-select: none; }
 .flow.large .flow-box { cursor: grab; }
 .flow.large .flow-box:active { cursor: grabbing; }
 .flow.large .flow-edge text { stroke: var(--bg); }
