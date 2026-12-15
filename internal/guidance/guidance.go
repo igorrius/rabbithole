@@ -1,0 +1,230 @@
+// Package guidance asks the AI guide about a review: it builds the questions,
+// shares and caches the answers, and limits how much runs at once.
+package guidance
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/igorrius/rabbithole/internal/codetools"
+	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/store"
+)
+
+const (
+	atOnce  = 2       // calls to the provider
+	maxChat = 100_000 // bytes of a conversation
+)
+
+// Kind of a question.
+type Kind string
+
+const (
+	KindOverview Kind = "overview" // what the change does and why
+	KindExplain  Kind = "explain"  // one declaration
+	KindChat     Kind = "chat"     // anything, in a conversation
+)
+
+var (
+	ErrInvalid = errors.New("invalid question")
+	ErrNoModel = errors.New("no model is chosen")
+)
+
+// Message of a conversation.
+type Message struct {
+	Role string `json:"role"` // "user" | "guide"
+	Text string `json:"text"`
+}
+
+// Question to the guide.
+type Question struct {
+	Kind     Kind      `json:"kind"`
+	Symbol   string    `json:"symbol"`   // what to explain, or where the reviewer is
+	Trail    []string  `json:"trail"`    // how the reviewer got here, from the entry point
+	Path     string    `json:"path"`     // the open file
+	Line     int       `json:"line"`     // of the cursor
+	Messages []Message `json:"messages"` // the conversation, the new question last
+	Again    bool      `json:"again"`    // ignore the cached answer
+}
+
+// Settings say who answers and how.
+type Settings struct {
+	Runner   guide.Runner
+	Access   guide.Access
+	Provider string
+	Model    string
+	Language string // BCP 47 tag
+}
+
+// Deps of a Service.
+type Deps struct {
+	Base, Head string // commits of the review
+	Store      *store.Store
+	Tools      *codetools.Tools
+	// Grant opens the tools to a provider for one question; nil means no tools.
+	Grant func() (*guide.ToolServer, func())
+}
+
+// Service answers questions about one review.
+type Service struct {
+	ctx   context.Context // ends with the program
+	d     Deps
+	slots chan struct{}
+	wg    sync.WaitGroup
+
+	mu      sync.Mutex
+	flights map[string]*flight
+}
+
+// New returns a service; cancelling ctx stops everything that is running.
+func New(ctx context.Context, d Deps) *Service {
+	return &Service{ctx: ctx, d: d, slots: make(chan struct{}, atOnce), flights: map[string]*flight{}}
+}
+
+// Wait returns when no question is running any more.
+func (s *Service) Wait() { s.wg.Wait() }
+
+// flight is a running question with everybody who waits for it.
+type flight struct {
+	mu      sync.Mutex
+	events  []guide.Event
+	changed chan struct{} // closed and replaced on every event
+	done    bool
+	answer  string
+	err     error
+}
+
+func (f *flight) update(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+	close(f.changed)
+	f.changed = make(chan struct{})
+}
+
+// follow reports all events, earlier ones included, until the answer is there.
+func (f *flight) follow(ctx context.Context, on func(guide.Event)) (string, error) {
+	for seen := 0; ; {
+		f.mu.Lock()
+		events, changed, done, answer, err := f.events[seen:], f.changed, f.done, f.answer, f.err
+		f.mu.Unlock()
+		for _, e := range events {
+			on(e)
+		}
+		seen += len(events)
+		if done {
+			return answer, err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+}
+
+// Ask answers a question. Events arrive on the caller's goroutine. Overviews and
+// explanations are finished and cached even if the caller leaves; a chat stops.
+func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
+	if err := validate(q); err != nil {
+		return "", err
+	}
+	if set.Model == "" {
+		return "", ErrNoModel
+	}
+	if q.Kind == KindChat {
+		return s.run(ctx, q, set, on)
+	}
+	key := s.key(q, set)
+	if !q.Again {
+		if a, err := s.d.Store.Answer(ctx, key); err == nil {
+			on(guide.Event{Kind: guide.EventText, Text: a})
+			return a, nil
+		}
+	}
+	s.mu.Lock()
+	f := s.flights[key]
+	if f == nil {
+		f = &flight{changed: make(chan struct{})}
+		s.flights[key] = f
+		s.wg.Go(func() {
+			answer, err := s.run(s.ctx, q, set, func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) })
+			if err == nil {
+				_ = s.d.Store.SaveAnswer(s.ctx, key, answer) // without the cache it is only asked again
+			}
+			s.mu.Lock()
+			delete(s.flights, key)
+			s.mu.Unlock()
+			f.update(func() { f.done, f.answer, f.err = true, answer, err })
+		})
+	}
+	s.mu.Unlock()
+	return f.follow(ctx, on)
+}
+
+// Cached returns an earlier answer, or store.ErrNotFound. It never asks the model.
+func (s *Service) Cached(ctx context.Context, q Question, set Settings) (string, error) {
+	if err := validate(q); err != nil {
+		return "", err
+	}
+	if q.Kind == KindChat {
+		return "", store.ErrNotFound
+	}
+	return s.d.Store.Answer(ctx, s.key(q, set))
+}
+
+func (s *Service) run(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q), Model: set.Model}
+	if s.d.Grant != nil {
+		tools, release := s.d.Grant()
+		defer release()
+		r.Tools = tools
+	}
+	a, err := set.Runner.Run(ctx, set.Access, r, on)
+	return a.Text, err
+}
+
+func validate(q Question) error {
+	switch q.Kind {
+	case KindOverview:
+	case KindExplain:
+		if q.Symbol == "" {
+			return fmt.Errorf("%w: nothing to explain", ErrInvalid)
+		}
+	case KindChat:
+		size := 0
+		for _, m := range q.Messages {
+			size += len(m.Text)
+		}
+		if n := len(q.Messages); n == 0 || q.Messages[n-1].Role != "user" || q.Messages[n-1].Text == "" {
+			return fmt.Errorf("%w: the last message must be a question", ErrInvalid)
+		}
+		if size > maxChat {
+			return fmt.Errorf("%w: the conversation is too long, start a new one", ErrInvalid)
+		}
+	default:
+		return fmt.Errorf("%w: kind %.20q", ErrInvalid, q.Kind)
+	}
+	return nil
+}
+
+// key covers everything an answer depends on.
+func (s *Service) key(q Question, set Settings) string {
+	b, err := json.Marshal([]any{promptVersion, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.Model, set.Language})
+	if err != nil {
+		panic(err) // strings always marshal
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
