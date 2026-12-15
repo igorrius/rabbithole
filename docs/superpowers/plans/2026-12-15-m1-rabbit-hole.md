@@ -239,13 +239,13 @@ func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree
 
 Algorithm: walk callers up from every changed symbol, stopping at entry points, to get the relevant set. From each entry, walk breadth-first down inside that set; each symbol is expanded once per route, later occurrences get `Repeat` and no children. A changed symbol that no entry reaches becomes the root of an `unreached` route, so no change is ever missing from the tree. Children are ordered by call-site position; routes by shortest distance to a change, then label. Edges from tests feed only `Tests`.
 
-- [ ] **Step 1: Failing tests** with an in-memory fake `Analyzer`:
+- [x] **Step 1: Failing tests** with an in-memory fake `Analyzer`:
   - `TestPrunesIrrelevantBranches`, `TestStopsAtEntry` (`main` does not swallow `POST /order`), `TestCycle`, `TestDiamondRepeat`.
   - `TestUnreachedChangeShown`, `TestTestsSeparated`, `TestDeletedListed`.
   - `TestEveryChangedSymbolPresent`: each non-deleted changed symbol is in at least one route.
   - `TestCapsEntriesAndNodes`: helper with 300 entries → 50 routes, `HiddenEntries == 250`; at most 2000 nodes with `Truncated`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(routes): pruned route tree from entry points to changes`
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(routes): pruned route tree from entry points to changes`
 
 ---
 
