@@ -215,8 +215,9 @@ test("holding H squeezes the file to the highlighted name", async ({ review: pag
   await open(page, CHECKOUT);
   const only = page.locator(".only-same");
   const scroller = page.locator(".diff-host > .cm-editor .cm-scroller");
-  await page.keyboard.press("h");
+  await page.keyboard.down("h");
   await expect(page.locator(".notice")).toContainText("Click a name first");
+  await page.keyboard.up("h");
   await word(page, "const Limit = 20", "Limit").click();
   await expect(page.locator(".cm-same")).toHaveCount(2);
   const before = await scroller.evaluate((e) => e.scrollTop);
@@ -239,6 +240,43 @@ test("holding H squeezes the file to the highlighted name", async ({ review: pag
   await expect(only).toHaveCount(0); // the click has ended it, the key is still down
   await page.keyboard.up("h");
   await expect(page.locator(".cm-activeLine", { hasText: "quantity > Limit" })).toBeVisible();
+});
+
+test("holding the mouse button squeezes the file, a click or a selection does not", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  // Counts every time the file was squeezed, however short.
+  await page.evaluate(() => {
+    const w = window as unknown as { squeezed: number };
+    w.squeezed = 0;
+    new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => n instanceof Element && n.matches(".only-same") && w.squeezed++))).observe(document.body, { childList: true, subtree: true });
+  });
+  const squeezed = () => page.evaluate(() => (window as unknown as { squeezed: number }).squeezed);
+  const only = page.locator(".only-same");
+  const name = word(page, "const Limit = 20", "Limit");
+  await name.click();
+  await expect(page.locator(".cm-same")).toHaveCount(2);
+  await page.keyboard.press("h");
+  await page.waitForTimeout(500);
+  expect(await squeezed(), "a click and a tap").toBe(0);
+
+  const box = (await name.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect(only).toContainText("release to go back");
+  await page.mouse.move(x + 60, y + 60);
+  await page.mouse.up();
+  await expect(only).toHaveCount(0);
+  await expect(page.locator(".cm-same")).toHaveCount(2); // nothing was selected meanwhile
+  expect(await squeezed()).toBe(1);
+
+  await page.waitForTimeout(600); // not a double click
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 3 });
+  await page.waitForTimeout(600);
+  expect(await squeezed(), "while selecting").toBe(1);
+  await page.mouse.up();
 });
 
 test("holding H finds places the diff does not show", async ({ review: page }) => {
