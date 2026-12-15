@@ -13,6 +13,10 @@ describe("restorePlace", () => {
     const s = saved();
     expect(restorePlace(s, "h1", files)).toEqual(s);
   });
+  it("shortens a path that goes in circles", () => {
+    const r = restorePlace(saved({ stack: [f("a.go"), f("lib.go", 5), f("lib.go", 9), f("lib.go", 5)] }), "h1", files)!;
+    expect(r.stack.map((x) => x.path)).toEqual(["a.go", "lib.go"]);
+  });
   it("keeps only files of the review when the code has changed, and starts the dive over", () => {
     const r = restorePlace(saved({ tabs: ["gone.go", "a.go", "lib.go"] }), "h2", files)!;
     expect(r.tabs).toEqual(["a.go"]);

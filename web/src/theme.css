@@ -135,18 +135,22 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tab.active { color: var(--fg); background: var(--bg); box-shadow: inset 0 -2px var(--accent); }
 .tab .close { margin-left: 8px; opacity: 0.5; }
 .tab .close:hover { opacity: 1; }
-.breadcrumb { display: flex; gap: 10px; align-items: center; min-height: 26px; padding: 3px 10px; font-family: var(--mono); color: var(--fg2); border-bottom: 1px solid var(--border); font-size: 12px; }
+.breadcrumb { container: breadcrumb / inline-size; display: flex; gap: 10px; align-items: center; min-height: 26px; padding: 3px 10px; font-family: var(--mono); color: var(--fg2); border-bottom: 1px solid var(--border); font-size: 12px; }
 
-.crumbs { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.crumb { cursor: pointer; }
+.crumbs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.crumbs.whole { flex-wrap: wrap; }
+/* Without enough room the levels above get shorter, the current one last. */
+.crumb { flex: 0 10 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.crumb-more { flex: none; padding: 0 6px; line-height: 16px; font-size: 12px; }
 .crumb:hover { color: var(--accent); }
-.crumb.current { color: var(--fg); cursor: default; font-weight: 600; }
-.crumb-sep { margin: 0 6px; opacity: 0.6; }
+.crumb.current { flex-shrink: 1; min-width: 60px; color: var(--fg); cursor: default; font-weight: 600; }
+.crumb-sep { flex: none; margin: 0 6px; opacity: 0.6; }
 /* Right-to-left only to put the ellipsis at the beginning. */
-.crumb-path { flex: 0 4 auto; min-width: 60px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
+.crumb-path { flex: 0 4 auto; min-width: 110px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
 .crumb-path:hover { color: var(--accent); opacity: 1; }
 .crumb-copied { flex: none; color: var(--add-fg); }
 .crumb-gap { flex: 1 0 0; }
+@container breadcrumb (max-width: 520px) { .crumb:not(.current), .crumb-sep, .crumb-more { display: none; } } /* "back" still leads up */
 .crumb-back { padding: 0 6px; white-space: nowrap; }
 .notice { position: fixed; z-index: 20; max-width: 400px; padding: 4px 8px; font-family: var(--mono); font-size: 12px; background: var(--bg3); border: 1px solid var(--accent); border-radius: 4px; white-space: pre-wrap; }
 .hint-code { margin: 4px 0 6px; padding: 6px 0; border-block: 1px solid var(--border); font: 12px/1.5 var(--mono); white-space: pre-wrap; tab-size: 4; }

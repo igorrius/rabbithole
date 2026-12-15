@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { keysOf } from "../keys";
-import type { Frame } from "./nav";
+import { shownLevels, type Frame } from "./nav";
 
 interface Props {
   stack: Frame[];
@@ -33,15 +33,24 @@ function PlacePath({ text }: { text: string }) {
 export function Breadcrumb({ stack, onTo, onForward, children }: Props) {
   const last = stack.length - 1;
   const here = stack[last];
+  const [whole, setWhole] = useState(false);
+  const levels = whole ? stack.map((_, i) => i) : shownLevels(stack.length);
+  useEffect(() => setWhole(false), [stack.length]);
   return (
     <div className="breadcrumb">
-      <span className="crumbs">
-        {stack.map((f, i) => (
-          <Fragment key={i}>
-            {i > 0 && <span className="crumb-sep">›</span>}
-            <span className={`crumb${i === last ? " current" : ""}`} title={`${f.path}:${f.line}`} onClick={() => i < last && onTo(i)}>
-              {f.label}
-            </span>
+      <span className={`crumbs${whole ? " whole" : ""}`}>
+        {levels.map((i, n) => (
+          <Fragment key={i ?? "more"}>
+            {n > 0 && <span className="crumb-sep">›</span>}
+            {i === null ? (
+              <button className="crumb-more" onClick={() => setWhole(true)} title={`Show ${stack.length - levels.length + 1} more levels`}>
+                …
+              </button>
+            ) : (
+              <span className={`crumb${i === last ? " current" : ""}`} title={`${stack[i].label}\n${stack[i].path}:${stack[i].line}`} onClick={() => i < last && onTo(i)}>
+                {stack[i].label}
+              </span>
+            )}
           </Fragment>
         ))}
       </span>
