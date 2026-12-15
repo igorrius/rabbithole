@@ -35,9 +35,9 @@ type Grok struct {
 	timeout time.Duration // for status commands
 	environ func() []string
 
-	// Only for tests and Probe.
-	workDir string
-	config  string // more of config.toml
+	// Only for Probe.
+	config  string       // more of config.toml
+	foreign func(string) // told what is not ours, instead of stopping the CLI
 }
 
 var _ guide.Provider = (*Grok)(nil)

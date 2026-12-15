@@ -120,7 +120,7 @@ func (g *Grok) Run(ctx context.Context, a guide.Access, r guide.Request, on func
 		}
 		return guide.Answer{}, fmt.Errorf("ask Grok Build: %w", err)
 	}
-	last, readErr := readStream(out, on)
+	last, readErr := readStream(out, g.foreign, on)
 	if readErr != nil {
 		_ = cmd.Cancel() // nobody reads the output any more, or nobody should go on
 	} else if last != nil {
@@ -150,8 +150,9 @@ func (g *Grok) Run(ctx context.Context, a guide.Access, r guide.Request, on func
 }
 
 // readStream reports events until the output ends and returns the result line.
-// It fails as soon as the model has a tool that is not ours.
-func readStream(r io.Reader, on func(guide.Event)) (*streamLine, error) {
+// It fails as soon as the model has a tool that is not ours, unless foreign is
+// there to be told.
+func readStream(r io.Reader, foreign func(string), on func(guide.Event)) (*streamLine, error) {
 	calls := map[int]bool{} // blocks that call use_tool; what they call is in their input
 	br := bufio.NewReader(r)
 	for {
@@ -161,7 +162,9 @@ func readStream(r io.Reader, on func(guide.Event)) (*streamLine, error) {
 			if l.Type == "result" {
 				return &l, nil // whatever still holds the output open does not matter
 			}
-			if bad := notOurs(l); bad != "" {
+			if bad := notOurs(l); bad != "" && foreign != nil {
+				foreign(bad)
+			} else if bad != "" {
 				return nil, fmt.Errorf("%w: %s", ErrNotIsolated, bad)
 			}
 			on(event(l, calls))

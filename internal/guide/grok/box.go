@@ -28,7 +28,8 @@ var off = []string{
 	// Servers connected to the account, not to this computer: an empty home does not help against them.
 	"GROK_MANAGED_MCPS_ENABLED", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED",
 	"GROK_MEMORY", "GROK_SUBAGENTS", "GROK_WORKFLOWS", "GROK_WEB_FETCH", "GROK_WRITE_FILE", "GROK_LSP_TOOLS",
-	"GROK_TELEMETRY_ENABLED", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_FEEDBACK_ENABLED", "GROK_EXTERNAL_OTEL",
+	"GROK_TELEMETRY_ENABLED", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_TELEMETRY_MIXPANEL_ENABLED", "GROK_FEEDBACK_ENABLED", "GROK_EXTERNAL_OTEL",
+	"GROK_PROMPT_SUGGESTIONS", "GROK_TURN_SUMMARY", // questions nobody asked
 }
 
 // kept are the variables of the CLI that reach it. Others could give it an
@@ -66,9 +67,6 @@ func (b *box) fill(g *Grok, a guide.Access, tools *guide.ToolServer) error {
 		if err := os.Mkdir(d, 0o700); err != nil {
 			return err
 		}
-	}
-	if g.workDir != "" {
-		b.dir = g.workDir
 	}
 	if err := os.WriteFile(filepath.Join(grokHome, "config.toml"), []byte(settings(tools)+g.config), 0o600); err != nil {
 		return err
