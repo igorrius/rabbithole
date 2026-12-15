@@ -7,6 +7,7 @@ import type { CodeSymbol, Hint } from "../types";
 import type { Fragment } from "../pick/fragment";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
+import { distinct } from "./looks";
 import { HintList } from "./HintList";
 import { LooksSection } from "./LooksSection";
 import type { CodeLinks, Near } from "./names";
@@ -75,7 +76,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
 
   const found = overview.answer.hints;
   const [looked, setLooked] = useState<Hint[]>([]);
-  useEffect(() => onHints([...found, ...looked]), [found, looked, onHints]);
+  useEffect(() => onHints(distinct([...found, ...looked])), [found, looked, onHints]);
 
   const usable = !["not-set-up", "no-model", "not-installed"].includes(overview.answer.problem);
   useEffect(() => onUsable(usable), [usable, onUsable]);

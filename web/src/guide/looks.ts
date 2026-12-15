@@ -18,3 +18,6 @@ export function lookState(a: Answer, left: number): string {
       return a.hints.length > 0 ? "dealt with" : "nothing found";
   }
 }
+
+/** Every note once: the same one may come from several looks. */
+export const distinct = (hints: Hint[]): Hint[] => hints.filter((h, i) => hints.findIndex((x) => x.id === h.id) === i);

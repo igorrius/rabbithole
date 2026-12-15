@@ -100,7 +100,7 @@ test("links in hints and comments open files that are not changed", async ({ app
   const runner = "internal/interface/kafka/consumergroup/runner.go:16";
   const saved = (await (await app.api("POST", "/api/comments", { path: checkout, side: "new", line: 12, hunkId: "h", kind: "remark", body: `Compare ${runner}\nand \`Limit\`` })).json()) as { id: number };
   const hint = { id: "h1", path: checkout, line: 13, hunkId: "h", kind: "risk", text: `Not the way of \`${runner}\`` };
-  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints: [hint] })}\n\n` }));
+  await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints: [hint] })}\n\n` }));
   await page.route("**/api/comments", async (r) => {
     if (r.request().method() !== "GET") return r.fallback();
     const list = (await (await r.fetch()).json()) as { id: number }[];

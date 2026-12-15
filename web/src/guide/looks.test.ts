@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Hint } from "../types";
 import { idle } from "./answer";
 import { hintTitle } from "./hints";
-import { labelled, lookState } from "./looks";
+import { distinct, labelled, lookState } from "./looks";
 
 const h: Hint = { id: "1", path: "a.go", line: 3, hunkId: "h", kind: "security", text: "x" };
 
@@ -11,6 +11,10 @@ describe("looks", () => {
     expect(hintTitle(h)).toBe("Security");
     expect(hintTitle(labelled([{ ...h, kind: "risk" }], "Concurrency")[0])).toBe("Concurrency");
     expect(hintTitle({ ...h, kind: "risk" })).toBe("Guide");
+  });
+  it("shows a note once, the first one", () => {
+    const b = { ...h, id: "2" };
+    expect(distinct([h, b, { ...h, look: "Tests" }])).toEqual([h, b]);
   });
   it("says in a word what has come out", () => {
     const done = { ...idle, state: "done" as const };
