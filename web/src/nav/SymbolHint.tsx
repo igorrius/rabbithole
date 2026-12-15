@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { pieces } from "../context/pieces";
-import type { CodeSymbol, Definition } from "../types";
+import type { Block, CodeSymbol, Definition } from "../types";
+import { docStart } from "./library";
 import { peek } from "./peek";
 import { symbolLabel, symbolPlace } from "./symbols";
 
@@ -21,24 +22,27 @@ interface Props extends Explained {
   at: HintAt;
   /** Ctrl/Cmd is held: show the code too. */
   held: boolean;
-  loadBlock: (symbolId: string) => Promise<string>;
+  loadBlock: (symbolId: string) => Promise<Block>;
 }
 
 const ROOM = 360; // enough below the name for the longest peek
 
-const hasCode = (s: CodeSymbol) => !s.loc.external && s.kind !== "local" && s.kind !== "field" && s.kind !== "package";
+const inLibrary = (s: CodeSymbol) => !!s.loc.external && !!s.loc.path;
+
+const hasCode = (s: CodeSymbol) => (inLibrary(s) || !s.loc.external) && s.kind !== "local" && s.kind !== "field" && s.kind !== "package";
 
 /** A short explanation of the name under the mouse; with Ctrl/Cmd, its comment and code as well. */
 export function SymbolHint({ symbol, renamed, at, held, loadBlock }: Props) {
   // An alias says little, the type behind it is what one wants to see.
   const shown = symbol.alias && hasCode(symbol.alias) ? symbol.alias : symbol;
-  const id = held && hasCode(shown) ? shown.id : null;
-  const [loaded, setLoaded] = useState<{ id: string; text: string } | null>(null);
+  // What a library says about itself is of use without a key.
+  const id = (held && hasCode(shown)) || inLibrary(shown) ? shown.id : null;
+  const [loaded, setLoaded] = useState<{ id: string; text: string; doc?: string } | null>(null);
   useEffect(() => {
     if (id === null) return;
     let current = true;
     loadBlock(id).then(
-      (text) => current && setLoaded({ id, text }),
+      ({ text, doc }) => current && setLoaded({ id, text, doc }),
       () => {}, // the hint is still useful without code
     );
     return () => {
@@ -46,10 +50,11 @@ export function SymbolHint({ symbol, renamed, at, held, loadBlock }: Props) {
     };
   }, [id, loadBlock]);
   const code = useMemo(() => {
-    if (!loaded || loaded.id !== id) return null;
+    if (!held || !hasCode(shown) || !loaded || loaded.id !== id) return null;
     const { text, more } = peek(loaded.text);
     return { parts: pieces(text, 1), more };
-  }, [loaded, id]);
+  }, [loaded, id, held, shown]);
+  const doc = !code && loaded?.id === id ? loaded?.doc : undefined;
 
   const roomBelow = window.innerHeight - at.bottom;
   const below = roomBelow >= ROOM || roomBelow >= at.top;
@@ -74,6 +79,7 @@ export function SymbolHint({ symbol, renamed, at, held, loadBlock }: Props) {
           <span className="hint-alias">{renamed.name} is</span> {renamed.pkg}
         </div>
       )}
+      {doc && <div className="hint-doc">{docStart(doc)}</div>}
       {code && (
         <pre className="hint-code">
           {code.parts.map((p, i) => (p.className ? <span key={i} className={p.className}>{p.text}</span> : p.text))}

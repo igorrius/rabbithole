@@ -1,4 +1,5 @@
 import type { CodeSymbol } from "../types";
+import { libraryKind } from "./library";
 import type { Frame } from "./nav";
 
 /** "svc.Create" for package-level symbols, the bare name for handlers, fields and locals. */
@@ -15,6 +16,9 @@ export function symbolFrame(s: CodeSymbol): Frame {
 }
 
 /** Where a symbol is declared, for people. */
-export const symbolPlace = (s: CodeSymbol) => (s.loc.external ? s.pkg || "built in" : `${s.loc.path}:${s.loc.line}`);
+export const symbolPlace = (s: CodeSymbol) => (s.loc.external ? (s.loc.path ? `${libraryKind(s.loc.path)} · ${s.pkg}` : s.pkg || "built in") : `${s.loc.path}:${s.loc.line}`);
+
+/** Whether there is code to go to. */
+export const canOpen = (s: CodeSymbol) => !s.loc.external || !!s.loc.path;
 
 export const baseName = (path: string) => path.split("/").pop() ?? path;

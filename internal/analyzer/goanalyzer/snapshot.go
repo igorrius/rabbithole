@@ -23,6 +23,7 @@ type snapshot struct {
 	Syms     []int // file, declaration in it
 	Extra    []symbolSnapshot
 	Aliases  []int // alias, type behind it
+	Libs     []int // library path, file
 	Edges    []int // see edgeWidth
 	TypeUses []int
 	Entries  []analyzer.Entry
@@ -123,6 +124,9 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 	for _, id := range slices.Sorted(maps.Keys(a.nav.aliases)) {
 		s.Aliases = append(s.Aliases, num(string(id)), num(string(a.nav.aliases[id])))
 	}
+	for _, p := range slices.Sorted(maps.Keys(a.nav.libs)) {
+		s.Libs = append(s.Libs, num(p), num(a.nav.libs[p]))
+	}
 	s.Edges, s.TypeUses = edges(a.callees), edges(a.typeUses)
 
 	var buf bytes.Buffer
@@ -213,6 +217,9 @@ func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
 	}
 	for v := range slices.Chunk(s.Aliases, 2) {
 		nav.aliases[analyzer.SymbolID(str(v[0]))] = analyzer.SymbolID(str(v[1]))
+	}
+	for v := range slices.Chunk(s.Libs, 2) {
+		nav.libs[str(v[0])] = str(v[1])
 	}
 	callees, callers := byEnds(edges(s.Edges))
 	typeUses, _ := byEnds(edges(s.TypeUses))

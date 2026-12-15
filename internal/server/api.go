@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/report"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -128,6 +130,15 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleContent(w http.ResponseWriter, r *http.Request) {
 	p := r.PathValue("path")
+	if strings.HasPrefix(p, analyzer.LibraryPrefix) {
+		b, ok := s.readLibrary(p)
+		if !ok {
+			http.Error(w, "the source of this library is not on this computer", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, contentOf(b))
+		return
+	}
 	var sha string
 	switch r.URL.Query().Get("side") {
 	case "old":

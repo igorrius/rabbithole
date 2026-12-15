@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "../api";
 import { diffDoc, type DiffDoc } from "../diff/diffDoc";
 import { expandDoc, type LineRange } from "../diff/expand";
+import { isLibrary } from "../nav/library";
 import type { FileDiff, Review } from "../types";
 
 export interface FileView {
@@ -12,12 +13,14 @@ export interface FileView {
 }
 
 /** Loads diffs and file contents on demand and builds the document of the active file. */
-export function useFiles(api: Api, review: Review | null, active: string | null, onError: (e: unknown) => void) {
+export function useFiles(api: Api, review: Review | null, active: string | null, onError: (e: unknown) => void, ready: boolean) {
   const [diffs, setDiffs] = useState<Record<string, FileDiff>>({});
   const [contents, setContents] = useState<Record<string, string>>({});
   const [skipped, setSkipped] = useState<Record<string, "binary" | "large">>({});
   const [ranges, setRanges] = useState<Record<string, LineRange[]>>({});
   const requested = useRef(new Set<string>());
+  const known = useRef(ready);
+  known.current = ready;
 
   const once = useCallback(
     (key: string, load: () => Promise<void>) => {
@@ -34,7 +37,7 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
   const changed = useMemo(() => new Map(review?.files.map((f) => [f.path, f])), [review]);
 
   const loadContent = useCallback(
-    (path: string) => once(`content:${path}`, () => api.content(path, "new").then(({ text, skipped }) => (skipped ? setSkipped((s) => ({ ...s, [path]: skipped })) : setContents((c) => ({ ...c, [path]: text }))))),
+    (path: string) => (isLibrary(path) && !known.current ? undefined : once(`content:${path}`, () => api.content(path, "new").then(({ text, skipped }) => (skipped ? setSkipped((s) => ({ ...s, [path]: skipped })) : setContents((c) => ({ ...c, [path]: text })))))),
     [api, once],
   );
 
@@ -58,6 +61,11 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
     },
     [api, changed, loadContent, once],
   );
+
+  // Code of libraries is known once the analysis is ready, for example after a restart.
+  useEffect(() => {
+    if (ready && isLibrary(active)) loadContent(active!);
+  }, [ready, active, loadContent]);
 
   const fd = active ? diffs[active] : undefined;
   const content = active ? contents[active] : undefined;

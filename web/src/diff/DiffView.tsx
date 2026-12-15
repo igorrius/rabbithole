@@ -125,6 +125,8 @@ export interface DiffViewProps {
   /** Extra CodeMirror extensions supplied by the parent; must be stable for the view's lifetime. */
   extensions: ((getDoc: () => DiffDoc) => Extension[])[];
   onView: (view: EditorView | null) => void;
+  /** Code from outside the repository, which looks different. */
+  library: boolean;
   reveal: Reveal | null;
   onDefinition: (t: CursorTarget) => void;
   onUsages: (t: CursorTarget) => void;
@@ -287,5 +289,5 @@ export function DiffView(props: DiffViewProps) {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
   }, [reviewed]);
 
-  return <div className="diff-host" ref={host} />;
+  return <div className={`diff-host${props.library ? " library" : ""}`} ref={host} />;
 }

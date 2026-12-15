@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { keysOf } from "../keys";
+import { isLibrary, libraryKind, shownPath } from "./library";
 import { shownLevels, type Frame } from "./nav";
 
 interface Props {
@@ -47,14 +48,19 @@ export function Breadcrumb({ stack, onTo, onForward, children }: Props) {
                 …
               </button>
             ) : (
-              <span className={`crumb${i === last ? " current" : ""}`} title={`${stack[i].label}\n${stack[i].path}:${stack[i].line}`} onClick={() => i < last && onTo(i)}>
+              <span className={`crumb${i === last ? " current" : ""}`} title={`${stack[i].label}\n${shownPath(stack[i].path)}:${stack[i].line}`} onClick={() => i < last && onTo(i)}>
                 {stack[i].label}
               </span>
             )}
           </Fragment>
         ))}
       </span>
-      {here && <PlacePath key={here.path} text={here.line > 0 ? `${here.path}:${here.line}` : here.path} />}
+      {here && <PlacePath key={here.path} text={here.line > 0 ? `${shownPath(here.path)}:${here.line}` : shownPath(here.path)} />}
+      {here && isLibrary(here.path) && (
+        <span className="library-note" title="Read-only, and not part of the change under review">
+          {libraryKind(here.path)}
+        </span>
+      )}
       <span className="crumb-gap" />
       {children}
       {last > 0 && (

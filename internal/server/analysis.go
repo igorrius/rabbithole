@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -333,12 +334,17 @@ func (s *Server) link(edges []analyzer.Edge, far func(analyzer.Edge) analyzer.Sy
 type blockResp struct {
 	Symbol analyzer.Symbol `json:"symbol"`
 	Text   string          `json:"text"`
+	Doc    string          `json:"doc,omitempty"` // of library code; elsewhere it is in the text
 }
 
 func (s *Server) handleBlock(w http.ResponseWriter, r *http.Request) {
 	sym, ok := s.d.Analyzer.Symbol(analyzer.SymbolID(r.URL.Query().Get("symbol")))
-	if !ok || sym.Loc.External {
+	if !ok {
 		http.NotFound(w, r)
+		return
+	}
+	if sym.Loc.External {
+		s.libraryBlock(w, r, sym)
 		return
 	}
 	lines, err := s.headLines(r.Context(), sym.Loc.Path)
@@ -352,6 +358,36 @@ func (s *Server) handleBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, blockResp{Symbol: sym, Text: strings.Join(lines[from-1:to], "\n")})
+}
+
+// readLibrary reads a file of a library the reviewed code refers to. No other
+// file outside the repository can be asked for.
+func (s *Server) readLibrary(path string) ([]byte, bool) {
+	if st, _ := s.an.get(); st.State != "ready" {
+		return nil, false
+	}
+	file, ok := s.d.Analyzer.Library(path)
+	if !ok {
+		return nil, false
+	}
+	b, err := os.ReadFile(file)
+	return b, err == nil // the module cache may have been cleaned since
+}
+
+// libraryBlock answers with a declaration of a library and its documentation.
+func (s *Server) libraryBlock(w http.ResponseWriter, r *http.Request, sym analyzer.Symbol) {
+	src, ok := s.readLibrary(sym.Loc.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	d, ok := s.d.Analyzer.Declared(src, sym.Loc.Line)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	lines := textLines(src)
+	writeJSON(w, http.StatusOK, blockResp{Symbol: sym, Text: strings.Join(lines[d.From-1:min(d.To, len(lines))], "\n"), Doc: d.Doc})
 }
 
 // headLines reads a file of the head commit, normalized like diff lines are.

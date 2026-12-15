@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -109,6 +111,10 @@ func (stubAnalyzer) Similar(id analyzer.SymbolID, _ int) []analyzer.Similar {
 	return nil
 }
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
+func (stubAnalyzer) Library(string) (string, bool)      { return "", false }
+func (stubAnalyzer) Declared(src []byte, line int) (analyzer.Declared, bool) {
+	return analyzer.Declared{From: line - 1, To: line, Doc: "Up is up."}, line > 1
+}
 func (stubAnalyzer) Occurrences(path string, line, col int) []analyzer.Span {
 	if path != "a.go" || line != 3 {
 		return nil
@@ -460,5 +466,44 @@ func TestSame(t *testing.T) {
 	}
 	if code := f.get(t, "/api/same?path=a.go&line=x&col=1", nil); code != 400 {
 		t.Errorf("no number: %d", code)
+	}
+}
+
+// withLibrary knows one file outside the repository.
+type withLibrary struct {
+	stubAnalyzer
+	file string
+}
+
+func (a withLibrary) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
+	if id == "lib.Up" || id == "lib.Gone" {
+		return analyzer.Symbol{ID: id, Loc: analyzer.Location{External: true, Path: "lib:x/" + string(id[4:]) + ".go", Line: 3}}, true
+	}
+	return a.stubAnalyzer.Symbol(id)
+}
+
+func (a withLibrary) Library(path string) (string, bool) {
+	return map[string]string{"lib:x/Up.go": a.file, "lib:x/Gone.go": a.file + ".gone"}[path], strings.HasPrefix(path, "lib:x/")
+}
+
+func TestLibraryCode(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "Up.go")
+	if err := os.WriteFile(file, []byte("package x\n// Up is up.\nfunc Up() {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := analyzing(t, withLibrary{file: file})
+	f.waitState(t, "ready")
+	var b blockResp
+	if code := f.get(t, "/api/block?symbol=lib.Up", &b); code != 200 || b.Doc != "Up is up." || b.Text != "// Up is up.\nfunc Up() {}" {
+		t.Errorf("block: %d %+v", code, b)
+	}
+	var c contentResp
+	if code := f.get(t, "/api/content/lib:x/Up.go?side=new", &c); code != 200 || !strings.HasPrefix(c.Text, "package x\n") {
+		t.Errorf("content: %d %+v", code, c)
+	}
+	for _, url := range []string{"/api/block?symbol=lib.Gone", "/api/content/lib:x/Gone.go?side=new", "/api/content/lib:y.go?side=new", "/api/content/lib:" + file + "?side=new"} {
+		if code := f.get(t, url, nil); code != 404 {
+			t.Errorf("%s = %d, want 404", url, code)
+		}
 	}
 }
