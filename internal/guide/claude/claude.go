@@ -20,6 +20,11 @@ const (
 	MethodCurrent = "current"
 )
 
+const (
+	program = "Claude Code"
+	getIt   = "Get Claude Code from https://code.claude.com"
+)
+
 // Claude implements guide.Provider.
 type Claude struct {
 	binary  string
@@ -41,13 +46,16 @@ func (*Claude) ID() string   { return "claude" }
 func (*Claude) Name() string { return "Claude" }
 
 // Models are aliases of the CLI, so they always mean the latest version.
-func (*Claude) Models() []guide.Model {
-	return []guide.Model{{ID: "opus", Name: "Opus"}, {ID: "sonnet", Name: "Sonnet"}, {ID: "haiku", Name: "Haiku"}}
+func (*Claude) Models(context.Context, guide.Access) ([]guide.Model, error) {
+	return []guide.Model{{ID: "opus", Name: "Opus"}, {ID: "sonnet", Name: "Sonnet"}, {ID: "haiku", Name: "Haiku"}}, nil
 }
+
+// URLExample is empty: the CLI knows where to go.
+func (*Claude) URLExample() string { return "" }
 
 func (*Claude) AuthMethods() []guide.AuthMethod {
 	return []guide.AuthMethod{
-		{ID: MethodToken, Description: "Claude subscription: a separate one-year token, created in the browser"},
+		{ID: MethodToken, Description: "Claude subscription: a separate one-year token, created in the browser", Terminal: true},
 		{ID: MethodCurrent, Description: "The account Claude Code is signed in to now"},
 	}
 }
@@ -57,11 +65,11 @@ func (c *Claude) Status(ctx context.Context, a guide.Access) guide.Status {
 	out, err := c.run(ctx, a, "--version")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-			return guide.Status{Problem: guide.ProblemNotInstalled, Detail: "Claude Code is not installed: https://code.claude.com"}
+			return guide.Status{Program: program, Problem: guide.ProblemNotInstalled, Detail: "Claude Code is not installed. " + getIt, Fix: "rabbithole init"}
 		}
-		return guide.Status{Problem: guide.ProblemUnknown, Detail: fmt.Sprintf("claude --version failed: %v", err)}
+		return guide.Status{Program: program, Problem: guide.ProblemUnknown, Detail: fmt.Sprintf("claude --version failed: %v", err)}
 	}
-	st := guide.Status{}
+	st := guide.Status{Program: program}
 	if f := strings.Fields(string(out)); len(f) > 0 {
 		st.Version = f[0]
 	}
@@ -132,10 +140,10 @@ func (c *Claude) command(ctx context.Context, a guide.Access, dir string, args .
 func noProxy(v string) string { return strings.TrimPrefix(v+",127.0.0.1,localhost", ",") }
 
 // Login implements guide.Provider.
-func (c *Claude) Login(ctx context.Context, method string, lio guide.LoginIO) (string, error) {
-	switch method {
+func (c *Claude) Login(ctx context.Context, a guide.Access, lio guide.LoginIO) (string, error) {
+	switch a.Method {
 	case MethodCurrent:
-		if st := c.Status(ctx, guide.Access{Method: method}); !st.Ready() {
+		if st := c.Status(ctx, guide.Access{Method: a.Method}); !st.Ready() {
 			if st.Problem == guide.ProblemSignedOut {
 				return "", errors.New("Claude Code is signed out; run `claude auth login` first")
 			}
@@ -145,7 +153,7 @@ func (c *Claude) Login(ctx context.Context, method string, lio guide.LoginIO) (s
 	case MethodToken:
 		return c.setupToken(ctx, lio)
 	}
-	return "", fmt.Errorf("unknown way to sign in: %q", method)
+	return "", fmt.Errorf("unknown way to sign in: %q", a.Method)
 }
 
 func (c *Claude) setupToken(ctx context.Context, lio guide.LoginIO) (string, error) {
