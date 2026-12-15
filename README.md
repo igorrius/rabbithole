@@ -98,7 +98,7 @@ Answers use your Claude subscription or account. Claude Code runs in an empty di
 
 ### Routes
 
-The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor.
+The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor. In the code, lines that register a route and the functions that serve one are marked; a click on the mark shows the route in the panel.
 
 Entry points are found by modules, one for each kind. **Modules** above the routes, or a click on a tag such as `grpc`, opens the list: what each one has found in this review, what it looks for, and a switch. Choices apply to all reviews.
 

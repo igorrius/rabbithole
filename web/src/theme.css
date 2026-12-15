@@ -170,7 +170,7 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .crumb.current { flex-shrink: 1; min-width: 0; color: var(--fg); cursor: default; font-weight: 600; }
 .crumb-sep { flex: none; margin: 0 6px; opacity: 0.6; }
 /* Right-to-left only to put the ellipsis at the beginning. */
-.crumb-path { flex: 0 4 auto; min-width: 110px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
+.crumb-path { flex: 0 4 auto; min-width: 110px; text-align: left; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
 .crumb-path:hover { color: var(--accent); opacity: 1; }
 .crumb-copied { flex: none; color: var(--add-fg); }
 .crumb-gap { flex: 1 0 0; }
@@ -197,6 +197,10 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .diff-host .cm-gutters { background: var(--bg); border-right: 1px solid var(--border); color: var(--fg2); }
 .cm-num-old .cm-gutterElement, .cm-num-new .cm-gutterElement { padding: 0 6px; text-align: right; min-width: 3.2em; }
 .cm-link, .cm-link * { color: var(--accent); text-decoration: underline; cursor: pointer; }
+.cm-route-line { box-shadow: inset 2px 0 var(--accent); }
+.cm-route-mark { margin-left: 12px; padding: 0 7px 0 0; vertical-align: baseline; overflow: hidden; font: 11px/16px var(--sans); color: var(--accent); background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 4px; cursor: pointer; }
+.cm-route-mark:hover { background: var(--hunk-bg); }
+.cm-route-tag { display: inline-block; margin-right: 6px; padding: 0 6px; color: var(--bg); background: var(--accent); }
 .cm-l-add { background: var(--add-bg); }
 .cm-l-del { background: var(--del-bg); }
 .cm-l-grey { background: var(--grey-bg); }

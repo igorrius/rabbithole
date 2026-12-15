@@ -71,6 +71,19 @@ test("any file of the project can be opened", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("routes are marked in the code", async ({ review: page }) => {
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("main.go");
+  await page.keyboard.press("Enter");
+  const marks = page.locator(".cm-route-mark");
+  await expect(marks.nth(4)).toBeVisible(); // the editor draws only the lines in view
+  await expect(marks.first()).toHaveText("httproute"); // the line has the path itself
+  await marks.nth(1).click();
+  await expect(page.locator(".route-row.active .route-path")).toContainText("/payments/{id}/actions");
+  await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();
+  await expect(marks.first()).toContainText("POST /api/v1/organizations/{organization}/");
+});
+
 test("F12 never reaches the browser", async ({ review: page }) => {
   await page.evaluate(() => {
     const w = window as unknown as { left: string[] };

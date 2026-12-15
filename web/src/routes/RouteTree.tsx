@@ -16,6 +16,8 @@ interface Props {
   hints: Hint[];
   /** Opens the window with the modules, at one of them if given. */
   onModules: (id?: string) => void;
+  /** A route to show; a new object means a new request. */
+  wanted: { index: number } | null;
   /** The field to search in, for the shortcut. */
   search: RefObject<HTMLInputElement | null>;
   /** Modules the guide proposes. */
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -58,6 +60,12 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, search,
   useEffect(() => {
     box.current?.querySelector(".tree-row.active")?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+
+  useEffect(() => {
+    if (!wanted) return;
+    setQuery("");
+    setSelected(`r${wanted.index}`);
+  }, [wanted]);
 
   const toggle = (key: string, open?: boolean) =>
     setExpanded((s) => {

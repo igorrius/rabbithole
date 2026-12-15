@@ -51,7 +51,10 @@ export function editorSurface(view: EditorView, path: string, getDoc: () => Diff
       const box = view.scrollDOM.getBoundingClientRect();
       if (!c || !end || c.bottom <= box.top || c.top >= box.bottom) return null;
       const right = box.left + view.scrollDOM.clientWidth;
-      return { x: c.left, top: c.top, bottom: c.bottom, end: end.top >= c.bottom ? right : end.right, right }; // a wrapped line has no free end
+      const at = view.domAtPos(first.from).node;
+      const mark = (at instanceof Element ? at : at.parentElement)?.closest(".cm-line")?.querySelector(".cm-route-mark")?.getBoundingClientRect();
+      // A wrapped line has no free end, and a mark of a route takes a part of it.
+      return { x: c.left, top: c.top, bottom: c.bottom, end: end.top >= c.bottom || (mark && mark.top >= c.bottom) ? right : Math.max(end.right, mark?.right ?? 0), right };
     },
     holds: (e, f) => {
       const line = e.target instanceof Element ? e.target.closest(".cm-line") : null;

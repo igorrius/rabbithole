@@ -74,6 +74,7 @@ export function App() {
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const routeSearch = useRef<HTMLInputElement>(null);
+  const [wantedRoute, setWantedRoute] = useState<{ index: number } | null>(null);
   const [filesMode, setFilesMode] = useState<"changed" | "all">("changed");
   const [allFiles, setAllFiles] = useState<string[] | null>(null);
   useEffect(() => {
@@ -517,9 +518,15 @@ export function App() {
       explain,
       onHint,
       underMouse,
+      openRoute: (e) => {
+        const index = tree?.routes.findIndex((r) => r.entry.kind === e.kind && r.entry.label === e.label) ?? -1;
+        if (index >= 0) setWantedRoute({ index });
+        else if (e.at === "site") dive(symbolFrame(e.symbol), e.line);
+        else if (e.site) dive({ path: e.site.path, line: e.site.line, col: e.site.col, label: e.label, range: { from: e.site.line - 5, to: e.site.line + 5 } }, e.line);
+      },
       onPick,
     }),
-    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick],
+    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick, tree],
   );
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
   const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
@@ -622,6 +629,7 @@ export function App() {
             onModules={(at) => setModules({ at })}
             drafts={drafts}
             search={routeSearch}
+            wanted={wantedRoute}
             onFind={
               usable
                 ? () => {

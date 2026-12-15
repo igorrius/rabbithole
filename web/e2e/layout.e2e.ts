@@ -60,6 +60,14 @@ for (const size of SIZES) {
       await look(page, ".ide-center", "code");
       for (const t of await page.locator(".ctx-toggle").all()) if (await t.isVisible()) await t.click();
       await look(page, ".ide-center", "opened blocks");
+      await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();
+      await page.locator(".cm-route-mark").first().waitFor();
+      await look(page, ".ide-center", "handlers of routes");
+      await page.keyboard.press("Control+p");
+      await page.keyboard.type("main.go");
+      await page.keyboard.press("Enter");
+      await page.locator(".cm-route-mark").nth(3).waitFor();
+      await look(page, ".ide-center", "registered routes");
       await page.locator(".route-row .caret", { hasText: "▸" }).first().click();
       await page.locator(".route-row:not(.entry)").first().click();
       await look(page, ".breadcrumb", "path of a route");
