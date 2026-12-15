@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Composer } from "../guide/Composer";
 import { keysOf } from "../keys";
 import type { Fragment, FragmentInfo, Surface } from "./fragment";
+import { placeBar } from "./placeBar";
 
 export interface Picked extends FragmentInfo {
   surface: Surface;
@@ -26,7 +27,7 @@ interface Props {
 
 const READY = ["What does it do?", "Why is it needed here?", "What can go wrong here?"];
 
-/** Actions for the picked piece of code, above its first line. */
+/** Actions for the picked piece of code, beside its first line. */
 export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsages, onLevel, covered, onClose }: Props) {
   const { surface, levels, level, asking } = picked;
   const f = levels[level];
@@ -38,8 +39,7 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
       const at = surface.rect(f);
       const b = box.current?.getBoundingClientRect();
       if (!at || !b) return setPlace(null);
-      const above = at.top - b.height - 4;
-      setPlace({ left: Math.max(4, Math.min(at.x, window.innerWidth - b.width - 8)), top: above >= 4 ? above : at.bottom + 4 });
+      setPlace(placeBar(at, { w: b.width, h: b.height }, { w: window.innerWidth, h: window.innerHeight }, asking));
     };
     put();
     window.addEventListener("scroll", put, true);
@@ -70,36 +70,45 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
 
   const at = () => ({ x: place?.left ?? 0, y: place?.top ?? 0 });
   const named = f.name.line > 0;
+  if (!asking && !canAsk && !named) return null; // only highlighted: there is nothing to do with it
   return (
-    <div className="pick-bar" ref={box} style={place ?? { left: 0, top: 0, visibility: "hidden" }} role="toolbar" aria-label="Actions for the picked code">
-      <div className="pick-actions">
-        {canAsk && !asking && (
-          <button onClick={onAsking} title={`Ask the guide (${keysOf("ask")})`}>
-            Ask
-          </button>
-        )}
-        {named && (
-          <>
-            <button onClick={() => onDefinition(f, at())} title="Go to definition">
-              Definition
+    <div className={`pick-bar${asking ? " asking" : ""}`} ref={box} style={place ?? { left: 0, top: 0, visibility: "hidden" }} role="toolbar" aria-label="Actions for the picked code">
+      {!asking && (
+        <div className="pick-actions">
+          {canAsk && (
+            <button onClick={onAsking} title={`Ask the guide about this code (${keysOf("ask")})`}>
+              Ask
             </button>
-            <button onClick={() => onUsages(f, at())} title="Find usages">
-              Usages
-            </button>
-          </>
-        )}
-        <button disabled={level + 1 >= levels.length} onClick={() => onLevel(level + 1)} title={`Take in more code (${keysOf("wider")})`} aria-label="Take in more code">
-          ⤢
-        </button>
-        {level > 0 && (
-          <button onClick={() => onLevel(level - 1)} title={`Take in less code (${keysOf("narrower")})`} aria-label="Take in less code">
-            ⤡
-          </button>
-        )}
-        <span className="ctx-dim">{f.kind}</span>
-      </div>
+          )}
+          {named && (
+            <>
+              <button onClick={() => onDefinition(f, at())} title="Go to definition">
+                Definition
+              </button>
+              <button onClick={() => onUsages(f, at())} title="Find usages">
+                Usages
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {asking && (
         <>
+          <div className="pick-about">
+            <span>
+              About the highlighted <b>{f.kind}</b>
+            </span>
+            {level > 0 && (
+              <button onClick={() => onLevel(level - 1)} title={`Highlight less code (${keysOf("narrower")})`}>
+                Less code
+              </button>
+            )}
+            {level + 1 < levels.length && (
+              <button onClick={() => onLevel(level + 1)} title={`Highlight the code around it too (${keysOf("wider")})`}>
+                More code
+              </button>
+            )}
+          </div>
           <div className="pick-ready">
             {READY.map((q) => (
               <button key={q} onClick={() => onAsk(q)}>

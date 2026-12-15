@@ -23,8 +23,8 @@ export const COMMANDS: Command[] = [
   { id: "fileReviewed", label: "Mark the whole file reviewed", group: "Review", keys: ["Shift+R"] },
   { id: "explain", label: "Explain the code at the cursor", group: "Guide", keys: ["E"] },
   { id: "ask", label: "Ask the guide about the code at the cursor", group: "Guide", keys: ["A"] },
-  { id: "wider", label: "Take in more code", group: "Guide", keys: ["Alt+ArrowUp"] },
-  { id: "narrower", label: "Take in less code", group: "Guide", keys: ["Alt+ArrowDown"] },
+  { id: "wider", label: "Highlight more code around", group: "Guide", keys: ["Alt+ArrowUp"] },
+  { id: "narrower", label: "Highlight less code", group: "Guide", keys: ["Alt+ArrowDown"] },
   { id: "help", label: "Show these keys", group: "Review", keys: ["?", "F1"] },
 ];
 
