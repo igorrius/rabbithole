@@ -384,6 +384,9 @@ test("a closer look is taken only on request and marks its notes", async ({ app,
   await page.locator(".task-text").fill("Only whole cents.");
   await page.getByRole("button", { name: "Save" }).click();
   const own = page.locator(".look", { hasText: "Money" });
+  await expect(page.locator(".look-icon")).toHaveCount(6);
+  const drawings = await page.locator(".look-icon path").evaluateAll((all) => all.map((p) => p.getAttribute("d")));
+  expect(new Set(drawings).size, "every look has its own sign").toBe(6);
   await own.getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(own).toHaveCount(0);
