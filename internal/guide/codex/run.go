@@ -20,11 +20,13 @@ type notice struct {
 	Name     string `json:"name"` // of an MCP server
 	Delta    string `json:"delta"`
 	Item     struct {
-		Type   string `json:"type"`
-		Text   string `json:"text"`
-		Phase  string `json:"phase"`
-		Server string `json:"server"`
-		Tool   string `json:"tool"`
+		Type  string `json:"type"`
+		Text  string `json:"text"`
+		Phase string `json:"phase"`
+		// Delivery is set for a message on the side, which also calls itself final.
+		Delivery string `json:"delivery"`
+		Server   string `json:"server"`
+		Tool     string `json:"tool"`
 	} `json:"item"`
 	TokenUsage struct {
 		Total struct {
@@ -118,7 +120,7 @@ func (c *Codex) run(ctx context.Context, a guide.Access, r guide.Request, on fun
 				return nil
 			}
 		case "item/completed":
-			if n.Item.Type == "agentMessage" && n.Item.Phase != "commentary" {
+			if n.Item.Type == "agentMessage" && n.Item.Phase != "commentary" && n.Item.Delivery == "" {
 				answer.Text = n.Item.Text
 			}
 		case "thread/tokenUsage/updated": // after every answer of the model
@@ -240,7 +242,7 @@ func explain(e turnError) error {
 	switch {
 	case kind == "unauthorized", details.Status == 401:
 		return fmt.Errorf("%w: %s", guide.ErrSignedOut, text)
-	case kind == "modelNotFound":
+	case kind == "modelNotFound", strings.Contains(text, "model is not supported"): // the second by a subscription
 		return fmt.Errorf("%w: %s", guide.ErrUnknownModel, text)
 	case strings.HasSuffix(kind, "LimitExceeded"), details.Status == 429:
 		return fmt.Errorf("%w: %s", guide.ErrRateLimited, text)

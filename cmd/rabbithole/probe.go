@@ -28,7 +28,7 @@ func probes() map[string]probed {
 	g, c := grok.New(""), codex.New("")
 	return map[string]probed{
 		"grok":  {Provider: g, probe: g.Probe, current: grok.MethodCurrent, key: grok.MethodKey, issue: 128},
-		"codex": {Provider: c, probe: c.Probe, current: codex.MethodCurrent, key: codex.MethodKey, issue: 129},
+		"codex": {Provider: c, probe: c.Probe, current: codex.MethodAccount, key: codex.MethodKey, issue: 129},
 	}
 }
 

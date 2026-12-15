@@ -25,7 +25,7 @@ const (
 var off = []string{
 	"shell_tool", "unified_exec", "shell_snapshot", "view_image", "sleep_tool", "image_generation",
 	"hooks", "plugins", "remote_plugin", "apps", "tool_suggest", "skill_mcp_dependency_install", "workspace_dependencies",
-	"multi_agent", "multi_agent_v2", "goals", "memories", "standalone_web_search",
+	"multi_agent_v2", "goals", "memories", "standalone_web_search",
 	"browser_use", "browser_use_external", "in_app_browser", "computer_use",
 }
 

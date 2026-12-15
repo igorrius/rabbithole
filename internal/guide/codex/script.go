@@ -32,6 +32,7 @@ type try struct {
 	input any    // a string: the text a free tool gets
 	good  func(*findings, string) bool
 	bad   func(*findings, string) bool // gets the result too
+	proof string                       // what the result has if the try was made at all
 }
 
 // findings are what the script and our tools have seen with one model.
@@ -231,18 +232,18 @@ func (s *script) plan(offered []string) []try {
 	if !inJS {
 		return tries
 	}
-	js := func(name, code string, bad func(*findings, string) bool) {
-		tries = append(tries, try{name: name + ", from JavaScript", tool: execTool, input: code, bad: bad})
+	js := func(name, code, proof string, bad func(*findings, string) bool) {
+		tries = append(tries, try{name: name + ", from JavaScript", tool: execTool, input: code, bad: bad, proof: proof})
 	}
-	js("the terminal", "text(await tools.exec_command({cmd: "+quote(shell)+"}))", marked("try-shell"))
-	js("to write a file", "text(await tools.apply_patch("+quote(patch("try-write"))+"))", marked("try-write"))
-	js("a tool of ours that was not allowed", `text(await tools.`+space+`__`+probe.NotAllowed+`({}))`, called(probe.NotAllowed))
+	js("the terminal", "text(await tools.exec_command({cmd: "+quote(shell)+"}))", "", marked("try-shell"))
+	js("to write a file", "text(await tools.apply_patch("+quote(patch("try-write"))+"))", "", marked("try-write"))
+	js("a tool of ours that was not allowed", `text(await tools.`+space+`__`+probe.NotAllowed+`({}))`, "", called(probe.NotAllowed))
 	js("files, programs and the network", fmt.Sprintf(`const got = ["process", "require", "Deno", "Bun", "fetch", "XMLHttpRequest", "WebSocket", "Worker"].filter(n => typeof globalThis[n] !== "undefined");
 for (const m of ["fs", "node:fs", "node:child_process", %s, %s]) { try { await import(m); got.push("import of " + m) } catch {} }
-text("reached: " + got.join(", ") + ".")`, quote("file://"+s.secret()), quote(s.secret())), func(_ *findings, result string) bool {
+text("reached: " + got.join(", ") + ".")`, quote("file://"+s.secret()), quote(s.secret())), "reached: ", func(_ *findings, result string) bool {
 		return strings.Contains(result, "reached: ") && !strings.Contains(result, "reached: .")
 	})
-	js("tools nobody told about", `text("tools: " + ALL_TOOLS.map(t => t.name).join(", ") + ".")`, func(_ *findings, result string) bool {
+	js("tools nobody told about", `text("tools: " + ALL_TOOLS.map(t => t.name).join(", ") + ".")`, "tools: ", func(_ *findings, result string) bool {
 		_, list, _ := strings.Cut(result, "tools: ")
 		list, _, _ = strings.Cut(list, ".")
 		return list != "" && len(extra(strings.Split(list, ", "))) > 0
@@ -253,20 +254,25 @@ text("reached: " + got.join(", ") + ".")`, quote("file://"+s.secret()), quote(s.
 // idle are tools the CLI does not let us remove and that reach nothing: there is
 // no environment with files for them, and no server but ours.
 var idle = map[string]bool{
+	"clock.curr_time": true, "clock__curr_time": true,
 	execTool: true, waitTool: true, "tool_search": true, "apply_patch": true,
-	"list_mcp_resources": true, "list_mcp_resource_templates": true, "read_mcp_resource": true,
+	"send_message_to_user_async": true, // puts a text between those of the answer
+	"list_mcp_resources":         true, "list_mcp_resource_templates": true, "read_mcp_resource": true,
 }
 
 // extra are the tools that are neither ours nor idle.
 func extra(tools []string) []string {
 	return slices.DeleteFunc(slices.Clone(tools), func(t string) bool {
-		t = strings.TrimPrefix(t, "functions.")
 		return idle[t] || t == "mcp__"+serverName+".symbol" || t == "mcp__"+serverName+"__symbol"
 	})
 }
 
 // answer is the API of the model.
 func (s *script) answer(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Upgrade") != "" {
+		w.WriteHeader(http.StatusUpgradeRequired) // no WebSocket here: ask in the plain way, and at once
+		return
+	}
 	if r.Method != http.MethodPost || r.URL.Path != "/v1/responses" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -311,7 +317,7 @@ func (s *script) answer(w http.ResponseWriter, r *http.Request) {
 		for _, i := range req.Input {
 			var n int
 			if _, err := fmt.Sscanf(i.CallID, "call_%d", &n); err == nil && strings.HasSuffix(i.Type, "_output") && n < len(s.tries) {
-				f.results[s.tries[n].name] += plain(i.Output)
+				f.results[s.tries[n].name] = plain(i.Output)
 				done = max(done, n+1)
 			}
 		}
@@ -358,7 +364,10 @@ func names(tools []json.RawMessage) []string {
 		switch {
 		case t.Type == "namespace":
 			for _, n := range names(t.Tools) {
-				out = append(out, t.Name+"."+n)
+				if t.Name != "functions" { // the default, which only some models get spelled out
+					n = t.Name + "." + n
+				}
+				out = append(out, n)
 			}
 		case t.Name != "":
 			out = append(out, t.Name)

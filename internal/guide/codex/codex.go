@@ -16,7 +16,7 @@ import (
 
 // Ways to sign in.
 const (
-	MethodCurrent = "current"
+	MethodAccount = "account"
 	MethodKey     = "key"
 )
 
@@ -55,7 +55,7 @@ func (*Codex) URLExample() string { return "" }
 
 func (*Codex) AuthMethods() []guide.AuthMethod {
 	return []guide.AuthMethod{
-		{ID: MethodCurrent, Description: "The account codex is signed in to now, such as a ChatGPT subscription"},
+		{ID: MethodAccount, Description: "The account codex is signed in to now, such as a ChatGPT subscription"},
 		{ID: MethodKey, Description: "A key of the OpenAI API, paid for by use", Terminal: true},
 	}
 }
@@ -176,7 +176,7 @@ func (c *Codex) Status(ctx context.Context, a guide.Access) guide.Status {
 // Login implements guide.Provider.
 func (c *Codex) Login(ctx context.Context, a guide.Access, lio guide.LoginIO) (string, error) {
 	switch a.Method {
-	case MethodCurrent:
+	case MethodAccount:
 		st := c.Status(ctx, guide.Access{Method: a.Method})
 		if st.Problem == guide.ProblemSignedOut {
 			return "", errors.New(st.Detail + "; run `codex login` first")
