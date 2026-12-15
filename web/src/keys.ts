@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "help";
+export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "help";
 
 export interface Command {
   id: CommandId;
@@ -16,6 +16,7 @@ export const COMMANDS: Command[] = [
   { id: "back", label: "Back, one level up", group: "Navigate", keys: ["Alt+ArrowLeft"] },
   { id: "forward", label: "Forward again", group: "Navigate", keys: ["Alt+ArrowRight"] },
   { id: "files", label: "Go to file", group: "Navigate", keys: ["Mod+P"] },
+  { id: "routes", label: "Find a route", group: "Navigate", keys: ["F"] },
   { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },
   { id: "previous", label: "Previous change", group: "Review", keys: ["P", "Shift+F7"] },
   { id: "comment", label: "Comment on the line", group: "Review", keys: ["C"] },

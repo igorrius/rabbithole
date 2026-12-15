@@ -72,12 +72,13 @@ export function App() {
   const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const routeSearch = useRef<HTMLInputElement>(null);
   const [filesMode, setFilesMode] = useState<"changed" | "all">("changed");
   const [allFiles, setAllFiles] = useState<string[] | null>(null);
-  const wantAll = quickOpen || filesMode === "all";
   useEffect(() => {
-    if (wantAll && !allFiles) api.files().then(setAllFiles).catch(() => setAllFiles([])); // the changed ones are still there
-  }, [wantAll, allFiles]);
+    // At once, so that Ctrl+P and Enter in one go find any file.
+    api.files().then(setAllFiles).catch(() => setAllFiles([])); // the changed ones are still there
+  }, []);
   const [help, setHelp] = useState(false);
   const [modules, setModules] = useState<{ at?: string } | null>(null);
   const [drafts, setDrafts] = useState(0);
@@ -536,6 +537,10 @@ export function App() {
   const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
   const run = (id: CommandId) => {
     if (id === "files") setQuickOpen(true);
+    else if (id === "routes") {
+      routeSearch.current?.focus();
+      routeSearch.current?.select();
+    }
     else if (id === "help") setHelp(true);
     else if (id === "back") back();
     else if (id === "forward") forward();
@@ -615,6 +620,7 @@ export function App() {
             hints={hints}
             onModules={(at) => setModules({ at })}
             drafts={drafts}
+            search={routeSearch}
             onFind={
               usable
                 ? () => {

@@ -1,0 +1,110 @@
+import type { Page } from "@playwright/test";
+import { expect, test, type App } from "./app";
+import { expectTidy } from "./tidy";
+
+const CHECKOUT = "internal/application/checkout/checkout.go";
+const LONG = "Why does a negative quantity end as zero here? The caller cannot tell it from an empty order, so the customer sees a free delivery.";
+
+const SIZES = [
+  { width: 1600, height: 950 },
+  { width: 1280, height: 720 },
+  { width: 1000, height: 700 },
+];
+
+/** Comments, conversations and a proposed module, so that no panel is empty. */
+async function fill(app: App, page: Page): Promise<void> {
+  const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };
+  const have = (await (await app.api("GET", "/api/comments")).json()) as unknown[];
+  if (have.length === 0) {
+    for (const [i, kind] of ["blocker", "question", "remark", "note"].entries())
+      await app.api("POST", "/api/comments", { path: i === 3 ? "README.md" : CHECKOUT, side: "new", line: i === 3 ? 3 : 10 + i, hunkId: "h", kind, body: i % 2 ? "Is this used?" : LONG });
+    const thread = { v: 1, kind: "question", title: "What does it do?", head, symbol: "example.com/shop/internal/application/checkout.ValidateAndCalculateTotals", path: CHECKOUT, line: 11, updatedAt: 1 };
+    const messages = [{ role: "user", text: "What does it do?" }, { role: "guide", text: `It **checks** the order.\n\n- \`ValidateAndCalculateTotals\` compares the quantity with \`Limit\`\n- see [the test](internal/application/checkout/checkout_test.go:8)\n\n\`\`\`go\nif quantity > Limit { return 0 } // a line of code that is longer than the panel\n\`\`\`` }];
+    await app.api("PUT", "/api/threads/open", { ...thread, id: "open", read: false, closed: false, messages, fragment: { text: "ValidateAndCalculateTotals(r.Context(), 2)" } });
+    await app.api("PUT", "/api/threads/read", { ...thread, id: "read", read: true, closed: true, messages, fragment: { text: "quantity * price(ctx)" } });
+  }
+  const places = [{ label: "consume orders.created", site: { path: "internal/interface/kafka/consumergroup/runner.go", line: 16, col: 9 } }];
+  await page.route("**/api/drafts", (r) => r.fulfill({ json: [{ id: "d_1", module: "", code: "export const info = {};", by: "Claude", found: { info: { name: "Kafka through consumergroup", tag: "kafka", description: "Topics passed to consumergroup.Runner, and the code that handles their messages." }, places, total: 1, unseen: [] } }] }));
+}
+
+for (const size of SIZES) {
+  test.describe(`${size.width} wide`, () => {
+    test.use({ viewport: size });
+
+    test.beforeEach(async ({ app, page }) => fill(app, page));
+
+    const look = async (page: Page, panel: string, what: string) => {
+      await expectTidy(page, panel, what);
+      await page.screenshot({ path: `e2e/out/${size.width}-${what.replace(/\W+/g, "-")}.png` });
+    };
+
+    test("sidebar", async ({ review: page }) => {
+      await look(page, ".ide-header", "header");
+      for (const show of await page.locator(".route-banner").getByRole("button", { name: "Show", exact: true }).all()) await show.click();
+      await look(page, ".ide-left", "routes");
+      await page.locator(".route-search").fill("customers");
+      await look(page, ".ide-left", "a search");
+      await page.locator(".route-search").fill("");
+      for (const part of ["Tests", "Deleted"]) await page.locator(".route-tree .tree-dir", { hasText: part }).click();
+      await page.locator(".route-tree").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await look(page, ".ide-left", "tests and deleted");
+      await page.getByRole("tab", { name: "All files" }).click();
+      await page.locator(".unchanged").first().waitFor();
+      await look(page, ".ide-left", "all files");
+      await page.getByRole("tab", { name: /^Changed/ }).click();
+    });
+
+    test("code with notes, a picked piece and a comment", async ({ review: page }) => {
+      await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+      await page.locator(".ctx-callers").first().waitFor();
+      await look(page, ".ide-center", "code");
+      for (const t of await page.locator(".ctx-toggle").all()) if (await t.isVisible()) await t.click();
+      await look(page, ".ide-center", "opened blocks");
+      await page.locator(".route-row .caret", { hasText: "▸" }).first().click();
+      await page.locator(".route-row:not(.entry)").first().click();
+      await look(page, ".breadcrumb", "path of a route");
+    });
+
+    test("comments and report", async ({ review: page }) => {
+      await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+      await look(page, ".ide-bottom", "comments");
+      await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+      await page.locator(".report-item").first().waitFor();
+      await look(page, ".ide-bottom", "report");
+      await page.locator(".bottom-tabs .tab", { hasText: "Flow" }).click();
+      await page.waitForTimeout(300);
+      await look(page, ".ide-bottom", "flow");
+    });
+
+    test("guide and settings", async ({ review: page }) => {
+      await page.locator(".archive .guide-toggle").click();
+      await look(page, ".ide-right", "guide");
+      await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+      await page.locator(".settings label").first().waitFor();
+      await look(page, ".ide-right", "settings");
+    });
+
+    test("windows over the review", async ({ review: page }) => {
+      await page.keyboard.press("F1");
+      await look(page, ".key-help", "keys");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+p");
+      await page.keyboard.type("checkout");
+      await look(page, ".qo", "quick open");
+      await page.keyboard.press("Escape");
+      await page.locator(".routes-title button").click();
+      await page.locator(".modules-head").waitFor();
+      await page.waitForTimeout(300);
+      await look(page, ".qo-backdrop > *", "modules");
+      const row = page.locator(".module-row").first();
+      await row.click();
+      await look(page, ".qo-backdrop > *", "a module");
+    });
+  });
+}
+
+test("every row of the sidebar starts at the same column", async ({ review: page }) => {
+  // The arrows of folded parts and of routes are in one column, whatever is in between.
+  const left = (selector: string) => page.locator(selector).evaluateAll((all) => [...new Set(all.map((e) => Math.round(e.getBoundingClientRect().left)))]);
+  expect(await left(".route-tree .tree-dir > .caret")).toEqual(await left(".route-tree .route-row.entry > .caret"));
+});

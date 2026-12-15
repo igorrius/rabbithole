@@ -90,9 +90,26 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .route-tree:focus-visible .tree-row.active { outline: 1px solid var(--accent); outline-offset: -1px; }
 .mark-changed { color: var(--accent); }
 .mark-reviewed { color: var(--add-fg); font-size: 12px; }
-.route-banner { margin: 0 8px 6px; padding: 4px 8px; border-left: 3px solid var(--warn); background: var(--bg); color: var(--warn); cursor: pointer; }
+.route-banner { margin: 0 8px 8px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--bg); }
+.route-banner .banner-action { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
+.route-banner .banner-action:hover { text-decoration: underline; }
+.route-unseen { display: flex; flex-direction: column; width: 100%; margin-top: 6px; padding: 0; border: 0; background: none; font: 12px var(--mono); text-align: left; }
+.route-unseen > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-unseen:hover { color: var(--accent); }
+.routes-top { position: sticky; top: 0; z-index: 2; background: var(--bg2); }
+.route-search { display: block; width: calc(100% - 16px); margin: 0 8px 8px; padding: 4px 8px; font: 12px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; outline: none; }
+.route-search:focus { border-color: var(--accent); }
+/* Everything in the list is in two columns: the arrows at 6 px, the names at 22 px. */
+.route-part { padding-left: 6px; }
+/* Of a long path the end says most, so it loses its beginning; the name of the handler gives way first. */
+.fname.split { display: flex; gap: 8px; white-space: nowrap; }
+.route-method { flex: none; }
+.route-path { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.fname.split .route-symbol { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel-button { display: inline-flex; gap: 5px; align-items: center; flex: none; padding: 1px 7px; font: 12px/18px var(--sans); letter-spacing: 0; text-transform: none; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+.panel-button:hover { color: var(--accent); }
 .route-problem { margin-top: 4px; color: var(--fg); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.route-more { padding: 4px 12px; color: var(--fg2); font-style: italic; }
+.route-more { padding: 4px 8px 4px 22px; font-size: 12px; color: var(--fg2); font-style: italic; }
 .link { text-decoration: underline; }
 .fname.deleted { text-decoration: line-through; }
 
@@ -111,6 +128,7 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tree-row:hover { background: var(--bg3); }
 .tree-row.active { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
 /* See FullRow: clicks go to the real row below. */
+.row-full .route-path, .row-full .route-symbol { flex: none !important; }
 .tree-row.row-full { position: fixed; z-index: 10; width: max-content; pointer-events: none; background: var(--bg3); border-radius: 0 4px 4px 0; box-shadow: 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-row.row-full.active { box-shadow: inset 2px 0 var(--accent), 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-dir { color: var(--fg2); }
@@ -143,13 +161,13 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tab .close:hover { opacity: 1; }
 .breadcrumb { container: breadcrumb / inline-size; display: flex; gap: 10px; align-items: center; min-height: 26px; padding: 3px 10px; font-family: var(--mono); color: var(--fg2); border-bottom: 1px solid var(--border); font-size: 12px; }
 
-.crumbs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.crumbs { display: flex; align-items: center; flex: 0 1 auto; min-width: 60px; overflow: hidden; white-space: nowrap; }
 .crumbs.whole { flex-wrap: wrap; }
 /* Without enough room the levels above get shorter, the current one last. */
 .crumb { flex: 0 10 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .crumb-more { flex: none; padding: 0 6px; line-height: 16px; font-size: 12px; }
 .crumb:hover { color: var(--accent); }
-.crumb.current { flex-shrink: 1; min-width: 60px; color: var(--fg); cursor: default; font-weight: 600; }
+.crumb.current { flex-shrink: 1; min-width: 0; color: var(--fg); cursor: default; font-weight: 600; }
 .crumb-sep { flex: none; margin: 0 6px; opacity: 0.6; }
 /* Right-to-left only to put the ellipsis at the beginning. */
 .crumb-path { flex: 0 4 auto; min-width: 110px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
@@ -299,7 +317,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .ctx-toggle:hover, .ctx-fold:hover { color: var(--accent); }
 .ctx-code { margin: 2px 0 6px; padding: 6px 10px; max-height: 45vh; overflow: auto; color: var(--fg); background: var(--bg2); border-left: 2px solid var(--border); font: 12.5px/1.5 var(--mono); tab-size: 4; }
 
-.settings { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 16px; }
+.settings { display: flex; flex-direction: column; gap: 10px; padding: 8px 12px 16px; border-top: 1px solid var(--border); }
 .settings .panel-title { padding: 6px 0 0; }
 .settings label { display: flex; flex-direction: column; gap: 3px; color: var(--fg2); }
 .settings input:not([type="checkbox"]), .settings select { width: 100%; padding: 4px 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; }
@@ -314,7 +332,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .settings-typing { display: flex; gap: 4px; }
 
 .guide { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.guide-head { display: flex; justify-content: space-between; align-items: center; padding: 0 10px 0 4px; flex: none; }
+.guide-head { display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 0 12px 0 4px; flex: none; }
 .guide-body { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 8px; }
 .guide-body section { padding: 8px 0; border-top: 1px solid var(--border); }
 .guide-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; color: var(--fg2); }
@@ -402,7 +420,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .task-text { width: 100%; margin: 4px 0; padding: 5px 7px; resize: vertical; font: inherit; }
 .task-quote { margin-bottom: 8px; padding: 4px 8px; border-left: 2px solid var(--border); color: var(--fg2); white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 
-.routes-title { display: flex; justify-content: space-between; }
+.routes-title { display: flex; justify-content: space-between; align-items: center; }
 button.route-kind { cursor: pointer; background: none; }
 button.route-kind:hover { border-color: var(--accent); color: var(--accent); }
 .modules { display: flex; flex-direction: column; width: min(1080px, 94vw); height: min(680px, 80vh); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
@@ -447,7 +465,8 @@ button.danger { color: var(--del-fg); }
 .route-banner button { margin-top: 4px; }
 
 .flow { display: flex; flex-direction: column; height: 100%; }
-.flow-head { display: flex; gap: 12px; align-items: center; padding: 6px 10px 2px; font-family: var(--mono); }
+.flow-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px 2px; font-family: var(--mono); }
+.flow-head > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .flow-box { flex: 1; min-height: 0; overflow: auto; }
 .flow text { font: 12px var(--mono); fill: var(--fg); }
 .flow-node { cursor: pointer; }

@@ -34,6 +34,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - `make build` — builds web then Go binary into `bin/rabbithole`
 - `go test ./...` — Go tests (need `git` and `go` on PATH)
 - `cd web && npm test` — frontend unit tests (vitest)
+- `cd web && npm run e2e` — UI in the installed Chrome (Playwright, after `make build`): behavior, and layout rules measured in `web/e2e/tidy.ts`; screenshots of all panels land in `web/e2e/out`. A new panel or state belongs into `layout.e2e.ts`.
 
 ## Conventions
 - TDD: failing test first, then code. Small commits, conventional commit messages.

@@ -16,6 +16,7 @@ import { asked, explained, moduleThread, question, splitThreads, type Thread } f
 import { madeWith } from "./answer";
 import { useAnswer } from "./useAnswer";
 import { useThreads } from "./useThreads";
+import { Gear } from "../nav/Gear";
 
 export interface GuideCommands {
   explain: () => void;
@@ -136,7 +137,9 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
       <div className="guide">
         <div className="guide-head">
           <span className="panel-title">Guide settings</span>
-          <button onClick={() => setSettings(false)}>Done</button>
+          <button className="panel-button" onClick={() => setSettings(false)}>
+            Done
+          </button>
         </div>
         <SettingsPanel api={api} onSaved={() => void start()} />
       </div>
@@ -167,8 +170,8 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
     <div className="guide">
       <div className="guide-head">
         <span className="panel-title">Guide</span>
-        <button onClick={openSettings} title="Model and languages">
-          Settings
+        <button className="panel-button" onClick={openSettings} title="Model and languages of the guide">
+          <Gear /> Settings
         </button>
       </div>
       <div className="guide-body" ref={body}>

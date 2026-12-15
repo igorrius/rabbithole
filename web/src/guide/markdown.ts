@@ -23,17 +23,22 @@ function places(text: string, kind: "text" | "bold" | "code"): Inline[] {
 export function inline(text: string): Inline[] {
   const out: Inline[] = [];
   let at = 0;
-  for (const m of text.matchAll(/`([^`]+)`|\*\*(.+?)\*\*/g)) {
+  for (const m of text.matchAll(/(?<!\w)\[([^\]\n]+)\]\(([^()\s]+)\)|`([^`]+)`|\*\*(.+?)\*\*/g)) {
     if (m.index > at) out.push(...places(text.slice(at, m.index), "text"));
-    if (m[1] !== undefined) {
-      const inside = places(m[1], "code");
+    if (m[2] !== undefined) {
+      const label = m[1].replace(/`|\*\*/g, "");
+      const [to, ...more] = places(m[2], "text");
+      // Only places in the code can be opened; any other address is shown, not followed.
+      out.push(to.kind === "link" && more.length === 0 ? { ...to, text: label } : { kind: "text", text: `${label} (${m[2]})` });
+    } else if (m[3] !== undefined) {
+      const inside = places(m[3], "code");
       // Code that only mentions a path stays code.
-      out.push(...(inside.length === 1 ? inside : [{ kind: "code" as const, text: m[1] }]));
+      out.push(...(inside.length === 1 ? inside : [{ kind: "code" as const, text: m[3] }]));
     } else {
       // Every odd piece was between backticks.
-      const pieces = m[2].split("`");
+      const pieces = m[4].split("`");
       const paired = pieces.length % 2 === 1;
-      if (!paired) out.push(...places(m[2].replaceAll("`", ""), "bold"));
+      if (!paired) out.push(...places(m[4].replaceAll("`", ""), "bold"));
       else pieces.forEach((p, i) => p && out.push(...(i % 2 ? inline("`" + p + "`") : places(p, "bold"))));
     }
     at = m.index + m[0].length;

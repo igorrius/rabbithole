@@ -67,6 +67,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
 | `Ctrl/Cmd+P` | Go to file |
+| `F` | Find a route by method, path, topic or a function on the way |
 | `N` / `P` or `F7` / `Shift+F7` | Next / previous change |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
