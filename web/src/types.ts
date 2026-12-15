@@ -210,6 +210,8 @@ export interface RouteNode {
   hunkIds?: string[];
   site: Location;
   via?: EdgeKind;
+  /** Conditions of the call, such as "if err != nil". */
+  when?: string;
   repeat?: boolean;
   children?: RouteNode[];
 }

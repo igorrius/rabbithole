@@ -10,7 +10,7 @@ export interface Place {
   future: Frame[];
   /** Keys of opened context blocks. */
   blocks: string[];
-  bottom: "comments" | "report";
+  bottom: "comments" | "report" | "flow";
   /** IDs of hints the reviewer has dealt with. */
   dismissed?: string[];
   /** The overview of the guide is collapsed. */
