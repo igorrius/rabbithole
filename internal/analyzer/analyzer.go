@@ -156,6 +156,8 @@ type Analyzer interface {
 	Load(ctx context.Context, src Source, progress func(Progress)) (Status, error)
 	ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]ChangedSymbol, error)
 	Symbol(id SymbolID) (Symbol, bool)
+	// At returns the innermost declaration or handler around a line.
+	At(path string, line int) (Symbol, bool)
 	// Find returns up to limit declarations whose name contains the query, ignoring
 	// case; the closest matches and production code come first.
 	Find(query string, limit int) []Symbol

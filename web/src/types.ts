@@ -196,3 +196,31 @@ export interface ProviderInfo {
   models: { id: string; name: string }[];
   status: { version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
 }
+
+// The AI guide (internal/guidance, internal/server/guide.go).
+
+export interface GuideMessage {
+  role: "user" | "guide";
+  text: string;
+}
+
+export interface GuideQuestion {
+  kind: "overview" | "explain" | "chat";
+  symbol?: string;
+  /** How the reviewer got here, from the entry point. */
+  trail?: string[];
+  path?: string;
+  line?: number;
+  messages?: GuideMessage[];
+  /** Ignore the cached answer. */
+  again?: boolean;
+  /** Only an earlier answer, without spending anything. */
+  cachedOnly?: boolean;
+}
+
+export interface GuideEvent {
+  kind: "text" | "tool" | "done" | "none" | "error";
+  text?: string;
+  tool?: string;
+  problem?: string;
+}

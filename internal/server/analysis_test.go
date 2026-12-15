@@ -88,6 +88,9 @@ func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, boo
 	}
 	return symA, path == "a.go" && line == 3 && col == 6
 }
+func (stubAnalyzer) At(path string, line int) (analyzer.Symbol, bool) {
+	return symA, path == "a.go" && line == 3
+}
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
@@ -286,6 +289,13 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	f.get(t, "/api/definition?path=alias.go&line=1&col=1", &aliased)
 	if plain.Alias != nil || aliased.ID != "m.T" || aliased.Alias == nil || aliased.Alias.ID != "m.A" {
 		t.Errorf("alias: plain %+v, aliased %+v", plain, aliased)
+	}
+	var at *analyzer.Symbol
+	if f.get(t, "/api/at?path=a.go&line=3", &at); at == nil || at.ID != "m.A" {
+		t.Errorf("at = %+v", at)
+	}
+	if code := f.get(t, "/api/at?path=a.go&line=1", &at); code != 200 || at != nil {
+		t.Errorf("nothing there: %d %+v", code, at)
 	}
 	var r referencesResp
 	f.get(t, "/api/references?symbol=m.A", &r)

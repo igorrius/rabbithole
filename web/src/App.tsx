@@ -22,7 +22,7 @@ import { CommentsPanel } from "./comments/CommentsPanel";
 import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
 import { KeyHelp } from "./KeyHelp";
-import { SettingsPanel } from "./settings/SettingsPanel";
+import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
 import { keysOf, type CommandId } from "./keys";
 
@@ -112,6 +112,31 @@ export function App() {
     },
     [ensure],
   );
+
+  // The guide follows the cursor once it rests.
+  const guideCommands = useRef<GuideCommands | null>(null);
+  const [spot, setSpot] = useState<{ path: string; line: number } | null>(null);
+  const [atCursor, setAtCursor] = useState<CodeSymbol | null>(null);
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const follow = useCallback(() => {
+    clearTimeout(resting.current);
+    resting.current = setTimeout(() => setSpot(active ? { path: active, line: cursor.current.line } : null), 250);
+  }, [active]);
+  useEffect(follow, [follow, stack]);
+  useEffect(() => {
+    if (!ready || !spot || spot.line < 1 || !spot.path.endsWith(".go")) {
+      setAtCursor(null);
+      return;
+    }
+    let late = false;
+    api.at(spot.path, spot.line).then(
+      (s) => late || setAtCursor((old) => (old?.id === s?.id ? old : s)),
+      () => late || setAtCursor(null),
+    );
+    return () => {
+      late = true;
+    };
+  }, [ready, spot]);
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
@@ -393,12 +418,20 @@ export function App() {
     else if (id === "help") setHelp(true);
     else if (id === "back") back();
     else if (id === "forward") forward();
+    else if (id === "explain" || id === "ask") guideCommands.current?.[id]();
     else if (id === "fileReviewed") activeFile?.hunks.length && markFile(activeFile);
     else if (id === "comment" || id === "reviewed") editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
   useGlobalKeys(run, back, quickOpen || help || usages !== null);
+
+  /** Opens a place the guide mentions. */
+  const openPlace = useCallback(
+    (path: string, line: number) => dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) }),
+    [dive],
+  );
+  const trail = useMemo(() => stack.map((f) => f.label), [stack]);
 
   const { fd, doc, empty } = files.view;
   const title = review ? `${review.headRef} → ${review.baseRef}` : "rabbithole";
@@ -512,12 +545,13 @@ export function App() {
                 onCursor={(line, col) => {
                   cursor.current = { line, col };
                   savePlace();
+                  follow();
                 }}
               />
             )}
           </>
         }
-        right={<SettingsPanel api={api} />}
+        right={<GuidePanel api={api} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">

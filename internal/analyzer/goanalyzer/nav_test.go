@@ -298,3 +298,13 @@ func TestFind(t *testing.T) {
 		t.Errorf("limit: %d", n)
 	}
 }
+
+func TestAt(t *testing.T) {
+	a, _ := load(t, navFixture)
+	if s, ok := a.At("a/a.go", 13); !ok || s.ID != "m/a.Run" {
+		t.Errorf("%+v, %v", s, ok)
+	}
+	if s, ok := a.At("a/a.go", 1); ok {
+		t.Errorf("found %+v", s)
+	}
+}

@@ -266,3 +266,12 @@ func (a *Analyzer) Find(query string, limit int) []analyzer.Symbol {
 	})
 	return out[:min(limit, len(out))]
 }
+
+// At returns the innermost declaration or handler around a line.
+func (a *Analyzer) At(path string, line int) (analyzer.Symbol, bool) {
+	list := a.ix.atLine(path, line)
+	if len(list) == 0 {
+		return analyzer.Symbol{}, false
+	}
+	return list[0].sym, true
+}

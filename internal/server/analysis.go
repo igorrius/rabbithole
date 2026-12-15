@@ -180,6 +180,7 @@ func (s *Server) analysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/context/{path...}", s.whenReady(s.handleContext))
 	mux.HandleFunc("GET /api/block", s.whenReady(s.handleBlock))
 	mux.HandleFunc("GET /api/definition", s.whenReady(s.handleDefinition))
+	mux.HandleFunc("GET /api/at", s.whenReady(s.handleAt))
 	mux.HandleFunc("GET /api/references", s.whenReady(s.handleReferences))
 }
 
@@ -325,6 +326,20 @@ func (s *Server) handleDefinition(w http.ResponseWriter, r *http.Request) {
 		resp.Alias = &real
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleAt returns the declaration around a line, or null.
+func (s *Server) handleAt(w http.ResponseWriter, r *http.Request) {
+	line, err := strconv.Atoi(r.URL.Query().Get("line"))
+	if err != nil {
+		http.Error(w, "line must be a number", http.StatusBadRequest)
+		return
+	}
+	if sym, ok := s.d.Analyzer.At(r.URL.Query().Get("path"), line); ok {
+		writeJSON(w, http.StatusOK, sym)
+		return
+	}
+	writeJSON(w, http.StatusOK, nil)
 }
 
 type reference struct {

@@ -30,7 +30,7 @@ export function KeyHelp({ onClose }: { onClose: () => void }) {
           onClose();
         }}
       >
-        {(["Navigate", "Review"] as const).map((group) => (
+        {(["Navigate", "Review", "Guide"] as const).map((group) => (
           <section key={group}>
             <div className="panel-title">{group}</div>
             {COMMANDS.filter((c) => c.group === group).map((c) => (

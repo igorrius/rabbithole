@@ -4,7 +4,7 @@ import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
 import { changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
 
 /** Provider, model and languages of this review, with an option to keep them for all. */
-export function SettingsPanel({ api }: { api: Api }) {
+export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void }) {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [draft, setDraft] = useState<ReviewSettings | null>(null);
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
@@ -37,7 +37,6 @@ export function SettingsPanel({ api }: { api: Api }) {
 
   if (!info || !draft) return (
       <div className="settings">
-        <div className="panel-title">AI guide</div>
         {error ? (
           <>
             <div className="comment-err">{error}</div>
@@ -65,6 +64,7 @@ export function SettingsPanel({ api }: { api: Api }) {
       accept(await api.setSettings(payload({ ...draft, provider: draft.provider || (provider?.id ?? "") }, info, makeDefault)));
       setMakeDefault(false);
       setSaved(true);
+      onSaved();
     } catch (e) {
       fail(e);
     } finally {
@@ -80,7 +80,6 @@ export function SettingsPanel({ api }: { api: Api }) {
         if (dirty && !busy) void save();
       }}
     >
-      <div className="panel-title">AI guide</div>
       <div className="settings-status" role="status">
         {!providers && !error && "Checking the provider…"}
         {provider && !advice && (
@@ -131,7 +130,6 @@ export function SettingsPanel({ api }: { api: Api }) {
         {saved && !dirty && <span className="settings-ok">✓ Saved</span>}
       </div>
       {error && <div className="comment-err">{error}</div>}
-      <div className="settings-note">The guide itself comes in the next version; it will use these settings.</div>
     </form>
   );
 }

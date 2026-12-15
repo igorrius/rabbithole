@@ -185,7 +185,7 @@ func (s *Service) run(ctx context.Context, q Question, set Settings, on func(gui
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
-	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q), Model: set.Model}
+	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.Model}
 	if s.d.Grant != nil {
 		tools, release := s.d.Grant()
 		defer release()
