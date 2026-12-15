@@ -55,7 +55,9 @@ func (stubAnalyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 	return analyzer.Symbol{}, false
 }
 func (stubAnalyzer) EntryPoints() []analyzer.Entry {
-	return []analyzer.Entry{{Symbol: "m.Caller0", Kind: "http", Label: "GET /"}}
+	return []analyzer.Entry{
+		{Symbol: "m.Caller0", Kind: "http", Tag: "http", Label: "GET /", Site: analyzer.Location{Path: "main.go", Line: 7}},
+	}
 }
 func (stubAnalyzer) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
 	if id != "m.A" {
@@ -408,5 +410,35 @@ func TestAnalysisIsKeptEvenWhenStopped(t *testing.T) {
 		}
 	default:
 		t.Error("stopped without keeping the result")
+	}
+}
+
+// alsoExported has a function nobody calls as an entry point too.
+type alsoExported struct{ stubAnalyzer }
+
+func (a alsoExported) EntryPoints() []analyzer.Entry {
+	return append(a.stubAnalyzer.EntryPoints(), analyzer.Entry{Symbol: "m.A", Kind: analyzer.EntryExported, Tag: "api", Label: "m.A", Site: analyzer.Location{Path: "a.go", Line: 3}})
+}
+
+func TestContextMarksEntryPoints(t *testing.T) {
+	f, _ := analyzing(t, alsoExported{})
+	f.waitState(t, "ready")
+	marks := func(path string) string {
+		var c contextResp
+		f.get(t, "/api/context/"+path, &c)
+		var out []string
+		for _, e := range c.Entries {
+			out = append(out, fmt.Sprintf("%s %s:%d %s", e.Label, e.At, e.Line, e.Symbol.ID))
+		}
+		return strings.Join(out, "; ")
+	}
+	if got := marks("main.go"); got != "GET / site:7 m.Caller0" {
+		t.Errorf("where it is registered: %q", got)
+	}
+	if got := marks("a/b/c.go"); got != "GET / handler:1 m.Caller0" {
+		t.Errorf("what it runs: %q", got)
+	}
+	if got := marks("a.go"); got != "" { // exported functions are not registered anywhere
+		t.Errorf("a plain function: %q", got)
 	}
 }

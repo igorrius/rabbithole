@@ -1,0 +1,63 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { makeRepo } from "./repo";
+
+export interface App {
+  url: string;
+  /** Calls the API the way the page does. */
+  api: (method: string, path: string, body?: unknown) => Promise<Response>;
+}
+
+async function start(dir: string): Promise<{ app: App; stop: () => void }> {
+  const bin = resolve("../bin/rabbithole");
+  if (!existsSync(bin)) throw new Error("bin/rabbithole is missing: run make build first");
+  const repo = join(dir, "repo");
+  makeRepo(repo);
+  const p = spawn(bin, ["--no-open", "--no-fetch", "--repo", repo, "main..feature/checkout-limits"], { env: { ...process.env, RABBITHOLE_HOME: join(dir, "home"), XDG_CACHE_HOME: join(dir, "cache") } });
+  let log = "";
+  p.stderr.on("data", (d) => (log += d));
+  const url = await new Promise<string>((ok, fail) => {
+    p.stdout.on("data", (d) => {
+      const m = /http:\/\/\S+/.exec(String(d));
+      if (m) ok(m[0]);
+    });
+    p.on("exit", () => fail(new Error(`rabbithole stopped: ${log}`)));
+  });
+  const { origin, searchParams } = new URL(url);
+  const headers = { "X-Rabbithole-Token": searchParams.get("t") ?? "", "Content-Type": "application/json" };
+  const api: App["api"] = (method, path, body) => fetch(origin + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  for (let i = 0; ; i++) {
+    const { state } = (await (await api("GET", "/api/analysis")).json()) as { state: string };
+    if (state === "ready") break;
+    if (state === "failed" || i > 300) throw new Error(`no analysis: ${state}\n${log}`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return { app: { url, api }, stop: () => p.kill() };
+}
+
+/** One running review for all tests of a file. */
+export const test = base.extend<{ review: Page }, { app: App }>({
+  app: [
+    async ({}, use) => {
+      const dir = mkdtempSync(join(tmpdir(), "rabbithole-e2e-"));
+      const { app, stop } = await start(dir);
+      await use(app);
+      stop();
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    },
+    { scope: "worker", timeout: 120_000 },
+  ],
+  review: async ({ page, app }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(app.url);
+    await page.locator(".route-row").first().waitFor();
+    await use(page);
+    expect(errors, "errors on the page").toEqual([]);
+  },
+});
+
+export { expect };

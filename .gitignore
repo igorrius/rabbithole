@@ -1,5 +1,6 @@
 bin/
 web/node_modules/
+web/e2e/out/
 web/dist/*
 !web/dist/.gitkeep
 .superpowers/

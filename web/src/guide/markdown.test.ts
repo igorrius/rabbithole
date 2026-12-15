@@ -10,6 +10,11 @@ describe("inline", () => {
     expect(show("in internal/guide/claude/run.go too")).toBe("in [internal/guide/claude/run.go:0] too");
     expect(show("**internal/a.go:5** first")).toBe("[internal/a.go:5] first");
   });
+  it("reads Markdown links: places by their name, anything else as text", () => {
+    expect(inline("see [the test](a/b_test.go:8) now")).toEqual([{ kind: "text", text: "see " }, { kind: "link", text: "the test", path: "a/b_test.go", line: 8 }, { kind: "text", text: " now" }]);
+    expect(show("[`Limit`](a/b.go:3)")).toBe("[a/b.go:3]");
+    expect(show("[docs](https://example.com/x.html) and a[i](b)")).toBe("docs (https://example.com/x.html) and a[i](b)");
+  });
   it("leaves other things alone", () => {
     for (const s of ["127.0.0.1:8080", "example.com:443", "at 10:30", "v1.2.3", "svc.Create", "a/b", "https://example.com/x.html"]) expect(show(s)).toBe(s);
   });

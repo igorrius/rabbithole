@@ -1,0 +1,95 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./app";
+
+const CHECKOUT = "internal/application/checkout/checkout.go";
+
+const open = async (page: Page, path: string) => {
+  await page.locator(`.tree-file[title="${path}"]`).click();
+  await page.locator(".ctx-callers").first().waitFor();
+};
+
+/** The middle of a word in the code. */
+const word = (page: Page, line: string, text: string) => page.locator(".cm-line", { hasText: line }).first().locator("span", { hasText: new RegExp(`^${text}$`) }).first();
+
+test("routes are found by path and by a function on the way", async ({ review: page }) => {
+  await page.keyboard.press("s");
+  await page.keyboard.type("refunds post");
+  await expect(page.locator(".route-row.entry")).toHaveCount(1);
+  await expect(page.locator(".route-row.entry .route-path")).toContainText("/refunds/{id}/actions");
+  await expect(page.locator(".route-part")).toHaveCount(0);
+  await page.locator(".route-search").fill("validateand customers");
+  await expect(page.locator(".route-row", { hasText: "checkout.ValidateAndCalculateTotals" }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".route-search")).toHaveValue("");
+  await expect(page.locator(".route-row.entry")).toHaveCount(9);
+});
+
+test("a path of the dive has every place once", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const used = page.locator(".ctx-callers a", { hasText: "checkout.ValidateAndCalculateTotals" }).first();
+  for (let i = 0; i < 4; i++) {
+    await used.click();
+    await page.waitForTimeout(100);
+  }
+  await expect(page.locator(".crumb")).toHaveText(["checkout.go", "checkout.ValidateAndCalculateTotals"]);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.locator(".crumb")).toHaveText(["checkout.go"]);
+});
+
+test("one click moves the highlight, a click beside the code removes it", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const marked = page.locator(".cm-picked");
+  await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
+  await expect(marked.first()).toContainText("ValidateAndCalculateTotals");
+  const other = page.locator(".cm-line", { hasText: "const Limit = 20" }).first();
+  const box = (await other.boundingBox())!;
+  await page.mouse.click(box.x + 60, box.y + 8);
+  await expect(marked.first()).toContainText("Limit");
+  await page.mouse.click(box.x + 400, box.y + 8);
+  await expect(marked).toHaveCount(0);
+});
+
+test("the list of usages is filtered by typing and closed with one Esc", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
+  await page.keyboard.press("u");
+  const rows = page.locator(".usages .qo-row");
+  await expect(rows).toHaveCount(9);
+  await page.keyboard.type("_test");
+  await expect(rows).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".usages")).toHaveCount(0);
+});
+
+test("any file of the project can be opened", async ({ review: page }) => {
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("runner");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".crumb-path")).toContainText("consumergroup/runner.go");
+  await page.getByRole("tab", { name: "All files" }).click();
+  await expect(page.locator(".unchanged.active")).toBeVisible();
+  await page.getByRole("tab", { name: /^Changed/ }).click();
+});
+
+test("routes are marked in the code", async ({ review: page }) => {
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("main.go");
+  await page.keyboard.press("Enter");
+  const marks = page.locator(".cm-route-mark");
+  await expect(marks.nth(4)).toBeVisible(); // the editor draws only the lines in view
+  await expect(marks.first()).toHaveText("httproute"); // the line has the path itself
+  await marks.nth(1).click();
+  await expect(page.locator(".route-row.active .route-path")).toContainText("/payments/{id}/actions");
+  await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();
+  await expect(marks.first()).toContainText("POST /api/v1/organizations/{organization}/");
+});
+
+test("F12 never reaches the browser", async ({ review: page }) => {
+  await page.evaluate(() => {
+    const w = window as unknown as { left: string[] };
+    w.left = [];
+    window.addEventListener("keydown", (e) => queueMicrotask(() => e.defaultPrevented || w.left.push(e.key)), true);
+  });
+  for (const key of ["F12", "F7", "Control+b", "Alt+ArrowLeft"]) await page.keyboard.press(key);
+  expect(await page.evaluate(() => (window as unknown as { left: string[] }).left.filter((k) => !["Control", "Alt"].includes(k)))).toEqual([]);
+});

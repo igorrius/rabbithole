@@ -194,8 +194,20 @@ export interface SymbolContext {
   similar: { symbol: CodeSymbol; score: number }[];
 }
 
+/** A line where an entry point is registered, or the function it runs. */
+export interface EntryMark {
+  kind: string;
+  tag: string;
+  label: string;
+  line: number;
+  at: "site" | "handler";
+  symbol: CodeSymbol;
+  site?: Location;
+}
+
 export interface FileContext {
   symbols: SymbolContext[];
+  entries?: EntryMark[];
 }
 
 export interface Analysis {

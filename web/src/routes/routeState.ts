@@ -1,4 +1,5 @@
 import type { Frame } from "../nav/nav";
+import { hasWord, wordsOf } from "../nav/filterRows";
 import { symbolFrame, symbolLabel } from "../nav/symbols";
 import type { Analysis, Route, RouteNode, RouteTree } from "../types";
 
@@ -93,4 +94,44 @@ export function panelMessage(a: Analysis, t: RouteTree | null, hasGoFiles: boole
 export function unseenText(unseen: Analysis["unseen"]): string {
   const tags = [...new Set(unseen.map((u) => u.tag))].join(", ");
   return `${tags}: ${unseen.length} ${unseen.length === 1 ? "place" : "places"} where the handler is not visible`;
+}
+
+export interface Matches {
+  /** Keys of the routes that match. */
+  roots: Set<string>;
+  /** Keys to open so that functions that matched inside are visible. */
+  open: Set<string>;
+}
+
+/** Routes with every word of the query in the label, the tag or a function on the way; null without a query. */
+export function matchRoutes(routes: Route[], prefix: string, query: string): Matches | null {
+  const words = wordsOf(query);
+  if (words.length === 0) return null;
+  const out: Matches = { roots: new Set(), open: new Set() };
+  routes.forEach((r, i) => {
+    const root = `${prefix}${i}`;
+    const label = `${r.entry.label} ${r.entry.tag} ${symbolLabel(r.root.symbol)}`.toLowerCase();
+    const inside = words.filter((w) => !hasWord(label, w));
+    const missing = new Set(inside);
+    const open = new Set<string>();
+    const walk = (n: RouteNode, key: string, above: string[]) =>
+      n.children?.forEach((c, j) => {
+        const name = symbolLabel(c.symbol).toLowerCase();
+        const found = inside.filter((w) => hasWord(name, w));
+        found.forEach((w) => missing.delete(w));
+        if (found.length) [...above, key].forEach((k) => open.add(k));
+        walk(c, `${key}.${j}`, [...above, key]);
+      });
+    if (inside.length) walk(r.root, root, []);
+    if (missing.size) return;
+    out.roots.add(root);
+    open.forEach((k) => out.open.add(k));
+  });
+  return out;
+}
+
+/** "POST /orders/{id}" as method and path: of a long path the end says most. Other labels are not split. */
+export function splitLabel(label: string): [string, string] | null {
+  const m = /^(?:([A-Z]+) )?(\/\S*)$/.exec(label);
+  return m ? [m[1] ?? "", m[2]] : null;
 }

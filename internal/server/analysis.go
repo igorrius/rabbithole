@@ -254,10 +254,48 @@ const minAlike = 0.45
 
 type contextResp struct {
 	Symbols []symbolContext `json:"symbols"`
+	Entries []entryMark     `json:"entries"`
+}
+
+// entryMark is a line of a file where an entry point is registered, or the function it runs.
+type entryMark struct {
+	Kind   analyzer.EntryKind `json:"kind"`
+	Tag    string             `json:"tag"`
+	Label  string             `json:"label"`
+	Line   int                `json:"line"`
+	At     string             `json:"at"` // "site" | "handler"
+	Symbol analyzer.Symbol    `json:"symbol"`
+	Site   analyzer.Location  `json:"site"`
+}
+
+// entryMarks lists what modules have found in a file. Main functions, tests and
+// exported functions are not registered anywhere, and one sees what they are.
+func (s *Server) entryMarks(path string) []entryMark {
+	out := []entryMark{}
+	for _, e := range s.d.Analyzer.EntryPoints() {
+		switch e.Kind {
+		case analyzer.EntryMain, analyzer.EntryTest, analyzer.EntryExported, analyzer.EntryUnreached:
+			continue
+		}
+		sym, ok := s.d.Analyzer.Symbol(e.Symbol)
+		if !ok {
+			continue
+		}
+		m := entryMark{Kind: e.Kind, Tag: e.Tag, Label: e.Label, Symbol: sym, Site: e.Site}
+		if e.Site.Path == path {
+			m.Line, m.At = e.Site.Line, "site"
+			out = append(out, m)
+		}
+		if sym.Loc.Path == path && (e.Site.Path != path || e.Site.Line != sym.Loc.Line) { // a literal is both in one line
+			m.Line, m.At = sym.Loc.Line, "handler"
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
-	resp := contextResp{Symbols: []symbolContext{}}
+	resp := contextResp{Symbols: []symbolContext{}, Entries: s.entryMarks(r.PathValue("path"))}
 	for _, c := range s.an.byFile[r.PathValue("path")] {
 		callers := s.link(s.d.Analyzer.Callers(c.ID), func(e analyzer.Edge) analyzer.SymbolID { return e.From })
 		sort.SliceStable(callers, func(i, j int) bool { return !callers[i].Symbol.Test && callers[j].Symbol.Test })

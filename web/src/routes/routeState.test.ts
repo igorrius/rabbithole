@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis, Route, RouteNode, RouteTree } from "../types";
-import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, unseenText } from "./routeState";
+import { matchRoutes, splitLabel, firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, unseenText } from "./routeState";
 
 /** node("a", {change}, child, child…); lines: the symbol is at 10, its call site in the parent at 20. */
 const node = (name: string, opts: Partial<RouteNode> = {}, ...children: RouteNode[]): RouteNode => ({
@@ -97,5 +97,32 @@ describe("panelMessage", () => {
     expect(panelMessage(a("ready"), full, true)).toBeNull();
     expect(panelMessage(a("ready"), tree([], full.routes), true)).toBeNull();
     expect(panelMessage(a("ready"), { ...tree([]), deleted: [{} as never] }, true)).toBeNull();
+  });
+});
+
+describe("matchRoutes", () => {
+  const t = tree([route("POST /orders", node("handlers.Create", {}, node("svc.Check", {}, node("db.Save", mod)))), route("GET /users", node("handlers.List", mod)), route("consume orders.paid", node("kafka.Paid", mod))]);
+  const keys = (q: string) => [...matchRoutes(t.routes, "r", q)!.roots];
+  it("is off without a query", () => {
+    expect(matchRoutes(t.routes, "r", " ")).toBeNull();
+  });
+  it("finds by method, path, topic and function, all words in any order", () => {
+    expect(keys("orders")).toEqual(["r0", "r2"]);
+    expect(keys("orders post")).toEqual(["r0"]);
+    expect(keys("list")).toEqual(["r1"]);
+    expect(keys("zzz")).toEqual([]);
+  });
+  it("opens the way to a function that matched inside", () => {
+    expect([...matchRoutes(t.routes, "r", "save")!.open]).toEqual(["r0", "r0.0"]);
+    expect([...matchRoutes(t.routes, "r", "orders")!.open]).toEqual([]);
+  });
+});
+
+describe("splitLabel", () => {
+  it("parts the method from the path, whose end matters most", () => {
+    expect(splitLabel("POST /api/{id}")).toEqual(["POST", "/api/{id}"]);
+    expect(splitLabel("/orders.Orders/Create")).toEqual(["", "/orders.Orders/Create"]);
+    expect(splitLabel("consume orders.paid")).toBeNull();
+    expect(splitLabel("main cmd")).toBeNull();
   });
 });
