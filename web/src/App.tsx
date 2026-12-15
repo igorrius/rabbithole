@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { CodeSymbol, Comment, Review, RouteTree as Tree, Usages } from "./types";
+import type { CodeSymbol, Comment, FileContext, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
@@ -12,6 +13,7 @@ import { RouteTree } from "./routes/RouteTree";
 import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
 import { useEditorComments, type CommentHandlers } from "./comments/editorComments";
+import { useEditorContext, type ContextHandlers } from "./context/editorContext";
 import { CommentsPanel } from "./comments/CommentsPanel";
 import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
@@ -34,6 +36,7 @@ export function App() {
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
+  const [contexts, setContexts] = useState<Record<string, FileContext>>({});
   const cursor = useRef(0);
 
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
@@ -54,6 +57,18 @@ export function App() {
   useEffect(() => {
     if (ready) api.routes().then(setTree).catch(fail);
   }, [ready, fail]);
+
+  // Changed declarations are shown whole, with links to what surrounds them.
+  useEffect(() => {
+    if (!ready || !active || !active.endsWith(".go") || contexts[active]) return;
+    api
+      .context(active)
+      .then((c) => {
+        setContexts((x) => ({ ...x, [active]: c }));
+        ensure(active, { ranges: c.symbols.map((s) => ({ from: s.symbol.loc.startLine ?? s.symbol.loc.line, to: s.symbol.loc.endLine ?? s.symbol.loc.line })) });
+      })
+      .catch(fail);
+  }, [ready, active, contexts, ensure, fail]);
 
   useEffect(() => {
     if (!notice) return;
@@ -210,7 +225,26 @@ export function App() {
   const fileComments = useMemo(() => comments.filter((c) => c.path === active), [comments, active]);
   const editor = useEditorComments(fileComments, handlers);
 
-  const extensions = useMemo(() => [editor.extensions], [editor.extensions]);
+  const commented = useMemo(() => new Set(fileComments.filter((c) => c.side === "new").map((c) => c.line)), [fileComments]);
+  const contextHandlers = useMemo<ContextHandlers>(
+    () => ({
+      loadBlock: (id) => api.block(id).then((b) => b.text),
+      dive,
+      showUsages: (s) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }),
+    }),
+    [dive, showUsages],
+  );
+  const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
+  const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
+  const { onView: onCommentsView } = editor;
+  const { onView: onContextView } = around;
+  const onView = useCallback(
+    (v: EditorView | null) => {
+      onCommentsView(v);
+      onContextView(v);
+    },
+    [onCommentsView, onContextView],
+  );
 
   const keys = useMemo(() => ({ quickOpen: () => setQuickOpen(true), back: () => (usages ? setUsages(null) : back()) }), [usages, back]);
   useGlobalKeys(keys);
@@ -305,7 +339,7 @@ export function App() {
                 doc={doc}
                 reviewed={reviewed}
                 extensions={extensions}
-                onView={editor.onView}
+                onView={onView}
                 reveal={reveal}
                 onDefinition={onDefinition}
                 onUsages={onUsages}

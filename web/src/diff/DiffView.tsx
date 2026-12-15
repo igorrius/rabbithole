@@ -38,6 +38,9 @@ function numberGutter(getDoc: () => DiffDoc, side: "old" | "new"): Extension {
 /** Dispatched to make decorations re-read external state (reviewed marks, comments). */
 export const refresh = StateEffect.define<null>();
 
+/** Asks folds to show the given new-side line. */
+export const openLine = StateEffect.define<number>();
+
 function lineClasses(getDoc: () => DiffDoc, reviewed: () => Record<string, boolean>): Extension {
   const build = (view: EditorView): DecorationSet => {
     const b = new RangeSetBuilder<Decoration>();
@@ -224,7 +227,7 @@ export function DiffView(props: DiffViewProps) {
     if (idx < 0) return;
     pending.current = null;
     const line = view.state.doc.line(idx + 1);
-    view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
+    view.dispatch({ selection: { anchor: line.from }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
     view.focus();
   }, [doc, reveal]);
 

@@ -347,9 +347,9 @@ Behaviour:
 - Under a changed line that calls in-repo code: `┊ ▸ repo.Save (12 lines)`. Expanding loads the block in place, highlighted; `Enter`/click on its title dives into it.
 - Annotations arriving later must not move the line under the cursor or close an open comment box.
 
-- [ ] **Step 1: Failing tests** `annotations.test.ts`: callers go under the signature even when it is outside the hunks; blocks only for calls on added lines; same callee twice on one line → one block; function on deleted lines → none.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test && npm run build` → PASS.
-- [ ] **Step 5: Commit** `feat(web): grey context blocks and caller links`
+- [x] **Step 1: Failing tests** `annotations.test.ts`: callers go under the signature even when it is outside the hunks; blocks only for calls on added lines; same callee twice on one line → one block; function on deleted lines → none.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test && npm run build` → PASS.
+- [x] **Step 5: Commit** `feat(web): grey context blocks and caller links`
 
 ---
 

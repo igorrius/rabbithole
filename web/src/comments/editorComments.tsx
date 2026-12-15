@@ -24,17 +24,17 @@ interface Live {
 
 export class ReactWidget extends WidgetType {
   private root: Root | null = null;
-  constructor(readonly id: string, readonly render: () => React.ReactNode, readonly className = "cm-comment-widget") {
+  constructor(readonly id: string, readonly render: (view: EditorView) => React.ReactNode, readonly className = "cm-comment-widget") {
     super();
   }
   eq(o: ReactWidget) {
     return o.id === this.id;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const el = document.createElement("div");
     el.className = this.className;
     this.root = createRoot(el);
-    this.root.render(this.render());
+    this.root.render(this.render(view));
     return el;
   }
   destroy() {
