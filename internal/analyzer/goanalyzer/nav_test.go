@@ -114,7 +114,7 @@ func TestDefinition(t *testing.T) {
 func TestDefinitionStdlib(t *testing.T) {
 	a, _ := load(t, navFixture)
 	s, ok := a.Definition("a/a.go", 14, at(t, navFixture, "a/a.go", 14, "ToUpper"))
-	if !ok || !s.Loc.External || s.Loc.Path != "" || s.Signature != "func strings.ToUpper(s string) string" {
+	if !ok || !s.Loc.External || s.Loc.Path != "lib:std/strings/strings.go" || s.Loc.Line == 0 || s.Signature != "func strings.ToUpper(s string) string" {
 		t.Errorf("got %+v, %v", s, ok)
 	}
 	if s, ok := a.Definition("b/b.go", 11, at(t, navFixture, "b/b.go", 11, "error")); !ok || !s.Loc.External {

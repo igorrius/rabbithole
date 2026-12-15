@@ -173,6 +173,38 @@ test("a click on a name shows it everywhere in the file", async ({ review: page 
   await expect(same).toHaveCount(0);
 });
 
+test("code of a library opens read-only and looks different", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const background = () => page.locator(".diff-host .cm-editor").evaluate((e) => getComputedStyle(e).backgroundColor);
+  const ours = await background();
+  const type = word(page, "func ValidateAndCalculateTotals", "Context");
+  await type.hover();
+  await expect(page.locator(".symbol-hint")).toContainText("standard library · context");
+  await expect(page.locator(".symbol-hint .hint-doc")).toContainText("A Context carries a deadline");
+  await type.click({ modifiers: ["ControlOrMeta"] });
+
+  await expect(page.locator(".crumb-path")).toContainText("std/context/context.go");
+  await expect(page.locator(".library-note")).toHaveText("standard library");
+  await expect(page.locator(".cm-activeLine")).toContainText("type Context interface");
+  await expect(page.locator(".ide-center > .tabs .tab.library")).toHaveText(/context\.go/);
+  expect(await background()).not.toBe(ours);
+
+  // Nothing to comment on or to mark, and no way further in.
+  await page.keyboard.press("c");
+  await expect(page.locator(".comment-box")).toHaveCount(0);
+  await expect(page.locator(".file-reviewed, .cm-add-comment")).toHaveCount(0);
+  await word(page, "Deadline() (deadline", "Time").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".notice")).toContainText("library code");
+
+  // It is there again after a restart of the page, and the way back leads home.
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(page.locator(".cm-activeLine")).toContainText("Deadline() (deadline"); // where the last click was
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.locator(".crumb-path")).toContainText("checkout.go");
+  expect(await background()).toBe(ours);
+});
+
 test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("orders/model.go");
@@ -312,6 +344,31 @@ test("F12 never reaches the browser", async ({ review: page }) => {
   });
   for (const key of ["F12", "F7", "Control+b", "Alt+ArrowLeft"]) await page.keyboard.press(key);
   expect(await page.evaluate(() => (window as unknown as { left: string[] }).left.filter((k) => !["Control", "Alt"].includes(k)))).toEqual([]);
+});
+
+test("back leads from the flow to the code one came from", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const large = page.locator(".flow-over");
+  for (const leave of ["Alt+ArrowLeft", "Escape"]) {
+    await word(page, "const Limit = 20", "Limit").click();
+    await page.locator(".cm-line", { hasText: "const Limit = 20" }).locator(".cm-flow-mark").click();
+    await expect(large).toBeVisible();
+    await page.keyboard.press(leave);
+    await expect(large, leave).toHaveCount(0);
+    await expect(page.locator(".crumb-path")).toContainText("checkout.go");
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await expect(page.locator(".cm-activeLine")).toContainText("const Limit = 20");
+  }
+  // One level of the path at a time: first out of the flow, then up.
+  await word(page, "if quantity > Limit", "Limit").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".crumb")).toHaveCount(2);
+  await page.keyboard.press("f");
+  await expect(large).toBeVisible();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(large).toHaveCount(0);
+  await expect(page.locator(".crumb")).toHaveCount(2);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.locator(".crumb")).toHaveCount(1);
 });
 
 test("dragging the flow past its edge moves the flow and nothing else", async ({ review: page }) => {

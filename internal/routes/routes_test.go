@@ -33,6 +33,8 @@ func (f *fake) Fragments([]byte, analyzer.Place, analyzer.Place) []analyzer.Frag
 func (f *fake) Similar(analyzer.SymbolID, int) []analyzer.Similar                    { return nil }
 func (f *fake) Find(string, int) []analyzer.Symbol                                   { return nil }
 func (f *fake) Occurrences(string, int, int) []analyzer.Span                         { return nil }
+func (f *fake) Library(string) (string, bool)                                        { return "", false }
+func (f *fake) Declared([]byte, int) (analyzer.Declared, bool)                       { return analyzer.Declared{}, false }
 func (f *fake) References(analyzer.SymbolID, int) ([]analyzer.Location, int) {
 	return nil, 0
 }
