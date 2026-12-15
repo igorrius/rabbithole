@@ -12,6 +12,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/codex"
+	"github.com/igorrius/rabbithole/internal/guide/copilot"
 	"github.com/igorrius/rabbithole/internal/guide/grok"
 	"github.com/igorrius/rabbithole/internal/guide/probe"
 )
@@ -25,10 +26,11 @@ type probed struct {
 }
 
 func probes() map[string]probed {
-	g, c := grok.New(""), codex.New("")
+	g, c, h := grok.New(""), codex.New(""), copilot.New("")
 	return map[string]probed{
-		"grok":  {Provider: g, probe: g.Probe, current: grok.MethodAccount, key: grok.MethodKey, issue: 128},
-		"codex": {Provider: c, probe: c.Probe, current: codex.MethodSignedIn, key: codex.MethodKey, issue: 129},
+		"grok":    {Provider: g, probe: g.Probe, current: grok.MethodAccount, key: grok.MethodKey, issue: 128},
+		"codex":   {Provider: c, probe: c.Probe, current: codex.MethodSignedIn, key: codex.MethodKey, issue: 129},
+		"copilot": {Provider: h, probe: h.Probe, current: copilot.MethodCurrent, key: copilot.MethodToken, issue: 130},
 	}
 }
 
@@ -37,9 +39,9 @@ func probes() map[string]probed {
 func runProbe(args []string) error {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	model := fs.String("model", "", "model to ask (default: the one the program uses by itself)")
-	key := fs.Bool("key", false, "ask for a key of its API instead of using the account the program is signed in to")
+	key := fs.Bool("key", false, "ask for a key of its API, or a token, instead of using the account the program is signed in to")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: rabbithole probe [flags] grok|codex\n\nFind out whether Grok Build or Codex can be kept to reading code through rabbithole.\nIt asks a model two short questions and prints a report without keys or code.\nNothing is changed or sent anywhere else.\n\nFlags:\n")
+		fmt.Fprint(fs.Output(), "Usage: rabbithole probe [flags] grok|codex|copilot\n\nFind out whether Grok Build, Codex or GitHub Copilot can be kept to reading code through rabbithole.\nIt asks a model two short questions and prints a report without keys or code.\nNothing is changed or sent anywhere else.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -50,7 +52,7 @@ func runProbe(args []string) error {
 	}
 	p, known := probes()[fs.Arg(0)]
 	if fs.NArg() != 1 || !known {
-		return errors.New("say which program to probe: rabbithole probe grok, or rabbithole probe codex")
+		return errors.New("say which program to probe: rabbithole probe grok, codex or copilot")
 	}
 	if *model != "" && !guide.ValidModel(*model) {
 		return fmt.Errorf("%q is not the name of a model", *model)

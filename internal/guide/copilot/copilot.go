@@ -16,10 +16,11 @@ import (
 	"github.com/igorrius/rabbithole/internal/guide"
 )
 
-// Ways to sign in.
+// Ways to sign in. Their names differ from those of other providers, so that
+// `rabbithole init --auth` finds the provider.
 const (
-	MethodCurrent = "current"
-	MethodToken   = "token"
+	MethodCurrent = "github"
+	MethodToken   = "github-token"
 )
 
 const (
