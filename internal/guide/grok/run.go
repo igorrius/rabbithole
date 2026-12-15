@@ -75,8 +75,9 @@ func arguments(r guide.Request, promptFile string) []string {
 		"--tools", searchTool + "," + useTool, // an empty list would mean all tools
 		"--permission-mode", "dontAsk", "--no-subagents", "--no-plan", "--disable-web-search", "--no-auto-update",
 	}
-	// Read is also about use_tool, which can take its arguments from a file.
-	for _, tool := range []string{"Bash", "Read", "Edit", "Grep", "WebFetch", "WebSearch"} {
+	// Read is also about use_tool, which can take its arguments from a file. It
+	// needs paths: without one it would deny search_tool too.
+	for _, tool := range []string{"Bash", "Read(**)", "Read(/**)", "Read(~**)", "Edit", "Grep", "WebFetch", "WebSearch"} {
 		args = append(args, "--deny", tool)
 	}
 	if r.Tools != nil {
