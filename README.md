@@ -71,7 +71,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `N` / `P` or `F7` / `Shift+F7` | Next / previous change |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
-| `R` | Mark the change reviewed |
+| `R` | Mark the change at the cursor reviewed, or the nearest one |
 | `Shift+R` or a click on the mark in the file list | Mark the whole file reviewed |
 | Middle click on a tab | Close the file |
 

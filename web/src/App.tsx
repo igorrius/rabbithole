@@ -591,7 +591,7 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  const popup = quickOpen || help || usages !== null || choice !== null || modules !== null || wish !== null;
+  const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || wish !== null;
   useGlobalKeys(run, back, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
@@ -668,7 +668,7 @@ export function App() {
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
         }
-        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => open(p)} onToggleReviewed={markFile} />}
+        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => (open(p), editor.focus())} onToggleReviewed={markFile} />}
         center={
           <>
             <div className="tabs">
@@ -677,7 +677,11 @@ export function App() {
                   key={t}
                   title={t}
                   className={`tab${t === active && flow !== "front" ? " active" : ""}`}
-                  onClick={() => (t === active ? setFlow((f) => (f === "front" ? "behind" : f)) : open(t))}
+                  onClick={() => {
+                    if (t !== active) return open(t);
+                    setFlow((f) => (f === "front" ? "behind" : f));
+                    editor.focus();
+                  }}
                   onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll
                   onAuxClick={(e) => e.button === 1 && close(t)}
                 >

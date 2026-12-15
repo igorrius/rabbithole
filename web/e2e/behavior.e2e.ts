@@ -137,6 +137,29 @@ test("routes are marked in the code", async ({ review: page }) => {
   await expect(marks.first()).toContainText("POST /api/v1/organizations/{organization}/");
 });
 
+test("R works in a file that was only opened", async ({ app, review: page }) => {
+  const reviewed = async () => Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object).length;
+  // At an unchanged line, where a route or a link leads.
+  await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+  await app.api("POST", "/api/comments", { path: "internal/application/checkout/checkout.go", side: "new", line: 19, hunkId: "", kind: "note", body: "Price" });
+  await page.reload();
+  await page.locator(".cp-row", { hasText: "Price" }).click();
+  await expect(page.locator(".cm-activeLine")).toContainText("func price");
+  await page.keyboard.press("r");
+  await expect.poll(reviewed).toBe(1);
+  await page.keyboard.press("r");
+  await expect.poll(reviewed).toBe(0);
+
+  // After writing somewhere else, a click on the tab is enough.
+  await page.locator(".route-search").click();
+  await page.locator(".tab", { hasText: "checkout.go" }).first().click();
+  await page.keyboard.press("r");
+  await expect.poll(reviewed).toBe(1);
+  await page.keyboard.press("r");
+  await expect.poll(reviewed).toBe(0);
+  for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Price") await app.api("DELETE", `/api/comments/${c.id}`);
+});
+
 test("F12 never reaches the browser", async ({ review: page }) => {
   await page.evaluate(() => {
     const w = window as unknown as { left: string[] };
