@@ -1,0 +1,178 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/guidance"
+	"github.com/igorrius/rabbithole/internal/store"
+)
+
+// since returns what has changed from an earlier head commit to this one.
+func (s *Server) since(ctx context.Context, from string) ([]diffparse.FileDiff, error) {
+	s.deltasMu.Lock()
+	defer s.deltasMu.Unlock()
+	if d, ok := s.deltas[from]; ok {
+		return d, nil
+	}
+	raw, err := s.d.Git.Diff(ctx, from, s.d.Res.HeadSHA)
+	if err != nil {
+		return nil, err
+	}
+	d, err := diffparse.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	if s.deltas == nil {
+		s.deltas = map[string][]diffparse.FileDiff{}
+	}
+	s.deltas[from] = d
+	return d, nil
+}
+
+// comments returns the comments of the review at their places in this version.
+func (s *Server) comments(ctx context.Context) ([]store.Comment, error) {
+	list, err := s.d.Store.ListComments(ctx, s.key, s.d.Res.HeadSHA)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		s.place(ctx, &list[i])
+	}
+	slices.SortStableFunc(list, func(a, b store.Comment) int { return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line)) })
+	return list, nil
+}
+
+// place moves a comment made for an earlier commit to where its line is now.
+func (s *Server) place(ctx context.Context, c *store.Comment) {
+	c.Outdated = c.HeadSHA != s.d.Res.HeadSHA
+	if !c.Outdated || c.Side != "new" {
+		return
+	}
+	d, err := s.since(ctx, c.HeadSHA)
+	if err != nil {
+		return // the commit is gone, for example after a rebase
+	}
+	path, line, same := diffparse.Follow(d, c.Path, c.Line)
+	if path != "" {
+		c.Path, c.Line = path, line
+	}
+	c.Outdated = !same
+}
+
+type checkResp struct {
+	Comments []store.Comment `json:"comments"`
+	Problem  string          `json:"problem,omitempty"` // see guideProblem
+	Detail   string          `json:"detail,omitempty"`
+}
+
+// handleCheck asks the guide which comments the new commits have settled. Only
+// those are asked about that have no answer for this commit yet.
+func (s *Server) handleCheck(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var resp checkResp
+	if err := s.check(ctx); err != nil {
+		resp.Problem, resp.Detail = guideProblem(err), err.Error()
+	}
+	list, err := s.comments(ctx)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	resp.Comments = list
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) check(ctx context.Context) error {
+	if s.guide == nil {
+		return errNotSetUp
+	}
+	s.checking.Lock() // asked twice, it is paid for once
+	defer s.checking.Unlock()
+	list, err := s.comments(ctx)
+	if err != nil {
+		return err
+	}
+	byHead := map[string][]guidance.Commented{}
+	for _, c := range list {
+		if c.HeadSHA == s.d.Res.HeadSHA || c.Settled || c.Check != nil || c.Kind == "note" {
+			continue
+		}
+		byHead[c.HeadSHA] = append(byHead[c.HeadSHA], guidance.Commented{ID: c.ID, Path: c.Path, Line: c.Line, Changed: c.Outdated, Kind: c.Kind, Body: c.Body})
+	}
+	if len(byHead) == 0 {
+		return nil
+	}
+	set, err := s.guideSettings(ctx)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := s.untilStopped(ctx)
+	defer cancel()
+	for head, comments := range byHead {
+		d, err := s.since(ctx, head)
+		if err != nil {
+			d = s.files // the earlier commit is gone: the whole change has to do
+		}
+		got := map[int64]store.Check{}
+		if err == nil && len(d) == 0 { // nothing has changed, so nothing is fixed
+			for _, c := range comments {
+				got[c.ID] = store.Check{Status: store.StatusOpen, By: store.ByGuide}
+			}
+		} else if got, err = s.guide.Check(ctx, comments, d, set); errors.Is(err, guidance.ErrCheck) {
+			got, err = s.guide.Check(ctx, comments, d, set) // a second try usually helps
+		}
+		if err != nil {
+			return err
+		}
+		for _, c := range comments {
+			if err := s.d.Store.SetCheck(ctx, c.ID, s.d.Res.HeadSHA, got[c.ID]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// untilStopped returns a context that also ends when rabbithole stops.
+func (s *Server) untilStopped(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		select {
+		case <-s.guideDone:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
+}
+
+func (s *Server) handleSettle(w http.ResponseWriter, r *http.Request) {
+	id, ok := commentID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var in struct {
+		Settled bool `json:"settled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil {
+		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.d.Store.SettleComment(r.Context(), id, s.d.Res.HeadSHA, in.Settled); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// forReport returns the comments that still say something to the author.
+func forReport(list []store.Comment) []store.Comment {
+	return slices.DeleteFunc(list, func(c store.Comment) bool { return c.Settled })
+}

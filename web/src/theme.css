@@ -335,3 +335,12 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .report-languages button { border-radius: 0; border-bottom: 2px solid transparent; }
 .report-languages button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--fg); }
 .report-note { padding: 0 10px 6px; color: var(--fg2); }
+
+.cp-news { display: flex; gap: 8px; align-items: center; padding: 4px 10px 8px; }
+.cp-tools { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.cp-tools button { padding: 0 6px; font-size: 12px; }
+.cp-check { padding: 0 10px 4px 22px; color: var(--fg2); font-size: 12px; }
+.status { padding: 0 5px; border-radius: 3px; background: var(--bg3); font-size: 11px; white-space: nowrap; }
+.status-fixed, .status-gone { color: var(--add-fg, #98c379); }
+.status-partly { color: var(--warn); }
+.status-open { color: var(--del-fg); }

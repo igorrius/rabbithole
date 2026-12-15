@@ -62,6 +62,9 @@ export function createApi(token: string) {
     updateComment: (id: number, kind: CommentKind, body: string) =>
       call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
     deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
+    /** The guide tells which comments the new commits have settled. */
+    checkComments: () => call<{ comments: Comment[]; problem?: string; detail?: string }>("POST", "/api/comments/check"),
+    settleComment: (id: number, settled: boolean) => call<void>("PUT", `/api/comments/${id}/settled`, { settled }),
     reviewed: () => call<Record<string, boolean>>("GET", "/api/reviewed"),
     setReviewed: (hunkId: string, on: boolean) =>
       call<void>(on ? "PUT" : "DELETE", `/api/reviewed/${encodeURIComponent(hunkId)}`),

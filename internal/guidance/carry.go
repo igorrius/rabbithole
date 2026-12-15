@@ -1,6 +1,7 @@
 package guidance
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -97,43 +98,12 @@ func (s *Service) worthUpdating(e earlier) bool {
 func moved(delta []diffparse.FileDiff, notes []Hint) []Hint {
 	var out []Hint
 	for _, n := range notes {
-		if p, l, ok := lineIn(delta, n.Path, n.Line); ok {
+		if p, l, ok := diffparse.Follow(delta, n.Path, n.Line); ok {
 			n.Path, n.Line = p, l
 			out = append(out, n)
 		}
 	}
 	return out
-}
-
-// lineIn finds a line of the old version in the new one. False: it was changed or deleted.
-func lineIn(delta []diffparse.FileDiff, path string, line int) (string, int, bool) {
-	for _, f := range delta {
-		if f.OldPath != path {
-			continue
-		}
-		if f.NewPath == "" {
-			return "", 0, false
-		}
-		shift := 0
-		for _, h := range f.Hunks {
-			if line < h.OldStart {
-				break
-			}
-			if line < h.OldStart+h.OldLines {
-				for _, l := range h.Lines {
-					if l.OldNo == line {
-						if l.NewNo == 0 {
-							return "", 0, false
-						}
-						return f.NewPath, l.NewNo, true
-					}
-				}
-			}
-			shift = h.NewStart + h.NewLines - h.OldStart - h.OldLines
-		}
-		return f.NewPath, line + shift, true
-	}
-	return path, line, true
 }
 
 // touched tells whether lines of a declaration were added, changed or deleted.
@@ -171,24 +141,28 @@ func (s *Service) updatePrompt(e earlier) string {
 	b.WriteString(updateIntro + overviewFormat + updateNotes)
 	fmt.Fprintf(&b, "Your earlier overview:\n%s\n\nYour earlier notes:\n", text)
 	for i, n := range notes {
-		p, l, ok := lineIn(e.delta, n.Path, n.Line)
-		if ok {
-			fmt.Fprintf(&b, "%d. [%s] %s:%d %s\n", i+1, n.Kind, p, l, n.Text)
-		} else {
-			fmt.Fprintf(&b, "%d. [%s] %s:%d %s (the code here has changed)\n", i+1, n.Kind, n.Path, n.Line, n.Text)
+		p, l, ok := diffparse.Follow(e.delta, n.Path, n.Line)
+		state := ""
+		if !ok {
+			p, state = cmp.Or(p, n.Path), " (the code here has changed)"
 		}
+		fmt.Fprintf(&b, "%d. [%s] %s:%d %s%s\n", i+1, n.Kind, p, l, n.Text, state)
 	}
 	if len(notes) == 0 {
 		b.WriteString("none\n")
 	}
 	b.WriteString("\nNew commits, compared with the version you have explained:\n")
-	diff := diffText(e.ours)
-	if len(diff) > maxGiven {
-		cut := strings.LastIndexByte(diff[:maxGiven], '\n') + 1
-		diff = fmt.Sprintf("%s[cut here: %d of %d bytes shown; read the rest of these files with the tools]\n", strings.ToValidUTF8(diff[:cut], ""), cut, len(diff))
-	}
-	b.WriteString(diff + "\n")
+	b.WriteString(shorten(diffText(e.ours)) + "\n")
 	return b.String()
+}
+
+// shorten cuts a diff to what may be given up front.
+func shorten(diff string) string {
+	if len(diff) <= maxGiven {
+		return diff
+	}
+	cut := strings.LastIndexByte(diff[:maxGiven], '\n') + 1
+	return fmt.Sprintf("%s[cut here: %d of %d bytes shown; read the rest of these files with the tools]\n", strings.ToValidUTF8(diff[:cut], ""), cut, len(diff))
 }
 
 func diffText(files []diffparse.FileDiff) string {

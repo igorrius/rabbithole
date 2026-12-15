@@ -131,7 +131,7 @@ func (s *Server) handleContent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListComments(w http.ResponseWriter, r *http.Request) {
-	list, err := s.d.Store.ListComments(r.Context(), s.key, s.d.Res.HeadSHA)
+	list, err := s.comments(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -177,7 +177,7 @@ func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	c.Outdated = c.HeadSHA != s.d.Res.HeadSHA
+	s.place(r.Context(), &c)
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -239,11 +239,11 @@ func (s *Server) handleSetPlace(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
-	list, err := s.d.Store.ListComments(r.Context(), s.key, s.d.Res.HeadSHA)
+	list, err := s.comments(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Write([]byte(report.Markdown(s.d.Res, list)))
+	w.Write([]byte(report.Markdown(s.d.Res, forReport(list))))
 }

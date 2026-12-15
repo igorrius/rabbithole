@@ -53,6 +53,10 @@ type Server struct {
 	filesMu  sync.Mutex
 	allFiles []string // see headFiles
 
+	deltasMu sync.Mutex
+	deltas   map[string][]diffparse.FileDiff // see since
+	checking sync.Mutex
+
 	an        *analysis
 	analyzing sync.WaitGroup
 
@@ -100,6 +104,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/comments", s.handleAddComment)
 	api.HandleFunc("PATCH /api/comments/{id}", s.handleUpdateComment)
 	api.HandleFunc("DELETE /api/comments/{id}", s.handleDeleteComment)
+	api.HandleFunc("POST /api/comments/check", s.handleCheck)
+	api.HandleFunc("PUT /api/comments/{id}/settled", s.handleSettle)
 	api.HandleFunc("GET /api/reviewed", s.handleListReviewed)
 	api.HandleFunc("PUT /api/reviewed/{hunk}", s.handleSetReviewed(true))
 	api.HandleFunc("DELETE /api/reviewed/{hunk}", s.handleSetReviewed(false))

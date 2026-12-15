@@ -28,7 +28,12 @@ type Comment struct {
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
-	Outdated  bool      `json:"outdated"`
+	// Outdated: the line it is about has changed since.
+	Outdated bool `json:"outdated"`
+	// Settled: the reviewer has confirmed that nothing is left to do.
+	Settled bool `json:"settled"`
+	// Check is what is known about it for the current head, or nil.
+	Check *Check `json:"check"`
 }
 
 func validKind(k string) bool {
@@ -88,15 +93,16 @@ func insertComment(ctx context.Context, db execer, c Comment, id any) (int64, er
 	return res.LastInsertId()
 }
 
-const commentColumns = `id, base_ref, head_ref, head_sha, path, side, line, hunk_id, kind, body, created_at, updated_at`
+const commentColumns = `id, base_ref, head_ref, head_sha, path, side, line, hunk_id, kind, body, created_at, updated_at, settled_at`
 
 func scanComment(row interface{ Scan(...any) error }) (Comment, error) {
 	var c Comment
-	var created, updated string
-	err := row.Scan(&c.ID, &c.Key.BaseRef, &c.Key.HeadRef, &c.HeadSHA, &c.Path, &c.Side, &c.Line, &c.HunkID, &c.Kind, &c.Body, &created, &updated)
+	var created, updated, settled string
+	err := row.Scan(&c.ID, &c.Key.BaseRef, &c.Key.HeadRef, &c.HeadSHA, &c.Path, &c.Side, &c.Line, &c.HunkID, &c.Kind, &c.Body, &created, &updated, &settled)
 	if err != nil {
 		return c, err
 	}
+	c.Settled = settled != ""
 	var err1, err2 error
 	c.CreatedAt, err1 = time.Parse(time.RFC3339Nano, created)
 	c.UpdatedAt, err2 = time.Parse(time.RFC3339Nano, updated)
@@ -114,6 +120,10 @@ func (s *Store) UpdateComment(ctx context.Context, id int64, kind, body string) 
 		return Comment{}, fmt.Errorf("comment %d: %w", id, ErrNotFound)
 	}
 	if err != nil {
+		return Comment{}, fmt.Errorf("save comment: %w", err)
+	}
+	// What was said about the old text may not fit the new one.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM checks WHERE comment_id = ?`, id); err != nil {
 		return Comment{}, fmt.Errorf("save comment: %w", err)
 	}
 	return c, nil
@@ -148,5 +158,15 @@ func (s *Store) ListComments(ctx context.Context, key ReviewKey, currentHead str
 		c.Outdated = c.HeadSHA != currentHead
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list comments: %w", err)
+	}
+	checks, err := s.checks(ctx, currentHead)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Check = checks[out[i].ID]
+	}
+	return out, nil
 }

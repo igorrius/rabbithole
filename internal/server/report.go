@@ -40,11 +40,12 @@ func (s *Server) handleTranslation(ask bool) http.HandlerFunc {
 			writeErr(w, err)
 			return
 		}
-		list, err := s.d.Store.ListComments(ctx, s.key, s.d.Res.HeadSHA)
+		list, err := s.comments(ctx)
 		if err != nil {
 			writeErr(w, err)
 			return
 		}
+		list = forReport(list)
 		resp := translationResp{Language: eff.ReportLanguage, Bodies: map[int64]string{}}
 		if s.guide == nil || resp.Language == "" {
 			writeJSON(w, http.StatusOK, resp)
@@ -81,15 +82,8 @@ func (s *Server) translate(ctx context.Context, texts []string, lang string) err
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := s.untilStopped(ctx)
 	defer cancel()
-	go func() {
-		select {
-		case <-s.guideDone:
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
 	_, err = s.guide.Translate(ctx, texts, lang, set)
 	if errors.Is(err, guidance.ErrTranslation) {
 		// Models differ from run to run: a second try usually helps.

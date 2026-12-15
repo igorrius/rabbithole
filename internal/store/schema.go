@@ -99,6 +99,16 @@ CREATE TABLE results (
 );
 CREATE INDEX results_question ON results (base_sha, head_sha, kind, symbol, id);
 CREATE INDEX results_review ON results (base_ref, head_ref, kind, id);
+`, `
+ALTER TABLE comments ADD COLUMN settled_at TEXT NOT NULL DEFAULT '';
+CREATE TABLE checks (
+	comment_id INTEGER NOT NULL,
+	head_sha   TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	reason     TEXT NOT NULL,
+	by         TEXT NOT NULL,
+	PRIMARY KEY (comment_id, head_sha)
+) WITHOUT ROWID;
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.
