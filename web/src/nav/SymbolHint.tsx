@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { pieces } from "../context/pieces";
 import type { CodeSymbol, Definition } from "../types";
 import { peek } from "./peek";
-import { symbolLabel } from "./symbols";
+import { symbolLabel, symbolPlace } from "./symbols";
 
 /** What is known about a name in the code. */
 export interface Explained {
@@ -26,7 +26,6 @@ interface Props extends Explained {
 
 const ROOM = 360; // enough below the name for the longest peek
 
-const place = (s: CodeSymbol) => (s.loc.external ? s.pkg || "built in" : `${s.loc.path}:${s.loc.line}`);
 const hasCode = (s: CodeSymbol) => !s.loc.external && s.kind !== "local" && s.kind !== "field" && s.kind !== "package";
 
 /** A short explanation of the name under the mouse; with Ctrl/Cmd, its comment and code as well. */
@@ -67,7 +66,7 @@ export function SymbolHint({ symbol, renamed, at, held, loadBlock }: Props) {
       {symbol.alias && (
         <div>
           <span className="hint-alias">alias of</span> {symbolLabel(symbol.alias)}
-          {!code && <span className="ctx-dim"> {place(symbol.alias)}</span>}
+          {!code && <span className="ctx-dim"> {symbolPlace(symbol.alias)}</span>}
         </div>
       )}
       {renamed && (
@@ -82,7 +81,7 @@ export function SymbolHint({ symbol, renamed, at, held, loadBlock }: Props) {
       )}
       <div className="ctx-dim">
         {code && code.more > 0 && `${code.more} more lines · `}
-        {place(code ? shown : symbol)}
+        {symbolPlace(code ? shown : symbol)}
       </div>
     </div>
   );

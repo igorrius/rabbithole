@@ -297,3 +297,36 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-hints button { padding: 4px 6px; border: 0; border-left: 2px solid var(--warn); border-radius: 0; background: var(--bg); text-align: left; line-height: 1.45; }
 .guide-hints button:hover { background: var(--bg3); }
 .guide-place { font: 12px var(--mono); color: var(--accent); }
+.guide-name { background: var(--bg3); border-radius: 3px; padding: 0 3px; }
+
+.guide-here { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px 0; border-top: 1px solid var(--border); }
+.guide-here button { flex: none; }
+.guide-here + .guide-ask { border-top: 0; }
+.thread-head { display: flex; align-items: baseline; gap: 10px; }
+.thread-title { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread:not(.closed) .thread-title { white-space: normal; overflow-wrap: anywhere; }
+.thread-title:hover { color: var(--accent); }
+.thread-code { font-family: var(--mono); font-weight: normal; }
+.thread-arrow { color: var(--fg2); font-weight: normal; }
+.thread-head .guide-small { flex: none; font-size: 12px; }
+.thread-place { display: flex; gap: 10px; align-items: baseline; margin: 2px 0 6px; color: var(--fg2); font-size: 12px; }
+.thread-body .guide-ask { padding: 4px 0 0; border: 0; }
+.thread-stop { margin-top: 4px; }
+.guide-body section.closed { padding: 5px 0; }
+.archive .thread { padding-left: 12px; }
+.archive .thread:first-of-type { margin-top: 6px; }
+.hint-security { border-color: var(--del-fg); }
+.guide-hints .hint-security { border-left-color: var(--del-fg); }
+.hint-security .hint-mark { color: var(--del-fg); }
+.guide-note { margin-bottom: 6px; color: var(--fg2); font-size: 12px; }
+
+.cm-picked { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; box-shadow: 0 1px 0 var(--accent); }
+::highlight(picked) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+.pick-bar { position: fixed; z-index: 22; max-width: 460px; padding: 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
+.pick-actions, .pick-ready { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.pick-actions button, .pick-ready button { padding: 2px 8px; font-size: 12px; }
+.pick-actions button:disabled { opacity: 0.4; cursor: default; }
+.pick-actions .ctx-dim { margin: 0 4px; font-size: 11px; }
+.pick-ready { margin-top: 6px; }
+.pick-bar .guide-ask { width: 440px; max-width: 100%; padding: 6px 0 0; border: 0; }
+.thread-fragment { margin: 0 0 8px; padding: 5px 8px; overflow: auto; max-height: 180px; font: 12px/1.5 var(--mono); background: var(--bg); border-left: 2px solid var(--accent); tab-size: 4; }

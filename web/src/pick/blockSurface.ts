@@ -1,0 +1,60 @@
+import { lineSpans, type Fragment, type Spot, type Surface } from "./fragment";
+import { offsetsOf, spotAt } from "./textPlace";
+
+const NAME = "picked"; // see ::highlight(picked) in theme.css
+
+/** The text node and offset in it for an offset in the whole text. */
+function nodeAt(root: Node, offset: number): [Node, number] | null {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const { length } = n.textContent ?? "";
+    if (offset <= length) return [n, offset];
+    offset -= length;
+  }
+  return null;
+}
+
+function rangesOf(pre: HTMLElement, text: string, firstLine: number, f: Fragment): Range[] {
+  return lineSpans(f).flatMap((s) => {
+    const o = offsetsOf(text, firstLine, s);
+    const [a, b] = o ? [nodeAt(pre, o[0]), nodeAt(pre, o[1])] : [null, null];
+    if (!a || !b) return [];
+    const r = document.createRange();
+    r.setStart(...a);
+    r.setEnd(...b);
+    return [r];
+  });
+}
+
+/** Code shown in a <pre>. The highlight does not touch its elements, so nothing in it moves. */
+export function blockSurface(pre: HTMLElement, text: string, path: string, firstLine: number, from: number): Surface {
+  return {
+    path,
+    from,
+    mark: (f) => {
+      if (typeof Highlight === "undefined" || !CSS.highlights) return; // only less visible
+      if (f && pre.isConnected) CSS.highlights.set(NAME, new Highlight(...rangesOf(pre, text, firstLine, f)));
+      else CSS.highlights.delete(NAME);
+    },
+    rect: (f) => {
+      const r = pre.isConnected ? rangesOf(pre, text, firstLine, f)[0]?.getClientRects()[0] : undefined;
+      const box = pre.getBoundingClientRect();
+      return r && r.bottom > box.top && r.top < box.bottom ? { x: r.left, top: r.top, bottom: r.bottom } : null;
+    },
+  };
+}
+
+/** What is selected in the <pre>, or where the click was. */
+export function selectionIn(pre: HTMLElement, text: string, firstLine: number): [Spot, Spot] | null {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  if (!pre.contains(r.startContainer) || !pre.contains(r.endContainer)) return null;
+  const offset = (node: Node, at: number) => {
+    const before = document.createRange();
+    before.setStart(pre, 0);
+    before.setEnd(node, at);
+    return before.toString().length;
+  };
+  return [spotAt(text, firstLine, offset(r.startContainer, r.startOffset)), spotAt(text, firstLine, offset(r.endContainer, r.endOffset))];
+}

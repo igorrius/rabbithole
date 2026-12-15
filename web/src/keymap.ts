@@ -17,7 +17,7 @@ export function useGlobalKeys(run: (id: CommandId) => void, onEscape: () => void
       const c = commandFor(e);
       if (!c || (c.plain && (typing(e.target) || live.current.blocked))) return;
       e.preventDefault();
-      if (live.current.blocked || (typing(e.target) && c.id !== "files" && c.id !== "help")) return;
+      if (live.current.blocked || (typing(e.target) && !["files", "help", "wider", "narrower"].includes(c.id))) return;
       e.stopPropagation();
       live.current.run(c.id);
     };

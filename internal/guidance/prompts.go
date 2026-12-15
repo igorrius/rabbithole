@@ -11,8 +11,10 @@ import (
 	"github.com/igorrius/rabbithole/internal/codetools"
 )
 
-// promptVersion is part of the cache key: raise it when prompts change.
-const promptVersion = 2
+// promptVersion is kept with every answer: raise it for the kinds of questions
+// whose prompts change. Reviewers are then offered a new answer; it is never made
+// by itself.
+var promptVersion = map[Kind]int{KindOverview: 3, KindExplain: 4}
 
 // maxGiven limits the code put into a question up front. It saves the model the
 // most obvious lookups; the rest it reads with the tools.
@@ -31,31 +33,58 @@ How to write:
 - Refer to places as path/to/file.go:12 in plain text, with the path from the repository root: the reviewer can click them.
 - Use Markdown sparingly: short paragraphs, "-" lists, **bold** lead-ins, ` + "`code`" + `. No headings, tables or images.`
 
+// measure is what problems are judged by. The order settles what general
+// principles leave open: each is good advice, and they contradict each other.
+const measure = `Judge the code in this order. When two points pull in different directions, the higher one wins, and you do not report the lower one.
+1. Correct: does what it is meant to, including errors, empty and repeated input, cancelled contexts, and concurrent use.
+2. Safe: input, access, secrets, limits, shared state and resources are handled securely.
+3. Compatible: callers, stored data, APIs and messages that exist already keep working.
+4. Simple (KISS): the plainest code that does the job. Report complexity only if you can name the simpler version.
+5. Nothing extra (YAGNI): no options, layers or interfaces without a use in this change or in the repository today.
+6. No repeated knowledge (DRY): the same rule kept in two places that must change together, or a helper the repository already has. Use find before you claim it. Code that only looks alike is not a repetition, and a little copying is better than a wrong abstraction.
+7. Readable and in the manner of the code around it. Report only what would mislead the next reader. Never report formatting or a taste in names.
+`
+
+const securityCheck = `Security. Always check it, for the code this change adds or makes reachable:
+- Follow input from its entry point to where it is used: SQL, shell commands, file paths, URLs, templates, HTML.
+- Who may call it: authentication, access to this very object and not only to the endpoint, boundaries between tenants.
+- Secrets and personal data in code, logs, errors and responses.
+- Validation and limits: sizes, counts, timeouts, what an attacker can make expensive.
+- Shared state: races, checks separated from the use they protect.
+- Resources: unclosed bodies, rows and files, goroutines that never end.
+- Cryptography and randomness, weakened TLS checks, new dependencies.
+Report a security problem only if you can say who does what and what they get. If you could not follow the path to its end, make it a question.
+`
+
 const overviewPrompt = `Explain this change to a reviewer who has just opened it.
 
 First paragraph: what the change does and, as far as the code shows, why. Two or three sentences.
 Then a list "**Where to start**" with two to four places to read first, in a sensible order, each with its place and half a sentence on why.
+Then one short paragraph "**Security**": which boundaries the change touches, such as input from outside, access rights, secrets, files, the network. If none, say so in one sentence. Never say that the change is secure: you can only say what you have looked at.
 Do not list risks here, they go into the notes below.
 
-After that write a line with only ` + hintsMark + ` and then a JSON array, nothing after it: [{"path": "dir/file.go", "line": 12, "kind": "risk", "text": "…"}]. These are notes shown next to the code, for what a careful reviewer should check with their own eyes.
+After that write a line with only ` + hintsMark + ` and then a JSON array, nothing after it: [{"path": "dir/file.go", "line": 12, "kind": "security", "text": "…"}]. These are notes shown next to the code, for what a careful reviewer should check with their own eyes.
 - "line" is a line of the new version that the diff shows. Take it from a diff or numbered source you have read, never guess it.
-- "kind" is "risk" for something that can go wrong, "question" for something the author should explain.
+- "kind" is "security" for a security problem, "risk" for something else that can go wrong, "question" for something the author should explain.
 - "text" is one or two sentences in the same language as the overview, about this very line: what to check and why it matters.
-- At most eight, the most important first. Leave out style, praise, and whatever tests or compilers catch. An empty array is a good answer for a clean change.
+- At most ten, the most important first. One note for one problem. Leave out praise and whatever tests or compilers catch. An empty array is a good answer for a clean change.
 
+` + measure + "\n" + securityCheck + `
 Below is the result of the change tool. Unless it is marked as cut it is complete: do not call it again. Read the diff of the important parts before you write, and only of those.
+If the change adds code that formats, parses, converts, validates or looks up something, call find once for each such thing, with a plain word for it such as "format", to see whether the repository already does it.
 
 `
 
 const explainPrompt = `Explain %s to a reviewer who is looking at it now.
 
-Use these lead-ins, one short paragraph each, about 120 words in total. Leave out those with nothing useful to say:
+Use these lead-ins, translated to %s, one short paragraph each, about 120 words in total. Leave out those with nothing useful to say:
 **What it does** in one or two sentences, for this code and not in general.
 **Depends on** what matters for understanding it: calls, configuration, state.
 **Why here** who uses it, and whether this is the place for it.
 **Changed** what is different now, if it existed before the change. Leave it out for new code.
-**Look closely** at most two points, the most serious first: something that can really go wrong, a case that is missing, or code in the repository that already does the same (use find if that is plausible). What works as intended does not belong here. Usually there is nothing to say, and then this part is left out.
+**Look closely** at most two points, the most serious first: something that can really go wrong, a case that is missing, or code in the repository that already does the same (use find if that is plausible). Judge by the list below. What works as intended does not belong here. Usually there is nothing to say, and then this part is left out.
 
+` + measure + `
 Below is what the tools say about it. Where a result is not marked as cut, it is complete: do not ask for it again, and use the tools only for what is missing.
 
 `
@@ -97,7 +126,7 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		b.WriteString(overviewPrompt)
 		give("change", codetools.Input{})
 	case KindExplain:
-		fmt.Fprintf(&b, explainPrompt, "`"+q.Symbol+"`")
+		fmt.Fprintf(&b, explainPrompt, "`"+q.Symbol+"`", languageName(lang))
 		for _, tool := range []string{"symbol", "source", "diff"} {
 			give(tool, codetools.Input{Symbol: q.Symbol})
 		}
@@ -106,11 +135,18 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		if len(q.Trail) > 0 {
 			fmt.Fprintf(&b, "They came here this way: %s\n", strings.Join(q.Trail, " › "))
 		}
-		if q.Path != "" {
+		if f := q.Fragment; f != nil {
+			fmt.Fprintf(&b, "They have picked this piece of code at %s:%d and ask about exactly it; everything else here is context:\n```go\n%s\n```\n\n", q.Path, q.Line, f.Text)
+			if f.Symbol != "" && f.Symbol != q.Symbol {
+				b.WriteString("What the name in it stands for:\n")
+				give("symbol", codetools.Input{Symbol: f.Symbol})
+				give("source", codetools.Input{Symbol: f.Symbol})
+			}
+		} else if q.Path != "" {
 			fmt.Fprintf(&b, "The cursor is at %s:%d\n", q.Path, q.Line)
 		}
 		if q.Symbol != "" {
-			fmt.Fprintf(&b, "They are looking at `%s`.\n\n", q.Symbol)
+			fmt.Fprintf(&b, "This is inside `%s`:\n\n", q.Symbol)
 			give("symbol", codetools.Input{Symbol: q.Symbol})
 			give("source", codetools.Input{Symbol: q.Symbol})
 		}

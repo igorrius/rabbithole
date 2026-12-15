@@ -15,6 +15,8 @@ import { docEdits, lineKey } from "./expand";
 import { qualifierOf } from "./identifier";
 import { linkHover } from "./linkHover";
 import type { Explained, HintAt } from "../nav/SymbolHint";
+import { editorPick, pickHere } from "../pick/editorPick";
+import type { OnPick } from "../pick/fragment";
 import { holdScroll, releaseScroll } from "./steady";
 
 class NumMarker extends GutterMarker {
@@ -122,6 +124,8 @@ export interface DiffViewProps {
   commands: RefObject<((id: CommandId) => void) | null>;
   /** Explains the name at a new-side place (line 0 = deleted line); qualifier is the column of the name before its dot. */
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
+  /** A piece of code was clicked, selected, or asked for with a key. */
+  onPick: OnPick;
   /** held: Ctrl/Cmd is down. */
   onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
   /** New-side place of the cursor (or the closest line above it). */
@@ -189,6 +193,7 @@ export function DiffView(props: DiffViewProps) {
             },
             onHint: (e, at, held) => live.current.onHint(e, at, held),
           }),
+          editorPick(path, getDoc, (...a) => live.current.onPick(...a)),
           EditorView.domEventHandlers({
             mousedown(e, v) {
               if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;
@@ -214,7 +219,10 @@ export function DiffView(props: DiffViewProps) {
       if (id === "next" || id === "previous") jumpHunk(view, getDoc(), id === "next" ? 1 : -1);
       else if (id === "definition") live.current.onDefinition(here());
       else if (id === "usages") live.current.onUsages(here());
-      else return;
+      else {
+        if (id === "ask" || id === "wider") pickHere(view, path, getDoc, live.current.onPick, id === "ask");
+        return;
+      }
       view.focus();
     };
     return () => {

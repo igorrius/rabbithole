@@ -186,6 +186,8 @@ func (s *Server) analysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/block", s.whenReady(s.handleBlock))
 	mux.HandleFunc("GET /api/definition", s.whenReady(s.handleDefinition))
 	mux.HandleFunc("GET /api/at", s.whenReady(s.handleAt))
+	mux.HandleFunc("POST /api/names", s.whenReady(s.handleNames))
+	mux.HandleFunc("GET /api/fragment", s.handleFragment)
 	mux.HandleFunc("GET /api/references", s.whenReady(s.handleReferences))
 }
 
@@ -326,11 +328,51 @@ func (s *Server) handleDefinition(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	writeJSON(w, http.StatusOK, s.definition(sym))
+}
+
+func (s *Server) definition(sym analyzer.Symbol) definitionResp {
 	resp := definitionResp{Symbol: sym}
 	if real, ok := s.d.Analyzer.Symbol(sym.AliasOf); ok && sym.AliasOf != "" {
 		resp.Alias = &real
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp
+}
+
+// maxNames limits the names resolved at once; no answer of the guide has more.
+const maxNames = 500
+
+type namesReq struct {
+	Names []string `json:"names"`
+	// Near is what the text with the names is about: a symbol or a place, if known.
+	Near struct {
+		Symbol analyzer.SymbolID `json:"symbol"`
+		Path   string            `json:"path"`
+		Line   int               `json:"line"`
+	} `json:"near"`
+}
+
+// handleNames tells what names in a text stand for. Unknown ones are left out.
+func (s *Server) handleNames(w http.ResponseWriter, r *http.Request) {
+	var in namesReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<18)).Decode(&in); err != nil {
+		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	near := in.Near.Symbol
+	if sym, ok := s.d.Analyzer.At(in.Near.Path, in.Near.Line); near == "" && ok {
+		near = sym.ID
+	}
+	out := map[string][]definitionResp{}
+	for _, name := range in.Names[:min(len(in.Names), maxNames)] {
+		if _, done := out[name]; done {
+			continue
+		}
+		for _, sym := range s.d.Analyzer.Resolve(name, near) {
+			out[name] = append(out[name], s.definition(sym))
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleAt returns the declaration around a line, or null.

@@ -50,6 +50,9 @@ type Server struct {
 	byPath map[string]int
 	key    store.ReviewKey
 
+	filesMu  sync.Mutex
+	allFiles []string // see headFiles
+
 	an        *analysis
 	analyzing sync.WaitGroup
 
@@ -105,6 +108,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/report.md", s.handleReport)
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)
+	s.threadRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/file", s.handleGuideFile)
 

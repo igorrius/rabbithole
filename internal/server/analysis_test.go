@@ -91,6 +91,15 @@ func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, boo
 func (stubAnalyzer) At(path string, line int) (analyzer.Symbol, bool) {
 	return symA, path == "a.go" && line == 3
 }
+func (stubAnalyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbol {
+	if name == "A" && near == "m.A" {
+		return []analyzer.Symbol{symA}
+	}
+	return nil
+}
+func (stubAnalyzer) Fragments(src []byte, from, to analyzer.Place) []analyzer.Fragment {
+	return []analyzer.Fragment{{Kind: "name", From: from, To: analyzer.Place{Line: to.Line, Col: to.Col + 1}, Name: from}}
+}
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
@@ -297,6 +306,27 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	if code := f.get(t, "/api/at?path=a.go&line=1", &at); code != 200 || at != nil {
 		t.Errorf("nothing there: %d %+v", code, at)
 	}
+	for _, near := range []map[string]any{{"symbol": "m.A"}, {"path": "a.go", "line": 3}} {
+		got := decode[map[string][]definitionResp](t, f.do(t, "POST", "/api/names", map[string]any{"names": []string{"A", "A", "nope"}, "near": near}))
+		if len(got) != 1 || len(got["A"]) != 1 || got["A"][0].ID != "m.A" {
+			t.Errorf("names near %v = %+v", near, got)
+		}
+	}
+	if got := decode[map[string][]definitionResp](t, f.do(t, "POST", "/api/names", map[string]any{"names": []string{"A"}})); len(got) != 0 {
+		t.Errorf("without a context: %+v", got)
+	}
+	if rec := f.do(t, "POST", "/api/names", "x"); rec.Code != 400 {
+		t.Errorf("bad request: %d", rec.Code)
+	}
+	var fr fragmentResp
+	f.get(t, "/api/fragment?path=a.go&line=3&col=6&toLine=3&toCol=6", &fr)
+	if len(fr.Levels) != 1 || fr.Levels[0].Text != "A" || fr.Levels[0].Symbol != "m.A" || fr.Within == nil || fr.Within.ID != "m.A" {
+		t.Errorf("fragment = %+v", fr)
+	}
+	fr = fragmentResp{}
+	if f.get(t, "/api/fragment?path=big.txt&line=1&col=1&toLine=1&toCol=1", &fr); fr.Levels == nil || len(fr.Levels) != 0 {
+		t.Errorf("not Go: %+v", fr)
+	}
 	var r referencesResp
 	f.get(t, "/api/references?symbol=m.A", &r)
 	if r.Total != 500 || len(r.Locations) != 2 || r.Locations[0].Text != "func A() int { return 2 }" || r.Locations[1].Text != "package b" {
@@ -305,6 +335,7 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	for url, want := range map[string]int{
 		"/api/block?symbol=nope": 404, "/api/block?symbol=strings.ToUpper": 404,
 		"/api/definition?path=a.go&line=1&col=1": 404, "/api/definition?path=a.go&line=x&col=1": 400,
+		"/api/fragment?path=a.go&line=1": 400, "/api/fragment?path=gone.go&line=1&col=1&toLine=1&toCol=1": 404, "/api/fragment?path=old.txt&line=1&col=1&toLine=1&toCol=1": 404,
 	} {
 		if got := f.get(t, url, nil); got != want {
 			t.Errorf("%s = %d, want %d", url, got, want)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GuideEvent } from "../types";
-import { advice, apply, idle, lookingUp, type Answer } from "./answer";
+import { advice, apply, idle, lookingUp, type Answer, madeWith } from "./answer";
 
 const run = (...events: GuideEvent[]) => events.reduce(apply, { ...idle, state: "running" } as Answer);
 
@@ -19,6 +19,12 @@ describe("apply", () => {
     const hint = { id: "1", path: "a.go", line: 1, hunkId: "h", kind: "risk" as const, text: "x" };
     expect(run({ kind: "done", text: "a", hints: [hint] }).hints).toEqual([hint]);
     expect(run({ kind: "done", text: "a" }).hints).toEqual([]);
+  });
+  it("tells what an earlier answer was made with", () => {
+    expect(run({ kind: "done", text: "a", outdated: ["model"] }).outdated).toEqual(["model"]);
+    expect(madeWith(["instruction", "model"])).toBe("Made with an earlier review instruction and another model. The code is the same.");
+    expect(madeWith([])).toBe("");
+    expect(madeWith(["something new"])).toBe("");
   });
   it("knows that nothing is cached", () => {
     expect(run({ kind: "none" }).state).toBe("idle");
