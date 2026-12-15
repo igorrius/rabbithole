@@ -197,6 +197,23 @@ test("R works in a file that was only opened", async ({ app, review: page }) => 
   for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Price") await app.api("DELETE", `/api/comments/${c.id}`);
 });
 
+test("a window keeps the keys when a file arrives behind it", async ({ review: page }) => {
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route("**/api/diff/**", async (r) => {
+    await held;
+    await r.fallback();
+  });
+  await page.reload();
+  await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+  await page.keyboard.press("F1");
+  await expect(page.locator(".key-help")).toBeVisible();
+  release();
+  await page.locator(".ctx-callers").first().waitFor();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".key-help")).toHaveCount(0);
+});
+
 test("F12 never reaches the browser", async ({ review: page }) => {
   await page.evaluate(() => {
     const w = window as unknown as { left: string[] };

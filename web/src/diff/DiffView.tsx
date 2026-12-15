@@ -92,6 +92,11 @@ export function jumpHunk(view: EditorView, doc: DiffDoc, dir: 1 | -1): boolean {
   return true;
 }
 
+/** A file may arrive while a window is open over the code: the keys stay with the window. */
+function focusCode(view: EditorView) {
+  if (!document.querySelector(".qo-backdrop")) view.focus();
+}
+
 export interface CursorTarget {
   path: string;
   /** New-side line, or 0 on a deleted line. */
@@ -214,7 +219,7 @@ export function DiffView(props: DiffViewProps) {
     });
     viewRef.current = view;
     onView(view);
-    view.focus();
+    focusCode(view);
     const { commands } = live.current;
     commands.current = (id) => {
       const here = () => targetAt(view, path, getDoc(), view.state.selection.main.head);
@@ -270,7 +275,7 @@ export function DiffView(props: DiffViewProps) {
     releaseScroll(view);
     const line = view.state.doc.line(idx + 1);
     view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
-    view.focus();
+    focusCode(view);
   }, [doc, reveal]);
 
   useEffect(() => {
