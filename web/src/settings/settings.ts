@@ -25,6 +25,9 @@ export function payload(draft: ReviewSettings, s: SettingsInfo, makeDefault: boo
 }
 
 /** "Ukrainian (uk)", or the tag itself when it is unknown. */
+/** "English" for "en". */
+export const plainLanguage = (tag: string) => languageName(tag).replace(/ \(.*\)$/, "");
+
 export function languageName(tag: string): string {
   try {
     const name = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" }).of(tag);
