@@ -17,9 +17,9 @@ describe("navReducer", () => {
     expect(navReducer(s, { type: "push", frame: f("a", 6) })).toHaveLength(2);
   });
   it("back returns to the remembered cursor line", () => {
-    let s = navReducer([f("a", 1)], { type: "cursor", line: 42 });
+    let s = navReducer([f("a", 1)], { type: "cursor", line: 42, col: 7 });
     s = navReducer(s, { type: "push", frame: f("b") });
-    expect(navReducer(s, { type: "back" })).toEqual([{ ...f("a"), line: 42 }]);
+    expect(navReducer(s, { type: "back" })).toEqual([{ ...f("a"), line: 42, col: 7 }]);
   });
   it("back keeps the last frame", () => {
     const s = [f("a")];
@@ -32,8 +32,8 @@ describe("navReducer", () => {
     expect(navReducer(s, { type: "to", index: 2 })).toBe(s);
   });
   it("cursor keeps identity when nothing changes", () => {
-    const s = [f("a", 3)];
-    expect(navReducer(s, { type: "cursor", line: 3 })).toBe(s);
-    expect(navReducer([], { type: "cursor", line: 3 })).toEqual([]);
+    const s = [{ ...f("a", 3), col: 2 }];
+    expect(navReducer(s, { type: "cursor", line: 3, col: 2 })).toBe(s);
+    expect(navReducer([], { type: "cursor", line: 3, col: 1 })).toEqual([]);
   });
 });

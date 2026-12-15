@@ -4,7 +4,7 @@ import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, v
 
 /** node("a", {change}, child, child…); lines: the symbol is at 10, its call site in the parent at 20. */
 const node = (name: string, opts: Partial<RouteNode> = {}, ...children: RouteNode[]): RouteNode => ({
-  symbol: { id: `m/p.${name}`, name, pkg: "m/p", signature: "", kind: "func", loc: { path: `${name}.go`, line: 10, col: 1, startLine: 9, endLine: 30 } },
+  symbol: { id: `m/p.${name}`, name, pkg: "m/p", signature: "", kind: "func", loc: { path: `${name}.go`, line: 10, col: 6, startLine: 9, endLine: 30 } },
   site: { path: "parent.go", line: 20, col: 1 },
   ...opts,
   ...(children.length ? { children } : {}),
@@ -45,12 +45,12 @@ describe("visibleRows", () => {
 
 describe("framesTo", () => {
   it("builds the whole dive; upper levels point at the call that leads down", () => {
-    const b = node("b", { site: { path: "a.go", line: 15, col: 1 } }, node("x", { ...mod, site: { path: "b.go", line: 22, col: 1 } }));
+    const b = node("b", { site: { path: "a.go", line: 15, col: 3 } }, node("x", { ...mod, site: { path: "b.go", line: 22, col: 4 } }));
     const t = tree([route("POST /order", node("a", {}, b))]);
     expect(framesTo(t.routes[0], [0, 0])).toEqual([
-      { path: "a.go", line: 15, label: "POST /order", range: { from: 9, to: 30 } },
-      { path: "b.go", line: 22, label: "p.b", range: { from: 9, to: 30 } },
-      { path: "x.go", line: 10, label: "p.x", range: { from: 9, to: 30 } },
+      { path: "a.go", line: 15, col: 3, label: "POST /order", range: { from: 9, to: 30 } },
+      { path: "b.go", line: 22, col: 4, label: "p.b", range: { from: 9, to: 30 } },
+      { path: "x.go", line: 10, col: 6, label: "p.x", range: { from: 9, to: 30 } },
     ]);
   });
   it("keeps the declaration line when the call is in another file", () => {

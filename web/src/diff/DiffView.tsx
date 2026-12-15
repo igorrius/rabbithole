@@ -8,7 +8,7 @@ import { syntaxHighlighting } from "@codemirror/language";
 import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
 import { standardKeymap } from "@codemirror/commands";
-import { byteCol } from "../nav/columns";
+import { byteCol, utf16Col } from "../nav/columns";
 import type { DiffDoc } from "./diffDoc";
 import { docEdits, lineKey } from "./expand";
 
@@ -98,6 +98,8 @@ export interface CursorTarget {
 export interface Reveal {
   side: "old" | "new";
   line: number;
+  /** 1-based byte column. */
+  col?: number;
 }
 
 export interface DiffViewProps {
@@ -111,8 +113,8 @@ export interface DiffViewProps {
   onDefinition: (t: CursorTarget) => void;
   onUsages: (t: CursorTarget) => void;
   onBack: () => void;
-  /** New-side line of the cursor (or the closest one above it). */
-  onCursor: (line: number) => void;
+  /** New-side place of the cursor (or the closest line above it). */
+  onCursor: (line: number, col: number) => void;
 }
 
 function targetAt(view: EditorView, doc: DiffDoc, pos: number): CursorTarget {
@@ -121,12 +123,14 @@ function targetAt(view: EditorView, doc: DiffDoc, pos: number): CursorTarget {
   return { line: doc.lineMeta[line.number - 1]?.newNo ?? 0, col: byteCol(line.text, pos - line.from), x: c?.left ?? 0, y: c?.bottom ?? 0 };
 }
 
-function cursorLine(state: EditorState, doc: DiffDoc): number {
-  for (let i = state.doc.lineAt(state.selection.main.head).number - 1; i >= 0; i--) {
+function cursorPlace(state: EditorState, doc: DiffDoc): [line: number, col: number] {
+  const head = state.selection.main.head;
+  const at = state.doc.lineAt(head);
+  for (let i = at.number - 1; i >= 0; i--) {
     const n = doc.lineMeta[i]?.newNo;
-    if (n) return n;
+    if (n) return [n, i === at.number - 1 ? byteCol(at.text, head - at.from) : 1];
   }
-  return 0;
+  return [0, 1];
 }
 
 /**
@@ -183,7 +187,7 @@ export function DiffView(props: DiffViewProps) {
             },
           }),
           EditorView.updateListener.of((u) => {
-            if (u.selectionSet || u.docChanged) live.current.onCursor(cursorLine(u.state, getDoc()));
+            if (u.selectionSet || u.docChanged) live.current.onCursor(...cursorPlace(u.state, getDoc()));
           }),
         ],
       }),
@@ -227,7 +231,7 @@ export function DiffView(props: DiffViewProps) {
     if (idx < 0) return;
     pending.current = null;
     const line = view.state.doc.line(idx + 1);
-    view.dispatch({ selection: { anchor: line.from }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
+    view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
     view.focus();
   }, [doc, reveal]);
 

@@ -42,7 +42,7 @@ function Callers({ a, h }: { a: Annotation; h: ContextHandlers }) {
           {i > 0 && " · "}
           <a
             title={c.kind === "dynamic" ? "through an interface or function value" : undefined}
-            onClick={() => h.dive({ ...symbolFrame(c.symbol), path: c.site.path, line: c.site.line })}
+            onClick={() => h.dive({ ...symbolFrame(c.symbol), path: c.site.path, line: c.site.line, col: c.site.col })}
           >
             {symbolLabel(c.symbol)} <span className="ctx-dim">{`${baseName(c.site.path)}:${c.site.line}`}</span>
           </a>

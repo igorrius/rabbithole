@@ -52,7 +52,7 @@ export function framesTo(route: Route, path: number[]): Frame[] {
   return nodes.map((n, i) => {
     const f = symbolFrame(n.symbol);
     const site = nodes[i + 1]?.site;
-    return { ...f, label: i === 0 ? route.entry.label : f.label, line: site && site.path === f.path ? site.line : f.line };
+    return { ...f, label: i === 0 ? route.entry.label : f.label, ...(site && site.path === f.path ? { line: site.line, col: site.col } : {}) };
   });
 }
 

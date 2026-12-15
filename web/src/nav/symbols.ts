@@ -9,7 +9,7 @@ export function symbolLabel(s: CodeSymbol): string {
 
 export function symbolFrame(s: CodeSymbol): Frame {
   return {
-    path: s.loc.path, line: s.loc.line, label: symbolLabel(s),
+    path: s.loc.path, line: s.loc.line, col: s.loc.col, label: symbolLabel(s),
     range: { from: s.loc.startLine ?? s.loc.line, to: s.loc.endLine ?? s.loc.line },
   };
 }

@@ -149,6 +149,14 @@ func TestUnreachedAfterRoutes(t *testing.T) {
 	}
 }
 
+func TestUnreachedLabelIsQualified(t *testing.T) {
+	c := changed("X")
+	c[0].Pkg = "m/svc"
+	if got := Build(graph("", ""), c).Routes[0].Entry.Label; got != "svc.X" {
+		t.Errorf("label = %q", got)
+	}
+}
+
 func TestNodeDetails(t *testing.T) {
 	tree := Build(graph("E", "E>X"), changed("X"))
 	x := tree.Routes[0].Root.Children[0]

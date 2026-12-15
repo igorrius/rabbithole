@@ -37,7 +37,7 @@ export function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [contexts, setContexts] = useState<Record<string, FileContext>>({});
-  const cursor = useRef(0);
+  const cursor = useRef({ line: 0, col: 1 });
 
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
   const active = stack[stack.length - 1]?.path ?? null;
@@ -81,8 +81,8 @@ export function App() {
     (f: Frame, r?: Reveal) => {
       setTabs((t) => (t.includes(f.path) ? t : [...t, f.path]));
       ensure(f.path, { ranges: f.range ? [f.range] : [] });
-      cursor.current = f.line;
-      setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line } : null));
+      cursor.current = { line: f.line, col: f.col ?? 1 };
+      setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line, col: f.col } : null));
       setUsages(null);
       setNotice(null);
     },
@@ -112,7 +112,7 @@ export function App() {
   /** Goes one level deeper, remembering where the cursor was. */
   const dive = useCallback(
     (frame: Frame) => {
-      navigate({ type: "cursor", line: cursor.current });
+      navigate({ type: "cursor", ...cursor.current });
       navigate({ type: "push", frame });
       show(frame);
     },
@@ -344,7 +344,7 @@ export function App() {
                 onDefinition={onDefinition}
                 onUsages={onUsages}
                 onBack={back}
-                onCursor={(line) => (cursor.current = line)}
+                onCursor={(line, col) => (cursor.current = { line, col })}
               />
             )}
           </>
@@ -384,7 +384,7 @@ export function App() {
         <UsagesPopup
           symbol={usages.symbol}
           usages={usages.usages}
-          onPick={(u) => dive({ path: u.path, line: u.line, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } })}
+          onPick={(u) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } })}
           onClose={() => setUsages(null)}
         />
       )}
