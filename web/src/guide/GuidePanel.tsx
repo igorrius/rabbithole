@@ -36,6 +36,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
   const [showOverview, setShowOverview] = useState(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const here = useRef<HTMLElement>(null);
 
   // The overview prepares itself; it is cached, so it costs something once per change.
   const askOverview = overview.ask;
@@ -75,7 +76,10 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
   }, [messages.length, chat.answer.text]);
 
   commands.current = {
-    explain: () => explain(),
+    explain: () => {
+      explain();
+      here.current?.scrollIntoView({ block: "nearest" }); // a long conversation may hide it
+    },
     ask: () => input.current?.focus(),
   };
 
@@ -125,7 +129,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, commands 
         </section>
 
         {symbol && (
-          <section>
+          <section ref={here}>
             <div className="guide-title">
               <span className="guide-symbol" title={symbol.signature}>
                 {symbolLabel(symbol)}

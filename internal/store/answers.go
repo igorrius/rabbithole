@@ -28,11 +28,3 @@ func (s *Store) Answer(ctx context.Context, key string) (string, error) {
 	}
 	return answer, nil
 }
-
-// DeleteAnswer forgets an answer, so that the question is asked again.
-func (s *Store) DeleteAnswer(ctx context.Context, key string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM answers WHERE key = ?`, key); err != nil {
-		return fmt.Errorf("delete answer: %w", err)
-	}
-	return nil
-}
