@@ -9,6 +9,8 @@ const SIZES = [
   { width: 1600, height: 950 },
   { width: 1280, height: 720 },
   { width: 1000, height: 700 },
+  // Fonts differ between systems; some are a good deal wider.
+  { width: 1000, height: 700, spacing: "0.7px" },
 ];
 
 /** Comments, conversations and a proposed module, so that no panel is empty. */
@@ -27,15 +29,24 @@ async function fill(app: App, page: Page): Promise<void> {
   await page.route("**/api/drafts", (r) => r.fulfill({ json: [{ id: "d_1", module: "", code: "export const info = {};", by: "Claude", found: { info: { name: "Kafka through consumergroup", tag: "kafka", description: "Topics passed to consumergroup.Runner, and the code that handles their messages." }, places, total: 1, unseen: [] } }] }));
 }
 
-for (const size of SIZES) {
-  test.describe(`${size.width} wide`, () => {
+for (const { spacing, ...size } of SIZES) {
+  const name = `${size.width}${spacing ? "-wide-font" : ""}`;
+  test.describe(name, () => {
     test.use({ viewport: size });
 
-    test.beforeEach(async ({ app, page }) => fill(app, page));
+    test.beforeEach(async ({ app, page }) => {
+      await fill(app, page);
+      if (spacing)
+        await page.addInitScript((s) => {
+          const style = document.createElement("style");
+          style.textContent = `*:not(.cm-scroller *) { letter-spacing: ${s} !important; }`;
+          document.addEventListener("DOMContentLoaded", () => document.head.append(style));
+        }, spacing);
+    });
 
     const look = async (page: Page, panel: string, what: string) => {
       await expectTidy(page, panel, what);
-      await page.screenshot({ path: `e2e/out/${size.width}-${what.replace(/\W+/g, "-")}.png` });
+      await page.screenshot({ path: `e2e/out/${name}-${what.replace(/\W+/g, "-")}.png` });
     };
 
     test("sidebar", async ({ review: page }) => {
