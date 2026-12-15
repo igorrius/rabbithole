@@ -192,7 +192,8 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .qo-row.sel { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
 .qo-dir { color: var(--fg2); font-size: 12px; }
 
-.cm-context-widget { padding: 0 8px 0 24px; font-family: var(--mono); font-size: 12px; color: var(--fg2); white-space: normal; background: var(--grey-bg); }
+/* Wide code scrolls inside its block instead of widening the editor. */
+.cm-context-widget { contain: inline-size; padding: 0 8px 0 24px; font-family: var(--mono); font-size: 12px; color: var(--fg2); white-space: normal; background: var(--grey-bg); }
 .cm-context-widget a { color: var(--fg); cursor: pointer; }
 .cm-context-widget a:hover { color: var(--accent); text-decoration: underline; }
 .ctx-dim { color: var(--fg2); }

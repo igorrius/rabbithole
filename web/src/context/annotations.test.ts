@@ -42,6 +42,12 @@ describe("annotationsFor", () => {
   it("offers the same callee once per line and skips recursion and plain uses", () => {
     expect(summary(ctx([link("b", 21), link("b", 21), link("c", 21), link("A", 21), link("T", 21, { kind: "use" })]))).toEqual(["block@21 b,c"]);
   });
+  it("offers a type definition once per function, at its first use on an added line", () => {
+    const type = (name: string, line: number) => link(name, line, { kind: "use", symbol: { ...sym(name), kind: "type" } });
+    const two: FileDiff = { ...fd, hunks: [{ ...fd.hunks[0], lines: [{ kind: "add", oldNo: 0, newNo: 20, text: "n20" }, { kind: "add", oldNo: 0, newNo: 21, text: "n21" }] }] };
+    const c = ctx([type("T", 20), link("b", 20), type("T", 21), link("b", 21), type("U", 30)]);
+    expect(summary(c, expandDoc(two, text, [{ from: 1, to: 40 }]))).toEqual(["block@20 b,T", "block@21 b"]);
+  });
   it("skips a signature that is not visible", () => {
     expect(summary(ctx([], [link("main", 5)]), expandDoc(fd, text, []))).toEqual([]);
   });

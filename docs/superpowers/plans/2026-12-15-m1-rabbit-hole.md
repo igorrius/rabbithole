@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> Status: **approved** (15.12.2026), inline execution.
+> Status: **implemented** (15.12.2026).
 
 **Goal:** The reviewer sees from which entry points execution reaches the changed code, dives along those routes, jumps to definitions and usages, reads the surrounding unchanged code in place, and always knows the way back.
 
@@ -359,10 +359,10 @@ Behaviour:
 
 **Interfaces — Consumes:** everything above. Adds flag `--no-analysis`.
 
-- [ ] **Step 1: Failing tests** (tag `e2e`), on a fixture service with `POST /order → svc.Create → repo.Save` and a change in `repo.Save`:
+- [x] **Step 1: Failing tests** (tag `e2e`), on a fixture service with `POST /order → svc.Create → repo.Save` and a change in `repo.Save`:
   - `TestE2ERoutes`: wait for `ready` → `/api/routes` contains that chain; definition of `repo.Save` from the call site is correct; `git status` of the repo is clean.
   - `TestInterruptDuringAnalysis`: SIGINT right after start → exit 0 within 5 s, export directory empty.
-- [ ] **Step 2: Run** `go test -tags e2e ./cmd/...` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS; also `go test -race ./...` and `cd web && npm test`.
-- [ ] **Step 5: Manual check** in a browser on this repo and one real service: routes, dive three levels and back, F12 / Shift+F12, grey blocks, commenting on a grey line, light and dark theme. Record time to `ready` in the PR; target is under 5 s with a warm cache.
-- [ ] **Step 6:** README (routes, keys, what "partial" means) and a screenshot; update the spec with the deviations above.
-- [ ] **Step 7: Commit** `feat(cli): enable Go analysis`
+- [x] **Step 2: Run** `go test -tags e2e ./cmd/...` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS; also `go test -race ./...` and `cd web && npm test`.
+- [x] **Step 5: Manual check** in a browser on this repo and one real service: routes, dive three levels and back, F12 / Shift+F12, grey blocks, commenting on a grey line, light and dark theme. Record time to `ready` in the PR; target is under 5 s with a warm cache.
+- [x] **Step 6:** README (routes, keys, what "partial" means) and a screenshot; update the spec with the deviations above.
+- [x] **Step 7: Commit** `feat(cli): enable Go analysis`

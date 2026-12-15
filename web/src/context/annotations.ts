@@ -11,7 +11,7 @@ export interface Annotation {
   total: number;
 }
 
-/** Caller links under signatures and expandable callees under added lines. */
+/** Caller links under signatures; expandable callees and type definitions under added lines. */
 export function annotationsFor(ctx: FileContext, doc: DiffDoc): Annotation[] {
   const byLine = new Map<number, number>();
   doc.lineMeta.forEach((m, i) => m.newNo > 0 && byLine.set(m.newNo, i));
@@ -21,10 +21,13 @@ export function annotationsFor(ctx: FileContext, doc: DiffDoc): Annotation[] {
     if (sig !== undefined && s.callers.length > 0) out.push({ index: sig, kind: "callers", symbol: s.symbol, items: s.callers, total: s.callersTotal });
 
     const calls = new Map<number, LinkedSymbol[]>();
-    for (const c of s.calls) {
+    const types = new Set<string>();
+    const isType = (c: LinkedSymbol) => c.kind === "use" && c.symbol.kind === "type";
+    for (const c of [...s.calls.filter((c) => c.kind !== "use"), ...s.calls.filter(isType)]) {
       const i = byLine.get(c.site.line);
       if (i === undefined || doc.lineMeta[i].kind !== "add" || c.site.path !== s.symbol.loc.path) continue;
-      if (c.kind === "use" || c.symbol.id === s.symbol.id) continue;
+      if (c.symbol.id === s.symbol.id || types.has(c.symbol.id)) continue;
+      if (isType(c)) types.add(c.symbol.id);
       const items = calls.get(i) ?? [];
       if (!items.some((x) => x.symbol.id === c.symbol.id)) calls.set(i, [...items, c]);
     }

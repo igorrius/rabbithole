@@ -13,8 +13,13 @@ interface Props {
 export function UsagesPopup({ symbol, usages, onPick, onClose }: Props) {
   const [sel, setSel] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
-  useEffect(() => box.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" }), [sel]);
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
+  // Braces matter: browsers may return a promise here, and React would take it for a cleanup.
+  useEffect(() => {
+    box.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
   const list = usages.locations;
 
   return (
