@@ -38,7 +38,8 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **[Flow](#flow).** The route you are on as a diagram, with the conditions of the calls.
 - **[Context in place](#reading-the-code).** Open a function inside the diff, right where it is called. Go to definition, find usages, and step back along the path you took.
 - **[Modules](#entry-point-modules).** Is a library hidden behind a wrapper of your team? The guide writes a module that finds its entry points, and you turn it on.
-- **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
+- **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It can also [look closer](#the-guide) at one subject, such as security or concurrency. It explains and points out; the decision stays yours.
+- **[Your choice of AI](#ai-providers).** Claude, OpenRouter, Grok Build, Codex, GitHub Copilot, or any API like that of OpenAI, also a model on your own computer. All but Claude are experimental.
 - **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
 - **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, read-only.
 - **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
@@ -53,7 +54,9 @@ rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole 1a2b3c4                  # a single commit
 rabbithole https://gitlab.example.com/team/shop/-/merge_requests/42
 rabbithole https://github.com/team/shop/pull/42
-rabbithole init                     # set up the AI guide
+rabbithole init                     # set up the AI guide: choose a provider and sign in
+rabbithole init --provider codex    # add another one
+rabbithole probe codex              # check that its program only reads code (grok, codex, copilot)
 rabbithole init gitlab <address>    # let rabbithole read your merge requests
 rabbithole init github              # the same for pull requests, if GitHub CLI is not signed in
 rabbithole update                   # install the latest release
@@ -141,22 +144,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 ## The guide
 
-The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the AI provider and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. They may come from different providers.
-
-**All providers except Claude are experimental**: they have tests, but few people have used them yet. Please [tell](https://github.com/igorrius/rabbithole/issues) what does not work.
-
-- **Claude** works with your subscription, through [Claude Code](https://code.claude.com), which has to be installed. Use a separate token or the account Claude Code is signed in to.
-- **[OpenRouter](https://openrouter.ai)** has models of many companies, paid for by use. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. The list of models comes from OpenRouter; only those that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
-- **[Grok Build](https://x.ai/cli)**, once Cursor, works through its `grok` command, which has to be installed. Use the account `grok` is signed in to, or a key of the xAI API. An external sign-in command from its `config.toml` is not supported. `rabbithole probe grok` checks on your computer that the model can do nothing but read code through rabbithole: a script in place of the model tries to reach the terminal, files and your MCP servers, then a model of your account gets two short questions. The report has no keys, names or code; please post it in [issue 128](https://github.com/igorrius/rabbithole/issues/128), since nobody has tried the provider with an account yet.
-- **[Codex](https://developers.openai.com/codex/cli)** works with your ChatGPT subscription or a key of the OpenAI API, through its `codex` command, which has to be installed. If Codex keeps its sign-in in the keyring of the system, rabbithole cannot use it: take a key. `rabbithole probe codex` checks it in the same way as Grok Build; its report belongs in [issue 129](https://github.com/igorrius/rabbithole/issues/129), since nobody has tried the provider with an account yet.
-- **[GitHub Copilot](https://github.com/github/copilot-cli)** works with your plan of Copilot, through its `copilot` command, which has to be installed. Use the account `copilot` is signed in to, or a fine-grained token with the permission Copilot Requests. An organization can turn the command off, or forbid MCP servers, without which the model sees no code; rabbithole tells you when it meets that. `rabbithole probe copilot` checks it in the same way as Grok Build; its report belongs in [issue 130](https://github.com/igorrius/rabbithole/issues/130), since nobody has tried the provider with an account yet.
-- **Any API like that of OpenAI**: OpenAI itself, [Ollama](https://ollama.com), LM Studio, the gateway of your company. Give its address, such as `https://api.openai.com/v1` or `http://localhost:11434/v1`, a key if it needs one, and a name of your choice. You can have several. Only a server on this computer may be reached without `https://`. The models come from the server if it lists them; otherwise type the name. Not every model can use tools, and one that cannot sees no code, so rabbithole tries that as soon as you choose a model from the list.
-
-With a model on your computer the guide needs no internet, and your code goes nowhere. Such a model needs room for the code it reads: Ollama starts with as little as 4K tokens on many computers and drops what does not fit without a word, so start it with more, for example `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
-
-The settings show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
-
-Tokens and keys are kept in `credentials.json`, readable only by you. To add a provider, run `rabbithole init` again; the models you use stay until you choose others. In a script, pass everything: `rabbithole init --provider api --auth none --url http://localhost:11434/v1 --name Ollama`. To remove such a connection, delete it from `config.json` in the same directory.
+The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the [AI provider](#ai-providers) and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. They may come from different providers.
 
 ![A question about a picked piece of code and the answer in the right panel](docs/images/ask.png)
 
@@ -182,7 +170,36 @@ Tokens and keys are kept in `credentials.json`, readable only by you. To add a p
 </tr>
 </table>
 
+### AI providers
+
+| Provider | Set up with | Needs | State |
+|---|---|---|---|
+| [Claude](https://code.claude.com) | `rabbithole init --provider claude` | Claude Code and your subscription | in daily use |
+| [OpenRouter](https://openrouter.ai) | `rabbithole init --provider openrouter` | an account, paid for by use | experimental |
+| Any API like that of OpenAI | `rabbithole init --provider api` | an address, and a key if the server wants one | experimental |
+| [Grok Build](https://x.ai/cli), once Cursor | `rabbithole init --provider grok` | the `grok` command, and its account or a key of the xAI API | experimental |
+| [Codex](https://developers.openai.com/codex/cli) | `rabbithole init --provider codex` | the `codex` command, and a ChatGPT subscription or a key of the OpenAI API | experimental |
+| [GitHub Copilot](https://github.com/github/copilot-cli) | `rabbithole init --provider copilot` | the `copilot` command and a plan of Copilot | experimental |
+
+**Experimental** means that a provider has tests, but few people have used it, or nobody yet with a real account: that is so for Grok Build, Codex and GitHub Copilot. `init` and the settings say so too. Please [tell](https://github.com/igorrius/rabbithole/issues) what does not work.
+
+`rabbithole init` without flags asks for everything. Run it again to add a provider; the models you use stay until you choose others. Tokens and keys are kept in `credentials.json`, readable only by you.
+
+- **Claude.** Use a separate token or the account Claude Code is signed in to.
+- **OpenRouter** has models of many companies. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. Only models that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
+- **Any API like that of OpenAI**: OpenAI itself, [Ollama](https://ollama.com), LM Studio, the gateway of your company. Give its address, such as `https://api.openai.com/v1` or `http://localhost:11434/v1`, and a name of your choice. You can have several. Only a server on this computer may be reached without `https://`. The models come from the server if it lists them; otherwise type the name. Not every model can use tools, and one that cannot sees no code, so rabbithole tries that as soon as you choose a model from the list. In a script, pass everything: `rabbithole init --provider api --auth none --url http://localhost:11434/v1 --name Ollama`. To remove such a connection, delete it from `config.json`, in the same directory as `credentials.json`.
+- **A model on your computer** needs no internet, and your code goes nowhere. It needs room for the code it reads: Ollama starts with as little as 4K tokens on many computers and drops what does not fit without a word, so start it with more, for example `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
+- **Grok Build.** An external sign-in command from its `config.toml` is not supported.
+- **Codex.** If it keeps its sign-in in the keyring of the system, rabbithole cannot use it: take a key.
+- **GitHub Copilot.** Use the account `copilot` is signed in to, or a fine-grained token with the permission Copilot Requests. Without an account of its own the command uses that of GitHub CLI. An organization can turn the command off, or forbid MCP servers, without which the model sees no code; rabbithole tells you when it meets that.
+
+The settings of the right panel show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, where the provider says so, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
+
+### What the model can reach
+
 The model reads the code only through rabbithole, which gives it nothing but read access. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers. Grok Build runs the same way, with an empty home directory, and is stopped if it offers the model anything else; it also sends the beginning of a question to xAI once more, for a title. Codex has an empty home directory too, and no environment in which it could open files or run programs. GitHub Copilot has an empty home directory, with nothing of yours but who is signed in, and a session without its own tools; rabbithole looks at the list of tools before it sends a question. Models of OpenRouter and other APIs have no other tools at all. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
+
+Grok Build, Codex and GitHub Copilot are programs with a terminal and files of their own, and a later version of one may change how it is kept from them. `rabbithole probe grok`, `codex` or `copilot` checks the version you have: a script in place of the model tries to reach the terminal, files and your MCP servers, then a model of your account gets two short questions. Nothing is changed. The report has no keys, names or code. Please post it, above all if you have an account: [Grok Build](https://github.com/igorrius/rabbithole/issues/128), [Codex](https://github.com/igorrius/rabbithole/issues/129), [GitHub Copilot](https://github.com/igorrius/rabbithole/issues/130).
 
 ## Entry point modules
 
@@ -225,7 +242,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: settings kept in a repository, then more AI providers. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: settings kept in a repository. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 
