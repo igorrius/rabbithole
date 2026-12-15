@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { GuideEvent } from "../types";
-import { advice, apply, idle, lookingUp, type Answer, madeWith } from "./answer";
+import { advice, apply, idle, lookingUp, price, type Answer, madeWith } from "./answer";
 
 const run = (...events: GuideEvent[]) => events.reduce(apply, { ...idle, state: "running" } as Answer);
+
+describe("cost", () => {
+  it("stays with the finished answer, and with one that failed", () => {
+    expect(run({ kind: "text", text: "a" }, { kind: "cost", cost: 0.02 }, { kind: "done", text: "a" })).toMatchObject({ state: "done", text: "a", cost: 0.02 });
+    expect(run({ kind: "cost", cost: 0.02 }, { kind: "error", problem: "failed" })).toMatchObject({ state: "error", cost: 0.02 });
+    expect(run({ kind: "done", text: "saved" }).cost).toBe(0);
+  });
+  it("is written so that small sums are not zero", () => {
+    expect([0, 0.00004, 0.0042, 0.0312, 1.5].map(price)).toEqual(["", "less than $0.0001", "$0.0042", "$0.031", "$1.50"]);
+  });
+});
 
 describe("apply", () => {
   it("collects text and shows what is looked up", () => {

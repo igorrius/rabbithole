@@ -65,7 +65,7 @@ export function useThreads(api: Api) {
       running.current.delete(id);
       const now = get(id);
       if (a.state !== "done" || !now) return; // a problem stays on the screen
-      save(answered(now, a.text, Date.now()));
+      save(answered(now, a.text, Date.now(), a.cost));
       setAnswer(id, null);
     },
     [api, get, save, setAnswer],

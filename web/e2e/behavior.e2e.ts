@@ -47,6 +47,38 @@ test("another provider brings its own models", async ({ review: page }) => {
   expect(sent).toMatchObject({ review: { provider: "fake", model: "~fake/large" }, makeDefault: false });
 });
 
+test("a model is found among hundreds, also those that keep data", async ({ review: page }) => {
+  const status = { program: "", version: "", problem: "", detail: "", fix: "" };
+  const models = Array.from({ length: 300 }, (_, i) => ({ id: `vendor/model-${i}`, name: `Vendor: Model ${i}` }));
+  let allowRetention = false;
+  await page.route("**/api/providers", (r) =>
+    r.fulfill({ json: [{ id: "many", name: "Many", allowRetention, models: allowRetention ? [...models, { id: "other/keeps", name: "Other: Keeps data" }] : models, status }] }),
+  );
+  await page.route("**/api/providers/many", async (r) => {
+    ({ allowRetention } = r.request().postDataJSON() as { allowRetention: boolean });
+    await r.fulfill({ status: 204 });
+  });
+  await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+  const model = page.locator(".settings").getByRole("button", { name: "Model for the overview: thorough" });
+  await model.click();
+  await page.keyboard.type("model 217");
+  await expect(page.locator(".qo-row")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".qo")).toHaveCount(0);
+  await expect(model).toHaveText("Vendor: Model 217");
+  await expect(page.locator(".settings")).not.toContainText("✓ Saved"); // Enter chose a model and did nothing else
+
+  const only = page.getByLabel("Only services that keep no data");
+  await expect(only).toBeChecked();
+  await only.click();
+  await expect(only).not.toBeChecked();
+  await model.click();
+  await page.keyboard.type("keeps");
+  await expect(page.locator(".qo-row")).toHaveText(/Other: Keeps data/);
+  await page.keyboard.press("Escape");
+  await expect(model).toHaveText("Vendor: Model 217");
+});
+
 test("routes are found by path and by a function on the way", async ({ review: page }) => {
   await page.keyboard.press("s");
   await page.keyboard.type("refunds post");

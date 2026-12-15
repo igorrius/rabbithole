@@ -6,6 +6,8 @@ interface Props {
   title: ReactNode;
   /** path: the file of the place, to tell tests apart. */
   rows: { text: string; place: string; path?: string }[];
+  /** What can be typed to filter. */
+  hint?: string;
   onPick: (index: number) => void;
   onClose: () => void;
 }
@@ -13,7 +15,7 @@ interface Props {
 const SHOWN = 300; // a longer list is for filtering, not for reading
 
 /** A list of places to choose from. Typing filters it, arrows select, Enter picks, Esc closes. */
-export function PickPopup({ title, rows, onPick, onClose }: Props) {
+export function PickPopup({ title, rows, hint = "Type to filter by package, path or text…", onPick, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -53,7 +55,7 @@ export function PickPopup({ title, rows, onPick, onClose }: Props) {
         <input
           ref={input}
           value={query}
-          placeholder="Type to filter by package, path or text…"
+          placeholder={hint}
           spellCheck={false}
           onChange={(e) => {
             setQuery(e.target.value);

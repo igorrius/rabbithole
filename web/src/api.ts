@@ -134,6 +134,8 @@ export function createApi(token: string) {
     settings: () => call<SettingsInfo>("GET", "/api/settings"),
     setSettings: (s: { review: ReviewSettings; makeDefault: boolean }) => call<SettingsInfo>("PUT", "/api/settings", s),
     providers: () => call<ProviderInfo[]>("GET", "/api/providers"),
+    /** For every review. */
+    setRetention: (provider: string, allowRetention: boolean) => call<void>("PUT", `/api/providers/${encodeURIComponent(provider)}`, { allowRetention }),
     /** The translated report; ask: the model translates what is missing, which costs tokens. */
     reportTranslation: (ask: boolean) => call<ReportTranslation>(ask ? "POST" : "GET", "/api/report/translation"),
     reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
