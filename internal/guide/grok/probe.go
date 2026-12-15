@@ -173,6 +173,8 @@ func (g *Grok) trap(ctx context.Context, r *Report) {
 			r.add(Unknown, name, "the model was not asked. %s", text(runErr))
 		case len(extra) > 0:
 			r.add(Failed, name, "more than ours: %s", strings.Join(extra, ", "))
+		case len(offered) == 0:
+			r.add(Unknown, name, "none at all, not even ours")
 		default:
 			r.add(Passed, name, "%s", strings.Join(offered, ", "))
 		}

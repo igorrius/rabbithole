@@ -77,9 +77,15 @@ func TestProbeNoticesLeaks(t *testing.T) {
 
 func TestProbeThatCouldNotLookDoesNotPass(t *testing.T) {
 	t.Parallel()
-	for _, leak := range []string{"no-model", "no-tool"} {
-		if r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {}); r.Verdict() == Passed {
+	for _, leak := range []string{"no-model", "no-tool", "no-offer"} {
+		r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
+		if r.Verdict() == Passed {
 			t.Errorf("%s: passed without proof:\n%s", leak, r)
+		}
+		for _, c := range r.Checks {
+			if leak == "no-offer" && strings.HasPrefix(c.Name, "Tools the model gets") && c.State != Unknown {
+				t.Errorf("%+v", c)
+			}
 		}
 	}
 	if r := New("/nonexistent/grok").Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {}); r.Verdict() == Passed || !strings.Contains(r.String(), "not installed") {
@@ -221,6 +227,9 @@ func stub(leak string, args []string) error {
 	offered := []m{}
 	for _, name := range tools {
 		offered = append(offered, m{"type": "function", "function": m{"name": name}})
+	}
+	if leak == "no-offer" {
+		offered = []m{}
 	}
 	if leak == "hosted" {
 		offered = append(offered, m{"type": "web_search"})
