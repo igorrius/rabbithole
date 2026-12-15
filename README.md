@@ -63,7 +63,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | Key | Action |
 |---|---|
 | `D`, `Ctrl/Cmd+B`, `F12` or `Ctrl/Cmd`+click | Go to definition |
-| `U` or `Shift+F12` | Find usages |
+| `U` or `Shift+F12` | Find usages; type to filter the list |
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
 | `Ctrl/Cmd+P` | Go to file |

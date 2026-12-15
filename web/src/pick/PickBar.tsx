@@ -19,13 +19,15 @@ interface Props {
   onDefinition: (f: Fragment, at: { x: number; y: number }) => void;
   onUsages: (f: Fragment, at: { x: number; y: number }) => void;
   onLevel: (level: number) => void;
+  /** A popup is open above: Esc belongs to it. */
+  covered: boolean;
   onClose: () => void;
 }
 
 const READY = ["What does it do?", "Why is it needed here?", "What can go wrong here?"];
 
 /** Actions for the picked piece of code, above its first line. */
-export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsages, onLevel, onClose }: Props) {
+export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsages, onLevel, covered, onClose }: Props) {
   const { surface, levels, level, asking } = picked;
   const f = levels[level];
   const box = useRef<HTMLDivElement>(null);
@@ -48,14 +50,14 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
     };
   }, [surface, f, asking, canAsk]);
 
-  const close = useRef(onClose);
-  close.current = onClose;
+  const live = useRef({ covered, onClose });
+  live.current = { covered, onClose };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || live.current.covered) return;
       e.preventDefault();
       e.stopPropagation();
-      close.current();
+      live.current.onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

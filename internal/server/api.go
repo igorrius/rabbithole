@@ -22,6 +22,7 @@ type fileSummary struct {
 }
 
 type reviewResp struct {
+	Version   string        `json:"version"` // of rabbithole
 	BaseRef   string        `json:"baseRef"`
 	HeadRef   string        `json:"headRef"`
 	MergeBase string        `json:"mergeBase"`
@@ -68,6 +69,7 @@ func writeErr(w http.ResponseWriter, err error) {
 
 func (s *Server) handleReview(w http.ResponseWriter, _ *http.Request) {
 	resp := reviewResp{
+		Version: s.d.Version,
 		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadRef,
 		MergeBase: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA,
 		Warnings: append([]string{}, s.d.Res.Warnings...), Files: []fileSummary{},
