@@ -88,6 +88,7 @@ func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, boo
 	}
 	return symA, path == "a.go" && line == 3 && col == 6
 }
+func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
 		return nil, 0

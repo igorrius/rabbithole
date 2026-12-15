@@ -49,6 +49,21 @@ CREATE TABLE meta (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 ) WITHOUT ROWID;
+`, `
+CREATE TABLE outputs (
+	n          INTEGER PRIMARY KEY,
+	id         TEXT NOT NULL UNIQUE,
+	tool       TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	bytes      INTEGER NOT NULL,
+	text       TEXT NOT NULL
+);
+CREATE VIRTUAL TABLE outputs_fts USING fts5(text, n UNINDEXED, line UNINDEXED, tokenize = 'trigram');
+CREATE TABLE answers (
+	key        TEXT PRIMARY KEY,
+	created_at INTEGER NOT NULL,
+	answer     TEXT NOT NULL
+) WITHOUT ROWID;
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

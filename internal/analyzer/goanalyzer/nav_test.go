@@ -284,3 +284,17 @@ func New(p Provider) *Granting { return nil }
 		}
 	}
 }
+
+func TestFind(t *testing.T) {
+	a, _ := load(t, navFixture)
+	var got []string
+	for _, s := range a.Find("ADD", 10) {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, " ") != "Add TestAdd" {
+		t.Errorf("got %q", got)
+	}
+	if n := len(a.Find("", 2)); n != 2 {
+		t.Errorf("limit: %d", n)
+	}
+}

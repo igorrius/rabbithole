@@ -156,6 +156,9 @@ type Analyzer interface {
 	Load(ctx context.Context, src Source, progress func(Progress)) (Status, error)
 	ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]ChangedSymbol, error)
 	Symbol(id SymbolID) (Symbol, bool)
+	// Find returns up to limit declarations whose name contains the query, ignoring
+	// case; the closest matches and production code come first.
+	Find(query string, limit int) []Symbol
 	EntryPoints() []Entry
 	Callers(id SymbolID) []Edge
 	Callees(id SymbolID) []Edge
