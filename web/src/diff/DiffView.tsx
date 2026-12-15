@@ -11,6 +11,7 @@ import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
 import type { DiffDoc } from "./diffDoc";
 import { docEdits, lineKey } from "./expand";
+import { holdScroll, releaseScroll } from "./steady";
 
 class NumMarker extends GutterMarker {
   constructor(readonly n: number) {
@@ -214,8 +215,12 @@ export function DiffView(props: DiffViewProps) {
     const changes = view.state.changes(edits);
     const index = key === null ? -1 : doc.lineMeta.findIndex((m) => lineKey(m) === key);
     const after = changes.apply(view.state.doc);
-    const anchor = index >= 0 ? after.line(index + 1).from + (view.state.selection.main.head - at.from) : changes.mapPos(view.state.selection.main.head);
-    view.dispatch({ changes, selection: { anchor }, effects: refresh.of(null) });
+    const head = view.state.selection.main.head;
+    const anchor = index >= 0 ? after.line(index + 1).from + (head - at.from) : changes.mapPos(head);
+    holdScroll(view, () => {
+      view.dispatch({ changes, selection: { anchor }, effects: refresh.of(null) });
+      return (pos) => (pos === head ? anchor : changes.mapPos(pos, 1));
+    });
   }, [doc]);
 
   useEffect(() => {
@@ -230,6 +235,7 @@ export function DiffView(props: DiffViewProps) {
     const idx = doc.lineMeta.findIndex((m) => m.kind !== "hunk" && m.kind !== "gap" && (r.side === "old" ? m.kind === "del" && m.oldNo === r.line : m.newNo === r.line));
     if (idx < 0) return;
     pending.current = null;
+    releaseScroll(view);
     const line = view.state.doc.line(idx + 1);
     view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
     view.focus();

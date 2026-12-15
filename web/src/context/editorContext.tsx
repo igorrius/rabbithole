@@ -6,6 +6,7 @@ import { highlightCode } from "@lezer/highlight";
 import { ReactWidget } from "../comments/editorComments";
 import type { DiffDoc } from "../diff/diffDoc";
 import { openLine, refresh } from "../diff/DiffView";
+import { holdScroll } from "../diff/steady";
 import { ideHighlight } from "../diff/highlight";
 import type { Frame } from "../nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
@@ -156,7 +157,12 @@ export function useEditorContext(context: FileContext | null, commented: Set<num
   live.current = { context, commented, h };
 
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: refresh.of(null) });
+    const view = viewRef.current;
+    if (!view) return;
+    holdScroll(view, () => {
+      view.dispatch({ effects: refresh.of(null) });
+      return (pos) => pos;
+    });
   }, [context, commented]);
 
   const extensions = useCallback(

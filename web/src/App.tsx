@@ -38,6 +38,7 @@ export function App() {
   const [tree, setTree] = useState<Tree | null>(null);
   const [contexts, setContexts] = useState<Record<string, FileContext>>({});
   const cursor = useRef({ line: 0, col: 1 });
+  const visit = useRef(0); // changes with every jump: late answers belong to an earlier one
 
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
   const active = stack[stack.length - 1]?.path ?? null;
@@ -81,6 +82,7 @@ export function App() {
     (f: Frame, r?: Reveal) => {
       setTabs((t) => (t.includes(f.path) ? t : [...t, f.path]));
       ensure(f.path, { ranges: f.range ? [f.range] : [] });
+      visit.current++;
       cursor.current = { line: f.line, col: f.col ?? 1 };
       setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line, col: f.col } : null));
       setUsages(null);
@@ -139,8 +141,10 @@ export function App() {
 
   const showUsages = useCallback(
     async (symbol: CodeSymbol, at: { x: number; y: number }) => {
+      const asked = visit.current;
       try {
         const u = await api.references(symbol.id);
+        if (asked !== visit.current) return;
         if (u.locations.length === 0) setNotice({ text: `No usages of ${symbolLabel(symbol)} in this repository`, ...at });
         else setUsages({ symbol, usages: u });
       } catch (e) {
@@ -163,9 +167,12 @@ export function App() {
         say("Deleted line: navigation works on the new version only");
         return null;
       }
+      const asked = visit.current;
       try {
-        return await api.definition(active, t.line, t.col);
+        const s = await api.definition(active, t.line, t.col);
+        return asked === visit.current ? s : null;
       } catch (e) {
+        if (asked !== visit.current) return null;
         if (e instanceof ApiError && e.status === 404) say("No definition found here");
         else fail(e);
         return null;
