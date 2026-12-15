@@ -88,9 +88,11 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
           )}
           {named && (
             <>
-              <button onClick={() => onDefinition(f, at())} title="Go to definition">
-                Definition
-              </button>
+              {!f.declared && (
+                <button onClick={() => onDefinition(f, at())} title="Go to definition">
+                  Definition
+                </button>
+              )}
               <button onClick={() => onUsages(f, at())} title="Find usages">
                 Usages
               </button>

@@ -18,6 +18,8 @@ type fragment struct {
 	Text string `json:"text"`
 	// Symbol is what the name in it stands for, if the analysis knows.
 	Symbol analyzer.SymbolID `json:"symbol,omitempty"`
+	// Declared: the name is declared on this very line, so there is no definition to go to.
+	Declared bool `json:"declared,omitempty"`
 }
 
 type fragmentResp struct {
@@ -67,6 +69,7 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 		if st.State == "ready" && f.Name.Line > 0 {
 			if sym, ok := s.d.Analyzer.Definition(path, f.Name.Line, f.Name.Col); ok {
 				out.Symbol = sym.ID
+				out.Declared = !sym.Loc.External && sym.Loc.Path == path && sym.Loc.Line == f.Name.Line
 			}
 		}
 		resp.Levels = append(resp.Levels, out)
