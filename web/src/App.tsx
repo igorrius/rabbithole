@@ -876,7 +876,7 @@ export function App() {
       {sameName && (
         <PickPopup
           title={`Files named ${sameName.written} (${sameName.paths.length})`}
-          rows={sameName.paths.map((p) => ({ text: p, place: sameName.line ? `line ${sameName.line}` : "" }))}
+          rows={sameName.paths.map((p) => ({ text: p, place: sameName.line ? `line ${sameName.line}` : "", path: p }))}
           onPick={(i) => {
             setSameName(null);
             void openPlace(sameName.paths[i], sameName.line);
@@ -887,7 +887,7 @@ export function App() {
       {choice && (
         <PickPopup
           title={`Declarations of ${choice.name} (${choice.symbols.length})`}
-          rows={choice.symbols.map((s) => ({ text: s.signature, place: symbolPlace(s) }))}
+          rows={choice.symbols.map((s) => ({ text: s.signature, place: symbolPlace(s), path: s.loc.path }))}
           onPick={(i) => {
             setChoice(null);
             links.open(choice.name, [choice.symbols[i]], { x: window.innerWidth / 2, y: 120 });

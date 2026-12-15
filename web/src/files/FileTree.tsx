@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { hintsByPath } from "../guide/hints";
 import type { FileSummary, Hint } from "../types";
 import { keysOf } from "../keys";
-import { above, buildTree, type TreeNode } from "./buildTree";
+import { above, buildTree, testClass, type TreeNode } from "./buildTree";
 import { fileMark } from "./reviewed";
 
 const STATUS_LETTER: Record<string, string> = {
@@ -75,7 +75,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, on
       const f = byPath.get(n.path);
       if (!f)
         return (
-          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${active === n.path ? " active" : ""}`} style={pad} onClick={() => onOpen(n.path)} title={n.path}>
+          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${testClass(n.path)}${active === n.path ? " active" : ""}`} style={pad} onClick={() => onOpen(n.path)} title={n.path}>
             <span className="st" />
             <span className="fname">{n.name}</span>
           </div>
@@ -84,7 +84,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, on
       return (
         <div
           key={"f:" + n.path}
-          className={`tree-row tree-file${active === n.path ? " active" : ""}${mark.state === "done" ? " done" : ""}`}
+          className={`tree-row tree-file${testClass(n.path)}${active === n.path ? " active" : ""}${mark.state === "done" ? " done" : ""}`}
           style={pad}
           onClick={() => onOpen(n.path)}
           title={f.oldPath && f.oldPath !== f.newPath && f.newPath ? `${f.oldPath} → ${f.newPath}` : n.path}

@@ -103,6 +103,14 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-right", "settings");
     });
 
+    test("usages", async ({ review: page }) => {
+      await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+      await page.locator(".cm-line", { hasText: "func ValidateAndCalculateTotals" }).locator("span", { hasText: /^ValidateAndCalculateTotals$/ }).first().click();
+      await page.keyboard.press("u");
+      await page.locator(".usages .test-code").waitFor();
+      await look(page, ".usages", "usages");
+    });
+
     test("windows over the review", async ({ review: page }) => {
       await page.keyboard.press("F1");
       await look(page, ".key-help", "keys");
