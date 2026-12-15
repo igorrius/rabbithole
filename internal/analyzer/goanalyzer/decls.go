@@ -23,6 +23,7 @@ type decl struct {
 
 type fileIndex struct {
 	pkgPath string
+	pkgName string  // as declared in the file
 	decls   []*decl // in source order; registered literals follow
 }
 
@@ -71,7 +72,7 @@ func (ix *index) addFileAs(p string, src []byte, dir string) {
 	for _, d := range f.Decls {
 		b.add(d)
 	}
-	ix.files[p] = &fileIndex{pkgPath: pkg, decls: b.out}
+	ix.files[p] = &fileIndex{pkgPath: pkg, pkgName: f.Name.Name, decls: b.out}
 	for _, d := range b.out {
 		// The same name may be declared once per build configuration; the first file wins.
 		if _, dup := ix.syms[d.sym.ID]; !dup {

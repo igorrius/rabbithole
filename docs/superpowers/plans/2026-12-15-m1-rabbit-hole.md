@@ -213,13 +213,13 @@ Patterns are rows of one table (callee full name, index of the route argument, i
 
 Finding the handler in an argument: function values mentioned in it (`wrap(http.HandlerFunc(h.Get))` → `h.Get`), else the called in-module constructor (`h.Create()` → `Create`), else `ServeHTTP` of the argument's static type. A non-constant path is shown as its source text.
 
-- [ ] **Step 1: Failing tests**: one per table row plus
+- [x] **Step 1: Failing tests**: one per table row plus
   - `TestWrappedHandler`, `TestHandlerConstructor`, `TestServeHTTPValue` for the three handler rules.
   - `TestInlineHandlersSeparate`: two inline handlers in one `routes()` → two `handler` symbols, each with only its own callees.
   - `TestChiNestedPrefix`: `Route("/api", …Route("/v1", …Get("/x")))` → `GET /api/v1/x`.
   - `TestCobraPackageVar`: `var serveCmd = &cobra.Command{RunE: func…}` → `cmd serve`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(analyzer): entry-point detection`
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(analyzer): entry-point detection`
 
 ---
 

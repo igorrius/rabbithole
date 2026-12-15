@@ -36,6 +36,7 @@ type Analyzer struct {
 	ix      *index
 	callees map[analyzer.SymbolID][]analyzer.Edge
 	callers map[analyzer.SymbolID][]analyzer.Edge
+	entries []analyzer.Entry
 }
 
 var _ analyzer.Analyzer = (*Analyzer)(nil)
@@ -83,6 +84,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 
 	progress("graph")
+	a.entries = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
 	for _, pkgs := range loads {
 		gb.add(pkgs)
@@ -92,6 +94,8 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 	a.callees, a.callers = gb.finish()
 	a.summarize(&st, loads)
+	a.entries = append(a.entries, a.declaredEntries(a.entries, st.Mode != analyzer.ModeAST)...)
+	sortEntries(a.entries)
 	return st, nil
 }
 
