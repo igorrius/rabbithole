@@ -569,9 +569,10 @@ export function App() {
   useEffect(() => setInFlow(null), [cursorId]);
   const places = useMemo(() => tree && placesOf(tree), [tree]);
   const openFlow = useCallback((id: string | null) => {
+    unpick(); // its bar belongs to the code below
     setInFlow(id);
     setFlow("front");
-  }, []);
+  }, [unpick]);
   const flowMarks = useFlowMarks(active ? places?.get(active) : undefined, openFlow);
 
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
@@ -591,6 +592,12 @@ export function App() {
   const activeFile = review?.files.find((f) => f.path === active);
   const changedPaths = useMemo(() => new Set(review?.files.map((f) => f.path)), [review]);
   const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
+  const leaveFlow = () => {
+    setFlow("behind");
+    editor.focus();
+  };
+  /** The flow lies over the code one came from, so that is one step back. */
+  const stepBack = () => (flow === "front" && active ? leaveFlow() : back());
   const run = (id: CommandId) => {
     if (id === "files") setQuickOpen(true);
     else if (id === "routes") {
@@ -599,9 +606,9 @@ export function App() {
     }
     else if (id === "help") setHelp(true);
     else if (id === "flow") {
-      if (flow === "front") setFlow("behind");
+      if (flow === "front") leaveFlow();
       else openFlow((active && places?.get(active)?.get(cursor.current.line)?.id) || null);
-    } else if (id === "back") back();
+    } else if (id === "back") stepBack();
     else if (id === "forward") forward();
     else if (id === "explain") guideCommands.current?.explain();
     else if (id === "ask" && picked && usable) setPicked({ ...picked, asking: true });
@@ -617,7 +624,7 @@ export function App() {
     else editorCommands.current?.(id);
   };
   const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || wish !== null;
-  useGlobalKeys(run, back, popup);
+  useGlobalKeys(run, stepBack, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
 

@@ -346,6 +346,31 @@ test("F12 never reaches the browser", async ({ review: page }) => {
   expect(await page.evaluate(() => (window as unknown as { left: string[] }).left.filter((k) => !["Control", "Alt"].includes(k)))).toEqual([]);
 });
 
+test("back leads from the flow to the code one came from", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const large = page.locator(".flow-over");
+  for (const leave of ["Alt+ArrowLeft", "Escape"]) {
+    await word(page, "const Limit = 20", "Limit").click();
+    await page.locator(".cm-line", { hasText: "const Limit = 20" }).locator(".cm-flow-mark").click();
+    await expect(large).toBeVisible();
+    await page.keyboard.press(leave);
+    await expect(large, leave).toHaveCount(0);
+    await expect(page.locator(".crumb-path")).toContainText("checkout.go");
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await expect(page.locator(".cm-activeLine")).toContainText("const Limit = 20");
+  }
+  // One level of the path at a time: first out of the flow, then up.
+  await word(page, "if quantity > Limit", "Limit").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".crumb")).toHaveCount(2);
+  await page.keyboard.press("f");
+  await expect(large).toBeVisible();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(large).toHaveCount(0);
+  await expect(page.locator(".crumb")).toHaveCount(2);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.locator(".crumb")).toHaveCount(1);
+});
+
 test("dragging the flow past its edge moves the flow and nothing else", async ({ review: page }) => {
   await open(page, CHECKOUT);
   await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
