@@ -51,7 +51,13 @@ type Access struct {
 	Method string
 	URL    string // of a provider that needs an address, see ParseURL
 	Secret string // never log it
+	// AllowRetention lets the question go to services that keep it, see RetentionChoice.
+	AllowRetention bool
 }
+
+// RetentionChoice is a Provider that passes questions on to different services.
+// It uses only those that keep no data, unless Access.AllowRetention is set.
+type RetentionChoice interface{ RetentionChoice() }
 
 // LoginIO connects an interactive login with the user.
 type LoginIO struct {
@@ -59,6 +65,8 @@ type LoginIO struct {
 	Out io.Writer
 	// ReadSecret asks for a secret without showing it.
 	ReadSecret func(prompt string) (string, error)
+	// OpenURL opens a page in the browser of the user.
+	OpenURL func(url string) error
 }
 
 // ErrCancelled means that the user gave up on a login.

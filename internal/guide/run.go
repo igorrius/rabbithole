@@ -37,6 +37,8 @@ const (
 	EventTool EventKind = "tool" // the model looks something up
 	// EventAlive says only that the provider is at work, for example thinking.
 	EventAlive EventKind = "alive"
+	// EventCost says what the answer has cost. Package guidance sends it, not a provider.
+	EventCost EventKind = "cost"
 )
 
 // Event is a piece of an answer on its way.
@@ -44,6 +46,7 @@ type Event struct {
 	Kind EventKind `json:"kind"`
 	Text string    `json:"text,omitempty"`
 	Tool string    `json:"tool,omitempty"`
+	Cost float64   `json:"cost,omitempty"` // US dollars
 }
 
 // Answer is a finished answer.
@@ -57,10 +60,13 @@ type Usage struct {
 	InputTokens  int `json:"inputTokens"` // cached ones included
 	OutputTokens int `json:"outputTokens"`
 	Turns        int `json:"turns"`
+	// Cost in US dollars, if the provider tells it.
+	Cost float64 `json:"cost,omitempty"`
 }
 
 // Runner answers questions. Every Provider is one.
 type Runner interface {
 	// Run asks the model and calls on for every event, in order, before it returns.
+	// An answer that comes with an error has only Usage: what was spent in vain.
 	Run(ctx context.Context, a Access, r Request, on func(Event)) (Answer, error)
 }

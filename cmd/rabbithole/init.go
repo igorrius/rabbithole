@@ -15,11 +15,12 @@ import (
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/claude"
+	"github.com/igorrius/rabbithole/internal/guide/openrouter"
 )
 
 // providers lists every supported provider.
 func providers(c config.Config) []guide.Provider {
-	return []guide.Provider{claude.New(c.Providers["claude"].Binary)}
+	return []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New()}
 }
 
 type initOptions struct {
@@ -86,6 +87,9 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		}
 	}
 
+	if opts.provider == "" {
+		opts.provider = providerWith(opts.auth, all)
+	}
 	p, err := chooseProvider(ctx, ask, opts.provider, c.Defaults.Provider, all)
 	if err != nil {
 		return err
@@ -160,7 +164,7 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 
 // signIn gets access to p and returns the secret to keep, if there is one.
 func signIn(ctx context.Context, ask *prompt, p guide.Provider, method, url string) (string, error) {
-	lio := guide.LoginIO{In: ask.in, Out: ask.out, ReadSecret: func(text string) (string, error) { return ask.readSecret(ctx, text) }}
+	lio := guide.LoginIO{In: ask.in, Out: ask.out, OpenURL: openBrowser, ReadSecret: func(text string) (string, error) { return ask.readSecret(ctx, text) }}
 	done := func() { ask.con.Print("✓ Signed in to %s", p.Name()) }
 	failed := func() {}
 	if terminalNeeded(p, method) {
@@ -236,6 +240,20 @@ func chooseURL(ctx context.Context, ask *prompt, opts initOptions, saved string,
 		}
 		ask.con.Print("%v", err)
 	}
+}
+
+// providerWith returns the only provider with this way to sign in, or "".
+func providerWith(method string, all []guide.Provider) string {
+	found := ""
+	for _, p := range all {
+		if slices.ContainsFunc(p.AuthMethods(), func(m guide.AuthMethod) bool { return m.ID == method }) {
+			if found != "" {
+				return ""
+			}
+			found = p.ID()
+		}
+	}
+	return found
 }
 
 // chooseProvider offers the one in use first, so that Enter changes nothing.

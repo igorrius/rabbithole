@@ -1,7 +1,7 @@
 import { baseName } from "../nav/symbols";
 import { quote } from "../pick/fragment";
 import { idle, type Answer } from "./answer";
-import { AnswerView } from "./AnswerView";
+import { AnswerView, Cost } from "./AnswerView";
 import { Composer } from "./Composer";
 import type { CodeLinks, Near } from "./names";
 import { Rendered } from "./Rendered";
@@ -100,6 +100,7 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
             ) : (
               <div key={i} className="guide-answer">
                 <Rendered text={m.text} onOpen={onOpen} links={links} near={near} />
+                <Cost of={m.cost ?? 0} />
               </div>
             ),
           )}

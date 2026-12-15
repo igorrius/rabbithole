@@ -16,6 +16,10 @@ describe("threads", () => {
     expect(questionOf(asked(answered(f, "So.", 11), "And?", 12))).toMatchObject({ path: "a/a.go", line: 7, fragment: { text: "app.Service", symbol: "m/app.Service" } });
     expect("fragment" in questionOf(q)).toBe(false);
   });
+  it("remember what an answer has cost", () => {
+    expect(answered(q, "So.", 11, 0.02).messages[1]).toEqual({ role: "guide", text: "So.", cost: 0.02 });
+    expect(answered(q, "So.", 11, 0).messages[1]).toEqual({ role: "guide", text: "So." });
+  });
   it("can be about an entry point module", () => {
     const m = moduleThread({ ...at, title: "Kafka", text: "Write one", module: "cron" });
     expect(questionOf(asked(answered(m, "Done.", 11), "Also partitions", 12))).toEqual({ kind: "module", module: "cron", messages: [{ role: "user", text: "Write one" }, { role: "guide", text: "Done." }, { role: "user", text: "Also partitions" }] });

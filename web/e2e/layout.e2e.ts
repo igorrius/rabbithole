@@ -129,6 +129,24 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-right", "settings-providers");
     });
 
+    test("a long list of models, and what an answer has cost", async ({ review: page }) => {
+      const status = { program: "", version: "", problem: "", detail: "", fix: "" };
+      const models = Array.from({ length: 300 }, (_, i) => ({ id: `some-vendor/a-model-with-a-long-name-${i}-preview`, name: `Some Vendor: A Model With A Long Name ${i} Preview` }));
+      await page.route("**/api/providers", (r) => r.fulfill({ json: [{ id: "many", name: "Many", allowRetention: false, models, status }] }));
+      const events = [{ kind: "text", text: "It adds totals." }, { kind: "cost", cost: 0.0312 }, { kind: "done", text: "It adds totals." }];
+      await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") }));
+      await page.reload(); // the overview asks by itself
+      await expect(page.locator(".guide-cost").first()).toHaveText("$0.031");
+      await look(page, ".ide-right", "cost");
+      await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+      await page.getByRole("button", { name: "Model for the overview: thorough" }).click();
+      await page.locator(".qo-row").nth(3).click();
+      await look(page, ".ide-right", "settings-many-models");
+      await page.getByRole("button", { name: "Model for the overview: thorough" }).click();
+      await page.locator(".qo-row").first().waitFor();
+      await look(page, ".qo", "models");
+    });
+
     test("usages", async ({ review: page }) => {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".cm-line", { hasText: "func ValidateAndCalculateTotals" }).locator("span", { hasText: /^ValidateAndCalculateTotals$/ }).first().click();

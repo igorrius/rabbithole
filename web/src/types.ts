@@ -303,6 +303,8 @@ export interface ProviderInfo {
   models: { id: string; name: string }[];
   /** Why models are missing or old. */
   modelsError?: string;
+  /** Whether services may keep the data; missing if the provider has no such choice. */
+  allowRetention?: boolean;
   /** program: what is behind the provider, such as Claude Code. */
   status: { program: string; version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
 }
@@ -312,6 +314,8 @@ export interface ProviderInfo {
 export interface GuideMessage {
   role: "user" | "guide";
   text: string;
+  /** What the answer has cost, in US dollars, if the provider tells it. */
+  cost?: number;
 }
 
 export interface GuideQuestion {
@@ -368,11 +372,13 @@ export interface Look {
 }
 
 export interface GuideEvent {
-  kind: "text" | "tool" | "done" | "none" | "error";
+  kind: "text" | "tool" | "cost" | "done" | "none" | "error";
   hints?: Hint[];
   /** What has changed since this earlier answer was made, except the code. */
   outdated?: string[];
   text?: string;
   tool?: string;
+  /** US dollars. */
+  cost?: number;
   problem?: string;
 }

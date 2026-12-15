@@ -269,3 +269,41 @@ func TestModuleAuthorIsTheProviderOfTheReview(t *testing.T) {
 		t.Errorf("author = %q", got)
 	}
 }
+
+func TestRetentionIsChosenForAProvider(t *testing.T) {
+	f, dir, seen := settingsFixture(t)
+	f.srv.d.Providers = func(config.Config) []guide.Provider {
+		return []guide.Provider{stubProvider{seen}, &guidetest.Fake{}}
+	}
+	allowed := func() []any {
+		var list []map[string]any
+		if code := f.get(t, "/api/providers", &list); code != 200 {
+			t.Fatal(code)
+		}
+		return []any{list[0]["allowRetention"], list[1]["allowRetention"]}
+	}
+	if a := allowed(); a[0] != nil || a[1] != false {
+		t.Errorf("at first: %v", a)
+	}
+	if code, body := f.put("/api/providers/fake", `{"allowRetention":true}`); code != 204 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if a := allowed(); a[1] != true {
+		t.Errorf("after the change: %v", a)
+	}
+	c, _ := config.Load(dir)
+	if a, err := f.srv.access(c, "fake"); err != nil || !a.AllowRetention {
+		t.Errorf("%+v, %v", a, err)
+	}
+	if a, _ := f.srv.access(c, "claude"); a.AllowRetention || c.Providers["claude"].Auth != "token" {
+		t.Errorf("another provider has changed: %+v", a)
+	}
+	for _, id := range []string{"claude", "nobody"} {
+		if code, _ := f.put("/api/providers/"+id, `{"allowRetention":true}`); code != 400 {
+			t.Errorf("%s: %d", id, code)
+		}
+	}
+	if code, _ := f.put("/api/providers/fake", `{}`); code != 400 {
+		t.Errorf("an empty change: %d", code)
+	}
+}

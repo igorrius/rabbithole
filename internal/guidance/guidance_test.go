@@ -497,3 +497,39 @@ func TestAnswersOfEarlierReleases(t *testing.T) {
 		t.Errorf("%q, %v, %d calls", a, err, r.calls.Load())
 	}
 }
+
+// paid is a runner whose answers cost something, also those that fail.
+type paid struct{ err error }
+
+func (p paid) Run(_ context.Context, _ guide.Access, _ guide.Request, on func(guide.Event)) (guide.Answer, error) {
+	a := guide.Answer{Usage: guide.Usage{Cost: 0.25}}
+	if p.err == nil {
+		on(guide.Event{Kind: guide.EventText, Text: "x"})
+		a.Text = "x"
+	}
+	return a, p.err
+}
+
+func TestCostIsTold(t *testing.T) {
+	boom := errors.New("boom")
+	for _, kind := range []Kind{KindOverview, KindChat} {
+		for _, fails := range []error{nil, boom} {
+			s := service(t, &runner{})
+			set := with(nil)
+			set.Runner = paid{fails}
+			q := Question{Kind: kind, Messages: []Message{{Role: "user", Text: "?"}}}
+			ask := func() (cost float64) {
+				if _, err := s.Ask(t.Context(), q, set, func(e guide.Event) { cost += e.Cost }); !errors.Is(err, fails) {
+					t.Errorf("%s: %v", kind, err)
+				}
+				return cost
+			}
+			if c := ask(); c != 0.25 {
+				t.Errorf("%s, %v: cost %v", kind, fails, c)
+			}
+			if c := ask(); kind == KindOverview && fails == nil && c != 0 {
+				t.Errorf("a saved answer costs %v", c)
+			}
+		}
+	}
+}

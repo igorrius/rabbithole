@@ -399,6 +399,9 @@ func (s *Service) run(ctx context.Context, set Settings, r guide.Request, on fun
 			on(e)
 		}
 	})
+	if a.Usage.Cost > 0 {
+		on(guide.Event{Kind: guide.EventCost, Cost: a.Usage.Cost}) // also if it was for nothing
+	}
 	if err != nil && errors.Is(context.Cause(ctx), ErrTimeout) {
 		return "", ErrTimeout
 	}

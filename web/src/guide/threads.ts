@@ -52,7 +52,7 @@ export function moduleThread({ id, head, now, text, title, module }: Start & { t
 }
 
 export const asked = (t: Thread, text: string, now: number): Thread => ({ ...t, messages: [...t.messages, { role: "user", text }], read: false, closed: false, updatedAt: now });
-export const answered = (t: Thread, text: string, now: number): Thread => ({ ...t, messages: [...t.messages, { role: "guide", text }], updatedAt: now });
+export const answered = (t: Thread, text: string, now: number, cost = 0): Thread => ({ ...t, messages: [...t.messages, { role: "guide", text, ...(cost > 0 ? { cost } : {}) }], updatedAt: now });
 
 /** Whether the guide has the next word. */
 export const pending = (t: Thread) => t.messages[t.messages.length - 1]?.role !== "guide";
