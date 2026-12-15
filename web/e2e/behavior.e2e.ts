@@ -119,14 +119,46 @@ test("a file that was only looked at leaves no tab", async ({ app, review: page 
   await file("README.md").click();
   await expect.poll(names).toEqual(["checkout.go", "handlers.go", "README.md"]);
   await tabs.filter({ hasText: "handlers.go" }).click();
-  await page.keyboard.press("Shift+R");
-  await expect(tabs.filter({ hasText: "handlers.go" })).toHaveClass(/passing/);
-  await file("README.md").click();
+  await page.keyboard.press("Shift+R"); // goes on to README.md
   await expect.poll(names).toEqual(["checkout.go", "README.md"]);
 
   for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
   for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Why two?") await app.api("DELETE", `/api/comments/${c.id}`);
   await closeAll();
+  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] }).tabs).toEqual([]); // for the next test
+});
+
+test("marking a file reviewed opens the next one", async ({ app, review: page }) => {
+  const current = page.locator(".breadcrumb .crumb.current");
+  const tabs = page.locator(".ide-center > .tabs .tab");
+  const clear = async () => {
+    for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
+  };
+  await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+  await expect(current).toContainText("checkout.go");
+  await page.locator(".file-reviewed").click();
+  await expect(current).toContainText("old.go");
+  await expect(tabs.filter({ hasText: "checkout.go" })).toHaveCount(0);
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("a_file_with_a_rather_long_name");
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("handlers.go");
+
+  // Taking a mark back stays in the file, and so does a mark in the list.
+  await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+  await page.keyboard.press("Shift+R");
+  await expect(page.locator(".file-reviewed")).toHaveText("Mark file reviewed");
+  await page.locator(`.tree-file[title="${CHECKOUT}"] .mark`).click();
+  await expect(page.locator(".file-reviewed")).toContainText("File reviewed");
+  await expect(current).toContainText("checkout.go");
+
+  await page.locator('.tree-file[title="README.md"]').click();
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("handlers.go");
+  await page.keyboard.press("Shift+R");
+  await expect(page.locator(".notice")).toHaveText("All files are reviewed");
+  await expect(current).toContainText("handlers.go");
+  await clear();
 });
 
 test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
