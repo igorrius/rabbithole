@@ -49,15 +49,15 @@ describe("languages", () => {
 });
 
 describe("providerAdvice", () => {
-  const p = (problem: ProviderInfo["status"]["problem"]): ProviderInfo => ({
-    id: "claude", name: "Claude", models: [], status: { version: "2.1", problem, detail: "some detail" },
+  const p = (problem: ProviderInfo["status"]["problem"], fix = ""): ProviderInfo => ({
+    id: "claude", name: "Claude", models: [], status: { version: "2.1", problem, detail: "some detail", fix },
   });
   it("is silent when the provider is ready", () => {
     expect(providerAdvice(p(""))).toBeNull();
   });
   it("names the command that helps", () => {
-    expect(providerAdvice(p("not-set-up"))?.command).toBe("rabbithole init");
-    expect(providerAdvice(p("signed-out"))?.command).toBe("rabbithole init");
+    expect(providerAdvice(p("not-set-up", "rabbithole init"))?.command).toBe("rabbithole init");
+    expect(providerAdvice(p("signed-out", "claude auth login"))?.command).toBe("claude auth login");
     expect(providerAdvice(p("not-installed"))?.text).toContain("Claude Code");
     expect(providerAdvice(p("unknown"))?.text).toContain("some detail");
   });

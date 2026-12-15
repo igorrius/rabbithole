@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -137,10 +139,18 @@ func TestSecretsStayInside(t *testing.T) {
 }
 
 func TestBrokenConfigIsExplained(t *testing.T) {
-	f, _, _ := settingsFixture(t)
-	f.srv.d.ConfigDir = "/nonexistent/\x00"
-	if code := f.get(t, "/api/settings", nil); code != 500 {
-		t.Errorf("code = %d", code)
+	f, dir, _ := settingsFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"version": 1,`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{"GET", "PUT"} {
+		req := httptest.NewRequest(method, "/api/settings", strings.NewReader(`{"review": {"model": "opus"}}`))
+		req.Header.Set("X-Rabbithole-Token", f.token)
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, req)
+		if w.Code != 500 || !strings.Contains(w.Body.String(), "config.json is not valid JSON") {
+			t.Errorf("%s: %d %s", method, w.Code, w.Body)
+		}
 	}
 	if code := f.get(t, "/api/review", nil); code != 200 {
 		t.Errorf("review = %d", code)

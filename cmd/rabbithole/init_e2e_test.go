@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/creack/pty"
 )
@@ -66,6 +67,65 @@ func TestE2EInit(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(home, "config.json")); !strings.Contains(string(b), `"auth": "token"`) || strings.Contains(string(b), token) {
 		t.Errorf("config: %s", b)
+	}
+}
+
+// Ctrl+C must work at our own questions, with and without echo.
+func TestE2EInitInterrupted(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "rabbithole")
+	sh(t, ".", "go", "build", "-o", bin, ".")
+	script := "#!/bin/sh\necho '2.1.0 (Claude Code)'\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		args   []string
+		prompt string
+	}{
+		"choice": {nil, "Choose 1-2"},
+		"paste":  {[]string{"--auth", "token"}, "Paste the token"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := filepath.Join(t.TempDir(), "home")
+			cmd := exec.Command(bin, append([]string{"init"}, tt.args...)...)
+			cmd.Env = append(os.Environ(), "RABBITHOLE_HOME="+home, "PATH="+dir+":"+os.Getenv("PATH"))
+			tty, err := pty.Start(cmd)
+			if err != nil {
+				t.Skip("no pseudo-terminals here: ", err)
+			}
+			defer func() { _ = tty.Close() }()
+			go func() {
+				var out bytes.Buffer
+				buf := make([]byte, 1024)
+				sent := false
+				for {
+					n, err := tty.Read(buf)
+					out.Write(buf[:n])
+					if !sent && strings.Contains(out.String(), tt.prompt) {
+						sent = true
+						_, _ = tty.Write([]byte{3})
+					}
+					if err != nil {
+						return
+					}
+				}
+			}()
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Error("exit code 0 after Ctrl+C")
+				}
+			case <-time.After(5 * time.Second):
+				_ = cmd.Process.Kill()
+				t.Fatal("Ctrl+C did nothing")
+			}
+			if ents, _ := os.ReadDir(home); len(ents) != 0 {
+				t.Errorf("saved: %v", ents)
+			}
+		})
 	}
 }
 

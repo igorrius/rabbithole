@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,12 +19,12 @@ type prompt struct {
 	in       *os.File
 	out      io.Writer
 	terminal bool
-	readLine func() (string, error)
+	readLine func(ctx context.Context) (string, error)
 }
 
-func newPrompt(in *os.File, out io.Writer) *prompt {
-	p := &prompt{in: in, out: out, terminal: term.IsTerminal(int(in.Fd()))}
-	p.readLine = func() (string, error) {
+func newPrompt(in, out *os.File) *prompt {
+	p := &prompt{in: in, out: out, terminal: term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))}
+	p.readLine = interruptible(func() (string, error) {
 		// Byte by byte: anything read too early would be missing for the next reader.
 		var line []byte
 		b := make([]byte, 1)
@@ -37,19 +38,41 @@ func newPrompt(in *os.File, out io.Writer) *prompt {
 			}
 			line = append(line, b[0])
 		}
-	}
+	})
 	return p
 }
 
+// interruptible makes a blocking read return when ctx ends. The read itself stays
+// behind, which is fine because the program ends then.
+func interruptible(read func() (string, error)) func(context.Context) (string, error) {
+	type result struct {
+		s   string
+		err error
+	}
+	return func(ctx context.Context) (string, error) {
+		c := make(chan result, 1)
+		go func() {
+			s, err := read()
+			c <- result{s, err}
+		}()
+		select {
+		case r := <-c:
+			return r.s, r.err
+		case <-ctx.Done():
+			return "", guide.ErrCancelled
+		}
+	}
+}
+
 // choose shows numbered options and returns the index of the chosen one; Enter means the first.
-func (p *prompt) choose(title string, options []string) (int, error) {
+func (p *prompt) choose(ctx context.Context, title string, options []string) (int, error) {
 	fmt.Fprintln(p.out, title)
 	for i, o := range options {
 		fmt.Fprintf(p.out, "  %d) %s\n", i+1, o)
 	}
 	for {
 		fmt.Fprintf(p.out, "Choose 1-%d [1]: ", len(options))
-		line, err := p.readLine()
+		line, err := p.readLine(ctx)
 		if err != nil {
 			fmt.Fprintln(p.out)
 			return 0, err
@@ -65,15 +88,24 @@ func (p *prompt) choose(title string, options []string) (int, error) {
 }
 
 // secret reads a line without showing it.
-func (p *prompt) secret(text string) (string, error) {
+func (p *prompt) secret(ctx context.Context, text string) (string, error) {
 	if !p.terminal {
 		return "", errors.New("a terminal is needed to enter a secret")
 	}
 	fmt.Fprint(p.out, text)
-	b, err := term.ReadPassword(int(p.in.Fd()))
+	fd := int(p.in.Fd())
+	before, err := term.GetState(fd)
+	if err != nil {
+		return "", fmt.Errorf("read the terminal: %w", err)
+	}
+	s, err := interruptible(func() (string, error) {
+		b, err := term.ReadPassword(fd)
+		return string(b), err
+	})(ctx)
 	fmt.Fprintln(p.out)
 	if err != nil {
+		_ = term.Restore(fd, before) // show what is typed again
 		return "", guide.ErrCancelled
 	}
-	return string(b), nil
+	return s, nil
 }

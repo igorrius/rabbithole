@@ -31,13 +31,14 @@ export function languageName(tag: string): string {
 
 /** What to do about a provider that cannot be used, or null when it can. */
 export function providerAdvice(p: ProviderInfo): { text: string; command?: string } | null {
+  const command = p.status.fix || undefined;
   switch (p.status.problem) {
     case "":
       return null;
     case "not-set-up":
-      return { text: `${p.name} is not set up yet. Run this in a terminal:`, command: "rabbithole init" };
+      return { text: `${p.name} is not set up yet. Run this in a terminal:`, command };
     case "signed-out":
-      return { text: `${p.name} is signed out. Sign in again in a terminal:`, command: "rabbithole init" };
+      return { text: `${p.name} is signed out. Sign in again in a terminal:`, command };
     case "not-installed":
       return { text: `Claude Code is needed for ${p.name}. Install it from code.claude.com, then run:`, command: "rabbithole init" };
     default:

@@ -67,6 +67,9 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		return err
 	}
 	if opts.refresh {
+		if opts.auth != "" {
+			return errors.New("--refresh signs in the same way as before; leave out --auth, or leave out --refresh")
+		}
 		if opts.provider == "" {
 			opts.provider = c.Defaults.Provider
 		}
@@ -76,7 +79,7 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		}
 	}
 
-	p, err := chooseProvider(ask, opts.provider, all)
+	p, err := chooseProvider(ctx, ask, opts.provider, all)
 	if err != nil {
 		return err
 	}
@@ -85,14 +88,21 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		return errors.New(st.Detail)
 	}
 	fmt.Fprintf(ask.out, "Provider: %s %s\n", p.Name(), st.Version)
-	method, err := chooseMethod(ask, opts.auth, p)
+	method, err := chooseMethod(ctx, ask, opts.auth, p)
 	if err != nil {
 		return err
 	}
 	if method != claude.MethodCurrent && !ask.terminal {
 		return errors.New("signing in needs a terminal; run this command in one, or use --auth current")
 	}
-	secret, err := p.Login(ctx, method, guide.LoginIO{In: ask.in, Out: ask.out, ReadSecret: ask.secret})
+	old, err := config.LoadSecret(dir, p.ID()) // also: is the file usable? Better to know before the browser opens
+	if err != nil {
+		return err
+	}
+	secret, err := p.Login(ctx, method, guide.LoginIO{In: ask.in, Out: ask.out, ReadSecret: func(text string) (string, error) { return ask.secret(ctx, text) }})
+	if err == nil && ctx.Err() != nil {
+		err = guide.ErrCancelled
+	}
 	if err != nil {
 		return fmt.Errorf("sign in to %s: %w", p.Name(), err)
 	}
@@ -106,7 +116,7 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		c.Providers[p.ID()] = pc
 		c.Defaults.Provider = p.ID()
 	}); err != nil {
-		return err
+		return errors.Join(err, config.SaveSecret(dir, p.ID(), old)) // leave the access as it was
 	}
 	if secret != "" {
 		fmt.Fprintf(ask.out, "✓ Saved the token in %s, readable only by you\n", dir)
@@ -115,7 +125,7 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 	return nil
 }
 
-func chooseProvider(ask *prompt, id string, all []guide.Provider) (guide.Provider, error) {
+func chooseProvider(ctx context.Context, ask *prompt, id string, all []guide.Provider) (guide.Provider, error) {
 	ids, names := []string{}, []string{}
 	for _, p := range all {
 		ids, names = append(ids, p.ID()), append(names, p.Name())
@@ -133,14 +143,14 @@ func chooseProvider(ask *prompt, id string, all []guide.Provider) (guide.Provide
 	if !ask.terminal {
 		return nil, errors.New("choosing needs a terminal; pass --provider and --auth instead")
 	}
-	i, err := ask.choose("Which AI provider should the guide use?", names)
+	i, err := ask.choose(ctx, "Which AI provider should the guide use?", names)
 	if err != nil {
 		return nil, err
 	}
 	return all[i], nil
 }
 
-func chooseMethod(ask *prompt, id string, p guide.Provider) (string, error) {
+func chooseMethod(ctx context.Context, ask *prompt, id string, p guide.Provider) (string, error) {
 	ids, texts := []string{}, []string{}
 	for _, m := range p.AuthMethods() {
 		ids, texts = append(ids, m.ID), append(texts, m.Description)
@@ -154,7 +164,7 @@ func chooseMethod(ask *prompt, id string, p guide.Provider) (string, error) {
 	if !ask.terminal {
 		return "", errors.New("choosing needs a terminal; pass --auth instead")
 	}
-	i, err := ask.choose(fmt.Sprintf("How should rabbithole sign in to %s?", p.Name()), texts)
+	i, err := ask.choose(ctx, fmt.Sprintf("How should rabbithole sign in to %s?", p.Name()), texts)
 	if err != nil {
 		return "", err
 	}

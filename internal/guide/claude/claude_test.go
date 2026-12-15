@@ -20,24 +20,21 @@ import (
 var token = "sk-ant-oat01-" + strings.Repeat("Ab3_-", 19)
 
 func TestFindToken(t *testing.T) {
-	wrapped := token[:78] + "\r\n" + token[78:]
-	for name, tt := range map[string]struct {
-		out   string
-		width int
-		want  string
-	}{
-		"plain":            {"Your token:\n\n" + token + "\n\nStore this token securely.\n", 120, token},
-		"colours":          {"\x1b[2K\x1b[1G\x1b[33m" + token + "\x1b[39m\r\n\x1b[?25h", 120, token},
-		"wrapped":          {"Your token:\r\n\r\n" + wrapped + "\r\n\r\nStore it\r\n", 80, token},
-		"wrapped, colours": {"\x1b[33m" + token[:78] + "\x1b[39m\r\n\x1b[33m" + token[78:] + "\x1b[39m\r\nDone\r\n", 80, token},
-		"indented":         {"  " + token[:76] + "\r\n  " + token[76:] + "\r\n", 80, token},
-		"word after it":    {token + "\nDone\n", 200, token},
-		"drawn twice":      {token + "\x1b[1A\x1b[2K" + token + "\n", 200, token},
-		"too short":        {"sk-ant-oat01-abc\n", 80, ""},
-		"none":             {"Login failed\n", 80, ""},
+	const width = 130
+	for name, tt := range map[string]struct{ out, want string }{
+		"plain":       {"Your token:\n\n" + token + "\n\nStore this token securely.\n", token},
+		"colours":     {"\x1b[2K\x1b[1G\x1b[33m" + token + "\x1b[39m\r\n\x1b[?25h", token},
+		"in a box":    {"│ " + token + strings.Repeat(" ", 18) + "│\r\n", token},
+		"word after":  {token + "\r\nDone\r\n", token},
+		"drawn twice": {token + "\x1b[1A\x1b[2K" + token + "\n", token},
+		// Anything that may be cut off is left to the user to paste.
+		"wrapped":             {strings.Repeat(" ", 30) + token[:100] + "\r\n" + token[100:] + "\r\n", ""},
+		"continued elsewhere": {token[:78] + "\x1b[2;1H" + token[78:], ""},
+		"too short":           {"sk-ant-oat01-abc\n", ""},
+		"none":                {"Login failed\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := findToken([]byte(tt.out), tt.width); got != tt.want {
+			if got := findToken([]byte(tt.out), width); got != tt.want {
 				t.Errorf("got %q\nwant %q", got, tt.want)
 			}
 		})
@@ -69,10 +66,10 @@ func TestStatus(t *testing.T) {
 		t.Errorf("signed in: %+v", s)
 	}
 	out := fake(t, strings.Replace(signedIn, "true", "false", 1)+"\n[ \"$1\" = auth ] && exit 1 || exit 0")
-	if s := out.Status(t.Context(), guide.Access{Method: MethodCurrent}); s.Problem != guide.ProblemSignedOut {
+	if s := out.Status(t.Context(), guide.Access{Method: MethodCurrent}); s.Problem != guide.ProblemSignedOut || s.Fix != "claude auth login" {
 		t.Errorf("signed out: %+v", s)
 	}
-	if s := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodToken}); s.Problem != guide.ProblemSignedOut {
+	if s := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodToken}); s.Problem != guide.ProblemSignedOut || s.Fix != "rabbithole init" {
 		t.Errorf("token method without a token: %+v", s)
 	}
 	if s := fake(t, "echo '2.1.0'; [ \"$1\" = auth ] && echo garbage").Status(t.Context(), guide.Access{Method: MethodCurrent}); s.Problem != guide.ProblemUnknown {
@@ -151,6 +148,34 @@ func TestLoginFallsBackToPaste(t *testing.T) {
 	}
 	if _, _, err := login(t, t.Context(), c, func() (string, error) { return "", nil }); !errors.Is(err, guide.ErrCancelled) {
 		t.Errorf("empty input: %v", err)
+	}
+}
+
+// A browser started by the CLI may keep its terminal open.
+func TestLoginDoesNotWaitForLeftoverChildren(t *testing.T) {
+	c := fake(t, "sleep 20 &\necho '"+token+"'")
+	start := time.Now()
+	secret, _, err := login(t, t.Context(), c, noPaste)
+	if err != nil || secret != token {
+		t.Errorf("secret found: %v, %v", secret == token, err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %s", d)
+	}
+}
+
+func TestCtrlCInsideLoginCancels(t *testing.T) {
+	user, tty, err := pty.Open()
+	if err != nil {
+		t.Skip("no pseudo-terminals here: ", err)
+	}
+	defer func() { _ = user.Close(); _ = tty.Close() }()
+	// The terminal passes Ctrl+C on as a key only after Login has set it up.
+	time.AfterFunc(400*time.Millisecond, func() { _, _ = user.Write([]byte{3}) })
+	c := fake(t, "trap 'exit 0' INT\nsleep 2 & wait")
+	_, err = c.Login(t.Context(), MethodToken, guide.LoginIO{In: tty, Out: &bytes.Buffer{}, ReadSecret: func(string) (string, error) { return noPaste() }})
+	if !errors.Is(err, guide.ErrCancelled) {
+		t.Errorf("err = %v", err)
 	}
 }
 

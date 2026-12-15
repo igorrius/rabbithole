@@ -99,6 +99,68 @@ func TestCorruptLegacyIsReported(t *testing.T) {
 	}
 }
 
+func TestRepairedLegacyIsImportedLater(t *testing.T) {
+	db, legacy := legacyFile(t, `{"version":`)
+	s, _ := mustOpen(t, db, legacy)
+	own, err := s.AddComment(ctx, sample()) // takes an ID that the old file uses too
+	for err == nil && own.ID < 3 {
+		own, err = s.AddComment(ctx, sample())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	if s, warnings := mustOpen(t, db, legacy); len(warnings) != 1 {
+		t.Errorf("the second run must warn too: %q", warnings)
+	} else {
+		_ = s.Close()
+	}
+	if err := os.WriteFile(legacy, []byte(legacyReview), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		s, warnings := mustOpen(t, db, legacy)
+		list, err := s.ListComments(ctx, key1, "aaa")
+		if err != nil || len(list) != 4 || len(warnings) != 0 {
+			t.Errorf("%d comments, warnings %q, %v", len(list), warnings, err)
+		}
+		_ = s.Close()
+	}
+}
+
+func TestUnreadableLegacyStopsTheStart(t *testing.T) {
+	db, _ := legacyFile(t, "")
+	dir := t.TempDir() // reading a directory fails like a file without permissions, also for root
+	if _, _, err := Open(db, dir); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Fatalf("err = %v", err)
+	}
+	_, legacy := legacyFile(t, legacyReview)
+	s, _ := mustOpen(t, db, legacy)
+	if list, _ := s.ListComments(ctx, key1, "aaa"); len(list) != 1 {
+		t.Errorf("comments were lost: %+v", list)
+	}
+}
+
+func TestDuplicateLegacyIDs(t *testing.T) {
+	db, legacy := legacyFile(t, strings.Replace(legacyReview, `"id": 7`, `"id": 3`, 1))
+	s, _ := mustOpen(t, db, legacy)
+	a, _ := s.ListComments(ctx, key1, "")
+	b, _ := s.ListComments(ctx, key2, "")
+	if len(a) != 1 || len(b) != 1 || a[0].ID == b[0].ID {
+		t.Errorf("%+v %+v", a, b)
+	}
+}
+
+func TestDamagedDatabaseIsExplained(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "review.db")
+	if err := os.WriteFile(db, []byte(strings.Repeat("not a database ", 500)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Open(db, ""); err == nil || !strings.Contains(err.Error(), "move it away") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestConcurrentOpenImportsOnce(t *testing.T) {
 	db, legacy := legacyFile(t, legacyReview)
 	var wg sync.WaitGroup

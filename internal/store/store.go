@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"modernc.org/sqlite" // also registers the "sqlite" driver
@@ -64,12 +65,15 @@ func Open(path, legacyJSON string) (*Store, []string, error) {
 	// SQLite does not wait for the lock while a new database is switched to WAL.
 	for deadline := time.Now().Add(busyTimeout); ; time.Sleep(10 * time.Millisecond) {
 		warnings, err = s.migrate(context.Background(), legacyJSON)
-		if !isBusy(err) || time.Now().After(deadline) {
+		if !hasCode(err, sqlite3.SQLITE_BUSY) || time.Now().After(deadline) {
 			break
 		}
 	}
 	if err != nil {
 		_ = db.Close() // the first error is what matters
+		if hasCode(err, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT) {
+			err = fmt.Errorf("the file is damaged; move it away to start with an empty one: %w", err)
+		}
 		return nil, nil, fmt.Errorf("open reviews %s: %w", path, err)
 	}
 	return s, warnings, nil
@@ -77,9 +81,9 @@ func Open(path, legacyJSON string) (*Store, []string, error) {
 
 const busyTimeout = 5 * time.Second
 
-func isBusy(err error) bool {
+func hasCode(err error, codes ...int) bool {
 	var e *sqlite.Error
-	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
+	return errors.As(err, &e) && slices.Contains(codes, e.Code()&0xff)
 }
 
 // Close releases the database.

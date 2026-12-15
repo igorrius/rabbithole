@@ -17,18 +17,39 @@ export function SettingsPanel({ api }: { api: Api }) {
   const accept = useCallback((s: SettingsInfo) => {
     setInfo(s);
     setDraft(draftOf(s));
-    setMakeDefault(!s.defaults.model); // the first choice is usually meant for every review
   }, []);
   const check = useCallback(() => {
     setProviders(null);
+    setError(null);
     api.providers().then(setProviders).catch(fail);
   }, [api]);
-  useEffect(() => {
-    api.settings().then(accept).catch(fail);
+  const load = useCallback(() => {
     check();
+    api
+      .settings()
+      .then((s) => {
+        accept(s);
+        setMakeDefault(!s.defaults.model); // the first choice is usually meant for every review
+      })
+      .catch(fail);
   }, [api, accept, check]);
+  useEffect(load, [load]);
 
-  if (!info || !draft) return <div className="settings">{error ? <div className="comment-err">{error}</div> : "Loading settings…"}</div>;
+  if (!info || !draft) return (
+      <div className="settings">
+        <div className="panel-title">AI guide</div>
+        {error ? (
+          <>
+            <div className="comment-err">{error}</div>
+            <div>
+              <button onClick={load}>Try again</button>
+            </div>
+          </>
+        ) : (
+          "Loading settings…"
+        )}
+      </div>
+    );
 
   const provider = providers?.find((p) => p.id === (draft.provider || providers[0]?.id));
   const advice = provider && providerAdvice(provider);
@@ -42,6 +63,7 @@ export function SettingsPanel({ api }: { api: Api }) {
     setError(null);
     try {
       accept(await api.setSettings(payload({ ...draft, provider: draft.provider || (provider?.id ?? "") }, info, makeDefault)));
+      setMakeDefault(false);
       setSaved(true);
     } catch (e) {
       fail(e);

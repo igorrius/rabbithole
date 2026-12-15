@@ -194,5 +194,5 @@ export interface ProviderInfo {
   id: string;
   name: string;
   models: { id: string; name: string }[];
-  status: { version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string };
+  status: { version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
 }

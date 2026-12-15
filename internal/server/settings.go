@@ -83,10 +83,6 @@ func (s *Server) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.d.Store.SetSettings(r.Context(), s.key, in.Review); err != nil {
-		writeErr(w, err)
-		return
-	}
 	if in.MakeDefault {
 		err := config.Update(s.d.ConfigDir, func(c *config.Config) {
 			c.Defaults = config.Defaults(overlay(store.Settings(c.Defaults), in.Review))
@@ -95,6 +91,10 @@ func (s *Server) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, err)
 			return
 		}
+	}
+	if err := s.d.Store.SetSettings(r.Context(), s.key, in.Review); err != nil {
+		writeErr(w, err)
+		return
 	}
 	s.handleSettings(w, r)
 }
@@ -140,7 +140,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			case err != nil:
 				out[i].Status = guide.Status{Problem: guide.ProblemUnknown, Detail: err.Error()}
 			case access.Method == "":
-				out[i].Status = guide.Status{Problem: guide.ProblemNotSetUp, Detail: "Not set up yet"}
+				out[i].Status = guide.Status{Problem: guide.ProblemNotSetUp, Detail: "Not set up yet", Fix: "rabbithole init"}
 			default:
 				out[i].Status = p.Status(r.Context(), access)
 			}

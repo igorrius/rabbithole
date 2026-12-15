@@ -18,6 +18,7 @@ type fakeProvider struct {
 	secret  string
 	err     error
 	methods []string // logins asked for
+	onLogin func()
 }
 
 func (p *fakeProvider) ID() string            { return p.id }
@@ -29,6 +30,9 @@ func (p *fakeProvider) AuthMethods() []guide.AuthMethod {
 func (p *fakeProvider) Status(context.Context, guide.Access) guide.Status { return p.status }
 func (p *fakeProvider) Login(_ context.Context, method string, _ guide.LoginIO) (string, error) {
 	p.methods = append(p.methods, method)
+	if p.onLogin != nil {
+		p.onLogin()
+	}
 	if method == "current" {
 		return "", p.err
 	}
@@ -37,7 +41,7 @@ func (p *fakeProvider) Login(_ context.Context, method string, _ guide.LoginIO) 
 
 // answers is a user who types these lines.
 func answers(lines ...string) *prompt {
-	return &prompt{out: &strings.Builder{}, terminal: true, readLine: func() (string, error) {
+	return &prompt{out: &strings.Builder{}, terminal: true, readLine: func(context.Context) (string, error) {
 		if len(lines) == 0 {
 			return "", guide.ErrCancelled
 		}
@@ -141,5 +145,35 @@ func TestInitWithoutTerminal(t *testing.T) {
 	}
 	if err := initProvider(t.Context(), t.TempDir(), q, initOptions{auth: "current"}, []guide.Provider{p}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestInitChecksFilesBeforeLogin(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "credentials.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := &fakeProvider{id: "claude", secret: "s"}
+	if err := initProvider(t.Context(), dir, answers(""), initOptions{}, []guide.Provider{p}); err == nil || len(p.methods) != 0 {
+		t.Errorf("err %v, logins %v", err, p.methods)
+	}
+}
+
+func TestInitCancelledDuringLoginSavesNothing(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	p := &fakeProvider{id: "claude", secret: "s", onLogin: cancel}
+	if err := initProvider(ctx, dir, answers(""), initOptions{}, []guide.Provider{p}); !errors.Is(err, guide.ErrCancelled) {
+		t.Errorf("err = %v", err)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("files: %v", ents)
+	}
+}
+
+func TestInitRefreshConflictsWithAuth(t *testing.T) {
+	p := &fakeProvider{id: "claude"}
+	if err := initProvider(t.Context(), t.TempDir(), answers(), initOptions{refresh: true, auth: "current"}, []guide.Provider{p}); err == nil || !strings.Contains(err.Error(), "--refresh") {
+		t.Errorf("err = %v", err)
 	}
 }

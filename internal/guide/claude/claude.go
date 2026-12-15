@@ -66,7 +66,7 @@ func (c *Claude) Status(ctx context.Context, a guide.Access) guide.Status {
 	}
 	if a.Method == MethodToken {
 		if a.Secret == "" {
-			st.Problem, st.Detail = guide.ProblemSignedOut, "There is no saved token"
+			st.Problem, st.Detail, st.Fix = guide.ProblemSignedOut, "There is no saved token", "rabbithole init"
 		}
 		return st // whether the token still works shows only when it is used
 	}
@@ -81,7 +81,7 @@ func (c *Claude) Status(ctx context.Context, a guide.Access) guide.Status {
 			st.Detail += ": " + err.Error()
 		}
 	case !*auth.LoggedIn:
-		st.Problem, st.Detail = guide.ProblemSignedOut, "Claude Code is signed out"
+		st.Problem, st.Detail, st.Fix = guide.ProblemSignedOut, "Claude Code is signed out", "claude auth login"
 	}
 	return st
 }
@@ -150,15 +150,21 @@ func (c *Claude) setupToken(ctx context.Context, lio guide.LoginIO) (string, err
 		return "", fmt.Errorf("sign in: %w", err)
 	}
 	defer os.RemoveAll(dir)
-	out, width, err := runInTerminal(c.command(ctx, guide.Access{Method: MethodToken}, dir, "setup-token"), lio)
+	run, err := runInTerminal(c.command(ctx, guide.Access{Method: MethodToken}, dir, "setup-token"), lio)
 	if ctx.Err() != nil {
 		return "", guide.ErrCancelled
 	}
 	if err != nil {
+		if run.interrupted {
+			return "", guide.ErrCancelled
+		}
 		return "", fmt.Errorf("claude setup-token: %w", err)
 	}
-	if token := findToken(out, width); token != "" {
+	if token := findToken(run.out, run.width); token != "" {
 		return token, nil
+	}
+	if run.interrupted {
+		return "", guide.ErrCancelled
 	}
 	token, err := lio.ReadSecret("Paste the token printed above (it stays hidden), or press Enter to cancel: ")
 	if err != nil {

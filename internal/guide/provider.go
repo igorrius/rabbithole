@@ -37,6 +37,7 @@ type Status struct {
 	Version string  `json:"version"`
 	Problem Problem `json:"problem"`
 	Detail  string  `json:"detail"` // for people, without secrets
+	Fix     string  `json:"fix"`    // the command that helps, if there is one
 }
 
 // Ready reports whether the provider can be used.
