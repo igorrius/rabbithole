@@ -40,9 +40,9 @@ func (s *Store) LatestResult(ctx context.Context, base, head, kind, symbol strin
 	return s.result(ctx, `base_sha = ? AND head_sha = ? AND kind = ? AND symbol = ?`, base, head, kind, symbol)
 }
 
-// PreviousResult returns the newest result of a review about another head commit, or ErrNotFound.
-func (s *Store) PreviousResult(ctx context.Context, review ReviewKey, head, kind string) (Result, error) {
-	return s.result(ctx, `base_ref = ? AND head_ref = ? AND head_sha <> ? AND kind = ?`, review.BaseRef, review.HeadRef, head, kind)
+// PreviousResult returns the newest result of a review for the same question about another head commit, or ErrNotFound.
+func (s *Store) PreviousResult(ctx context.Context, review ReviewKey, head, kind, symbol string) (Result, error) {
+	return s.result(ctx, `base_ref = ? AND head_ref = ? AND head_sha <> ? AND kind = ? AND symbol = ?`, review.BaseRef, review.HeadRef, head, kind, symbol)
 }
 
 func (s *Store) result(ctx context.Context, where string, args ...any) (Result, error) {

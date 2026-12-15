@@ -27,10 +27,10 @@ func TestResults(t *testing.T) {
 	if got != second {
 		t.Errorf("got %+v, want %+v", got, second)
 	}
-	if got, err := s.PreviousResult(ctx, key1, "h3", "overview"); err != nil || got.Text != "two" {
+	if got, err := s.PreviousResult(ctx, key1, "h3", "overview", ""); err != nil || got.Text != "two" {
 		t.Errorf("previous: %+v, %v", got, err)
 	}
-	if got, err := s.PreviousResult(ctx, key1, "h", "overview"); !errors.Is(err, ErrNotFound) {
+	if got, err := s.PreviousResult(ctx, key1, "h", "overview", ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the same commit is not a previous one: %+v, %v", got, err)
 	}
 	if got, err := s.LatestResult(ctx, "b", "h", "explain", "x"); err != nil || got.Text != "x" {

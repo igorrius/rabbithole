@@ -58,7 +58,13 @@ Report a security problem only if you can say who does what and what they get. I
 
 const overviewPrompt = `Explain this change to a reviewer who has just opened it.
 
-First paragraph: what the change does and, as far as the code shows, why. Two or three sentences.
+` + overviewFormat + `
+Below is the result of the change tool. Unless it is marked as cut it is complete: do not call it again. Read the diff of the important parts before you write, and only of those.
+` + findFirst + `
+`
+
+// overviewFormat is shared by a new overview and an updated one.
+const overviewFormat = `First paragraph: what the change does and, as far as the code shows, why. Two or three sentences.
 Then a list "**Where to start**" with two to four places to read first, in a sensible order, each with its place and half a sentence on why.
 Then one short paragraph "**Security**": which boundaries the change touches, such as input from outside, access rights, secrets, files, the network. If none, say so in one sentence. Never say that the change is secure: you can only say what you have looked at.
 Do not list risks here, they go into the notes below.
@@ -69,10 +75,20 @@ After that write a line with only ` + hintsMark + ` and then a JSON array, nothi
 - "text" is one or two sentences in the same language as the overview, about this very line: what to check and why it matters.
 - At most ten, the most important first. One note for one problem. Leave out praise and whatever tests or compilers catch. An empty array is a good answer for a clean change.
 
-` + measure + "\n" + securityCheck + `
-Below is the result of the change tool. Unless it is marked as cut it is complete: do not call it again. Read the diff of the important parts before you write, and only of those.
-If the change adds code that formats, parses, converts, validates or looks up something, call find once for each such thing, with a plain word for it such as "format", to see whether the repository already does it.
+` + measure + "\n" + securityCheck
 
+const findFirst = `If the change adds code that formats, parses, converts, validates or looks up something, call find once for each such thing, with a plain word for it such as "format", to see whether the repository already does it.
+`
+
+const updateIntro = `You have explained this change to the reviewer before. Since then new commits have arrived. Bring your overview up to date instead of starting anew: what you have said about code that has not changed still holds, do not check it again.
+
+Write the whole overview as described here and keep the wording of what still holds. Right after the first paragraph add one more part, "**New since then**": one to three sentences on what the new commits bring and which of your notes they settle. It replaces such a part about earlier commits.
+
+`
+
+const updateNotes = `
+For the notes, an earlier one that still holds is written as {"keep": 3}, where 3 is its number below, in the place it belongs by importance. Leave out those the new commits have settled. If the code of a note has changed and the problem is still there, write the note again with its new line. Look for new problems only in the new commits.
+` + findFirst + `
 `
 
 const explainPrompt = `Explain %s to a reviewer who is looking at it now.

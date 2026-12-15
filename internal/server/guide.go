@@ -12,6 +12,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
@@ -44,6 +45,13 @@ func (s *Server) StartGuide(ctx context.Context, url string) {
 	s.guideDone = ctx.Done()
 	s.guide = guidance.New(ctx, guidance.Deps{
 		Review: s.key, Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
+		Delta: func(ctx context.Context, from string) ([]diffparse.FileDiff, error) {
+			raw, err := s.d.Git.Diff(ctx, from, s.d.Res.HeadSHA)
+			if err != nil {
+				return nil, err
+			}
+			return diffparse.Parse(raw)
+		},
 		Grant: func() (*guide.ToolServer, func()) {
 			token, release := s.mcp.Grant()
 			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames()}, release
