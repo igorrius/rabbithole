@@ -5,6 +5,7 @@ import {
   type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
+import { commentHover } from "./commentHover";
 import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
 import { standardKeymap } from "@codemirror/commands";
@@ -89,6 +90,11 @@ export function jumpHunk(view: EditorView, doc: DiffDoc, dir: 1 | -1): boolean {
   const line = view.state.doc.line(target + 1);
   view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 40 }) });
   return true;
+}
+
+/** A file may arrive while a window is open over the code: the keys stay with the window. */
+function focusCode(view: EditorView) {
+  if (!document.querySelector(".qo-backdrop")) view.focus();
 }
 
 export interface CursorTarget {
@@ -181,6 +187,7 @@ export function DiffView(props: DiffViewProps) {
           lineClasses(getDoc, () => live.current.reviewed),
           path.endsWith(".go") ? go() : [],
           syntaxHighlighting(ideHighlight),
+          commentHover,
           EditorView.lineWrapping,
           ...live.current.extensions.map((f) => f(getDoc)),
           keymap.of(standardKeymap),
@@ -212,7 +219,7 @@ export function DiffView(props: DiffViewProps) {
     });
     viewRef.current = view;
     onView(view);
-    view.focus();
+    focusCode(view);
     const { commands } = live.current;
     commands.current = (id) => {
       const here = () => targetAt(view, path, getDoc(), view.state.selection.main.head);
@@ -268,7 +275,7 @@ export function DiffView(props: DiffViewProps) {
     releaseScroll(view);
     const line = view.state.doc.line(idx + 1);
     view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
-    view.focus();
+    focusCode(view);
   }, [doc, reveal]);
 
   useEffect(() => {
