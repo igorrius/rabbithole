@@ -72,7 +72,7 @@ Git does not know the target branch. For a public project GitLab or GitHub tells
 
 The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. rabbithole never writes to GitLab or GitHub.
 
-A pull request that is merged already is compared with its target branch as it was before the merge.
+A request that is merged already is compared with its target branch as it was before the merge.
 
 ## Reviewing
 

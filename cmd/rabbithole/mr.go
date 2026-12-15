@@ -202,8 +202,13 @@ func (m *mergeRequest) ask(ctx context.Context, token string) (forge.Details, er
 // beforeMerge compares with the target branch as it was before the merge: the one of
 // now has the changes already, so nothing would be left to review.
 func (m *mergeRequest) beforeMerge(ctx context.Context, d forge.Details) {
-	ref := m.ref() + "-base"
-	if err := m.git.FetchRef(ctx, m.remote, d.MergedInto, ref); err != nil {
+	// Mostly the commits of the request bring it; a server may refuse to give a single commit.
+	ref, err := m.git.RevParse(ctx, d.MergedInto)
+	if err != nil {
+		ref = m.ref() + "-base"
+		err = m.git.FetchRef(ctx, m.remote, d.MergedInto, ref)
+	}
+	if err != nil {
 		m.about.Notes = append(m.about.Notes, fmt.Sprintf("%s is merged, and %s before the merge could not be fetched: the changes may look empty", m.mr.Name(), d.TargetBranch))
 		return
 	}

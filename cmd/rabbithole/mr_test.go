@@ -46,7 +46,9 @@ func newGitLab(t *testing.T) *codeServer {
 	gitIn(t, s.remote, "branch", "develop")
 	gitIn(t, s.remote, "switch", "-q", "--detach")
 	gitIn(t, s.remote, "commit", "-q", "--allow-empty", "-m", "change")
+	before := gitIn(t, s.remote, "rev-parse", "develop")
 	s.head = gitIn(t, s.remote, "rev-parse", "HEAD")
+	gitIn(t, s.remote, "update-ref", "refs/merge-requests/8/head", s.head)
 	gitIn(t, s.remote, "update-ref", "refs/merge-requests/7/head", s.head)
 	gitIn(t, s.remote, "switch", "-q", "main")
 	gitIn(t, dir, "clone", "-q", s.remote, s.clone)
@@ -63,7 +65,11 @@ func newGitLab(t *testing.T) *codeServer {
 			_, _ = w.Write([]byte(`{"username":"ann"}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"title":"Fix the total","description":"SHOP-1","target_branch":"develop"}`))
+		state := "opened"
+		if strings.HasSuffix(r.URL.Path, "/8") {
+			state = "merged"
+		}
+		_, _ = w.Write([]byte(`{"title":"Fix the total","description":"SHOP-1","target_branch":"develop","state":"` + state + `","diff_refs":{"base_sha":"` + before + `"}}`))
 	}))
 	t.Cleanup(api.Close)
 	s.link = "https://git.corp.example/team/shop/-/merge_requests/7/diffs"

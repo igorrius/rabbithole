@@ -77,7 +77,9 @@ func TestDetails(t *testing.T) {
 		case r.Header.Get("PRIVATE-TOKEN") != "tok":
 			http.Error(w, `{"message":"404 Project Not Found"}`, http.StatusNotFound)
 		case r.URL.EscapedPath() == "/api/v4/projects/team%2Fshop/merge_requests/7":
-			_, _ = w.Write([]byte(`{"title":"Fix","description":"Why","target_branch":"develop","state":"opened"}`))
+			_, _ = w.Write([]byte(`{"title":"Fix","description":"Why","target_branch":"develop","state":"opened","diff_refs":{"base_sha":"abc"}}`))
+		case r.URL.EscapedPath() == "/api/v4/projects/team%2Fshop/merge_requests/8":
+			_, _ = w.Write([]byte(`{"title":"Fix","target_branch":"develop","state":"merged","diff_refs":{"base_sha":"abc","head_sha":"def","start_sha":"abd"}}`))
 		case r.URL.Path == "/api/v4/user":
 			_, _ = w.Write([]byte(`{"username":"ann"}`))
 		}
@@ -86,6 +88,9 @@ func TestDetails(t *testing.T) {
 	c := Client{Site: s.URL, Token: "tok", HTTP: s.Client()}
 	if d, err := c.Details(t.Context(), "team/shop", 7); err != nil || d != (forge.Details{Title: "Fix", Description: "Why", TargetBranch: "develop"}) {
 		t.Errorf("Details = %+v, %v", d, err)
+	}
+	if d, err := c.Details(t.Context(), "team/shop", 8); err != nil || d.MergedInto != "abc" {
+		t.Errorf("a merged one: %+v, %v", d, err)
 	}
 	if u, err := c.User(t.Context()); err != nil || u != "ann" {
 		t.Errorf("User = %q, %v", u, err)

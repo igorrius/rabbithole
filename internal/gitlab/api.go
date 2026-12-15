@@ -31,6 +31,10 @@ func (c Client) Details(ctx context.Context, project string, number int) (forge.
 		Title        string `json:"title"`
 		Description  string `json:"description"`
 		TargetBranch string `json:"target_branch"`
+		State        string `json:"state"`
+		DiffRefs     struct {
+			BaseSHA string `json:"base_sha"`
+		} `json:"diff_refs"`
 	}
 	if err := c.get(ctx, fmt.Sprintf("/projects/%s/merge_requests/%d", url.PathEscape(project), number), &d); err != nil {
 		return forge.Details{}, err
@@ -38,7 +42,11 @@ func (c Client) Details(ctx context.Context, project string, number int) (forge.
 	if d.TargetBranch == "" {
 		return forge.Details{}, errors.New("ask GitLab: the answer has no target branch")
 	}
-	return forge.Details{Title: d.Title, Description: d.Description, TargetBranch: d.TargetBranch}, nil
+	out := forge.Details{Title: d.Title, Description: d.Description, TargetBranch: d.TargetBranch}
+	if d.State == "merged" {
+		out.MergedInto = d.DiffRefs.BaseSHA
+	}
+	return out, nil
 }
 
 // User returns the name of the owner of the token: a way to check it.

@@ -100,6 +100,19 @@ func TestGitHubCLITokenStaysHome(t *testing.T) {
 func TestMergedPullRequest(t *testing.T) {
 	s := newGitHub(t)
 	s.svc.signIn = func(context.Context, string) string { return "good" }
+	checkMerged(t, s)
+}
+
+func TestMergedMergeRequest(t *testing.T) {
+	s := newGitLab(t)
+	if err := config.SaveSecret(s.opts.home, gitLab().secret("https://git.corp.example"), "good"); err != nil {
+		t.Fatal(err)
+	}
+	checkMerged(t, s)
+}
+
+func checkMerged(t *testing.T, s *codeServer) {
+	t.Helper()
 	gitIn(t, s.remote, "branch", "-f", "develop", s.head) // merged
 	s.link = strings.Replace(s.link, "/7", "/8", 1)
 	for _, gone := range []bool{false, true} {
