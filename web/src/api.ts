@@ -3,7 +3,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Look, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, ModuleDraft, ModuleInfo, News, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Look, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -94,6 +94,8 @@ export function createApi(token: string) {
     block: (symbol: string) => call<{ symbol: CodeSymbol; text: string }>("GET", `/api/block?symbol=${encodeURIComponent(symbol)}`),
     definition: (path: string, line: number, col: number) =>
       call<Definition>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
+    /** All places of the file that name the same thing as the given one. */
+    same: (path: string, line: number, col: number) => call<NameSpan[]>("GET", `/api/same?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),

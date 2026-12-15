@@ -190,6 +190,7 @@ func (s *Server) analysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/context/{path...}", s.whenReady(s.handleContext))
 	mux.HandleFunc("GET /api/block", s.whenReady(s.handleBlock))
 	mux.HandleFunc("GET /api/definition", s.whenReady(s.handleDefinition))
+	mux.HandleFunc("GET /api/same", s.whenReady(s.handleSame))
 	mux.HandleFunc("GET /api/at", s.whenReady(s.handleAt))
 	mux.HandleFunc("POST /api/names", s.whenReady(s.handleNames))
 	mux.HandleFunc("GET /api/fragment", s.handleFragment)
@@ -376,15 +377,37 @@ type definitionResp struct {
 	Alias *analyzer.Symbol `json:"alias,omitempty"`
 }
 
-func (s *Server) handleDefinition(w http.ResponseWriter, r *http.Request) {
+// placeOf reads the place a request is about, or answers that it is wrong.
+func placeOf(w http.ResponseWriter, r *http.Request) (path string, line, col int, ok bool) {
 	q := r.URL.Query()
 	line, err1 := strconv.Atoi(q.Get("line"))
 	col, err2 := strconv.Atoi(q.Get("col"))
 	if err1 != nil || err2 != nil {
 		http.Error(w, "line and col must be numbers", http.StatusBadRequest)
+		return "", 0, 0, false
+	}
+	return q.Get("path"), line, col, true
+}
+
+// handleSame lists the places of a file that name the same thing as the one given.
+func (s *Server) handleSame(w http.ResponseWriter, r *http.Request) {
+	path, line, col, ok := placeOf(w, r)
+	if !ok {
 		return
 	}
-	sym, ok := s.d.Analyzer.Definition(q.Get("path"), line, col)
+	same := s.d.Analyzer.Occurrences(path, line, col)
+	if same == nil {
+		same = []analyzer.Span{}
+	}
+	writeJSON(w, http.StatusOK, same)
+}
+
+func (s *Server) handleDefinition(w http.ResponseWriter, r *http.Request) {
+	path, line, col, ok := placeOf(w, r)
+	if !ok {
+		return
+	}
+	sym, ok := s.d.Analyzer.Definition(path, line, col)
 	if !ok {
 		http.NotFound(w, r)
 		return
