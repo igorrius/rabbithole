@@ -265,4 +265,4 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Releases up to v0.13.0 were published under the MIT License and stay under it.
+Apache License 2.0, see [LICENSE](LICENSE).
