@@ -123,6 +123,6 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 			fmt.Fprintf(&b, "\n%s: %s\n", who, m.Text)
 		}
 	}
-	fmt.Fprintf(&b, "\nWrite everything in %s, the bold lead-ins too.", languageName(lang))
+	fmt.Fprintf(&b, "\nYour final message is shown as it is: it must contain only the answer, no words about your work, and everything in it, bold lead-ins and notes included, must be in %s.", languageName(lang))
 	return b.String()
 }

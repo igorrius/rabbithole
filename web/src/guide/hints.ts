@@ -7,6 +7,12 @@ export function hintsIn(n: RouteNode, hints: Hint[]): Hint[] {
   return hints.filter((h) => h.path === path && h.line >= startLine && h.line <= endLine);
 }
 
+/** Hints to mark a row with: its own and, while it is closed, those below it. */
+export function hintsOn(n: RouteNode, hints: Hint[], open: boolean): Hint[] {
+  const below = open ? [] : (n.children ?? []).flatMap((c) => hintsOn(c, hints, false));
+  return [...new Set([...hintsIn(n, hints), ...below])];
+}
+
 export function hintsByPath(hints: Hint[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const h of hints) out.set(h.path, (out.get(h.path) ?? 0) + 1);

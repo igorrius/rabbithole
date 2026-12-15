@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CodeSymbol, Hint, RouteNode } from "../types";
-import { hintsByPath, hintsIn } from "./hints";
+import { hintsByPath, hintsIn, hintsOn } from "./hints";
 
 const h = (path: string, line: number): Hint => ({ id: `${path}${line}`, path, line, hunkId: "h", kind: "risk", text: "x" });
 const node = (path: string, from: number, to: number, repeat = false): RouteNode => ({
@@ -17,6 +17,11 @@ describe("hints", () => {
   });
   it("show once when a declaration is repeated in the tree", () => {
     expect(hintsIn(node("a.go", 1, 100, true), all)).toEqual([]);
+  });
+  it("show on a closed row for what is inside it", () => {
+    const tree = { ...node("c.go", 1, 9), children: [{ ...node("c.go", 10, 19), children: [node("a.go", 1, 10)] }] };
+    expect(hintsOn(tree, all, false).map((x) => x.line)).toEqual([5]);
+    expect(hintsOn(tree, all, true)).toEqual([]);
   });
   it("are counted per file", () => {
     expect(hintsByPath(all)).toEqual(new Map([["a.go", 2], ["b.go", 1]]));

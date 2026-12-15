@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -50,6 +51,8 @@ func setup(t *testing.T) (*Server, *store.Store, func(token string) (*mcp.Client
 					lines[i] = strings.Repeat("x", 10_000)
 				}
 				return lines, nil
+			case "oneline.txt":
+				return []string{strings.Repeat("ї", 1<<20)}, nil
 			case "short.txt":
 				return []string{"hello"}, nil
 			}
@@ -167,6 +170,21 @@ func TestHugeResultIsCapped(t *testing.T) {
 	}
 	if out, _ := call(t, cs, "file", map[string]any{"path": "huge.txt"}); !strings.Contains(out, "are kept") || len(out) > 3500 {
 		t.Errorf("%d bytes: %.300s", len(out), out)
+	}
+}
+
+func TestHugeLineIsNotLost(t *testing.T) {
+	s, _, connect := setup(t)
+	token, release := s.Grant()
+	defer release()
+	cs, err := connect(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := call(t, cs, "file", map[string]any{"path": "oneline.txt"})
+	id := out[strings.Index(out, "o_"):][:12]
+	if part, _ := call(t, cs, "output_read", map[string]any{"id": id, "from": 2}); !strings.Contains(part, "їїї") || !utf8.ValidString(part) {
+		t.Errorf("%.200q", part)
 	}
 }
 

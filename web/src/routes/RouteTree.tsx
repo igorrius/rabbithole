@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Frame } from "../nav/nav";
 import { symbolLabel } from "../nav/symbols";
 import type { Analysis, Hint, RouteTree as Tree } from "../types";
-import { hintsIn } from "../guide/hints";
+import { hintsOn } from "../guide/hints";
 import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, type Row } from "./routeState";
 
 interface Props {
@@ -105,7 +105,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive,
           {r.depth === 0 && r.node.symbol.kind !== "handler" && r.label !== symbolLabel(r.node.symbol) && <span className="route-symbol"> {symbolLabel(r.node.symbol)}</span>}
         </span>
         {r.depth === 0 && <span className="route-kind">{KIND_TAG[r.route.entry.kind]}</span>}
-        {hintsIn(r.node, hints).length > 0 && (
+        {hintsOn(r.node, hints, expanded.has(r.key)).length > 0 && (
           <span className="hinted" title="The guide suggests to look here">
             ⚠
           </span>
