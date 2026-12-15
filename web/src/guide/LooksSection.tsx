@@ -4,6 +4,7 @@ import type { Hint, Look } from "../types";
 import { madeWith } from "./answer";
 import { AnswerView } from "./AnswerView";
 import { HintList } from "./HintList";
+import { LookIcon } from "./LookIcon";
 import { labelled, lookState } from "./looks";
 import type { CodeLinks, Near } from "./names";
 import { useAnswer } from "./useAnswer";
@@ -117,13 +118,14 @@ function LookRow({ api, look, ready, links, onOpen, onSettings, hints, onFound, 
   return (
     <div className="look">
       <div className="look-row">
+        <LookIcon id={look.id} />
         {answer.state === "idle" ? (
           <span className="look-title" title={look.text}>
             {look.name}
           </span>
         ) : (
           <button className="look-title guide-toggle" onClick={() => setOpen(!open)} aria-expanded={open} title={look.text}>
-            {open ? "▾" : "▸"} {look.name}
+            {look.name} <span className="look-caret">{open ? "▾" : "▸"}</span>
           </button>
         )}
         <span className="look-state">{state}</span>

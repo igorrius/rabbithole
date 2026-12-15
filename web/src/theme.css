@@ -536,6 +536,9 @@ button.primary:disabled { opacity: 0.5; }
 .look { padding: 2px 0; }
 .look-row { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 .look-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--fg); }
+.look-icon { flex: none; color: var(--fg2); }
+.look-row:hover .look-icon { color: var(--fg); }
+.look-caret { color: var(--fg2); }
 .look-state { color: var(--fg2); font-size: 12px; white-space: nowrap; }
 .look-run { flex: none; padding: 1px 8px; font-size: 12px; }
 .look-answer { margin: 2px 0 8px; padding-left: 12px; border-left: 2px solid var(--border); }
