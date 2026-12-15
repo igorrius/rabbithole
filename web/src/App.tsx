@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { CodeSymbol, Comment, Definition, FileContext, Review, RouteTree as Tree, Usages } from "./types";
+import type { CodeSymbol, Comment, Definition, FileContext, FileSummary, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
+import { fileMark, toggleFile } from "./files/reviewed";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
@@ -25,6 +26,15 @@ import { useGlobalKeys } from "./keymap";
 import { keysOf, type CommandId } from "./keys";
 
 const api = createApi(takeToken());
+
+function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; reviewed: Record<string, boolean>; onClick: () => void }) {
+  const { state, text } = fileMark(file.hunks, reviewed);
+  return (
+    <button className={`file-reviewed ${state}`} onClick={onClick} title={`${state === "done" ? "Unmark" : "Mark"} the whole file (${keysOf("fileReviewed")}); ${keysOf("reviewed")} marks one change`}>
+      {state === "done" ? "✓ File reviewed" : `Mark file reviewed${state === "part" ? ` (${text})` : ""}`}
+    </button>
+  );
+}
 
 type Notice = { text: string; x: number; y: number };
 
@@ -287,6 +297,27 @@ export function App() {
     [resolve, showUsages],
   );
 
+  const marks = useRef(reviewed);
+  marks.current = reviewed;
+  const mark = useCallback(
+    (ids: string[], on: boolean) => {
+      setReviewed((r) => {
+        const n = { ...r };
+        for (const id of ids) {
+          if (on) n[id] = true;
+          else delete n[id];
+        }
+        return n;
+      });
+      Promise.all(ids.map((id) => api.setReviewed(id, on))).catch(fail);
+    },
+    [fail],
+  );
+  const markFile = (f: FileSummary) => {
+    const { ids, on } = toggleFile(f.hunks, marks.current);
+    mark(ids, on);
+  };
+
   const handlers: CommentHandlers = useMemo(
     () => ({
       add: async (a, kind, body) => {
@@ -302,18 +333,9 @@ export function App() {
         await api.deleteComment(id);
         await reloadComments();
       },
-      toggleReviewed: (hunkId) => {
-        setReviewed((r) => {
-          const on = !r[hunkId];
-          api.setReviewed(hunkId, on).catch((e) => setError(String(e.message ?? e)));
-          const n = { ...r };
-          if (on) n[hunkId] = true;
-          else delete n[hunkId];
-          return n;
-        });
-      },
+      toggleReviewed: (hunkId) => mark([hunkId], !marks.current[hunkId]),
     }),
-    [active, reloadComments],
+    [active, reloadComments, mark],
   );
 
   const fileComments = useMemo(() => comments.filter((c) => c.path === active), [comments, active]);
@@ -364,11 +386,13 @@ export function App() {
     [onCommentsView, onContextView],
   );
 
+  const activeFile = review?.files.find((f) => f.path === active);
   const run = (id: CommandId) => {
     if (id === "files") setQuickOpen(true);
     else if (id === "help") setHelp(true);
     else if (id === "back") back();
     else if (id === "forward") forward();
+    else if (id === "fileReviewed") activeFile?.hunks.length && markFile(activeFile);
     else if (id === "comment" || id === "reviewed") editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
@@ -386,6 +410,8 @@ export function App() {
 
   const reportName = `review-${review.headRef.replace(/[^A-Za-z0-9._-]+/g, "-")}.md`;
   const totalHunks = review.files.reduce((n, f) => n + f.hunks.length, 0);
+  const filesToReview = review.files.filter((f) => f.hunks.length > 0);
+  const doneFiles = filesToReview.filter((f) => fileMark(f.hunks, reviewed).state === "done").length;
   const doneHunks = review.files.reduce((n, f) => n + f.hunks.filter((h) => reviewed[h]).length, 0);
 
   return (
@@ -398,8 +424,8 @@ export function App() {
             <span className="shas">
               {review.mergeBase.slice(0, 7)}..{review.head.slice(0, 7)}
             </span>
-            <span className="progress" title="Reviewed hunks">
-              ✓ {doneHunks}/{totalHunks}
+            <span className="progress" title="Reviewed so far">
+              ✓ {doneFiles}/{filesToReview.length} files · {doneHunks}/{totalHunks} changes
             </span>
             <AnalysisStatus analysis={analysis} />
             {review.warnings.map((w) => (
@@ -427,7 +453,7 @@ export function App() {
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
         }
-        files={<FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} />}
+        files={<FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} onToggleReviewed={markFile} />}
         center={
           <>
             <div className="tabs">
@@ -452,7 +478,9 @@ export function App() {
                 </div>
               ))}
             </div>
-            {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined} />}
+            {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
+                {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => markFile(activeFile)} />}
+              </Breadcrumb>}
             {!active && (
               <div className="empty">
                 Pick a route or a file on the left, or press {keysOf("files")}. Press {keysOf("help")} to see all keys.

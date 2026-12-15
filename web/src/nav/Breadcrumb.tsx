@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { keysOf } from "../keys";
 import type { Frame } from "./nav";
 
@@ -7,10 +7,12 @@ interface Props {
   onTo: (index: number) => void;
   /** Missing when there is nothing to go forward to. */
   onForward?: () => void;
+  /** Extra buttons for the file on screen. */
+  children?: ReactNode;
 }
 
 /** The dive path: every level is clickable, the file of the current place is on the right. */
-export function Breadcrumb({ stack, onTo, onForward }: Props) {
+export function Breadcrumb({ stack, onTo, onForward, children }: Props) {
   const last = stack.length - 1;
   return (
     <div className="breadcrumb">
@@ -25,6 +27,7 @@ export function Breadcrumb({ stack, onTo, onForward }: Props) {
         ))}
       </span>
       <span className="crumb-path">{stack[last]?.path}</span>
+      {children}
       {last > 0 && (
         <button className="crumb-back" onClick={() => onTo(last - 1)} title={`One level up (${keysOf("back")} or Esc)`}>
           ← back

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { FileSummary } from "../types";
+import { keysOf } from "../keys";
 import { buildTree, type TreeNode } from "./buildTree";
+import { fileMark } from "./reviewed";
 
 const STATUS_LETTER: Record<string, string> = {
   added: "A", deleted: "D", modified: "M", renamed: "R", binary: "B", mode: "X",
@@ -11,13 +13,10 @@ interface Props {
   active: string | null;
   reviewed: Record<string, boolean>;
   onOpen: (path: string) => void;
+  onToggleReviewed: (f: FileSummary) => void;
 }
 
-export function isFileReviewed(f: FileSummary, reviewed: Record<string, boolean>): boolean {
-  return f.hunks.length > 0 && f.hunks.every((h) => reviewed[h]);
-}
-
-export function FileTree({ files, active, reviewed, onOpen }: Props) {
+export function FileTree({ files, active, reviewed, onOpen, onToggleReviewed }: Props) {
   const tree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -44,11 +43,11 @@ export function FileTree({ files, active, reviewed, onOpen }: Props) {
         );
       }
       const f = byPath.get(n.path)!;
-      const done = isFileReviewed(f, reviewed);
+      const mark = fileMark(f.hunks, reviewed);
       return (
         <div
           key={"f:" + n.path}
-          className={`tree-row tree-file${active === n.path ? " active" : ""}${done ? " done" : ""}`}
+          className={`tree-row tree-file${active === n.path ? " active" : ""}${mark.state === "done" ? " done" : ""}`}
           style={pad}
           onClick={() => onOpen(n.path)}
           title={f.oldPath && f.oldPath !== f.newPath && f.newPath ? `${f.oldPath} → ${f.newPath}` : n.path}
@@ -59,7 +58,17 @@ export function FileTree({ files, active, reviewed, onOpen }: Props) {
             {f.added > 0 && <span className="plus">+{f.added}</span>}
             {f.deleted > 0 && <span className="minus">−{f.deleted}</span>}
           </span>
-          <span className="mark">{done ? "✓" : "●"}</span>
+          <span
+            className={`mark mark-${mark.state}${f.hunks.length ? " mark-toggle" : ""}`}
+            title={f.hunks.length ? `${f.hunks.filter((h) => reviewed[h]).length} of ${f.hunks.length} changes reviewed. Click to ${mark.state === "done" ? "unmark" : "mark"} the whole file (${keysOf("fileReviewed")} in the code)` : undefined}
+            onClick={(e) => {
+              if (!f.hunks.length) return;
+              e.stopPropagation();
+              onToggleReviewed(f);
+            }}
+          >
+            {mark.text}
+          </span>
         </div>
       );
     });

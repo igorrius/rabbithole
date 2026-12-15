@@ -20,6 +20,11 @@ describe("commandFor", () => {
   it("follows the letter, not its position, on Latin layouts", () => {
     expect(commandFor(press("e", {}, "KeyD"))).toBeNull();
   });
+  it("tells the whole file from one change by Shift", () => {
+    expect(commandFor(press("r"))?.id).toBe("reviewed");
+    expect(commandFor(press("R", { shiftKey: true }))).toEqual({ id: "fileReviewed", plain: true });
+    expect(commandFor(press("К", { shiftKey: true }, "KeyR"))?.id).toBe("fileReviewed");
+  });
   it("leaves other combinations to the browser", () => {
     expect(commandFor(press("d", { ctrlKey: true }))).toBeNull();
     expect(commandFor(press("c", { ctrlKey: true }))).toBeNull();
