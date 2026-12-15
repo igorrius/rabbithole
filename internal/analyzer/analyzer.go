@@ -165,6 +165,22 @@ type Keeper interface {
 	Keep(ctx context.Context)
 }
 
+// Place in a source file; columns are 1-based bytes.
+type Place struct {
+	Line int `json:"line"`
+	Col  int `json:"col"`
+}
+
+// Fragment is a whole piece of syntax. To is the place after its end.
+type Fragment struct {
+	Kind string `json:"kind"` // "name", "call", "expression", "statement", "statements", "signature", "declaration" or "function"
+	From Place  `json:"from"`
+	To   Place  `json:"to"`
+	// Name is where the name it is about starts: the called function of a call.
+	// Zero if there is none.
+	Name Place `json:"name"`
+}
+
 // Analyzer answers questions about the head commit. Load must succeed first;
 // afterwards all methods are safe for concurrent use.
 type Analyzer interface {
@@ -179,6 +195,9 @@ type Analyzer interface {
 	// Resolve finds what a name written in a text about the symbol near stands for;
 	// near may be empty. Several results are equally good matches.
 	Resolve(name string, near SymbolID) []Symbol
+	// Fragments returns the whole pieces of syntax around a place or a selection in
+	// a source, the smallest first. It does not need Load.
+	Fragments(src []byte, from, to Place) []Fragment
 	EntryPoints() []Entry
 	Callers(id SymbolID) []Edge
 	Callees(id SymbolID) []Edge

@@ -97,6 +97,9 @@ func (stubAnalyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symb
 	}
 	return nil
 }
+func (stubAnalyzer) Fragments(src []byte, from, to analyzer.Place) []analyzer.Fragment {
+	return []analyzer.Fragment{{Kind: "name", From: from, To: analyzer.Place{Line: to.Line, Col: to.Col + 1}, Name: from}}
+}
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
