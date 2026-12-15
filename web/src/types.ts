@@ -160,6 +160,8 @@ export interface Analysis {
   cached: boolean;
   mode: "" | "full" | "partial" | "ast";
   problems: { package: string; message: string }[];
+  /** Places that register a handler which could not be found. */
+  unseen: { kind: string; tag: string; label: string; site: Location }[];
   error: string;
 }
 

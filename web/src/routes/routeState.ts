@@ -88,3 +88,9 @@ export function panelMessage(a: Analysis, t: RouteTree | null, hasGoFiles: boole
   if (t.routes.length + t.tests.length + t.deleted.length === 0) return "The change touches no declarations (imports or comments only).";
   return null;
 }
+
+/** "kafka: 2 places where the handler is not visible". */
+export function unseenText(unseen: Analysis["unseen"]): string {
+  const tags = [...new Set(unseen.map((u) => u.tag))].join(", ");
+  return `${tags}: ${unseen.length} ${unseen.length === 1 ? "place" : "places"} where the handler is not visible`;
+}

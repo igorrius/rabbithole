@@ -112,6 +112,8 @@ type Value struct {
 	// Const is the value of a string constant.
 	Const *string `json:"const,omitempty"`
 	Type  string  `json:"type,omitempty"`
+	// Items of a slice literal.
+	Items []Value `json:"items,omitempty"`
 	// Param is the type of the parameter, and Methods what it requires if it is an interface.
 	Param   string   `json:"param,omitempty"`
 	Methods []string `json:"methods,omitempty"`

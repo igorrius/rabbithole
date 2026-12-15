@@ -125,7 +125,10 @@ type Problem struct {
 type Status struct {
 	Mode     Mode      `json:"mode"`
 	Problems []Problem `json:"problems"`
-	Cached   bool      `json:"cached,omitempty"` // taken from an earlier run
+	// Unseen are places that register a handler which could not be found, as when a
+	// library is wrapped. They have no Symbol.
+	Unseen []Entry `json:"unseen,omitempty"`
+	Cached bool    `json:"cached,omitempty"` // taken from an earlier run
 }
 
 // Stages of Load, in order. StageCache may be missing, or the only one. With several modules Load and Check alternate.

@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -16,7 +17,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/entries/cobramod"
+	"github.com/igorrius/rabbithole/internal/entries/grpcmod"
 	"github.com/igorrius/rabbithole/internal/entries/httpmod"
+	"github.com/igorrius/rabbithole/internal/entries/saramamod"
 )
 
 // registration is the byte span of a handler expression: what it mentions is
@@ -27,7 +30,9 @@ type registration struct {
 }
 
 // builtinModules lists the modules that come with rabbithole.
-func builtinModules() []entries.Module { return []entries.Module{httpmod.Module{}, cobramod.Module{}} }
+func builtinModules() []entries.Module {
+	return []entries.Module{httpmod.Module{}, cobramod.Module{}, grpcmod.Module{}, saramamod.Module{}}
+}
 
 // registrar turns what modules have found into entry points.
 type registrar struct {
@@ -35,18 +40,20 @@ type registrar struct {
 	c    *collector
 	out  []analyzer.Entry
 	seen map[analyzer.Entry]bool
+	// unseen are registrations whose handler could not be found.
+	unseen []analyzer.Entry
 }
 
 // detectEntries finds registered entry points. It must run before the graph is
 // built, because function literals it registers become symbols of their own.
-func (a *Analyzer) detectEntries(loads [][]*packages.Package) []analyzer.Entry {
+func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []analyzer.Entry) {
 	a.regs = map[string][]registration{}
 	c := a.collect(loads, a.modules)
-	type found struct {
+	type foundBy struct {
 		entries.Found
 		module int
 	}
-	var all []found
+	var all []foundBy
 	for i, m := range a.modules {
 		if len(c.facts[i]) == 0 {
 			continue
@@ -56,7 +63,7 @@ func (a *Analyzer) detectEntries(loads [][]*packages.Package) []analyzer.Entry {
 			continue
 		}
 		for _, f := range list {
-			all = append(all, found{f, i})
+			all = append(all, foundBy{f, i})
 		}
 	}
 	// In the order of the code, whichever module it was: numbers of literals depend on it.
@@ -65,29 +72,54 @@ func (a *Analyzer) detectEntries(loads [][]*packages.Package) []analyzer.Entry {
 	for _, f := range all {
 		r.register(f.Found, a.modules[f.module].Info(), c.wants[f.module].Handler)
 	}
-	return r.out
+	return r.out, r.unseen
 }
 
 // register adds an entry for everything that a found entry point runs. Modules
 // may be wrong about IDs, so they are not trusted.
 func (r *registrar) register(f entries.Found, info entries.Info, h *entries.Handler) {
 	at, ok := r.c.code[f.Fact]
-	value, known := r.c.code[f.Run.Value]
-	expr, isExpr := value.node.(ast.Expr)
-	if !ok || !known || !isExpr {
+	if !ok {
 		return
 	}
 	p := at.fset.PositionFor(at.node.Pos(), false)
+	e := analyzer.Entry{Kind: analyzer.EntryKind(info.ID), Tag: info.Tag, Label: f.Label, Site: analyzer.Location{Path: at.file, Line: p.Line, Col: p.Column}}
+	if f.Run.Around {
+		if at.in != nil {
+			r.add(e, at.in)
+		}
+		return
+	}
+	value, ok := r.c.code[f.Run.Value]
+	expr, isExpr := value.node.(ast.Expr)
+	if !ok || !isExpr {
+		return
+	}
 	d := &handlerFinder{Analyzer: r.Analyzer, source: value.source, handler: h}
-	for _, target := range d.handlers(f.Label, expr) {
+	var targets []*decl
+	if f.Run.Method != "" {
+		var known bool
+		targets, known = d.methods(expr, f.Run.Method)
+		// Once per place, not for every method of a service.
+		if !known && !slices.ContainsFunc(r.unseen, func(u analyzer.Entry) bool { return u.Kind == e.Kind && u.Site == e.Site }) {
+			r.unseen = append(r.unseen, e)
+		}
+	} else {
+		targets = d.handlers(f.Label, expr)
+	}
+	for _, target := range targets {
 		r.regs[value.file] = append(r.regs[value.file], registration{
 			from: value.fset.PositionFor(expr.Pos(), false).Offset, to: value.fset.PositionFor(expr.End(), false).Offset, target: target.sym.ID,
 		})
-		e := analyzer.Entry{Symbol: target.sym.ID, Kind: analyzer.EntryKind(info.ID), Tag: info.Tag, Label: f.Label, Site: analyzer.Location{Path: at.file, Line: p.Line, Col: p.Column}}
-		if !r.seen[e] {
-			r.seen[e] = true
-			r.out = append(r.out, e)
-		}
+		r.add(e, target)
+	}
+}
+
+func (r *registrar) add(e analyzer.Entry, target *decl) {
+	e.Symbol = target.sym.ID
+	if !r.seen[e] {
+		r.seen[e] = true
+		r.out = append(r.out, e)
 	}
 }
 
@@ -187,11 +219,61 @@ func (d *handlerFinder) method(e ast.Expr) *decl {
 	if !ok || !tv.IsValue() || types.IsInterface(tv.Type) {
 		return nil
 	}
-	obj, _, _ := types.LookupFieldOrMethod(tv.Type, true, nil, d.handler.Method)
+	return d.methodOf(tv.Type, d.handler.Method)
+}
+
+// methodOf returns the repository's declaration of a method of t, or nil.
+func (d *handlerFinder) methodOf(t types.Type, name string) *decl {
+	obj, _, _ := types.LookupFieldOrMethod(t, true, nil, name)
 	if f, ok := obj.(*types.Func); ok {
 		return d.declOf(d.fset, f.Origin())
 	}
 	return nil
+}
+
+// methods finds a method of the value of e. If only an interface is known, as
+// with dependency injection, these are the methods of everything in the
+// repository that implements it. known is false if the handler may be anything;
+// one of another module is known, but of no interest.
+func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known bool) {
+	t := d.info.TypeOf(e)
+	if t == nil {
+		return nil, true // does not compile
+	}
+	iface, ok := t.Underlying().(*types.Interface)
+	if !ok {
+		if m := d.methodOf(t, name); m != nil {
+			return []*decl{m}, true
+		}
+		return nil, true
+	}
+	var out, stubs []*decl
+	for _, p := range d.load {
+		if p.Types == nil {
+			continue
+		}
+		for _, n := range p.Types.Scope().Names() {
+			tn, ok := p.Types.Scope().Lookup(n).(*types.TypeName)
+			if !ok || tn.IsAlias() || types.IsInterface(tn.Type()) {
+				continue
+			}
+			if named, ok := tn.Type().(*types.Named); !ok || named.TypeParams().Len() > 0 || !types.Implements(types.NewPointer(named), iface) {
+				continue
+			}
+			m := d.methodOf(tn.Type(), name)
+			switch {
+			case m == nil || m.sym.Test || slices.Contains(out, m) || slices.Contains(stubs, m):
+			case strings.HasPrefix(n, "Unimplemented") || strings.Contains(strings.ToLower(n), "mock"):
+				stubs = append(stubs, m)
+			default:
+				out = append(out, m)
+			}
+		}
+	}
+	if len(out) == 0 {
+		out = stubs
+	}
+	return out, len(out) > 0
 }
 
 // literal registers a function literal as a handler symbol.

@@ -3,7 +3,7 @@ import type { Frame } from "../nav/nav";
 import { symbolLabel } from "../nav/symbols";
 import type { Analysis, Hint, RouteTree as Tree } from "../types";
 import { hintsOn } from "../guide/hints";
-import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, type Row } from "./routeState";
+import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, unseenText, visibleRows, withAncestors, type Row } from "./routeState";
 
 interface Props {
   analysis: Analysis;
@@ -23,6 +23,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive,
   const [showTests, setShowTests] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
+  const [showUnseen, setShowUnseen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -128,6 +129,20 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive,
             analysis.problems.map((p, i) => (
               <div key={i} className="route-problem">
                 <b>{p.package}</b> {p.message}
+              </div>
+            ))}
+        </div>
+      )}
+      {analysis.unseen.length > 0 && (
+        <div className="route-banner">
+          <div onClick={() => setShowUnseen((v) => !v)} title="The handler is passed in from elsewhere, for example through a wrapper of the library">
+            {unseenText(analysis.unseen)}
+            <span className="link"> {showUnseen ? "Hide" : "Show"}</span>
+          </div>
+          {showUnseen &&
+            analysis.unseen.map((u, i) => (
+              <div key={i} className="route-problem link" onClick={() => onDive([{ path: u.site.path, line: u.site.line, col: u.site.col, label: u.label }])}>
+                {u.label} <span className="ctx-dim">{`${u.site.path}:${u.site.line}`}</span>
               </div>
             ))}
         </div>

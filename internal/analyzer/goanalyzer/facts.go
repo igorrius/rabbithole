@@ -27,6 +27,7 @@ type source struct {
 	info *types.Info
 	fset *token.FileSet
 	file string
+	load []*packages.Package // checked together with it
 }
 
 // wants is what one module is interested in, ready for lookups.
@@ -70,7 +71,7 @@ func (a *Analyzer) collect(loads [][]*packages.Package, modules []entries.Module
 					continue
 				}
 				done[file] = true // test variants repeat the same file
-				c.walk(&source{pkg: p.Types, info: p.TypesInfo, fset: p.Fset, file: file}, f, make([][]entries.Call, len(modules)))
+				c.walk(&source{pkg: p.Types, info: p.TypesInfo, fset: p.Fset, file: file, load: pkgs}, f, make([][]entries.Call, len(modules)))
 			}
 		}
 	}
@@ -210,10 +211,20 @@ func (c *collector) args(s *source, n *ast.CallExpr, sig *types.Signature) []ent
 	return out
 }
 
+// maxItems limits the values taken from a slice literal.
+const maxItems = 20
+
 func (c *collector) value(s *source, e ast.Expr) entries.Value {
 	id := "v" + strconv.Itoa(len(c.code)+1)
 	c.code[id] = codePlace{source: s, node: e}
 	v := entries.Value{ID: id, Text: strings.ReplaceAll(types.ExprString(e), " + ", "+")}
+	if lit, ok := ast.Unparen(e).(*ast.CompositeLit); ok {
+		if _, ok := s.info.TypeOf(lit).Underlying().(*types.Slice); ok && len(lit.Elts) <= maxItems {
+			for _, item := range lit.Elts {
+				v.Items = append(v.Items, c.value(s, item))
+			}
+		}
+	}
 	if tv, ok := s.info.Types[e]; ok {
 		if tv.Value != nil && tv.Value.Kind() == constant.String {
 			text := constant.StringVal(tv.Value)

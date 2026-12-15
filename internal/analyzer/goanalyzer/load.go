@@ -133,7 +133,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 
 	stage(analyzer.StageGraph)
 	a.ix.prefer(a.typeChecked(loads))
-	a.entries = a.detectEntries(loads)
+	a.entries, st.Unseen = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
 	var names sync.WaitGroup // independent of the graph, so built next to it
 	names.Go(func() {
