@@ -19,7 +19,13 @@ type Fake struct {
 	Logins    []guide.Access // asked for so far
 }
 
-var _ guide.Provider = (*Fake)(nil)
+var (
+	_ guide.Provider        = (*Fake)(nil)
+	_ guide.RetentionChoice = (*Fake)(nil)
+)
+
+// RetentionChoice implements guide.RetentionChoice.
+func (*Fake) RetentionChoice() {}
 
 func (*Fake) ID() string         { return "fake" }
 func (*Fake) Name() string       { return "Fake AI" }
