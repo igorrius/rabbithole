@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import type { ModuleInfo } from "../types";
+import { arrange, offList, pendingCount, toggle } from "./moduleList";
+
+const m = (id: string, total = 0, more: Partial<ModuleInfo> = {}): ModuleInfo => ({
+  id, name: id, tag: id, description: "", libraries: [], looksFor: [], on: true, used: true, total, found: [], unseen: [], ...more,
+});
+const ids = (l: ModuleInfo[]) => l.map((x) => x.id);
+
+describe("module list", () => {
+  it("puts what this review uses on top, also among a hundred", () => {
+    const many = Array.from({ length: 100 }, (_, i) => m(`x${i}`));
+    const a = arrange([...many, m("http", 3), m("kafka", 12), m("wrapped", 0, { unseen: [{ kind: "", tag: "", label: "", site: { path: "", line: 1, col: 1 } }] })], "", "all", {});
+    expect(ids(a.used)).toEqual(["kafka", "http", "wrapped"]);
+    expect(a.rest).toHaveLength(100);
+  });
+  it("searches names, libraries and what is found", () => {
+    const all = [m("one", 0, { libraries: ["github.com/IBM/sarama"] }), m("two", 1, { found: [{ kind: "two", tag: "", label: "consume orders.created", site: { path: "", line: 1, col: 1 } }] })];
+    const find = (q: string) => { const a = arrange(all, q, "all", {}); return ids([...a.used, ...a.rest]); };
+    expect(find("Sarama")).toEqual(["one"]);
+    expect(find("orders consume")).toEqual(["two"]);
+    expect(find("nothing")).toEqual([]);
+  });
+  it("filters by the switch as it is now", () => {
+    const all = [m("a"), m("b", 0, { on: false, used: false })];
+    expect(ids(arrange(all, "", "on", {}).rest)).toEqual(["a"]);
+    expect(ids(arrange(all, "", "off", { a: false }).rest)).toEqual(["a", "b"]);
+  });
+  it("counts changes until they are applied; switching back is none", () => {
+    const a = m("a");
+    const once = toggle({}, a);
+    expect(once).toEqual({ a: false });
+    expect(toggle(once, a)).toEqual({});
+    expect(pendingCount([a], once)).toBe(1);
+    expect(pendingCount([m("saved", 0, { on: false })], {})).toBe(1);
+    expect(offList([a, m("b", 0, { on: false })], once)).toEqual(["a", "b"]);
+  });
+});

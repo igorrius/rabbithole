@@ -147,6 +147,17 @@ func TestSavedIndexIsNotUsedForOtherCode(t *testing.T) {
 	}
 }
 
+func TestSavedIndexIsNotUsedWithOtherModules(t *testing.T) {
+	st := &memStore{m: map[string][]byte{}}
+	launch(t, st, "t1", smallRepo)
+	exports := 0
+	a := New(t.TempDir())
+	a.Cache, a.Modules = &Cache{Store: st}, nil
+	if got, err := a.Load(t.Context(), treeSource{fakeSource{head: files(smallRepo), base: files(smallRepo)}, "t1", &exports}, nil); err != nil || got.Cached {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 func TestDamagedIndexIsReplaced(t *testing.T) {
 	st := &memStore{m: map[string][]byte{}}
 	launch(t, st, "t1", smallRepo)
