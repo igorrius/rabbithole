@@ -132,13 +132,13 @@ func price(input, output string) *guide.Price {
 // Status checks the key, which costs nothing.
 func (o *OpenRouter) Status(ctx context.Context, a guide.Access) guide.Status {
 	if a.Secret == "" {
-		return guide.Status{Problem: guide.ProblemSignedOut, Detail: "There is no saved key", Fix: "rabbithole init"}
+		return guide.Status{Problem: guide.ProblemSignedOut, Detail: "There is no saved key", Fix: "rabbithole init --provider openrouter"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
 	switch err := o.check(ctx, a.Secret); {
 	case errors.Is(err, guide.ErrSignedOut):
-		return guide.Status{Problem: guide.ProblemSignedOut, Detail: "The key does not work any more", Fix: "rabbithole init"}
+		return guide.Status{Problem: guide.ProblemSignedOut, Detail: "The key does not work any more", Fix: "rabbithole init --provider openrouter"}
 	case err != nil:
 		return guide.Status{Problem: guide.ProblemUnknown, Detail: err.Error()}
 	}

@@ -69,7 +69,7 @@ func TestStatus(t *testing.T) {
 	if s := out.Status(t.Context(), guide.Access{Method: MethodCurrent}); s.Problem != guide.ProblemSignedOut || s.Fix != "claude auth login" {
 		t.Errorf("signed out: %+v", s)
 	}
-	if s := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodToken}); s.Problem != guide.ProblemSignedOut || s.Fix != "rabbithole init" {
+	if s := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodToken}); s.Problem != guide.ProblemSignedOut || s.Fix != "rabbithole init --provider claude" {
 		t.Errorf("token method without a token: %+v", s)
 	}
 	if s := fake(t, "echo '2.1.0'; [ \"$1\" = auth ] && echo garbage").Status(t.Context(), guide.Access{Method: MethodCurrent}); s.Problem != guide.ProblemUnknown {
@@ -200,5 +200,14 @@ func TestLoginWithCurrentAccount(t *testing.T) {
 	}
 	if _, err := c.Login(t.Context(), guide.Access{Method: "magic"}, guide.LoginIO{}); err == nil {
 		t.Error("unknown method accepted")
+	}
+}
+
+func TestSubscriptionIsToldOnlyWhenItIsKnown(t *testing.T) {
+	for method, want := range map[string]bool{MethodToken: true, MethodCurrent: false} {
+		models, err := New("").Models(t.Context(), guide.Access{Method: method})
+		if err != nil || models[0].Subscription != want {
+			t.Errorf("%s: %+v, %v", method, models, err)
+		}
 	}
 }

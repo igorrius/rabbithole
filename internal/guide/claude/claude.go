@@ -69,7 +69,7 @@ func (c *Claude) Status(ctx context.Context, a guide.Access) guide.Status {
 	out, err := c.run(ctx, a, "--version")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-			return guide.Status{Program: program, Problem: guide.ProblemNotInstalled, Detail: "Claude Code is not installed. " + getIt, Fix: "rabbithole init"}
+			return guide.Status{Program: program, Problem: guide.ProblemNotInstalled, Detail: "Claude Code is not installed. " + getIt, Fix: "rabbithole init --provider claude"}
 		}
 		return guide.Status{Program: program, Problem: guide.ProblemUnknown, Detail: fmt.Sprintf("claude --version failed: %v", err)}
 	}
@@ -79,7 +79,7 @@ func (c *Claude) Status(ctx context.Context, a guide.Access) guide.Status {
 	}
 	if a.Method == MethodToken {
 		if a.Secret == "" {
-			st.Problem, st.Detail, st.Fix = guide.ProblemSignedOut, "There is no saved token", "rabbithole init"
+			st.Problem, st.Detail, st.Fix = guide.ProblemSignedOut, "There is no saved token", "rabbithole init --provider claude"
 		}
 		return st // whether the token still works shows only when it is used
 	}

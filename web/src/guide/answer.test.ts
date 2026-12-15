@@ -48,6 +48,7 @@ describe("words", () => {
     const texts = all.map((p) => advice(p, "detail").text);
     expect(new Set(texts).size).toBe(all.length);
     expect(advice("no-model", "").settings).toBe(true);
+    expect(advice("signed-out", "").settings).toBe(true); // which provider it is shows there
     expect(advice("failed", "detail").text).toContain("detail");
   });
   it("lets the provider say how to install it", () => {
