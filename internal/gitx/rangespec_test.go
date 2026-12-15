@@ -52,7 +52,7 @@ func TestResolveUsesMergeBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Resolve(ctx, r, Range{"main", "feat"}, false)
+	res, err := Resolve(ctx, r, Range{"main", "feat"}, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestResolveDefaultBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Resolve(ctx, r, Range{}, false)
+	res, err := Resolve(ctx, r, Range{}, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,14 +100,14 @@ func TestFetchFailureFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Resolve(ctx, r, Range{"origin/main", "HEAD"}, true)
+	res, err := Resolve(ctx, r, Range{"origin/main", "HEAD"}, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "fetch failed") {
 		t.Fatalf("warnings=%v", res.Warnings)
 	}
-	_, err = Resolve(ctx, r, Range{"origin/nope", "HEAD"}, true)
+	_, err = Resolve(ctx, r, Range{"origin/nope", "HEAD"}, true, nil)
 	if err == nil || !strings.Contains(err.Error(), "origin/nope") {
 		t.Fatalf("want error naming origin/nope, got %v", err)
 	}

@@ -11,6 +11,7 @@ import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
 import { RouteTree } from "./routes/RouteTree";
+import { AnalysisStatus } from "./nav/AnalysisStatus";
 import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
 import { useEditorComments, type CommentHandlers } from "./comments/editorComments";
@@ -343,6 +344,7 @@ export function App() {
             <span className="progress" title="Reviewed hunks">
               ✓ {doneHunks}/{totalHunks}
             </span>
+            <AnalysisStatus analysis={analysis} />
             {review.warnings.map((w) => (
               <span key={w} className="warning" title={w}>
                 ⚠ {w}

@@ -72,7 +72,7 @@ func newFixture(t *testing.T, assets fstest.MapFS) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := gitx.Resolve(ctx, r, gitx.Range{BaseRef: "main", HeadRef: "feat"}, false)
+	res, err := gitx.Resolve(ctx, r, gitx.Range{BaseRef: "main", HeadRef: "feat"}, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

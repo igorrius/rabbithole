@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/selfupdate"
 )
 
@@ -45,20 +46,25 @@ func runUpdate(args []string) error {
 		GOOS:    runtime.GOOS,
 		GOARCH:  runtime.GOARCH,
 	}
+	con := console.ForFile(os.Stdout)
+	step := con.Start("Looking for a newer version")
 	latest, err := u.Latest(ctx)
 	if err != nil {
+		step.Fail("Could not look for a newer version")
 		return err
 	}
 	newer, err := selfupdate.Newer(latest, version)
 	if err != nil {
+		step.Fail("Could not compare versions")
 		return err
 	}
 	if !newer {
-		fmt.Printf("rabbithole %s is up to date\n", version)
+		step.Done("rabbithole %s is up to date", version)
 		return nil
 	}
+	step.Done("rabbithole %s is available (installed: %s)", latest, version)
 	if *check {
-		fmt.Printf("rabbithole %s is available (installed: %s); run: rabbithole update\n", latest, version)
+		con.Print("Run: rabbithole update")
 		return nil
 	}
 	exe, err := os.Executable()
@@ -68,9 +74,47 @@ func runUpdate(args []string) error {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return fmt.Errorf("locate binary: %w", err)
 	}
-	if err := u.Install(ctx, latest, exe); err != nil {
+	if err := install(ctx, con, u, latest, exe); err != nil {
 		return err
 	}
-	fmt.Printf("rabbithole updated: %s → %s\n", version, latest)
+	con.Print("rabbithole updated: %s → %s", version, latest)
+	con.Print("What's new: %s/tag/%s", u.BaseURL, latest)
+	return nil
+}
+
+// install shows every stage of the update as its own line.
+func install(ctx context.Context, con *console.Console, u *selfupdate.Updater, tag, exe string) error {
+	step := con.Start("Downloading " + tag)
+	current := selfupdate.Downloading
+	var size int64
+	finish := func() {
+		switch current {
+		case selfupdate.Downloading:
+			step.Done("Downloaded %s (%s)", tag, console.Size(size))
+		case selfupdate.Verifying:
+			step.Done("The checksum matches")
+		case selfupdate.Installing:
+			step.Done("Installed to %s", exe)
+		}
+	}
+	u.Report = func(stage selfupdate.Stage, done, total int64) {
+		if stage != current {
+			finish()
+			current = stage
+			step = con.Start(map[selfupdate.Stage]string{selfupdate.Verifying: "Verifying the checksum", selfupdate.Installing: "Installing"}[stage])
+			return
+		}
+		switch size = done; {
+		case total > 0:
+			step.Progress("%d%% of %s", done*100/total, console.Size(total))
+		case done > 0:
+			step.Progress("%s", console.Size(done))
+		}
+	}
+	if err := u.Install(ctx, tag, exe); err != nil {
+		step.Fail("The update failed, %s is still installed", version)
+		return err
+	}
+	finish()
 	return nil
 }

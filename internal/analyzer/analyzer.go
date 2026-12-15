@@ -128,6 +128,20 @@ type Status struct {
 	Problems []Problem `json:"problems"`
 }
 
+// Stages of Load, in order. With several modules Load and Check alternate.
+const (
+	StageExport = "export" // reading the head commit
+	StageLoad   = "load"   // listing packages, downloading missing modules
+	StageCheck  = "check"  // type-checking packages; the only one that counts
+	StageGraph  = "graph"  // building the call graph
+)
+
+// Progress of Load. Total is 0 when the amount of work is unknown.
+type Progress struct {
+	Stage       string
+	Done, Total int
+}
+
 // Source provides the reviewed commits.
 type Source interface {
 	// Export writes the head commit into dir.
@@ -139,7 +153,7 @@ type Source interface {
 // Analyzer answers questions about the head commit. Load must succeed first;
 // afterwards all methods are safe for concurrent use.
 type Analyzer interface {
-	Load(ctx context.Context, src Source, progress func(stage string)) (Status, error)
+	Load(ctx context.Context, src Source, progress func(Progress)) (Status, error)
 	ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]ChangedSymbol, error)
 	Symbol(id SymbolID) (Symbol, bool)
 	EntryPoints() []Entry

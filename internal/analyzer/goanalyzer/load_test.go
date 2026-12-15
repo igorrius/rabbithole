@@ -318,8 +318,8 @@ func TestExportRemoved(t *testing.T) {
 	empty(cache)
 
 	ctx, cancel := context.WithCancel(t.Context())
-	_, err := New(cache).Load(ctx, fakeSource{head: files(serviceFixture)}, func(stage string) {
-		if stage == "load" {
+	_, err := New(cache).Load(ctx, fakeSource{head: files(serviceFixture)}, func(p analyzer.Progress) {
+		if p.Stage == analyzer.StageLoad {
 			cancel()
 		}
 	})
@@ -339,5 +339,24 @@ func TestChangedSymbolsThroughAnalyzer(t *testing.T) {
 	got, err := a.ChangedSymbols(t.Context(), diffOf(t, old, new))
 	if err != nil || summary(got) != "modified m/p.A" {
 		t.Errorf("got %q, %v", summary(got), err)
+	}
+}
+
+func TestLoadReportsProgress(t *testing.T) {
+	var stages []string
+	last := analyzer.Progress{}
+	_, err := New(t.TempDir()).Load(t.Context(), fakeSource{head: files(serviceFixture)}, func(p analyzer.Progress) {
+		if p.Stage != last.Stage {
+			stages = append(stages, p.Stage)
+		} else if p.Done != last.Done+1 || p.Total != last.Total {
+			t.Errorf("%+v after %+v", p, last)
+		}
+		if p.Stage == analyzer.StageGraph && (last.Done == 0 || last.Done != last.Total) {
+			t.Errorf("checking ended at %+v", last)
+		}
+		last = p
+	})
+	if want := []string{"export", "load", "check", "graph"}; err != nil || !slices.Equal(stages, want) {
+		t.Errorf("stages %v, %v; want %v", stages, err, want)
 	}
 }

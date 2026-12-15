@@ -20,21 +20,28 @@ const (
 	analysisTimeout = 10 * time.Minute
 	maxCallers      = 20
 	maxReferences   = 200
+	// progressEvery limits how often counting alone is announced.
+	progressEvery = 100 * time.Millisecond
 )
 
-// analysisState is what the UI knows about the background analysis.
-type analysisState struct {
-	State    string             `json:"state"` // "off" | "running" | "ready" | "failed"
-	Stage    string             `json:"stage"`
-	Mode     analyzer.Mode      `json:"mode"`
-	Problems []analyzer.Problem `json:"problems"`
-	Error    string             `json:"error"`
+// AnalysisState is what the UI and the console know about the background analysis.
+type AnalysisState struct {
+	State string `json:"state"` // "off" | "running" | "ready" | "failed"
+	Stage string `json:"stage"`
+	Done  int    `json:"done"` // of Total, if the stage counts
+	Total int    `json:"total"`
+	// StartedAt is in Unix milliseconds; TookMS is set once the analysis has ended.
+	StartedAt int64              `json:"startedAt"`
+	TookMS    int64              `json:"tookMs"`
+	Mode      analyzer.Mode      `json:"mode"`
+	Problems  []analyzer.Problem `json:"problems"`
+	Error     string             `json:"error"`
 }
 
 // analysis holds the state and, once ready, the results, which never change afterwards.
 type analysis struct {
 	mu      sync.Mutex
-	state   analysisState
+	state   AnalysisState
 	changed chan struct{} // closed and replaced on every state change
 	done    <-chan struct{}
 
@@ -43,16 +50,16 @@ type analysis struct {
 }
 
 func newAnalysis() *analysis {
-	return &analysis{state: analysisState{State: "off", Problems: []analyzer.Problem{}}, changed: make(chan struct{})}
+	return &analysis{state: AnalysisState{State: "off", Problems: []analyzer.Problem{}}, changed: make(chan struct{})}
 }
 
-func (a *analysis) get() (analysisState, <-chan struct{}) {
+func (a *analysis) get() (AnalysisState, <-chan struct{}) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.state, a.changed
 }
 
-func (a *analysis) set(st analysisState) {
+func (a *analysis) set(st AnalysisState) {
 	if st.Problems == nil {
 		st.Problems = []analyzer.Problem{}
 	}
@@ -70,17 +77,51 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 	if s.d.Analyzer == nil || !s.hasGoFiles() {
 		return
 	}
-	s.an.set(analysisState{State: "running"})
+	started := time.Now()
+	s.an.set(AnalysisState{State: "running", StartedAt: started.UnixMilli()})
 	s.analyzing.Add(1)
 	go func() {
 		defer s.analyzing.Done()
-		st, err := s.analyze(ctx)
+		st, err := s.analyze(ctx, started)
+		end := AnalysisState{StartedAt: started.UnixMilli(), TookMS: time.Since(started).Milliseconds()}
 		if err != nil {
-			s.an.set(analysisState{State: "failed", Error: err.Error()})
+			end.State, end.Error = "failed", err.Error()
+			s.an.set(end)
 			return
 		}
-		s.an.set(analysisState{State: "ready", Mode: st.Mode, Problems: st.Problems})
+		end.State, end.Mode, end.Problems = "ready", st.Mode, st.Problems
+		s.an.set(end)
 	}()
+}
+
+// reporter publishes progress. Every stage is announced, counting only now and then.
+func (s *Server) reporter(started time.Time) func(analyzer.Progress) {
+	var stage string
+	var last time.Time
+	return func(p analyzer.Progress) {
+		if p.Stage == stage && p.Done < p.Total && time.Since(last) < progressEvery {
+			return
+		}
+		stage, last = p.Stage, time.Now()
+		s.an.set(AnalysisState{State: "running", Stage: p.Stage, Done: p.Done, Total: p.Total, StartedAt: started.UnixMilli()})
+	}
+}
+
+// FollowAnalysis calls fn with the current state and after every change, until
+// the analysis has ended or ctx is done.
+func (s *Server) FollowAnalysis(ctx context.Context, fn func(AnalysisState)) {
+	for {
+		st, changed := s.an.get()
+		fn(st)
+		if st.State != "running" {
+			return
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (s *Server) hasGoFiles() bool {
@@ -95,7 +136,7 @@ func (s *Server) hasGoFiles() bool {
 // WaitAnalysis returns when the background analysis has stopped and cleaned up.
 func (s *Server) WaitAnalysis() { s.analyzing.Wait() }
 
-func (s *Server) analyze(ctx context.Context) (st analyzer.Status, err error) {
+func (s *Server) analyze(ctx context.Context, started time.Time) (st analyzer.Status, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("analyzer crashed: %v", r)
@@ -103,9 +144,7 @@ func (s *Server) analyze(ctx context.Context) (st analyzer.Status, err error) {
 	}()
 	ctx, cancel := context.WithTimeoutCause(ctx, analysisTimeout, fmt.Errorf("analysis took longer than %s", analysisTimeout))
 	defer cancel()
-	st, err = s.d.Analyzer.Load(ctx, s.d.Source, func(stage string) {
-		s.an.set(analysisState{State: "running", Stage: stage})
-	})
+	st, err = s.d.Analyzer.Load(ctx, s.d.Source, s.reporter(started))
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = context.Cause(ctx)

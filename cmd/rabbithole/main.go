@@ -19,7 +19,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
+	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/server"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -80,12 +82,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	res, err := gitx.Resolve(ctx, g, rg, !*noFetch)
+	con := console.ForFile(os.Stderr)
+	step := con.Start("Reading the commits")
+	res, err := gitx.Resolve(ctx, g, rg, !*noFetch, func(remote string) { step.Progress("fetching %s", remote) })
 	if err != nil {
+		step.Fail("Could not read the commits")
 		return err
 	}
+	step.Done("Reviewing %s → %s (%s..%s)", res.HeadRef, res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
 	for _, w := range res.Warnings {
-		fmt.Fprintln(os.Stderr, "warning:", w)
+		con.Print("warning: %s", w)
 	}
 
 	sp, err := storePath(g.Root)
@@ -112,15 +118,20 @@ func run() error {
 	}
 	url := fmt.Sprintf("http://%s/?t=%s", ln.Addr(), srv.Token())
 	fmt.Printf("%s\n", url)
-	fmt.Fprintf(os.Stderr, "reviewing %s → %s (%s..%s); Ctrl+C to stop\n", res.HeadRef, res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
+	if *noOpen {
+		con.Print("Open the link in a browser; press Ctrl+C to stop")
+	} else {
+		con.Print("Opening it in the browser; press Ctrl+C to stop")
+	}
 
 	srv.StartAnalysis(ctx)
+	go showAnalysis(ctx, con, srv)
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
 	if !*noOpen {
 		if err := openBrowser(url); err != nil {
-			fmt.Fprintln(os.Stderr, "could not open browser:", err)
+			con.Print("Could not open the browser (%v), follow the link above", err)
 		}
 	}
 
@@ -142,6 +153,41 @@ func run() error {
 	case <-shutdownCtx.Done():
 	}
 	return nil
+}
+
+// showAnalysis tells in the console how far the code analysis is.
+func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server) {
+	var step *console.Step
+	srv.FollowAnalysis(ctx, func(st server.AnalysisState) {
+		if step == nil {
+			if st.State == "off" {
+				return // turned off, or no Go files in the change
+			}
+			step = con.Start("Indexing the code")
+		}
+		took := (time.Duration(st.TookMS) * time.Millisecond).Seconds()
+		switch {
+		case st.State == "failed" && ctx.Err() != nil:
+			step.Fail("Indexing stopped")
+		case st.State == "failed":
+			step.Fail("The code could not be indexed, only the diff is available: %s", st.Error)
+		case st.State == "ready" && st.Mode == analyzer.ModeFull:
+			step.Done("Indexed the code in %.1f s: routes and navigation are ready", took)
+		case st.State == "ready":
+			step.Done("Indexed the code in %.1f s, but some of it does not compile: routes may be incomplete", took)
+		case st.Total > 0:
+			step.Progress("checking packages, %d of %d", st.Done, st.Total)
+		case st.Stage == analyzer.StageExport:
+			step.Progress("reading the commit")
+		case st.Stage == analyzer.StageLoad:
+			step.Progress("listing packages, downloading missing modules")
+		case st.Stage == analyzer.StageGraph:
+			step.Progress("building the call graph")
+		}
+	})
+	if step != nil && ctx.Err() != nil {
+		step.Fail("Indexing stopped") // does nothing if it had ended
+	}
 }
 
 // gitSource gives the analyzer the two commits of the review.

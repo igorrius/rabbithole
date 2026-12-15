@@ -132,6 +132,12 @@ export interface FileContext {
 export interface Analysis {
   state: "off" | "running" | "ready" | "failed";
   stage: string;
+  /** Out of total, for stages that count. */
+  done: number;
+  total: number;
+  /** Unix milliseconds, 0 when nothing has started. */
+  startedAt: number;
+  tookMs: number;
   mode: "" | "full" | "partial" | "ast";
   problems: { package: string; message: string }[];
   error: string;

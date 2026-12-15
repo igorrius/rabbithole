@@ -33,6 +33,38 @@ type Updater struct {
 	BaseURL      string // releases URL without a trailing slash
 	Client       *http.Client
 	GOOS, GOARCH string
+	// Report is told what Install is doing; done and total are bytes of the
+	// download, total is 0 when the server does not say.
+	Report func(stage Stage, done, total int64)
+}
+
+// Stage of Install.
+type Stage int
+
+const (
+	Downloading Stage = iota
+	Verifying
+	Installing
+)
+
+func (u *Updater) report(stage Stage, done, total int64) {
+	if u.Report != nil {
+		u.Report(stage, done, total)
+	}
+}
+
+// countingReader reports how much of a download has arrived.
+type countingReader struct {
+	r    io.Reader
+	n    int64
+	read func(n int64)
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	c.read(c.n)
+	return n, err
 }
 
 // Latest returns the tag of the newest release. It follows the /latest redirect
@@ -68,7 +100,8 @@ func (u *Updater) Latest(ctx context.Context) (string, error) {
 func (u *Updater) Install(ctx context.Context, tag, target string) error {
 	archive := fmt.Sprintf("%s_%s_%s.tar.gz", binaryName, u.GOOS, u.GOARCH)
 	base := u.BaseURL + "/download/" + tag + "/"
-	sums, err := u.get(ctx, base+checksumsName)
+	u.report(Downloading, 0, 0)
+	sums, err := u.get(ctx, base+checksumsName, func(int64, int64) {})
 	if err != nil {
 		return err
 	}
@@ -76,10 +109,11 @@ func (u *Updater) Install(ctx context.Context, tag, target string) error {
 	if err != nil {
 		return err
 	}
-	data, err := u.get(ctx, base+archive)
+	data, err := u.get(ctx, base+archive, func(done, total int64) { u.report(Downloading, done, total) })
 	if err != nil {
 		return err
 	}
+	u.report(Verifying, 0, 0)
 	sum := sha256.Sum256(data)
 	if got := hex.EncodeToString(sum[:]); got != want {
 		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", archive, got, want)
@@ -88,10 +122,11 @@ func (u *Updater) Install(ctx context.Context, tag, target string) error {
 	if err != nil {
 		return fmt.Errorf("unpack %s: %w", archive, err)
 	}
+	u.report(Installing, 0, 0)
 	return replaceFile(target, bin)
 }
 
-func (u *Updater) get(ctx context.Context, url string) ([]byte, error) {
+func (u *Updater) get(ctx context.Context, url string, progress func(done, total int64)) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("download: %w", err)
@@ -104,7 +139,8 @@ func (u *Updater) get(ctx context.Context, url string) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download %s: %s", url, res.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxDownload+1))
+	body := &countingReader{r: res.Body, read: func(n int64) { progress(n, max(res.ContentLength, 0)) }}
+	data, err := io.ReadAll(io.LimitReader(body, maxDownload+1))
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", url, err)
 	}

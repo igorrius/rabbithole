@@ -31,10 +31,12 @@ const metadataMode = packages.NeedName | packages.NeedFiles | packages.NeedCompi
 type checker struct {
 	fset *token.FileSet
 	deps map[string]*packages.Package // by the files a package and its imports consist of
+	// progress is called after every package, one call at a time.
+	progress func(done, total int)
 }
 
 func newChecker() *checker {
-	return &checker{fset: token.NewFileSet(), deps: map[string]*packages.Package{}}
+	return &checker{fset: token.NewFileSet(), deps: map[string]*packages.Package{}, progress: func(int, int) {}}
 }
 
 // check fills in types for roots and everything they import, from source and
@@ -67,6 +69,8 @@ func (c *checker) check(ctx context.Context, roots []*packages.Package, full fun
 	}
 	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
 	var wg sync.WaitGroup
+	var counting sync.Mutex
+	checked := 0
 	for _, p := range all {
 		wg.Go(func() {
 			defer close(done[p])
@@ -82,6 +86,10 @@ func (c *checker) check(ctx context.Context, roots []*packages.Package, full fun
 			default:
 				checkPackage(c.fset, p, full(p))
 			}
+			counting.Lock()
+			defer counting.Unlock()
+			checked++
+			c.progress(checked, len(all))
 		})
 	}
 	wg.Wait()

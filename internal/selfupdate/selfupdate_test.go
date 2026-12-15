@@ -115,3 +115,24 @@ func TestNewer(t *testing.T) {
 		t.Error("dev accepted as a release version")
 	}
 }
+
+func TestInstallReportsProgress(t *testing.T) {
+	archive := targz(t, "rabbithole", "new binary")
+	u := release(t, "", archive, fmt.Sprintf("%x  rabbithole_linux_amd64.tar.gz\n", sha256.Sum256(archive)))
+	var stages []Stage
+	var got, total int64
+	u.Report = func(s Stage, done, all int64) {
+		if len(stages) == 0 || stages[len(stages)-1] != s {
+			stages = append(stages, s)
+		}
+		if s == Downloading {
+			got, total = done, all
+		}
+	}
+	if err := u.Install(context.Background(), "v1.2.0", filepath.Join(t.TempDir(), "rabbithole")); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(stages) != fmt.Sprint([]Stage{Downloading, Verifying, Installing}) || got != int64(len(archive)) || total != got {
+		t.Errorf("stages %v, downloaded %d of %d, want %d", stages, got, total, len(archive))
+	}
+}
