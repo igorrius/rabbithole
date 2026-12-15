@@ -38,6 +38,7 @@ func main() {
 
 func usage() {
 	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range>]
+       rabbithole init               set up the AI guide
        rabbithole update [--check]   install the latest release
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
@@ -50,8 +51,13 @@ Flags:
 }
 
 func run() error {
-	if len(os.Args) > 1 && os.Args[1] == "update" {
-		return runUpdate(os.Args[2:])
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "update":
+			return runUpdate(os.Args[2:])
+		case "init":
+			return runInit(os.Args[2:])
+		}
 	}
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
 	noFetch := flag.Bool("no-fetch", false, "do not fetch remotes referenced by the range")
