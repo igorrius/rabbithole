@@ -11,7 +11,7 @@ AI writes code faster than people can understand it, and a merge request shows o
 
 It does not hand you a verdict. It helps **you understand and control the code**.
 
-![Routes on the left, the path you took above the diff, and an unchanged function opened in place](docs/screenshot-m1.png)
+![Routes to the change on the left, the function of a call opened inside the diff, a note of the guide at the line, and the overview of the change on the right](docs/images/review.png)
 
 ## Quick start
 
@@ -34,13 +34,14 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 
 ## What you get
 
-- **Routes to the change.** A tree from entry points (`net/http`, chi, cobra, `main`, tests) that shows only the calls leading to changed code.
-- **Context in place.** Open an unchanged function inside the diff, right where it is called.
-- **IDE navigation.** Go to definition, find usages, and step back along the path you took.
-- **Progress.** Mark hunks as reviewed and see what is left. After a restart the review opens where you stopped.
-- **An AI guide, if you want one.** What the change does, what the code at the cursor is for, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
-- **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
-- **Quick to reopen.** The code index is saved, so the next launch on the same code is ready almost at once.
+- **[Routes](#routes) to the change.** A tree from entry points (HTTP, gRPC, Kafka, cobra commands, `main`, tests) that shows only the calls leading to changed code.
+- **[Flow](#flow).** The route you are on as a diagram, with the conditions of the calls.
+- **[Context in place](#reading-the-code).** Open a function inside the diff, right where it is called. Go to definition, find usages, and step back along the path you took.
+- **[Modules](#entry-point-modules).** Is a library hidden behind a wrapper of your team? The guide writes a module that finds its entry points, and you turn it on.
+- **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
+- **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
+- **[GitLab merge requests](#gitlab-merge-requests) by link,** read-only.
+- **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
 ## Usage
@@ -64,6 +65,40 @@ Give rabbithole the link of a merge request, of GitLab on any domain. It finds y
 
 Git does not know the target branch. For a public project GitLab tells it; for a private one the review is against the default branch, with a note, unless you name another with `--base`. To get it right by itself, run `rabbithole init gitlab <address>` once and enter a token with the scope `read_api`. The title and the description then become the task of the review, too. The token is kept in `credentials.json`, readable only by you, and is sent to that GitLab only, over https. rabbithole never writes to GitLab.
 
+## Reviewing
+
+### Routes
+
+The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor. In the code, lines that register a route and the functions that serve one are marked; a click on the mark shows the route in the panel.
+
+### Flow
+
+![Flow of POST /orders: boxes for functions, arrows for calls with their conditions](docs/images/flow.png)
+
+**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow.
+
+### Reading the code
+
+Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
+
+A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
+
+**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P` finds any file too, the changed ones first.
+
+Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
+
+### Comments and the report
+
+![Comments at the lines and the report below](docs/images/report.png)
+
+Press `C` on a line, or click `+` beside it, and choose what it is: a question, a remark, a blocker or a note. **Comments** lists them all. **Report** makes one Markdown text of them, to copy whole or comment by comment, or to download. rabbithole sends it nowhere.
+
+The report opens in the language from the settings, and everything you copy is in it; **As written** shows the original. What is not translated yet is translated by the fast model when you press Translate or copy it, leaving code as it is. Translations are kept, so only new or edited comments are translated again.
+
+### New commits
+
+rabbithole follows the branch while you review. Commits in the repository are noticed within seconds, pushed ones within a minute if the range names a remote branch (not with `--no-fetch`). The new version is prepared in the background, and the code on the screen stays until you press **Show**. Then your place, comments, reviewed marks and threads are kept, and comments move with their lines.
+
 ### Keys
 
 Press `?` or `F1` in the review to see them. Letters work on any keyboard layout.
@@ -76,20 +111,22 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `Alt+→` | Forward again |
 | `Ctrl/Cmd+P` | Go to file |
 | `S` | Find a route by method, path, topic or a function on the way |
+| `F` | Show the code at the cursor in Flow, and back |
 | `N` / `P` or `F7` / `Shift+F7` | Next / previous change |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
 | `R` | Mark the change at the cursor reviewed, or the nearest one |
 | `Shift+R` or a click on the mark in the file list | Mark the whole file reviewed |
+| `E` | Explain the code at the cursor |
+| `A` | Ask the guide about the code at the cursor |
+| `Alt+↑` / `Alt+↓` | Highlight more / less code around it |
 | Middle click on a tab | Close the file |
 
-### New commits
-
-rabbithole follows the branch while you review. Commits in the repository are noticed within seconds, pushed ones within a minute if the range names a remote branch (not with `--no-fetch`). The new version is prepared in the background, and the code on the screen stays until you press **Show**. Then your place, comments, reviewed marks and threads are kept, and comments move with their lines.
-
-### The guide
+## The guide
 
 The right panel explains the change in your language. Set it up once with `rabbithole init`: sign in with a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or use the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
+
+![A question about a picked piece of code and the answer in the right panel](docs/images/ask.png)
 
 - **This change** is prepared when you open a review for the first time. As long as the code stays the same it is never made again by itself, also after an update of rabbithole or a change of the model; a button offers a new one. After new commits the guide brings it up to date: it reads only what is new, drops the notes that are settled, and keeps the others at their lines.
 - **Names are links.** Functions, types, flags and errors marked as code in an answer lead to their declarations. The code analysis resolves them, not the model, starting from the code the answer is about.
@@ -99,29 +136,33 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **The task.** Paste what the change was supposed to do, for example from Jira. The guide then knows the purpose, and **Compare with the change** goes through the requirements one by one: done, partly, missing, with the places, and what the change does beyond the task.
 - **Look closer.** Besides the overview the guide can go into one subject: security, concurrency, errors and failures, performance, tests, or one of your own, written in plain words, such as "every consumer takes the same message twice". It runs only when you click it, knows the notes you have already, and puts its own at their lines under its name. The result is kept; after new commits it stays, and **Check new commits** looks only at the difference.
 - **What is fixed.** After new commits your comments move with their lines, and **Check what is fixed** asks the thorough model to compare them with the new code. It proposes fixed, partly fixed, not fixed, or that the code is gone, and says where it has seen that. You confirm: settled comments are folded and stay out of the report.
-- **The report in another language.** The report opens in the language from the settings, and everything you copy is in it; **As written** shows the original. What is not translated yet is translated by the fast model when you press Translate or copy it, leaving code as it is. Translations are kept, so only new or edited comments are translated again.
 - **Questions about the change** go into the field at the bottom of the panel. The guide knows where you are and how you got there.
 - **Threads.** Every explanation and every question is a thread of its own, and you can reply in it. Collapse it, or mark it as read: it moves to the archive at the bottom, from where you can open it again or return it. Threads are kept with the review.
 
+<table>
+<tr>
+<td width="50%"><img src="docs/images/guide-task.png" alt="The task compared with the change, one requirement after another: done, partly, missing"></td>
+<td width="50%"><img src="docs/images/guide-look.png" alt="Look closer: security, concurrency, errors, performance, tests, and a subject of your own"></td>
+</tr>
+<tr>
+<td align="center">The task, compared with the change</td>
+<td align="center">A closer look at one subject, here one of your own</td>
+</tr>
+</table>
+
 Answers use your Claude subscription or account. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers, and reads the code only through rabbithole, which gives it nothing but read access. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
 
-### Routes
+## Entry point modules
 
-The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor. In the code, lines that register a route and the functions that serve one are marked; a click on the mark shows the route in the panel.
+![The list of modules, with what each one has found](docs/images/modules.png)
 
 Entry points are found by modules, one for each kind. **Modules** above the routes, or a click on a tag such as `grpc`, opens the list: what each one has found in this review, what it looks for, and a switch. Choices apply to all reviews.
 
 If a library is unknown, or your team hides it behind a wrapper, choose **Write with the guide**. It looks at how handlers are registered in your code, writes a module, tries it, and shows what it finds. You turn it on, have it changed, or go back to the version before. It works together with the built-in module for the library, and what both find is there once. Routes shows only entry points that lead to the change; the window lists the others too. Modules are JavaScript in a WebAssembly sandbox without files or network; they are kept for you in the application directory, never in the repository, and work in later reviews without the guide.
 
-**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow.
+## Code analysis
 
-Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
-
-**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P` finds any file too, the changed ones first.
-
-Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
-
-The analysis runs in the background; the diff is usable right away. It takes a few seconds, also on the first run: 7–8 s on services of 130–190 thousand lines. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded first, with your own Go settings, as `go build` would do.
+The analysis runs in the background; the diff is usable right away. It takes a few seconds, also on the first run: 7–8 s on services of 130–190 thousand lines. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded first, with your own Go settings, as `go build` would do. The code index is saved, so the next launch on the same code is ready almost at once.
 
 Code behind a custom build tag is left out, as in a plain `go build`, so its changes show up as `no route`. Pass the tag the usual way: `GOFLAGS=-tags=mytag rabbithole …`.
 
@@ -152,9 +193,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
-
-Next: settings kept in a repository. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: settings kept in a repository, then more AI providers. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 
