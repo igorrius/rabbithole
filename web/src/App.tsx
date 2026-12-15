@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
 import type { CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
-import { fileMark, toggleFile } from "./files/reviewed";
+import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { arrive, keep, noTabs, passing, shut, use } from "./files/tabs";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
@@ -44,7 +44,7 @@ const resolveNames = createNames(api.names);
 function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; reviewed: Record<string, boolean>; onClick: () => void }) {
   const { state, text } = fileMark(file.hunks, reviewed);
   return (
-    <button className={`file-reviewed ${state}`} onClick={onClick} title={`${state === "done" ? "Unmark" : "Mark"} the whole file (${keysOf("fileReviewed")}); ${keysOf("reviewed")} marks one change`}>
+    <button className={`file-reviewed ${state}`} onClick={onClick} title={`${state === "done" ? "Unmark the whole file" : "Mark the whole file and open the next one"} (${keysOf("fileReviewed")}); ${keysOf("reviewed")} marks one change`}>
       {state === "done" ? "✓ File reviewed" : `Mark file reviewed${state === "part" ? ` (${text})` : ""}`}
     </button>
   );
@@ -71,11 +71,13 @@ export function App() {
   const [{ stack, future }, navigate] = useReducer(navReducer, { stack: [], future: [] });
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
+  const marks = useRef(reviewed); // ahead of the state right after a mark
+  marks.current = reviewed;
   /** Whether all changes of a file are reviewed. */
   const isDone = useRef<(path: string) => boolean>(() => false);
   isDone.current = (path) => {
     const f = review?.files.find((f) => f.path === path);
-    return !!f && fileMark(f.hunks, reviewed).state === "done";
+    return !!f && fileMark(f.hunks, marks.current).state === "done";
   };
   const [overviewClosed, setOverviewClosed] = useState(false);
   const [bottom, setBottom] = useState<Place["bottom"]>("comments");
@@ -456,18 +458,15 @@ export function App() {
     [resolve, showUsages],
   );
 
-  const marks = useRef(reviewed);
-  marks.current = reviewed;
   const mark = useCallback(
     (ids: string[], on: boolean) => {
-      setReviewed((r) => {
-        const n = { ...r };
-        for (const id of ids) {
-          if (on) n[id] = true;
-          else delete n[id];
-        }
-        return n;
-      });
+      const n = { ...marks.current };
+      for (const id of ids) {
+        if (on) n[id] = true;
+        else delete n[id];
+      }
+      marks.current = n;
+      setReviewed(n);
       Promise.all(ids.map((id) => api.setReviewed(id, on))).catch(fail);
     },
     [fail],
@@ -475,6 +474,14 @@ export function App() {
   const markFile = (f: FileSummary) => {
     const { ids, on } = toggleFile(f.hunks, marks.current);
     mark(ids, on);
+    return on;
+  };
+  /** Marks the file on screen and goes on with the next one; taking the mark back stays here. */
+  const finishFile = (f: FileSummary) => {
+    if (!markFile(f)) return;
+    const next = nextToReview(review?.files ?? [], f.path, marks.current);
+    if (next) open(next);
+    else setNotice({ text: "All files are reviewed", x: window.innerWidth - 440, y: 80 });
   };
 
   const handlers: CommentHandlers = useMemo(
@@ -597,7 +604,7 @@ export function App() {
       else guideCommands.current?.ask();
     }
     else if ((id === "wider" || id === "narrower") && picked) setPicked({ ...picked, level: Math.max(0, Math.min(picked.levels.length - 1, picked.level + (id === "wider" ? 1 : -1))) });
-    else if (id === "fileReviewed") activeFile?.hunks.length && markFile(activeFile);
+    else if (id === "fileReviewed") activeFile?.hunks.length && finishFile(activeFile);
     else if (id === "comment" || id === "reviewed") editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
@@ -741,7 +748,7 @@ export function App() {
               </div>
             )}
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
-                {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => markFile(activeFile)} />}
+                {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
             {!active && (
               <div className="empty">
