@@ -15,6 +15,7 @@ describe("inline", () => {
   });
   it("reads emphasis and code", () => {
     expect(show("**Що робить** `Ask` і `a **b**`")).toBe("bold(Що робить) code(Ask) і code(a **b**)");
+    expect(show("**`Ask` first**: `B`")).toBe("code(Ask)bold( first): code(B)");
     expect(show("an open ** and ` stay")).toBe("an open ** and ` stay");
   });
 });

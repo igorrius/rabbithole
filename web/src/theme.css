@@ -297,3 +297,4 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-hints button { padding: 4px 6px; border: 0; border-left: 2px solid var(--warn); border-radius: 0; background: var(--bg); text-align: left; line-height: 1.45; }
 .guide-hints button:hover { background: var(--bg3); }
 .guide-place { font: 12px var(--mono); color: var(--accent); }
+.guide-name { background: var(--bg3); border-radius: 3px; padding: 0 3px; }

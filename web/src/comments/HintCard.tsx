@@ -1,16 +1,19 @@
 import { useState } from "react";
 import type { CommentKind, Hint } from "../types";
-import { Short } from "../guide/Rendered";
+import type { CodeLinks } from "../guide/names";
+import { Linked } from "../guide/Rendered";
 import { CommentBox } from "./CommentBox";
 
 interface Props {
   hint: Hint;
+  links: CodeLinks;
+  onOpen: (path: string, line: number) => void;
   onComment: (kind: CommentKind, body: string) => Promise<void>;
   onDismiss: () => void;
 }
 
 /** A note of the guide under its line. It is not a comment until the reviewer makes it one. */
-export function HintCard({ hint, onComment, onDismiss }: Props) {
+export function HintCard({ hint, links, onOpen, onComment, onDismiss }: Props) {
   const [editing, setEditing] = useState(false);
   if (editing)
     return <CommentBox initialKind={hint.kind === "question" ? "question" : "remark"} initialBody={hint.text} onSave={onComment} onCancel={() => setEditing(false)} />;
@@ -20,7 +23,7 @@ export function HintCard({ hint, onComment, onDismiss }: Props) {
         {hint.kind === "question" ? "?" : "⚠"} Guide
       </span>
       <span className="comment-body">
-        <Short text={hint.text} />
+        <Linked text={hint.text} links={links} onOpen={onOpen} near={{ path: hint.path, line: hint.line }} />
       </span>
       <span className="hint-tools">
         <button onClick={() => setEditing(true)} title="Edit it and keep it as your comment">

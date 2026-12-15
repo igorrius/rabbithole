@@ -5,6 +5,7 @@ import { baseName, symbolLabel } from "../nav/symbols";
 import { SettingsPanel } from "../settings/SettingsPanel";
 import type { CodeSymbol, GuideMessage, Hint } from "../types";
 import { advice, lookingUp, type Answer } from "./answer";
+import type { CodeLinks, Near } from "./names";
 import { Rendered, Short } from "./Rendered";
 import { useAnswer } from "./useAnswer";
 
@@ -22,6 +23,7 @@ interface Props {
   trail: string[];
   place: { path: string; line: number } | null;
   onOpen: (path: string, line: number) => void;
+  links: CodeLinks;
   /** Reports the hints that come with the overview. */
   onHints: (h: Hint[]) => void;
   /** Those the reviewer has not dealt with yet. */
@@ -29,12 +31,17 @@ interface Props {
   commands: React.RefObject<GuideCommands | null>;
 }
 
+/** A message and what the cursor was at when it was asked. */
+type Said = GuideMessage & { near: Near };
+
+const change: Near = {};
+
 /** The right panel: the change as a whole, the code at the cursor, a conversation. */
-export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, hints, commands }: Props) {
+export function GuidePanel({ api, ready, symbol, trail, place, onOpen, links, onHints, hints, commands }: Props) {
   const overview = useAnswer(api);
   const explained = useAnswer(api);
   const chat = useAnswer(api);
-  const [messages, setMessages] = useState<GuideMessage[]>([]);
+  const [messages, setMessages] = useState<Said[]>([]);
   const [draft, setDraft] = useState("");
   const [settings, setSettings] = useState(false);
   const [showOverview, setShowOverview] = useState(true);
@@ -68,14 +75,15 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
   const send = async () => {
     const text = draft.trim();
     if (!text || chat.answer.state === "running") return;
-    const next: GuideMessage[] = [...messages, { role: "user", text }];
+    const near: Near = { symbol: id ?? undefined };
+    const next: Said[] = [...messages, { role: "user", text, near }];
     setMessages(next);
     setDraft("");
-    const a = await chat.ask({ kind: "chat", symbol: id ?? undefined, trail, path: place?.path, line: place?.line, messages: next });
-    if (a?.state === "done") setMessages((m) => [...m, { role: "guide", text: a.text }]);
+    const a = await chat.ask({ kind: "chat", symbol: id ?? undefined, trail, path: place?.path, line: place?.line, messages: next.map(({ role, text }) => ({ role, text })) });
+    if (a?.state === "done") setMessages((m) => [...m, { role: "guide", text: a.text, near }]);
   };
   const stopChat = () => {
-    if (chat.answer.text) setMessages((m) => [...m, { role: "guide", text: chat.answer.text + " …" }]);
+    if (chat.answer.text) setMessages((m) => [...m, { role: "guide", text: chat.answer.text + " …", near: m[m.length - 1]?.near ?? change }]);
     chat.stop();
   };
   // Follow the conversation, unless the reviewer has scrolled away from its end.
@@ -115,7 +123,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
     );
 
   const openSettings = () => setSettings(true);
-  const view = (a: Answer, retry?: () => void) => <AnswerView a={a} onOpen={onOpen} onSettings={openSettings} onRetry={retry} />;
+  const view = (a: Answer, near: Near, retry?: () => void) => <AnswerView a={a} near={near} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={retry} />;
   const again = (a: Answer, f: () => void) =>
     a.state === "done" && (
       <button className="guide-small" onClick={f} title="Ask again">
@@ -146,7 +154,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
             </button>
             {again(overview.answer, () => void askOverview({ kind: "overview", again: true }))}
           </div>
-          {showOverview && (ready ? view(overview.answer, () => void start()) : <div className="guide-wait">After the code is indexed…</div>)}
+          {showOverview && (ready ? view(overview.answer, change, () => void start()) : <div className="guide-wait">After the code is indexed…</div>)}
           {showOverview && hints.length > 0 && (
             <div className="guide-hints">
               <b>Look here</b>
@@ -172,7 +180,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
                 Explain
               </button>
             ) : (
-              view(explained.answer, () => explain())
+              view(explained.answer, { symbol: symbol.id }, () => explain())
             )}
           </section>
         )}
@@ -198,11 +206,11 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
                 </div>
               ) : (
                 <div key={i} className="guide-answer">
-                  <Rendered text={m.text} onOpen={onOpen} />
+                  <Rendered text={m.text} onOpen={onOpen} links={links} near={m.near} />
                 </div>
               ),
             )}
-            {(chat.answer.state === "running" || chat.answer.state === "error") && view(chat.answer)}
+            {(chat.answer.state === "running" || chat.answer.state === "error") && view(chat.answer, messages[messages.length - 1].near)}
           </section>
         )}
       </div>
@@ -242,11 +250,11 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
   );
 }
 
-function AnswerView({ a, onOpen, onSettings, onRetry }: { a: Answer; onOpen: Props["onOpen"]; onSettings: () => void; onRetry?: () => void }) {
+function AnswerView({ a, near, links, onOpen, onSettings, onRetry }: { a: Answer; near: Near; links: CodeLinks; onOpen: Props["onOpen"]; onSettings: () => void; onRetry?: () => void }) {
   const help = a.state === "error" ? advice(a.problem, a.detail) : null;
   return (
     <div className="guide-answer" aria-busy={a.state === "running"}>
-      {a.text && <Rendered text={a.text} onOpen={onOpen} />}
+      {a.text && <Rendered text={a.text} onOpen={onOpen} links={links} near={near} />}
       {a.state === "running" && (!a.text || a.tool !== null) && <div className="guide-wait" role="status">{lookingUp(a.tool)}</div>}
       {help && (
         <div className="guide-problem">

@@ -4,6 +4,7 @@ import { RangeSetBuilder, StateField, type EditorState, type Extension } from "@
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap, type DecorationSet } from "@codemirror/view";
 import type { DiffDoc } from "../diff/diffDoc";
 import { refresh } from "../diff/DiffView";
+import type { CodeLinks } from "../guide/names";
 import { HintCard } from "./HintCard";
 import type { Comment, CommentKind, Hint } from "../types";
 import { anchorFor, metaIndexFor, type Anchor } from "./anchor";
@@ -15,6 +16,8 @@ export interface CommentHandlers {
   remove: (id: number) => Promise<void>;
   toggleReviewed: (hunkId: string) => void;
   dismissHint: (id: string) => void;
+  links: CodeLinks;
+  openPlace: (path: string, line: number) => void;
 }
 
 interface Live {
@@ -87,6 +90,8 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
           widget: new ReactWidget(`hint${x.id}`, () => (
             <HintCard
               hint={x}
+              links={live().h.links}
+              onOpen={(path, line) => live().h.openPlace(path, line)}
               onComment={async (k, body) => {
                 await live().h.add({ side: "new", line: x.line, hunkId: x.hunkId }, k, body);
                 live().h.dismissHint(x.id);

@@ -176,6 +176,9 @@ type Analyzer interface {
 	// Find returns up to limit declarations whose name contains the query, ignoring
 	// case; the closest matches and production code come first.
 	Find(query string, limit int) []Symbol
+	// Resolve finds what a name written in a text about the symbol near stands for;
+	// near may be empty. Several results are equally good matches.
+	Resolve(name string, near SymbolID) []Symbol
 	EntryPoints() []Entry
 	Callers(id SymbolID) []Edge
 	Callees(id SymbolID) []Edge

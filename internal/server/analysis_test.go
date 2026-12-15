@@ -91,6 +91,12 @@ func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, boo
 func (stubAnalyzer) At(path string, line int) (analyzer.Symbol, bool) {
 	return symA, path == "a.go" && line == 3
 }
+func (stubAnalyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbol {
+	if name == "A" && near == "m.A" {
+		return []analyzer.Symbol{symA}
+	}
+	return nil
+}
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
@@ -296,6 +302,18 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	}
 	if code := f.get(t, "/api/at?path=a.go&line=1", &at); code != 200 || at != nil {
 		t.Errorf("nothing there: %d %+v", code, at)
+	}
+	for _, near := range []map[string]any{{"symbol": "m.A"}, {"path": "a.go", "line": 3}} {
+		got := decode[map[string][]definitionResp](t, f.do(t, "POST", "/api/names", map[string]any{"names": []string{"A", "A", "nope"}, "near": near}))
+		if len(got) != 1 || len(got["A"]) != 1 || got["A"][0].ID != "m.A" {
+			t.Errorf("names near %v = %+v", near, got)
+		}
+	}
+	if got := decode[map[string][]definitionResp](t, f.do(t, "POST", "/api/names", map[string]any{"names": []string{"A"}})); len(got) != 0 {
+		t.Errorf("without a context: %+v", got)
+	}
+	if rec := f.do(t, "POST", "/api/names", "x"); rec.Code != 400 {
+		t.Errorf("bad request: %d", rec.Code)
 	}
 	var r referencesResp
 	f.get(t, "/api/references?symbol=m.A", &r)
