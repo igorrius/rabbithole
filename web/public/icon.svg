@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The ears are a removed and an added line; the outline keeps the tile visible on dark tabs. -->
+  <rect x="1.5" y="1.5" width="61" height="61" rx="13" fill="#1e1f22" stroke="#6f737a" stroke-width="3"/>
+  <rect x="17" y="7" width="12" height="32" rx="6" fill="#e5534b"/>
+  <rect x="35" y="7" width="12" height="32" rx="6" fill="#57ab5a"/>
+  <circle cx="32" cy="42" r="16.5" fill="#f3f4f6"/>
+  <circle cx="25.5" cy="40" r="2.8" fill="#1e1f22"/>
+  <circle cx="38.5" cy="40" r="2.8" fill="#1e1f22"/>
+  <path d="M29.2 47h5.6L32 50.2Z" fill="#1e1f22"/>
+</svg>

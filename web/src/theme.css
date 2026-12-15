@@ -96,7 +96,8 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .link { text-decoration: underline; }
 .fname.deleted { text-decoration: line-through; }
 
-.brand { font-weight: 600; }
+.brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.brand img { width: 20px; height: 20px; }
 .range { font-family: var(--mono); }
 .shas { font-family: var(--mono); color: var(--fg2); }
 .warning { color: var(--warn); overflow: hidden; text-overflow: ellipsis; }
@@ -107,6 +108,9 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .tree-row { display: flex; align-items: center; gap: 6px; height: 22px; padding-right: 8px; cursor: pointer; white-space: nowrap; }
 .tree-row:hover { background: var(--bg3); }
 .tree-row.active { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
+/* See FullRow: clicks go to the real row below. */
+.tree-row.row-full { position: fixed; z-index: 10; width: max-content; pointer-events: none; background: var(--bg3); border-radius: 0 4px 4px 0; box-shadow: 4px 2px 10px rgba(0, 0, 0, 0.25); }
+.tree-row.row-full.active { box-shadow: inset 2px 0 var(--accent), 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-dir { color: var(--fg2); }
 .caret { width: 10px; display: inline-block; }
 .fname { flex: 1; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
