@@ -1,0 +1,32 @@
+import { Fragment } from "react";
+import type { Frame } from "./nav";
+
+interface Props {
+  stack: Frame[];
+  onTo: (index: number) => void;
+}
+
+/** The dive path: every level is clickable, the file of the current place is on the right. */
+export function Breadcrumb({ stack, onTo }: Props) {
+  const last = stack.length - 1;
+  return (
+    <div className="breadcrumb">
+      <span className="crumbs">
+        {stack.map((f, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span className="crumb-sep">›</span>}
+            <span className={`crumb${i === last ? " current" : ""}`} title={`${f.path}:${f.line}`} onClick={() => i < last && onTo(i)}>
+              {f.label}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+      <span className="crumb-path">{stack[last]?.path}</span>
+      {last > 0 && (
+        <button className="crumb-back" onClick={() => onTo(last - 1)} title="One level up (Alt+← or Esc)">
+          ← back
+        </button>
+      )}
+    </div>
+  );
+}

@@ -1,7 +1,8 @@
 import type { FileDiff } from "../types";
 
 export interface LineMeta {
-  kind: "hunk" | "ctx" | "add" | "del";
+  /** "grey" is unchanged code outside the hunks, "gap" separates non-adjacent grey runs. */
+  kind: "hunk" | "ctx" | "add" | "del" | "grey" | "gap";
   oldNo: number;
   newNo: number;
   hunkId: string;

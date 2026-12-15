@@ -308,13 +308,13 @@ Behaviour:
 - Targets outside the diff open as a grey read-only file view. Comments work there, with an empty `hunkId`.
 - `Shift+F12` lists usages with their source line; Enter dives. For an external symbol or an empty result, a short message appears at the cursor.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `nav.test.ts`: each rule above.
   - `columns.test.ts`: `log("кількість", req.Qty)` and a line with an emoji; round trip returns the same column.
   - `expand.test.ts`: gap between two hunks filled with correct `oldNo`/`newNo` after an insertion; overlap with a hunk adds no duplicates; `fd === null`; hunk IDs unchanged.
   - `anchor.test.ts`: `grey` line → `{side: "new", line, hunkId: ""}`.
-- [ ] **Step 2: Run** `cd web && npm test` → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test && npm run build` → PASS.
-- [ ] **Step 5: Commit** `feat(web): dive stack, go to definition and usages`
+- [x] **Step 2: Run** `cd web && npm test` → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test && npm run build` → PASS.
+- [x] **Step 5: Commit** `feat(web): dive stack, go to definition and usages`
 
 ---
 

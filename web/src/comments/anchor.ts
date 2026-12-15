@@ -14,6 +14,7 @@ export function anchorFor(m: LineMeta): Anchor | null {
       return { side: "old", line: m.oldNo, hunkId: m.hunkId };
     case "add":
     case "ctx":
+    case "grey":
       return { side: "new", line: m.newNo, hunkId: m.hunkId };
     default:
       return null;

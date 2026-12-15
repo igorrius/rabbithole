@@ -77,3 +77,62 @@ export interface NewComment {
   kind: CommentKind;
   body: string;
 }
+
+// Code analysis (internal/analyzer, internal/routes, internal/server/analysis.go).
+
+export interface Location {
+  path: string;
+  line: number;
+  col: number;
+  startLine?: number;
+  endLine?: number;
+  external?: boolean;
+}
+
+export type SymbolKind = "func" | "method" | "type" | "var" | "const" | "handler" | "field" | "local";
+
+export interface CodeSymbol {
+  id: string;
+  name: string;
+  pkg: string;
+  signature: string;
+  kind: SymbolKind;
+  loc: Location;
+  test?: boolean;
+}
+
+export type Change = "added" | "modified" | "deleted";
+export type EdgeKind = "call" | "dynamic" | "ref" | "use";
+
+export interface LinkedSymbol {
+  from: string;
+  to: string;
+  kind: EdgeKind;
+  site: Location;
+  symbol: CodeSymbol;
+}
+
+export interface SymbolContext {
+  symbol: CodeSymbol;
+  change: Change;
+  callers: LinkedSymbol[];
+  callersTotal: number;
+  calls: LinkedSymbol[];
+}
+
+export interface FileContext {
+  symbols: SymbolContext[];
+}
+
+export interface Analysis {
+  state: "off" | "running" | "ready" | "failed";
+  stage: string;
+  mode: "" | "full" | "partial" | "ast";
+  problems: { package: string; message: string }[];
+  error: string;
+}
+
+export interface Usages {
+  locations: (Location & { text: string })[];
+  total: number;
+}

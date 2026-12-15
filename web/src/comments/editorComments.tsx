@@ -17,14 +17,14 @@ export interface CommentHandlers {
 
 interface Live {
   comments: Comment[];
-  draft: number | null; // doc line index with an open new-comment box
+  draft: Anchor | null; // where the new-comment box is open
   h: CommentHandlers;
-  setDraft: (line: number | null) => void;
+  setDraft: (a: Anchor | null) => void;
 }
 
-class ReactWidget extends WidgetType {
+export class ReactWidget extends WidgetType {
   private root: Root | null = null;
-  constructor(readonly id: string, readonly render: () => React.ReactNode) {
+  constructor(readonly id: string, readonly render: () => React.ReactNode, readonly className = "cm-comment-widget") {
     super();
   }
   eq(o: ReactWidget) {
@@ -32,7 +32,7 @@ class ReactWidget extends WidgetType {
   }
   toDOM() {
     const el = document.createElement("div");
-    el.className = "cm-comment-widget";
+    el.className = this.className;
     this.root = createRoot(el);
     this.root.render(this.render());
     return el;
@@ -58,15 +58,17 @@ class PlusMarker extends GutterMarker {
 }
 const plus = new PlusMarker();
 
-function widgets(doc: DiffDoc, live: () => Live) {
+function widgets(getDoc: () => DiffDoc, live: () => Live) {
   const build = (state: EditorState): DecorationSet => {
     const { comments, draft, h, setDraft } = live();
+    const doc = getDoc();
+    const draftIndex = draft ? metaIndexFor(doc.lineMeta, draft.side, draft.line) : -1;
     const byLine = new Map<number, Comment[]>();
     for (const c of comments) {
       const i = metaIndexFor(doc.lineMeta, c.side, c.line);
       if (i >= 0) byLine.set(i, [...(byLine.get(i) ?? []), c]);
     }
-    const lines = [...new Set([...byLine.keys(), ...(draft !== null ? [draft] : [])])].sort((a, b) => a - b);
+    const lines = [...new Set([...byLine.keys(), ...(draftIndex >= 0 ? [draftIndex] : [])])].sort((a, b) => a - b);
     const b = new RangeSetBuilder<Decoration>();
     for (const i of lines) {
       if (i + 1 > state.doc.lines) continue;
@@ -80,12 +82,11 @@ function widgets(doc: DiffDoc, live: () => Live) {
           )),
         }));
       }
-      if (i === draft) {
-        const a = anchorFor(doc.lineMeta[i]);
-        if (a)
+      if (i === draftIndex && draft) {
+        const a = draft;
           b.add(pos, pos, Decoration.widget({
             block: true, side: 2,
-            widget: new ReactWidget(`draft${i}`, () => (
+            widget: new ReactWidget(`draft:${a.side}:${a.line}`, () => (
               <CommentBox
                 onSave={async (k, body) => {
                   await h.add(a, k, body);
@@ -119,27 +120,29 @@ export function useEditorComments(comments: Comment[], h: CommentHandlers) {
   const live = useRef<Live>({ comments, draft: null, h, setDraft: () => {} });
   live.current.comments = comments;
   live.current.h = h;
-  live.current.setDraft = (line) => {
-    live.current.draft = line;
+  live.current.setDraft = (a) => {
+    live.current.draft = a;
     viewRef.current?.dispatch({ effects: refresh.of(null) });
-    if (line === null) viewRef.current?.focus();
+    if (a === null) viewRef.current?.focus();
   };
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
   }, [comments]);
 
-  const extensions = useCallback((doc: DiffDoc): Extension[] => {
+  const extensions = useCallback((getDoc: () => DiffDoc): Extension[] => {
     const openDraft = (i: number) => {
-      if (!anchorFor(doc.lineMeta[i])) return false;
-      live.current.setDraft(i);
+      const m = getDoc().lineMeta[i];
+      const a = m && anchorFor(m);
+      if (!a) return false;
+      live.current.setDraft(a);
       return true;
     };
     return [
-      widgets(doc, () => live.current),
+      widgets(getDoc, () => live.current),
       gutter({
         class: "cm-comment-gutter",
-        lineMarker: (view, line) => (anchorFor(doc.lineMeta[view.state.doc.lineAt(line.from).number - 1] ?? { kind: "hunk", oldNo: 0, newNo: 0, hunkId: "" }) ? plus : null),
+        lineMarker: (view, line) => (anchorFor(getDoc().lineMeta[view.state.doc.lineAt(line.from).number - 1] ?? { kind: "hunk", oldNo: 0, newNo: 0, hunkId: "" }) ? plus : null),
         domEventHandlers: {
           mousedown(view, line) {
             return openDraft(view.state.doc.lineAt(line.from).number - 1);
@@ -147,12 +150,20 @@ export function useEditorComments(comments: Comment[], h: CommentHandlers) {
         },
       }),
       keymap.of([
+        {
+          key: "Escape",
+          run: () => {
+            if (!live.current.draft) return false;
+            live.current.setDraft(null);
+            return true;
+          },
+        },
         { key: "c", run: (v) => openDraft(cursorIndex(v)) },
         {
           key: "r",
           run: (v) => {
-            const m = doc.lineMeta[cursorIndex(v)];
-            if (!m) return false;
+            const m = getDoc().lineMeta[cursorIndex(v)];
+            if (!m?.hunkId) return false;
             live.current.h.toggleReviewed(m.hunkId);
             return true;
           },

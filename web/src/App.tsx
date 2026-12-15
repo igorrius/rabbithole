@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createApi, takeToken } from "./api";
-import type { Comment, FileDiff, Review } from "./types";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { ApiError, createApi, takeToken } from "./api";
+import type { CodeSymbol, Comment, Review, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
-import { DiffView } from "./diff/DiffView";
+import { useFiles } from "./files/useFiles";
+import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
+import { navReducer, type Frame } from "./nav/nav";
+import { baseName, symbolFrame, symbolLabel } from "./nav/symbols";
+import { Breadcrumb } from "./nav/Breadcrumb";
+import { UsagesPopup } from "./nav/UsagesPopup";
+import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
 import { useEditorComments, type CommentHandlers } from "./comments/editorComments";
 import { CommentsPanel } from "./comments/CommentsPanel";
@@ -12,44 +18,149 @@ import { useGlobalKeys } from "./keymap";
 
 const api = createApi(takeToken());
 
-type Reveal = { side: "old" | "new"; line: number } | null;
+type Notice = { text: string; x: number; y: number };
 
 export function App() {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tabs, setTabs] = useState<string[]>([]);
-  const [active, setActive] = useState<string | null>(null);
-  const [diffs, setDiffs] = useState<Record<string, FileDiff>>({});
+  const [stack, navigate] = useReducer(navReducer, []);
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
   const [bottom, setBottom] = useState<"comments" | "report">("comments");
-  const [reveal, setReveal] = useState<Reveal>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const cursor = useRef(0);
+
+  const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
+  const active = stack[stack.length - 1]?.path ?? null;
+  const analysis = useAnalysis(api);
+  const files = useFiles(api, review, active, fail);
+  const { ensure } = files;
 
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
 
   useEffect(() => {
-    api.review().then(setReview).catch((e) => setError(String(e.message ?? e)));
+    api.review().then(setReview).catch(fail);
     api.reviewed().then(setReviewed).catch(() => {});
     reloadComments().catch(() => {});
-  }, [reloadComments]);
+  }, [reloadComments, fail]);
 
-  const open = useCallback((path: string, opts: { full?: boolean; reveal?: Reveal } = {}) => {
-    setTabs((t) => (t.includes(path) ? t : [...t, path]));
-    setActive(path);
-    setReveal(opts.reveal ?? null);
-    setDiffs((d) => {
-      if (d[path] && !opts.full) return d;
-      api.diff(path, opts.full).then((fd) => setDiffs((x) => ({ ...x, [path]: fd }))).catch((e) => setError(String(e.message ?? e)));
-      return d;
-    });
-  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  /** Brings a place on screen; the stack is updated by the callers below. */
+  const show = useCallback(
+    (f: Frame, r?: Reveal) => {
+      setTabs((t) => (t.includes(f.path) ? t : [...t, f.path]));
+      ensure(f.path, { ranges: f.range ? [f.range] : [] });
+      cursor.current = f.line;
+      setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line } : null));
+      setUsages(null);
+      setNotice(null);
+    },
+    [ensure],
+  );
+
+  /** Opens a file on its own: the dive starts over. */
+  const open = useCallback(
+    (path: string, r?: Reveal) => {
+      const line = r?.side === "new" ? r.line : 0;
+      const frame: Frame = { path, line, label: baseName(path), ...(line ? { range: { from: line - 3, to: line + 3 } } : {}) };
+      navigate({ type: "reset", frames: [frame] });
+      show(frame, r);
+    },
+    [show],
+  );
+
+  /** Goes one level deeper, remembering where the cursor was. */
+  const dive = useCallback(
+    (frame: Frame) => {
+      navigate({ type: "cursor", line: cursor.current });
+      navigate({ type: "push", frame });
+      show(frame);
+    },
+    [show],
+  );
+
+  const goTo = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= stack.length - 1) return;
+      navigate({ type: "to", index });
+      show(stack[index]);
+    },
+    [show, stack],
+  );
+  const back = useCallback(() => goTo(stack.length - 2), [goTo, stack.length]);
 
   const close = (path: string) => {
     const n = tabs.filter((x) => x !== path);
     setTabs(n);
-    if (active === path) setActive(n[n.length - 1] ?? null);
+    if (active !== path) return;
+    if (n.length > 0) open(n[n.length - 1]);
+    else navigate({ type: "reset", frames: [] });
   };
+
+  const showUsages = useCallback(
+    async (symbol: CodeSymbol, at: { x: number; y: number }) => {
+      try {
+        const u = await api.references(symbol.id);
+        if (u.locations.length === 0) setNotice({ text: `No usages of ${symbolLabel(symbol)} in this repository`, ...at });
+        else setUsages({ symbol, usages: u });
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [fail],
+  );
+
+  /** Resolves the symbol under the cursor, or explains why it cannot. */
+  const resolve = useCallback(
+    async (t: CursorTarget): Promise<CodeSymbol | null> => {
+      const say = (text: string) => setNotice({ text, x: t.x, y: t.y });
+      if (!active) return null;
+      if (analysis.state !== "ready") {
+        say(analysis.state === "running" ? "Code analysis is still running" : "No code analysis for this review");
+        return null;
+      }
+      if (t.line === 0) {
+        say("Deleted line: navigation works on the new version only");
+        return null;
+      }
+      try {
+        return await api.definition(active, t.line, t.col);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) say("No definition found here");
+        else fail(e);
+        return null;
+      }
+    },
+    [active, analysis.state, fail],
+  );
+
+  const onDefinition = useCallback(
+    async (t: CursorTarget) => {
+      const s = await resolve(t);
+      if (!s) return;
+      if (s.loc.external) setNotice({ text: s.signature, x: t.x, y: t.y });
+      else if (s.loc.path === active && s.loc.line === t.line) showUsages(s, t); // already at the declaration
+      else dive(symbolFrame(s));
+    },
+    [active, dive, resolve, showUsages],
+  );
+
+  const onUsages = useCallback(
+    async (t: CursorTarget) => {
+      const s = await resolve(t);
+      if (s) showUsages(s, t);
+    },
+    [resolve, showUsages],
+  );
 
   const handlers: CommentHandlers = useMemo(
     () => ({
@@ -83,10 +194,12 @@ export function App() {
   const fileComments = useMemo(() => comments.filter((c) => c.path === active), [comments, active]);
   const editor = useEditorComments(fileComments, handlers);
 
-  const keys = useMemo(() => ({ quickOpen: () => setQuickOpen(true) }), []);
+  const extensions = useMemo(() => [editor.extensions], [editor.extensions]);
+
+  const keys = useMemo(() => ({ quickOpen: () => setQuickOpen(true), back: () => (usages ? setUsages(null) : back()) }), [usages, back]);
   useGlobalKeys(keys);
 
-  const fd = active ? diffs[active] : undefined;
+  const { fd, doc, empty } = files.view;
   const title = review ? `${review.headRef} → ${review.baseRef}` : "rabbithole";
   useEffect(() => {
     document.title = `rabbithole · ${title}`;
@@ -129,7 +242,7 @@ export function App() {
           <>
             <div className="tabs">
               {tabs.map((t) => (
-                <div key={t} className={`tab${t === active ? " active" : ""}`} onClick={() => setActive(t)}>
+                <div key={t} className={`tab${t === active ? " active" : ""}`} onClick={() => t !== active && open(t)}>
                   {t.split("/").pop()}
                   <span
                     className="close"
@@ -143,21 +256,34 @@ export function App() {
                 </div>
               ))}
             </div>
-            {active && <div className="breadcrumb">{active}</div>}
+            {active && <Breadcrumb stack={stack} onTo={goTo} />}
             {!active && (
               <div className="empty">
-                Pick a file on the left or press Ctrl/Cmd+P. In the editor: F7 / Shift+F7 next/previous change, C comment, R mark hunk reviewed.
+                Pick a file on the left or press Ctrl/Cmd+P. In the editor: F12 or Ctrl/Cmd+click definition, Shift+F12 usages, Alt+← or Esc back, F7 / Shift+F7
+                next/previous change, C comment, R mark hunk reviewed.
               </div>
             )}
-            {active && !fd && <div className="empty">Loading diff…</div>}
-            {fd && fd.large && (
+            {active && !doc && !empty && <div className="empty">Loading…</div>}
+            {active && empty === "large" && (
               <div className="empty">
-                Large diff collapsed. <button onClick={() => open(fd.path, { full: true })}>Load anyway</button>
+                Large diff collapsed. <button onClick={() => ensure(active, { full: true })}>Load anyway</button>
               </div>
             )}
-            {fd && !fd.large && fd.hunks.length === 0 && <div className="empty">No textual changes ({fd.status}).</div>}
-            {fd && !fd.large && fd.hunks.length > 0 && (
-              <DiffView key={fd.path} fd={fd} reviewed={reviewed} extensions={editor.extensions} onView={editor.onView} reveal={reveal} />
+            {fd && empty === "no-text" && <div className="empty">No textual changes ({fd.status}).</div>}
+            {active && doc && (
+              <DiffView
+                key={active}
+                path={active}
+                doc={doc}
+                reviewed={reviewed}
+                extensions={extensions}
+                onView={editor.onView}
+                reveal={reveal}
+                onDefinition={onDefinition}
+                onUsages={onUsages}
+                onBack={back}
+                onCursor={(line) => (cursor.current = line)}
+              />
             )}
           </>
         }
@@ -174,7 +300,7 @@ export function App() {
             </div>
             <div className="bottom-body">
               {bottom === "comments" ? (
-                <CommentsPanel comments={comments} onJump={(c) => open(c.path, { reveal: { side: c.side, line: c.line } })} />
+                <CommentsPanel comments={comments} onJump={(c) => open(c.path, { side: c.side, line: c.line })} />
               ) : (
                 <ReportTab api={api} comments={comments} fileName={reportName} />
               )}
@@ -191,6 +317,19 @@ export function App() {
           }}
           onClose={() => setQuickOpen(false)}
         />
+      )}
+      {usages && (
+        <UsagesPopup
+          symbol={usages.symbol}
+          usages={usages.usages}
+          onPick={(u) => dive({ path: u.path, line: u.line, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } })}
+          onClose={() => setUsages(null)}
+        />
+      )}
+      {notice && (
+        <div className="notice" style={{ left: Math.min(notice.x, window.innerWidth - 420), top: notice.y + 4 }} onClick={() => setNotice(null)}>
+          {notice.text}
+        </div>
       )}
     </>
   );
