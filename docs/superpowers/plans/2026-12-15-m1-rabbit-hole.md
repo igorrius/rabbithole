@@ -176,7 +176,7 @@ Approach:
 - One AST + `types.Info` walk adds `ref` and `use` edges for every package, and static `call` edges for packages SSA skipped. Edges start only at functions, methods, handlers and vars.
 - Mode: `full` when no package has errors; `partial` when some do; `ast` when loading gave no packages (then: declarations only, no edges). At most 20 problems are kept, root causes before dependents.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `TestInterfaceCallResolved`: two `Saver` implementations, one injected → `(H).Create` has one `dynamic` edge, to `(S).Save`.
   - `TestClosureFolded`: `once.Do(func(){ h.S.Save(2) })` → edge from `(H).Get`.
   - `TestGenericCollapsed`: `Map[int]` and `Map[string]` → one symbol `Map`.
@@ -189,8 +189,8 @@ Approach:
   - `TestMissingDependency` (`GOPROXY=off`): mode `partial`, edges between local packages exist.
   - `TestNoGoMod` → mode `ast`, no error.
   - `TestExportRemoved`: export directory is empty after success and after a cancelled context.
-- [ ] **Step 2: Run** → FAIL. **Step 3:** `go get golang.org/x/tools@v0.54.0`, **implement.** **Step 4: Run** `go test ./...` → PASS.
-- [ ] **Step 5: Commit** `feat(analyzer): load Go packages and build the VTA symbol graph`
+- [x] **Step 2: Run** → FAIL. **Step 3:** `go get golang.org/x/tools@v0.54.0`, **implement.** **Step 4: Run** `go test ./...` → PASS.
+- [x] **Step 5: Commit** `feat(analyzer): load Go packages and build the VTA symbol graph`
 
 ---
 
