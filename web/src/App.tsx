@@ -460,6 +460,7 @@ export function App() {
               {tabs.map((t) => (
                 <div
                   key={t}
+                  title={t}
                   className={`tab${t === active ? " active" : ""}`}
                   onClick={() => t !== active && open(t)}
                   onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll

@@ -131,12 +131,16 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .tab .close:hover { opacity: 1; }
 .breadcrumb { display: flex; gap: 10px; align-items: center; min-height: 26px; padding: 3px 10px; font-family: var(--mono); color: var(--fg2); border-bottom: 1px solid var(--border); font-size: 12px; }
 
-.crumbs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb { cursor: pointer; }
 .crumb:hover { color: var(--accent); }
 .crumb.current { color: var(--fg); cursor: default; font-weight: 600; }
 .crumb-sep { margin: 0 6px; opacity: 0.6; }
-.crumb-path { margin-left: auto; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+/* Right-to-left only to put the ellipsis at the beginning. */
+.crumb-path { flex: 0 4 auto; min-width: 60px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; cursor: pointer; }
+.crumb-path:hover { color: var(--accent); opacity: 1; }
+.crumb-copied { flex: none; color: var(--add-fg); }
+.crumb-gap { flex: 1 0 0; }
 .crumb-back { padding: 0 6px; white-space: nowrap; }
 .notice { position: fixed; z-index: 20; max-width: 400px; padding: 4px 8px; font-family: var(--mono); font-size: 12px; background: var(--bg3); border: 1px solid var(--accent); border-radius: 4px; white-space: pre-wrap; }
 .hint-code { margin: 4px 0 6px; padding: 6px 0; border-block: 1px solid var(--border); font: 12px/1.5 var(--mono); white-space: pre-wrap; tab-size: 4; }
