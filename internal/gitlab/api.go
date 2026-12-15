@@ -2,31 +2,13 @@ package gitlab
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"strings"
-	"time"
+
+	"github.com/igorrius/rabbithole/internal/forge"
 )
-
-// Details are what git does not know about a merge request.
-type Details struct {
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	TargetBranch string `json:"target_branch"`
-}
-
-var (
-	// ErrNoAccess means that the project is private, or the token is wrong or has no rights.
-	ErrNoAccess = errors.New("GitLab gives no access")
-	// ErrNotSafe means that a token would be sent in the open.
-	ErrNotSafe = errors.New("a token is sent over https only")
-)
-
-const maxAnswer = 4 << 20
 
 // Client asks one GitLab. Without a token only public projects can be read.
 type Client struct {
@@ -35,53 +17,28 @@ type Client struct {
 	HTTP  *http.Client // nil: the default one
 }
 
-// get reads one answer. Redirects are refused, so a token never goes to another server.
 func (c Client) get(ctx context.Context, path string, into any) error {
-	if c.Token != "" && !strings.HasPrefix(c.Site, "https://") {
-		return ErrNotSafe
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Site+"/api/v4"+path, nil)
-	if err != nil {
-		return fmt.Errorf("ask GitLab: %w", err)
-	}
+	h := http.Header{}
 	if c.Token != "" {
-		req.Header.Set("PRIVATE-TOKEN", c.Token)
+		h.Set("PRIVATE-TOKEN", c.Token)
 	}
-	hc := http.Client{}
-	if c.HTTP != nil {
-		hc = *c.HTTP
-	}
-	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	res, err := hc.Do(req)
-	if err != nil {
-		return fmt.Errorf("ask GitLab: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	switch {
-	case res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden, res.StatusCode == http.StatusNotFound,
-		res.StatusCode >= 300 && res.StatusCode < 400: // to a sign-in page
-		return fmt.Errorf("%w (%s)", ErrNoAccess, res.Status)
-	case res.StatusCode != http.StatusOK:
-		return fmt.Errorf("ask GitLab: %s", res.Status)
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(into); err != nil {
-		return errors.New("ask GitLab: the answer is not that of its API")
-	}
-	return nil
+	return forge.Get(ctx, forge.Question{Service: "GitLab", URL: c.Site + "/api/v4" + path, Header: h, Secret: c.Token != "", HTTP: c.HTTP}, into)
 }
 
 // Details reads a merge request.
-func (c Client) Details(ctx context.Context, m MR) (Details, error) {
-	var d Details
-	if err := c.get(ctx, fmt.Sprintf("/projects/%s/merge_requests/%d", url.PathEscape(m.Project), m.Number), &d); err != nil {
-		return Details{}, err
+func (c Client) Details(ctx context.Context, project string, number int) (forge.Details, error) {
+	var d struct {
+		Title        string `json:"title"`
+		Description  string `json:"description"`
+		TargetBranch string `json:"target_branch"`
+	}
+	if err := c.get(ctx, fmt.Sprintf("/projects/%s/merge_requests/%d", url.PathEscape(project), number), &d); err != nil {
+		return forge.Details{}, err
 	}
 	if d.TargetBranch == "" {
-		return Details{}, errors.New("ask GitLab: the answer has no target branch")
+		return forge.Details{}, errors.New("ask GitLab: the answer has no target branch")
 	}
-	return d, nil
+	return forge.Details{Title: d.Title, Description: d.Description, TargetBranch: d.TargetBranch}, nil
 }
 
 // User returns the name of the owner of the token: a way to check it.

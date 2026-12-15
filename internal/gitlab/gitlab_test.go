@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/igorrius/rabbithole/internal/forge"
 )
 
 func TestParseLink(t *testing.T) {
@@ -40,24 +42,24 @@ func TestParseLink(t *testing.T) {
 
 func TestMatch(t *testing.T) {
 	m := MR{Site: "https://git.corp.example:8443", Project: "team/sub/shop", Number: 1}
-	for remote, want := range map[string]Match{
-		"https://git.corp.example:8443/team/sub/shop.git":   SameProject,
-		"https://oauth2:tok@git.corp.example/Team/sub/shop": SameProject,
-		"git@git.corp.example:team/sub/shop.git":            SameProject,
-		"ssh://git@git.corp.example:2222/team/sub/shop.git": SameProject,
-		"git@work:team/sub/shop.git":                        SamePath,
-		"git@git.corp.example:other/sub/shop.git":           Other,
-		"git@git.corp.example:sub/shop-two.git":             Other,
-		"/srv/team/sub/shop":                                Other,
-		"../shop":                                           Other,
-		"":                                                  Other,
+	for remote, want := range map[string]forge.Match{
+		"https://git.corp.example:8443/team/sub/shop.git":   forge.SameProject,
+		"https://oauth2:tok@git.corp.example/Team/sub/shop": forge.SameProject,
+		"git@git.corp.example:team/sub/shop.git":            forge.SameProject,
+		"ssh://git@git.corp.example:2222/team/sub/shop.git": forge.SameProject,
+		"git@work:team/sub/shop.git":                        forge.SamePath,
+		"git@git.corp.example:other/sub/shop.git":           forge.Other,
+		"git@git.corp.example:sub/shop-two.git":             forge.Other,
+		"/srv/team/sub/shop":                                forge.Other,
+		"../shop":                                           forge.Other,
+		"":                                                  forge.Other,
 	} {
 		if got := m.Match(remote); got != want {
 			t.Errorf("Match(%q) = %d, want %d", remote, got, want)
 		}
 	}
 	under := MR{Site: "https://example.com", Project: "gitlab/team/shop", Number: 1}
-	if under.Match("git@example.com:team/shop.git") != SameProject || under.Match("git@example.com:shop.git") != Other || under.Match("git@work:team/shop.git") != Other {
+	if under.Match("git@example.com:team/shop.git") != forge.SameProject || under.Match("git@example.com:shop.git") != forge.Other || under.Match("git@work:team/shop.git") != forge.Other {
 		t.Error("GitLab under a path")
 	}
 }
@@ -82,21 +84,20 @@ func TestDetails(t *testing.T) {
 	}))
 	defer s.Close()
 	c := Client{Site: s.URL, Token: "tok", HTTP: s.Client()}
-	mr := MR{Site: s.URL, Project: "team/shop", Number: 7}
-	if d, err := c.Details(t.Context(), mr); err != nil || d != (Details{"Fix", "Why", "develop"}) {
+	if d, err := c.Details(t.Context(), "team/shop", 7); err != nil || d != (forge.Details{Title: "Fix", Description: "Why", TargetBranch: "develop"}) {
 		t.Errorf("Details = %+v, %v", d, err)
 	}
 	if u, err := c.User(t.Context()); err != nil || u != "ann" {
 		t.Errorf("User = %q, %v", u, err)
 	}
-	if _, err := c.Details(t.Context(), MR{Site: s.URL, Project: "moved/shop", Number: 7}); !errors.Is(err, ErrNoAccess) || gone > 0 {
+	if _, err := c.Details(t.Context(), "moved/shop", 7); !errors.Is(err, forge.ErrNoAccess) || gone > 0 {
 		t.Errorf("a redirect: %v, followed %d times", err, gone)
 	}
 	c.Token = ""
-	if _, err := c.Details(t.Context(), mr); !errors.Is(err, ErrNoAccess) {
+	if _, err := c.Details(t.Context(), "team/shop", 7); !errors.Is(err, forge.ErrNoAccess) {
 		t.Errorf("without a token: %v", err)
 	}
-	if _, err := (Client{Site: elsewhere.URL, Token: "tok"}).User(t.Context()); !errors.Is(err, ErrNotSafe) || gone > 0 {
+	if _, err := (Client{Site: elsewhere.URL, Token: "tok"}).User(t.Context()); !errors.Is(err, forge.ErrNotSafe) || gone > 0 {
 		t.Errorf("over http: %v", err)
 	}
 }

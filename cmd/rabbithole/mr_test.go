@@ -26,20 +26,21 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// gitlabServer is a project team/shop with merge request 7 into develop, whose
+// codeServer is a project team/shop of GitLab or GitHub with request 7 into develop, whose
 // default branch is main, and a clone of it.
-type gitlabServer struct {
+type codeServer struct {
 	remote, clone, head string
 	opts                mrOptions
 	link                string
+	svc                 *service
 }
 
-func newGitLab(t *testing.T) *gitlabServer {
+func newGitLab(t *testing.T) *codeServer {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("RABBITHOLE_HOME", home)
 	dir := t.TempDir()
-	s := &gitlabServer{remote: filepath.Join(dir, "remote"), clone: filepath.Join(dir, "clone")}
+	s := &codeServer{remote: filepath.Join(dir, "remote"), clone: filepath.Join(dir, "clone")}
 	gitIn(t, dir, "init", "-q", "-b", "main", s.remote)
 	gitIn(t, s.remote, "commit", "-q", "--allow-empty", "-m", "start")
 	gitIn(t, s.remote, "branch", "develop")
@@ -66,15 +67,24 @@ func newGitLab(t *testing.T) *gitlabServer {
 	}))
 	t.Cleanup(api.Close)
 	s.link = "https://git.corp.example/team/shop/-/merge_requests/7/diffs"
-	s.opts = mrOptions{repo: s.clone, fetch: true, home: home, progress: func(string, ...any) {}, client: func(_, token string) gitlab.Client {
-		return gitlab.Client{Site: api.URL, Token: token, HTTP: api.Client()}
-	}}
+	s.opts = mrOptions{repo: s.clone, fetch: true, home: home, progress: func(string, ...any) {}}
+	s.svc = gitLab()
+	s.svc.client = func(_, token string) client { return gitlab.Client{Site: api.URL, Token: token, HTTP: api.Client()} }
 	return s
 }
 
-func (s *gitlabServer) open(t *testing.T) (*mergeRequest, gitx.Resolved) {
+func (s *codeServer) try(t *testing.T) (*mergeRequest, error) {
 	t.Helper()
-	m, err := openMergeRequest(t.Context(), s.link, s.opts)
+	mr, svc, err := parseLink(s.link)
+	if err != nil || svc.id != s.svc.id {
+		t.Fatalf("parseLink(%q): %+v, %v", s.link, svc, err)
+	}
+	return openMergeRequest(t.Context(), mr, s.svc, s.opts)
+}
+
+func (s *codeServer) open(t *testing.T) (*mergeRequest, gitx.Resolved) {
+	t.Helper()
+	m, err := s.try(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,13 +117,13 @@ func TestMergeRequestWithoutAToken(t *testing.T) {
 
 func TestMergeRequestWithAToken(t *testing.T) {
 	s := newGitLab(t)
-	if err := config.SaveSecret(s.opts.home, gitlabSecret("https://git.corp.example"), "good"); err != nil {
+	if err := config.SaveSecret(s.opts.home, gitLab().secret("https://git.corp.example"), "good"); err != nil {
 		t.Fatal(err)
 	}
 	if m, res := s.open(t); res.BaseRef != "origin/develop" || m.task != "Fix the total\n\nSHOP-1" || len(m.about.Notes) != 0 {
 		t.Errorf("got %+v, task %q, notes %q", res, m.task, m.about.Notes)
 	}
-	if err := config.SaveSecret(s.opts.home, gitlabSecret("https://git.corp.example"), "expired"); err != nil {
+	if err := config.SaveSecret(s.opts.home, gitLab().secret("https://git.corp.example"), "expired"); err != nil {
 		t.Fatal(err)
 	}
 	if m, res := s.open(t); res.BaseRef != "origin/main" || len(m.about.Notes) != 2 {
@@ -124,7 +134,7 @@ func TestMergeRequestWithAToken(t *testing.T) {
 func TestMergeRequestFindsTheClone(t *testing.T) {
 	s := newGitLab(t)
 	s.opts.repo = t.TempDir() // not a repository
-	if _, err := openMergeRequest(t.Context(), s.link, s.opts); err == nil || !strings.Contains(err.Error(), "--repo") {
+	if _, err := s.try(t); err == nil || !strings.Contains(err.Error(), "--repo") {
 		t.Errorf("no clone is known: %v", err)
 	}
 	for _, root := range []string{filepath.Join(t.TempDir(), "deleted"), s.clone} {
@@ -138,7 +148,7 @@ func TestMergeRequestFindsTheClone(t *testing.T) {
 	other := t.TempDir()
 	gitIn(t, other, "init", "-q")
 	s.opts.repo, s.opts.repoGiven = other, true
-	if _, err := openMergeRequest(t.Context(), s.link, s.opts); err == nil || !strings.Contains(err.Error(), "team/shop") {
+	if _, err := s.try(t); err == nil || !strings.Contains(err.Error(), "team/shop") {
 		t.Errorf("another repository was asked for: %v", err)
 	}
 }
@@ -163,7 +173,7 @@ func TestMergeRequestOffline(t *testing.T) {
 		t.Errorf("got %+v, notes %q", res, m.about.Notes)
 	}
 	s.link = strings.Replace(s.link, "/7", "/8", 1)
-	if _, err := openMergeRequest(t.Context(), s.link, s.opts); err == nil {
+	if _, err := s.try(t); err == nil {
 		t.Error("an unknown merge request was opened")
 	}
 }
@@ -171,7 +181,7 @@ func TestMergeRequestOffline(t *testing.T) {
 func TestInitGitLab(t *testing.T) {
 	s := newGitLab(t)
 	saved := func() string {
-		v, err := config.LoadSecret(s.opts.home, gitlabSecret("https://git.corp.example"))
+		v, err := config.LoadSecret(s.opts.home, gitLab().secret("https://git.corp.example"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +190,7 @@ func TestInitGitLab(t *testing.T) {
 	run := func(address, token string) error {
 		ask := answers()
 		ask.readSecret = func(context.Context, string) (string, error) { return token, nil }
-		return initGitLab(t.Context(), s.opts.home, address, ask, s.opts.client)
+		return initService(t.Context(), s.opts.home, address, ask, s.svc)
 	}
 	if err := run("git.corp.example", "bad"); err == nil || saved() != "" {
 		t.Errorf("a token that does not work: %v, saved %q", err, saved())

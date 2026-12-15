@@ -283,3 +283,19 @@ func TestFollowsWhatIsPulled(t *testing.T) {
 	}
 	close(f.page(1).ready)
 }
+
+// A merged pull request is compared with the base before the merge, and stays so.
+func TestKeepsTheBaseBeforeTheMerge(t *testing.T) {
+	dir := repo(t)
+	git(t, dir, "update-ref", "refs/rabbithole/base", "main")
+	git(t, dir, "branch", "-f", "main", "work") // merged
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "work", BaseAt: "refs/rabbithole/base"}, func(res *gitx.Resolved, _ *Config) {
+		if res.BaseRef != "main" || res.MergeBaseSHA == res.HeadSHA {
+			t.Errorf("got %+v", res)
+		}
+	})
+	time.Sleep(100 * time.Millisecond)
+	if n := f.News().Next; n != nil {
+		t.Errorf("a new version without new commits: %+v", n)
+	}
+}
