@@ -14,12 +14,17 @@ export const differs = (draft: ReviewSettings, from: ReviewSettings): boolean =>
 
 export const changed = (draft: ReviewSettings, s: SettingsInfo): boolean => differs(draft, s.effective);
 
-/** The request for a draft. Fields equal to the default stay empty, so a later change of the default reaches this review. */
+/**
+ * The request for a draft. Fields equal to the default stay empty, so a later change of the default reaches this review.
+ * The default models are those of the default provider: for another one they are always sent.
+ */
 export function payload(draft: ReviewSettings, s: SettingsInfo, makeDefault: boolean): { review: ReviewSettings; makeDefault: boolean } {
   const review = { ...draft };
+  const another = draft.provider !== s.defaults.provider;
   for (const f of FIELDS) {
     const v = draft[f].trim();
-    review[f] = !makeDefault && v === shown(s.defaults)[f] ? "" : v;
+    const follows = !makeDefault && !(another && (f === "model" || f === "fastModel"));
+    review[f] = follows && v === shown(s.defaults)[f] ? "" : v;
   }
   return { review, makeDefault };
 }
@@ -48,7 +53,7 @@ export function providerAdvice(p: ProviderInfo): { text: string; command?: strin
     case "signed-out":
       return { text: `${p.name} is signed out. Sign in again in a terminal:`, command };
     case "not-installed":
-      return { text: `Claude Code is needed for ${p.name}. Install it from code.claude.com, then run:`, command: "rabbithole init" };
+      return { text: command ? `${p.status.detail} Then run:` : p.status.detail, command };
     default:
       return { text: `${p.name} cannot be used now: ${p.status.detail}` };
   }

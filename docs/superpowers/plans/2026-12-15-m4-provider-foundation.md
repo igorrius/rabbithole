@@ -24,10 +24,10 @@
 
 ## Tasks
 
-- [ ] `internal/guide`: `ParseURL`, `ValidModel` (with `~`), `ModelCache`, the new interface.
-- [ ] `internal/guide/guidetest`: the tests every provider has to pass, and `Fake`, a second provider for tests; Claude and `Fake` pass them.
-- [ ] `internal/config`: `Provider.URL`, `SecretName`.
-- [ ] `internal/server`, `internal/store`: models with errors, address, provider and models together.
-- [ ] `cmd/rabbithole`: `init` with provider, way to sign in, address, and progress.
-- [ ] `web`: texts without Claude, an error of the list of models, a browser test with two providers.
-- [ ] README, CLAUDE.md.
+- [x] `internal/guide`: `ParseURL`, `ValidModel` (with `~`), `ModelCache`, the new interface.
+- [x] `internal/guide/guidetest`: the tests every provider has to pass, and `Fake`, a second provider for tests; Claude and `Fake` pass them.
+- [x] `internal/config`: `Provider.URL`, `SecretName`.
+- [x] `internal/server`, `internal/store`: models with errors, address, provider and models together.
+- [x] `cmd/rabbithole`: `init` with provider, way to sign in, address, and progress.
+- [x] `web`: texts without Claude, an error of the list of models, a browser test with two providers.
+- [x] README, CLAUDE.md.

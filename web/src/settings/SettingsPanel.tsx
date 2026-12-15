@@ -52,6 +52,7 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
 
   const provider = providers?.find((p) => p.id === (draft.provider || providers[0]?.id));
   const advice = provider && providerAdvice(provider);
+  const modelHint = provider?.models[0] ? `Model name, e.g. ${provider.models[0].id}` : "Model name";
   const set = (change: Partial<ReviewSettings>) => {
     setDraft({ ...draft, ...change });
     setSaved(false);
@@ -84,7 +85,7 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
         {!providers && !error && "Checking the provider…"}
         {provider && !advice && (
           <span className="settings-ok">
-            ✓ {provider.name} is ready <span className="ctx-dim">Claude Code {provider.status.version}</span>
+            ✓ {provider.name} is ready <span className="ctx-dim">{`${provider.status.program} ${provider.status.version}`.trim()}</span>
           </span>
         )}
         {advice && (
@@ -110,12 +111,20 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
           </select>
         </label>
       )}
+      {provider?.modelsError && !advice && (
+        <div className="settings-note">
+          The list of models could not be loaded: {provider.modelsError}. You can type a name under Other…{" "}
+          <button type="button" onClick={check}>
+            Try again
+          </button>
+        </div>
+      )}
       <Choice
         label="Model for the overview: thorough"
         value={draft.model}
         options={provider?.models.map((m) => m.id) ?? []}
         name={(id) => provider?.models.find((m) => m.id === id)?.name ?? id}
-        hint="Model name, e.g. claude-opus-5-5"
+        hint={modelHint}
         onChange={(model) => set({ model })}
       />
       <Choice
@@ -123,7 +132,7 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
         value={draft.fastModel}
         options={[SAME, ...(provider?.models.map((m) => m.id) ?? [])]}
         name={(id) => (id === SAME ? "The same as above" : (provider?.models.find((m) => m.id === id)?.name ?? id))}
-        hint="Model name, e.g. claude-haiku-5-5"
+        hint={modelHint}
         onChange={(fastModel) => set({ fastModel })}
       />
       <Choice label="Explanations in" value={draft.explainLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(explainLanguage) => set({ explainLanguage })} />

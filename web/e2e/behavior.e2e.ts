@@ -11,6 +11,42 @@ const open = async (page: Page, path: string) => {
 /** The middle of a word in the code. */
 const word = (page: Page, line: string, text: string) => page.locator(".cm-line", { hasText: line }).first().locator("span", { hasText: new RegExp(`^${text}$`) }).first();
 
+test("another provider brings its own models", async ({ review: page }) => {
+  const ready = { program: "", version: "", problem: "", detail: "", fix: "" };
+  await page.route("**/api/providers", (r) =>
+    r.fulfill({
+      json: [
+        { id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus" }], status: { ...ready, program: "Claude Code", version: "2.1.0" } },
+        { id: "fake", name: "Fake AI", models: [{ id: "~fake/large", name: "Large" }], modelsError: "the server is down", status: ready },
+      ],
+    }),
+  );
+  const none = { provider: "", model: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
+  const defaults = { ...none, provider: "claude", model: "opus", explainLanguage: "uk", reportLanguage: "en" };
+  let sent: unknown;
+  await page.route("**/api/settings", async (r) => {
+    let review = none;
+    if (r.request().method() === "PUT") ({ review } = (sent = r.request().postDataJSON()) as { review: typeof none });
+    const set = Object.fromEntries(Object.entries(review).filter(([, v]) => v));
+    await r.fulfill({ json: { review, defaults, effective: { ...defaults, ...set }, languages: ["uk", "en"] } });
+  });
+  await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator(".settings");
+  await expect(settings.locator(".settings-status")).toHaveText("✓ Claude is ready Claude Code 2.1.0");
+  await expect(settings).not.toContainText("the server is down");
+
+  await settings.getByLabel("Provider").selectOption("fake");
+  await expect(settings.locator(".settings-status")).toHaveText("✓ Fake AI is ready");
+  await expect(settings).toContainText("the server is down");
+  await expect(settings).not.toContainText("Claude Code");
+  const model = settings.getByLabel("Model for the overview");
+  await expect(model).toHaveValue("");
+  await model.selectOption("~fake/large");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings).toContainText("✓ Saved");
+  expect(sent).toMatchObject({ review: { provider: "fake", model: "~fake/large" }, makeDefault: false });
+});
+
 test("routes are found by path and by a function on the way", async ({ review: page }) => {
   await page.keyboard.press("s");
   await page.keyboard.type("refunds post");

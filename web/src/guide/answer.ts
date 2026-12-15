@@ -63,11 +63,11 @@ export function advice(problem: string, detail: string): { text: string; command
     case "no-model":
       return { text: "Choose a model for the guide.", settings: true };
     case "not-installed":
-      return { text: "Claude Code is not installed. Get it from code.claude.com, then run:", command: "rabbithole init" };
+      return { text: `The guide cannot answer: ${detail}, then run:`, command: "rabbithole init" };
     case "signed-out":
       return { text: "The guide is signed out. Sign in again in a terminal:", command: "rabbithole init" };
     case "rate-limited":
-      return { text: `The usage limit of your subscription is reached. ${detail}` };
+      return { text: `The usage limit of your account is reached. ${detail}` };
     case "unknown-model":
       return { text: `This model is not available. ${detail}`, settings: true };
     case "stopped":

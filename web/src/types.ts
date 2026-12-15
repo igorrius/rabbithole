@@ -293,7 +293,10 @@ export interface ProviderInfo {
   id: string;
   name: string;
   models: { id: string; name: string }[];
-  status: { version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
+  /** Why models are missing or old. */
+  modelsError?: string;
+  /** program: what is behind the provider, such as Claude Code. */
+  status: { program: string; version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
 }
 
 // The AI guide (internal/guidance, internal/server/guide.go).

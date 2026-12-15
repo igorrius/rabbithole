@@ -342,6 +342,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .settings-ok { color: var(--add-fg); }
 .settings-actions { display: flex; gap: 10px; align-items: center; }
 .settings-actions button:disabled { opacity: 0.5; cursor: default; }
+.settings-note, .settings-status { overflow-wrap: anywhere; }
 .settings-note { color: var(--fg2); font-size: 12px; }
 .settings-typing { display: flex; gap: 4px; }
 
