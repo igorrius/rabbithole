@@ -26,6 +26,7 @@ type graphBuilder struct {
 	// resolved marks call sites (path:offset) where VTA found a non-test callee in the repository.
 	resolved map[siteKey]bool
 	problems []analyzer.Problem
+	impls    map[*types.Func][]*decl // implementations of interface methods, per load
 }
 
 type siteKey struct {
@@ -38,6 +39,7 @@ func newGraphBuilder(a *Analyzer) *graphBuilder {
 }
 
 func (g *graphBuilder) add(pkgs []*packages.Package) {
+	g.impls = map[*types.Func][]*decl{}
 	if err := g.addVTA(pkgs); err != nil {
 		g.problems = append(g.problems, analyzer.Problem{Package: "call graph", Message: err.Error()})
 	}
@@ -214,10 +216,24 @@ func (g *graphBuilder) addImplementations(fset *token.FileSet, path string, from
 	if g.resolved[siteKey{path, pos.Offset}] {
 		return
 	}
+	impls, ok := g.impls[m]
+	if !ok {
+		impls = g.implementations(fset, m, iface, named)
+		g.impls[m] = impls
+	}
+	for _, d := range impls {
+		if !d.sym.Test || from.sym.Test {
+			g.link(from, d, analyzer.EdgeDynamic, path, pos)
+		}
+	}
+}
+
+func (g *graphBuilder) implementations(fset *token.FileSet, m *types.Func, iface types.Type, named []*types.Named) []*decl {
 	it, ok := iface.Underlying().(*types.Interface)
 	if !ok {
-		return
+		return nil
 	}
+	var out []*decl
 	for _, n := range named {
 		ptr := types.NewPointer(n)
 		if !types.Implements(ptr, it) {
@@ -225,11 +241,12 @@ func (g *graphBuilder) addImplementations(fset *token.FileSet, path string, from
 		}
 		impl, _, _ := types.LookupFieldOrMethod(ptr, false, m.Pkg(), m.Name())
 		if f, ok := impl.(*types.Func); ok {
-			if d := g.a.declAt(fset, f.Origin().Pos()); d != nil && (!d.sym.Test || from.sym.Test) {
-				g.link(from, d, analyzer.EdgeDynamic, path, pos)
+			if d := g.a.declAt(fset, f.Origin().Pos()); d != nil {
+				out = append(out, d)
 			}
 		}
 	}
+	return out
 }
 
 // calledIdent is the identifier naming the callee of a call, if there is one.

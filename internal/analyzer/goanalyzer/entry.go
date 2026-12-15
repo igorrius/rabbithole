@@ -119,9 +119,53 @@ func (d *fileDetector) walk(n ast.Node, prefix string) {
 			}
 		case *ast.CompositeLit:
 			d.cobraCommand(n)
+			if d.isRouteTable(d.info.TypeOf(n)) {
+				for _, e := range n.Elts {
+					if kv, ok := e.(*ast.KeyValueExpr); ok {
+						d.tableRoute(kv.Key, kv.Value)
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			for i, l := range n.Lhs {
+				if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok && len(n.Rhs) == len(n.Lhs) && d.isRouteTable(d.info.TypeOf(ix.X)) {
+					d.tableRoute(ix.Index, n.Rhs[i])
+				}
+			}
 		}
 		return true
 	})
+}
+
+// isRouteTable recognizes map[string]handler, which is later registered in a loop.
+func (d *fileDetector) isRouteTable(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	m, ok := t.Underlying().(*types.Map)
+	if !ok {
+		return false
+	}
+	key, ok := m.Key().Underlying().(*types.Basic)
+	return ok && key.Info()&types.IsString != 0 && isHandlerType(m.Elem())
+}
+
+// isHandlerType accepts http.Handler and functions whose first parameters are
+// (http.ResponseWriter, *http.Request), possibly followed by others.
+func isHandlerType(t types.Type) bool {
+	if types.TypeString(t, nil) == "net/http.Handler" {
+		return true
+	}
+	sig, ok := t.Underlying().(*types.Signature)
+	return ok && sig.Params().Len() >= 2 &&
+		types.TypeString(sig.Params().At(0).Type(), nil) == "net/http.ResponseWriter" &&
+		types.TypeString(sig.Params().At(1).Type(), nil) == "*net/http.Request"
+}
+
+func (d *fileDetector) tableRoute(key, handler ast.Expr) {
+	if label := d.value(key); strings.Contains(label, "/") {
+		d.register(analyzer.EntryHTTP, label, label, key, handler)
+	}
 }
 
 func (d *fileDetector) callee(call *ast.CallExpr) (funcKey, bool) {
@@ -200,6 +244,7 @@ func (d *fileDetector) register(kind analyzer.EntryKind, label, litName string, 
 // called constructor. Only declarations of the repository count.
 func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 	var values, serve, constructors []*decl
+	variable := false // the handler is a variable: what it holds is unknown here
 	called := map[*ast.Ident]bool{}
 	add := func(list *[]*decl, x *decl) {
 		if x == nil {
@@ -248,6 +293,9 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 				found = found || inner
 				return false
 			case *ast.Ident:
+				if v, ok := d.info.Uses[n].(*types.Var); ok && !called[n] && !receiver && isHandlerType(v.Type()) {
+					variable = true
+				}
 				if f, ok := d.info.Uses[n].(*types.Func); ok && !called[n] {
 					if target := d.a.declAt(d.fset, f.Origin().Pos()); target != nil && target.sym.Kind != analyzer.KindType {
 						add(&values, target)
@@ -264,6 +312,8 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 		return values
 	case len(serve) > 0:
 		return serve
+	case variable:
+		return nil
 	default:
 		return constructors
 	}

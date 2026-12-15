@@ -44,6 +44,8 @@ type Tree struct {
 	HiddenEntries int                      `json:"hiddenEntries"`
 	HiddenTests   int                      `json:"hiddenTests"`
 	Truncated     bool                     `json:"truncated"`
+	// TestsTruncated is the same for Tests, which have their own limits.
+	TestsTruncated bool `json:"testsTruncated"`
 }
 
 type id = analyzer.SymbolID
@@ -90,12 +92,12 @@ func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree {
 		}
 	}
 	entries = append(entries, b.unreached(entries, prod, prodLive)...)
-	b.tree.Routes, b.tree.HiddenEntries = b.routes(entries, prod, prodLive, maxRoutes, maxNodes)
+	b.tree.Routes, b.tree.HiddenEntries, b.tree.Truncated = b.routes(entries, prod, prodLive, maxRoutes, maxNodes)
 
 	// Tests may pass through production entry points on their way.
 	all := b.climb(live, func(analyzer.Symbol) bool { return true }, func(id) bool { return false })
 	tests = append(tests, b.unreached(tests, all, testLive)...)
-	b.tree.Tests, b.tree.HiddenTests = b.routes(tests, all, testLive, maxTests, maxTestNodes)
+	b.tree.Tests, b.tree.HiddenTests, b.tree.TestsTruncated = b.routes(tests, all, testLive, maxTests, maxTestNodes)
 	return b.tree
 }
 
@@ -211,7 +213,7 @@ func (b *builder) unreached(entries []analyzer.Entry, r reach, live []id) []anal
 type link struct{ from, to id }
 
 // routes builds trees for the entries that reach a change, nearest first.
-func (b *builder) routes(entries []analyzer.Entry, r reach, live []id, limit, nodes int) ([]Route, int) {
+func (b *builder) routes(entries []analyzer.Entry, r reach, live []id, limit, nodes int) ([]Route, int, bool) {
 	var hit []analyzer.Entry
 	for _, e := range entries {
 		if _, ok := r.dist[e.Symbol]; ok {
@@ -250,18 +252,31 @@ func (b *builder) routes(entries []analyzer.Entry, r reach, live []id, limit, no
 		}
 	}
 
-	out := []Route{}
-	left := shown
+	// Everyone gets an equal share; what short routes leave goes to shortened ones.
+	out, truncated := []Route{}, false
+	var short []int // routes to expand again, as indexes into hit and out
+	var shortOut []int
+	share := nodes / max(shown, 1)
 	for i, e := range hit {
 		if !show[i] {
 			continue
 		}
-		root, n := b.expand(e.Symbol, r, must[i], nodes/left)
-		nodes = max(nodes-n, 0)
-		left--
+		root, n, complete := b.expand(e.Symbol, r, must[i], share)
+		if complete {
+			nodes -= n
+		} else {
+			short = append(short, i)
+			shortOut = append(shortOut, len(out))
+		}
 		out = append(out, Route{Entry: e, Root: root})
 	}
-	return out, len(hit) - shown
+	for k, i := range short {
+		root, n, complete := b.expand(hit[i].Symbol, r, must[i], max(nodes/(len(short)-k), share))
+		nodes -= n
+		truncated = truncated || !complete
+		out[shortOut[k]].Root = root
+	}
+	return out, len(hit) - shown, truncated
 }
 
 // cover picks the nearest route for every change and pins the path to it.
@@ -299,15 +314,16 @@ func (b *builder) cover(hit []analyzer.Entry, r reach, live []id, must []map[lin
 }
 
 // expand builds one tree breadth-first, so a symbol is expanded where it is
-// nearest to the entry point. It returns the number of nodes created.
-func (b *builder) expand(start id, r reach, must map[link]bool, budget int) (Node, int) {
+// nearest to the entry point. It returns the number of nodes created and whether
+// the budget was enough for all of them.
+func (b *builder) expand(start id, r reach, must map[link]bool, budget int) (Node, int, bool) {
 	type work struct {
 		node *Node
 		id   id
 	}
 	root := b.node(start)
 	spare := budget - 1 - len(must)
-	created := 1
+	created, complete := 1, true
 	expanded := map[id]bool{start: true}
 	for queue := []work{{&root, start}}; len(queue) > 0; queue = queue[1:] {
 		w := queue[0]
@@ -317,7 +333,7 @@ func (b *builder) expand(start id, r reach, must map[link]bool, budget int) (Nod
 			}
 			if !must[link{w.id, e.To}] {
 				if spare <= 0 {
-					b.tree.Truncated = true
+					complete = false
 					continue
 				}
 				spare--
@@ -336,7 +352,7 @@ func (b *builder) expand(start id, r reach, must map[link]bool, budget int) (Nod
 			}
 		}
 	}
-	return root, created
+	return root, created, complete
 }
 
 func (b *builder) node(s id) Node {

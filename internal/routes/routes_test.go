@@ -202,6 +202,22 @@ func TestCapsEntriesAndNodes(t *testing.T) {
 	}
 }
 
+func TestShortRoutesLeaveTheirShareToLongOnes(t *testing.T) {
+	var edges []string
+	var entries []string
+	for i := range 30 {
+		entries = append(entries, fmt.Sprintf("E%d", i))
+		edges = append(edges, fmt.Sprintf("E%d>X", i))
+	}
+	for j := range 400 {
+		edges = append(edges, fmt.Sprintf("E0>m%d m%d>X", j, j))
+	}
+	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed("X"))
+	if tree.Truncated {
+		t.Error("truncated although the whole tree fits the limit")
+	}
+}
+
 // Caps must not make a change disappear from the tree.
 func TestEveryChangedSymbolPresentDespiteCaps(t *testing.T) {
 	var entries, edges, ids []string

@@ -107,6 +107,11 @@ func TestEntryPatterns(t *testing.T) {
 			"http GET /a → h.(H).Get\nhttp POST /a → h.(H).Create\nhttp PUT /b → h.(H).ServeHTTP\nhttp DELETE /c → h.(H).Get\nhttp /d → h.(H).ServeHTTP"},
 		{"chi nested prefix", `"github.com/go-chi/chi/v5"`, `x := &h.H{}; chi.NewRouter().Route("/api", func(r chi.Router) { r.Post("/y", x.Create); r.Group(func(r chi.Router) { r.Route("/v1", func(r chi.Router) { r.Get("/x", x.Get) }) }) })`,
 			"http POST /api/y → h.(H).Create\nhttp GET /api/v1/x → h.(H).Get"},
+		{"route table", `"net/http"`, `x := &h.H{}; t := map[string]http.HandlerFunc{"GET /a": x.Get, "POST /a": x.Create}; t["PUT /b"] = x.Get; t["name"] = x.Get; for p, f := range t { http.Handle(p, h.Wrap(f)) }`,
+			"http GET /a → h.(H).Get\nhttp POST /a → h.(H).Create\nhttp PUT /b → h.(H).Get"},
+		{"route table with extra parameters", `"net/http"`, `x := func(w http.ResponseWriter, r *http.Request, user int) { h.Do() }; _ = x; _ = map[string]func(http.ResponseWriter, *http.Request, int){"GET /a": func(w http.ResponseWriter, r *http.Request, user int) { h.Undo() }}`,
+			"http GET /a → a.routes$GET /a"},
+		{"map that is not a route table", `"net/http"`, `_ = http.MethodGet; _ = map[string]func(){"/a": h.Do}`, ""},
 		{"cobra literal", `"github.com/spf13/cobra"`, `_ = &cobra.Command{Use: "serve [flags]", RunE: run}`, "cmd serve → a.run"},
 	}
 	for _, tt := range tests {

@@ -159,4 +159,5 @@ export interface RouteTree {
   hiddenEntries: number;
   hiddenTests: number;
   truncated: boolean;
+  testsTruncated: boolean;
 }

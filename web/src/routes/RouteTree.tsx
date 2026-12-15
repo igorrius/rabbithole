@@ -137,6 +137,9 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, onDive, onDele
         </div>
       )}
       {testRows.map(renderRow)}
+      {showTests && tree && (tree.hiddenTests > 0 || tree.testsTruncated) && (
+        <div className="route-more">{tree.hiddenTests > 0 ? `${tree.hiddenTests} more tests lead here` : "Long routes are shortened"}</div>
+      )}
       {tree && tree.deleted.length > 0 && (
         <div className="tree-row tree-dir" onClick={() => setShowDeleted((v) => !v)}>
           <span className="caret">{showDeleted ? "▾" : "▸"}</span> Deleted ({tree.deleted.length})
