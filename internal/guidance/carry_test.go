@@ -47,7 +47,7 @@ deleted file mode 100644
 -x
 `
 
-func TestLineIn(t *testing.T) {
+func TestFollow(t *testing.T) {
 	d := parse(t, delta)
 	for _, tt := range []struct {
 		path string
@@ -56,10 +56,10 @@ func TestLineIn(t *testing.T) {
 		at   int
 		ok   bool
 	}{
-		{"a.go", 2, "a.go", 2, true}, {"a.go", 5, "a.go", 5, true}, {"a.go", 6, "a.go", 8, true}, {"a.go", 7, "", 0, false},
+		{"a.go", 2, "a.go", 2, true}, {"a.go", 5, "a.go", 5, true}, {"a.go", 6, "a.go", 8, true}, {"a.go", 7, "a.go", 9, false},
 		{"a.go", 8, "a.go", 10, true}, {"a.go", 50, "a.go", 52, true}, {"old.go", 3, "new.go", 3, true}, {"gone.go", 1, "", 0, false}, {"same.go", 9, "same.go", 9, true},
 	} {
-		if to, at, ok := lineIn(d, tt.path, tt.line); to != tt.to || at != tt.at || ok != tt.ok {
+		if to, at, ok := diffparse.Follow(d, tt.path, tt.line); to != tt.to || at != tt.at || ok != tt.ok {
 			t.Errorf("%s:%d: %s:%d %v", tt.path, tt.line, to, at, ok)
 		}
 	}
@@ -117,7 +117,7 @@ func TestOverviewIsUpdatedForNewCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := r.requests[0].Prompt
-	for _, want := range []string{"It was so.", "1. [risk] a.go:8 six", "2. [security] a.go:7 seven (the code here has changed)", "+seven!", "New since then", "New commits"} {
+	for _, want := range []string{"It was so.", "1. [risk] a.go:8 six", "2. [security] a.go:9 seven (the code here has changed)", "+seven!", "New since then", "New commits"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)
 		}

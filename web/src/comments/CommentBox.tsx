@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { STATUS } from "./checks";
 import { COMMENT_KINDS, type Comment, type CommentKind } from "../types";
 
 interface BoxProps {
@@ -85,7 +86,13 @@ export function CommentCard({ c, onUpdate, onDelete }: CardProps) {
   return (
     <div className={`comment-card kind-${c.kind}${c.outdated ? " outdated" : ""}`} onMouseDown={(e) => e.stopPropagation()}>
       <span className={`kind-badge kind-${c.kind}`}>{c.kind}</span>
-      {c.outdated && <span className="outdated-badge">outdated</span>}
+      {c.check ? (
+        <span className={`status status-${c.check.status}`} title={c.check.reason}>
+          {STATUS[c.check.status]}
+        </span>
+      ) : (
+        c.outdated && <span className="outdated-badge">the line has changed</span>
+      )}
       <span className="comment-body">{c.body}</span>
       <span className="comment-tools">
         <button onClick={() => setEditing(true)}>Edit</button>

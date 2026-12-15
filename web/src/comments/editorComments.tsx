@@ -101,7 +101,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
           )),
         }));
       for (const c of byLine.get(i) ?? []) {
-        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}`;
+        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.check?.status}`;
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
           widget: new ReactWidget(key, () => (

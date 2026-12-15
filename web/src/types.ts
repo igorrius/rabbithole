@@ -55,6 +55,12 @@ export type CommentKind = "question" | "remark" | "blocker" | "note";
 export const COMMENT_KINDS: CommentKind[] = ["question", "remark", "blocker", "note"];
 export type Side = "old" | "new";
 
+export interface CommentCheck {
+  status: "fixed" | "partly" | "open" | "gone";
+  reason: string;
+  by: "guide" | "reviewer";
+}
+
 export interface Comment {
   id: number;
   headSha: string;
@@ -66,7 +72,12 @@ export interface Comment {
   body: string;
   createdAt: string;
   updatedAt: string;
+  /** The line it is about has changed since. */
   outdated: boolean;
+  /** Confirmed by the reviewer: nothing is left to do. */
+  settled: boolean;
+  /** What is known about it for the current head. */
+  check: CommentCheck | null;
 }
 
 export interface NewComment {

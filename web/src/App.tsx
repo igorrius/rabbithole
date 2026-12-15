@@ -431,7 +431,7 @@ export function App() {
   );
 
   const fileHints = useMemo(() => hints.filter((h) => h.path === active), [hints, active]);
-  const fileComments = useMemo(() => comments.filter((c) => c.path === active), [comments, active]);
+  const fileComments = useMemo(() => comments.filter((c) => c.path === active && !c.settled), [comments, active]);
   const editor = useEditorComments(fileComments, fileHints, handlers);
 
   const commented = useMemo(() => new Set([...fileComments.filter((c) => c.side === "new").map((c) => c.line), ...fileHints.map((h) => h.line)]), [fileComments, fileHints]);
@@ -640,7 +640,20 @@ export function App() {
             </div>
             <div className="bottom-body">
               {bottom === "comments" ? (
-                <CommentsPanel comments={comments} onJump={(c) => open(c.path, { side: c.side, line: c.line })} />
+                <CommentsPanel
+                  comments={comments}
+                  head={review.head}
+                  canCheck={usable && analysis.state !== "running"}
+                  links={links}
+                  onOpen={openPlace}
+                  onJump={(c) => open(c.path, { side: c.side, line: c.line })}
+                  onCheck={async () => {
+                    const r = await api.checkComments();
+                    setComments(r.comments);
+                    return r;
+                  }}
+                  onSettle={(c, settled) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail)}
+                />
               ) : (
                 <ReportTab api={api} comments={comments} fileName={reportName} />
               )}

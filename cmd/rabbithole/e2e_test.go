@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -76,7 +77,7 @@ func launch(t *testing.T, bin, cache, repo string) *app {
 	t.Helper()
 	a := &app{cache: cache, stderr: &bytes.Buffer{}}
 	a.cmd = exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
-	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache, "RABBITHOLE_HOME="+filepath.Join(a.cache, "home"))
+	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache, "RABBITHOLE_HOME="+filepath.Join(a.cache, "home"), "GOCACHE="+goCache(t))
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -298,3 +299,17 @@ func TestSecondLaunchIsIndexedAlready(t *testing.T) {
 		t.Errorf("routes differ: %v", routes)
 	}
 }
+
+// goCache keeps the build cache of Go out of the temporary directories: a process
+// of the go command may still write to it when a test has ended.
+var goCache = func() func(*testing.T) string {
+	find := sync.OnceValues(func() ([]byte, error) { return exec.Command("go", "env", "GOCACHE").Output() })
+	return func(t *testing.T) string {
+		t.Helper()
+		dir, err := find()
+		if err != nil {
+			t.Fatalf("go env GOCACHE: %v", err)
+		}
+		return strings.TrimSpace(string(dir))
+	}
+}()
