@@ -71,6 +71,30 @@ test("any file of the project can be opened", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("links of the guide open files that are not changed", async ({ app, review: page }) => {
+  const text = "Read `internal/interface/kafka/consumergroup/runner.go:16`, `model.go:4` and `nowhere/else.go:1`.";
+  const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };
+  await app.api("PUT", "/api/threads/links", { v: 1, id: "links", kind: "question", title: "Where?", head, symbol: "", path: "", line: 0, updatedAt: 1, read: false, closed: false, messages: [{ role: "user", text: "Where?" }, { role: "guide", text }] });
+  await page.reload();
+  const link = (name: string) => page.locator(".guide-link", { hasText: name }).first();
+  const line = page.locator(".cm-activeLine");
+
+  await link("runner.go:16").click();
+  await expect(page.locator(".crumb-path")).toContainText("consumergroup/runner.go");
+  await expect(line).toContainText("r.Group.Consume");
+
+  await link("model.go:4").click(); // two files have this name
+  await expect(page.locator(".usages")).toContainText("internal/domain/orders/model.go");
+  await page.keyboard.type("payments");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".crumb-path")).toContainText("payments/model.go");
+  await expect(line).toContainText("type Payment");
+
+  await link("nowhere/else.go").click();
+  await expect(page.locator(".notice")).toHaveText("nowhere/else.go is not in this commit");
+  await app.api("DELETE", "/api/threads/links");
+});
+
 test("routes are marked in the code", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("main.go");

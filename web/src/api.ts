@@ -113,7 +113,8 @@ export function createApi(token: string) {
     setThread: (t: Thread) => call<void>("PUT", `/api/threads/${encodeURIComponent(t.id)}`, t),
     deleteThread: (id: string) => call<void>("DELETE", `/api/threads/${encodeURIComponent(id)}`),
     /** The file the guide means by a path, or null. */
-    guideFile: (path: string) => call<string | null>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
+    /** The files a path in an answer may stand for. */
+    guideFiles: (path: string) => call<string[]>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
     /** Asks the guide; events arrive while it answers. */
     ask: async (q: GuideQuestion, on: (e: GuideEvent) => void, signal: AbortSignal) => {
       const res = await fetch("/api/guide/ask", {

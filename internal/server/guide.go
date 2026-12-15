@@ -189,23 +189,33 @@ func (s *Server) handleGuideFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	asked := strings.TrimPrefix(path.Clean("/"+r.URL.Query().Get("path")), "/")
-	var found []string
+	found := filesMeant(all, r.URL.Query().Get("path"), func(f string) bool { _, ok := s.byPath[f]; return ok })
+	writeJSON(w, http.StatusOK, found)
+}
+
+// filesMeant finds the files a path in an answer may stand for. Models shorten paths,
+// and sometimes begin them with the directory of the repository. Of several files
+// those of the change are probably meant; if there are none, all are returned.
+func filesMeant(all []string, written string, changed func(string) bool) []string {
+	asked := strings.TrimPrefix(path.Clean("/"+written), "/")
+	if slices.Contains(all, asked) {
+		return []string{asked}
+	}
+	found, longest := []string{}, ""
 	for _, f := range all {
-		if f == asked {
-			found = []string{f}
-			break
-		}
 		if strings.HasSuffix(f, "/"+asked) {
 			found = append(found, f)
 		}
+		// A file at the top has only its name in common, which says too little.
+		if strings.Contains(f, "/") && strings.HasSuffix(asked, "/"+f) && len(f) > len(longest) {
+			longest = f
+		}
 	}
-	if len(found) > 1 { // a file of the change is probably meant
-		found = slices.DeleteFunc(found, func(f string) bool { _, ok := s.byPath[f]; return !ok })
+	if len(found) == 0 && longest != "" {
+		return []string{longest}
 	}
-	if len(found) != 1 {
-		writeJSON(w, http.StatusOK, nil)
-		return
+	if slices.ContainsFunc(found, changed) {
+		found = slices.DeleteFunc(found, func(f string) bool { return !changed(f) })
 	}
-	writeJSON(w, http.StatusOK, found[0])
+	return found
 }
