@@ -64,10 +64,17 @@ func start(t *testing.T, repo string, prepare ...func(cache string)) *app {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "rabbithole")
 	sh(t, ".", "go", "build", "-o", bin, ".")
-	a := &app{cache: t.TempDir(), stderr: &bytes.Buffer{}}
+	cache := t.TempDir()
 	for _, f := range prepare {
-		f(a.cache)
+		f(cache)
 	}
+	return launch(t, bin, cache, repo)
+}
+
+// launch starts a built program with its files in cache.
+func launch(t *testing.T, bin, cache, repo string) *app {
+	t.Helper()
+	a := &app{cache: cache, stderr: &bytes.Buffer{}}
 	a.cmd = exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
 	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache, "RABBITHOLE_HOME="+filepath.Join(a.cache, "home"))
 	stdout, err := a.cmd.StdoutPipe()
@@ -254,5 +261,40 @@ func TestInterruptDuringAnalysis(t *testing.T) {
 	a.interrupt(t, 5*time.Second)
 	if left := a.exports(t); len(left) != 0 {
 		t.Errorf("exports left: %v", left)
+	}
+}
+
+func TestSecondLaunchIsIndexedAlready(t *testing.T) {
+	repo := buildRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.24\n", "a.go": "package main\n\nfunc main() { a() }\n\nfunc a() {}\n"},
+		map[string]string{"a.go": "package main\n\nfunc main() { a() }\n\nfunc a() { println() }\n"})
+	bin, cache := filepath.Join(t.TempDir(), "rabbithole"), t.TempDir()
+	sh(t, ".", "go", "build", "-o", bin, ".")
+	var routes [3]string
+	for i := range routes {
+		if i == 2 { // the same files in another commit
+			sh(t, repo, "git", "commit", "-q", "--amend", "-m", "y")
+		}
+		a := launch(t, bin, cache, repo)
+		var st struct {
+			State  string
+			Cached bool
+		}
+		for deadline := time.Now().Add(time.Minute); st.State != "ready"; time.Sleep(20 * time.Millisecond) {
+			_, body := a.do(t, "GET", "/api/analysis", "")
+			if err := json.Unmarshal([]byte(body), &st); err != nil || st.State == "failed" || time.Now().After(deadline) {
+				t.Fatalf("launch %d: %s, %v", i, body, err)
+			}
+		}
+		if st.Cached != (i > 0) {
+			t.Errorf("launch %d: cached is %v", i, st.Cached)
+		}
+		_, routes[i] = a.do(t, "GET", "/api/routes", "")
+		a.interrupt(t, 5*time.Second)
+		if said := strings.Contains(a.stderr.String(), "already indexed"); said != (i > 0) {
+			t.Errorf("launch %d said: %s", i, a.stderr)
+		}
+	}
+	if !strings.Contains(routes[0], "m.a") || routes[1] != routes[0] || routes[2] != routes[0] {
+		t.Errorf("routes differ: %v", routes)
 	}
 }

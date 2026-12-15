@@ -138,6 +138,8 @@ export interface Analysis {
   /** Unix milliseconds, 0 when nothing has started. */
   startedAt: number;
   tookMs: number;
+  /** The index was saved by an earlier launch. */
+  cached: boolean;
   mode: "" | "full" | "partial" | "ast";
   problems: { package: string; message: string }[];
   error: string;

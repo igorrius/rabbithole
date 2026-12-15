@@ -1,6 +1,7 @@
 import type { Analysis } from "../types";
 
 const STAGES: Record<string, string> = {
+  cache: "looking for a saved index",
   export: "reading the commit",
   load: "listing packages, downloading missing modules",
   check: "checking packages",
@@ -9,7 +10,7 @@ const STAGES: Record<string, string> = {
 
 /** One line about the state of the code analysis. now is in Unix milliseconds. */
 export function analysisText(a: Analysis, now: number): string {
-  if (a.state === "ready") return `Indexed in ${(a.tookMs / 1000).toFixed(1)} s`;
+  if (a.state === "ready") return `${a.cached ? "Saved index loaded" : "Indexed"} in ${(a.tookMs / 1000).toFixed(1)} s`;
   if (a.state === "failed") return `Not indexed: ${a.error}`;
   const stage = STAGES[a.stage];
   const seconds = a.startedAt > 0 ? Math.floor((now - a.startedAt) / 1000) : 0;
