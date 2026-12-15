@@ -41,7 +41,7 @@ export function App() {
   const editorCommands = useRef<((id: CommandId) => void) | null>(null);
   const underMouse = useRef<((what: "definition" | "usages") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
-  const [hint, setHint] = useState<(Explained & { at: HintAt }) | null>(null);
+  const [hint, setHint] = useState<(Explained & { at: HintAt; held: boolean }) | null>(null);
   const blocks = useRef<ContextHandlers["blocks"]>(new Map());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
@@ -216,7 +216,7 @@ export function App() {
     },
     [ready],
   );
-  const onHint = useCallback((e: Explained | null, at?: HintAt) => setHint(e && at ? { ...e, at } : null), []);
+  const onHint = useCallback((e: Explained | null, at?: HintAt, held = false) => setHint(e && at ? { ...e, at, held } : null), []);
   useEffect(() => {
     if (!hint) return;
     const hide = () => setHint(null);
@@ -281,9 +281,20 @@ export function App() {
   const editor = useEditorComments(fileComments, handlers);
 
   const commented = useMemo(() => new Set(fileComments.filter((c) => c.side === "new").map((c) => c.line)), [fileComments]);
+  /** The source of a declaration; it never changes during a review. */
+  const texts = useRef(new Map<string, Promise<string>>());
+  const loadBlock = useCallback((id: string) => {
+    let text = texts.current.get(id);
+    if (!text) {
+      text = api.block(id).then((b) => b.text);
+      texts.current.set(id, text);
+      text.catch(() => texts.current.delete(id)); // may work next time
+    }
+    return text;
+  }, []);
   const contextHandlers = useMemo<ContextHandlers>(
     () => ({
-      loadBlock: (id) => api.block(id).then((b) => b.text),
+      loadBlock,
       blocks: blocks.current,
       dive,
       showUsages: (s, from) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }, from),
@@ -293,7 +304,7 @@ export function App() {
       onHint,
       underMouse,
     }),
-    [dive, showUsages, onDefinition, onUsages, explain, onHint],
+    [loadBlock, dive, showUsages, onDefinition, onUsages, explain, onHint],
   );
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
   const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
@@ -467,7 +478,7 @@ export function App() {
           onClose={() => setUsages(null)}
         />
       )}
-      {hint && <SymbolHint {...hint} />}
+      {hint && <SymbolHint {...hint} loadBlock={loadBlock} />}
       {notice && (
         <div className="notice" style={{ left: Math.min(notice.x, window.innerWidth - 420), top: notice.y + 4 }} onClick={() => setNotice(null)}>
           {notice.text}

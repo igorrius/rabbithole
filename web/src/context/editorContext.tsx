@@ -24,7 +24,8 @@ export interface ContextHandlers {
   definition: (t: CursorTarget, from: number) => void;
   usages: (t: CursorTarget, from: number) => void;
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
-  onHint: (e: Explained | null, at?: HintAt) => void;
+  /** held: Ctrl/Cmd is down. */
+  onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
   /** Set while the mouse is over a block: navigation keys then mean the name under it. */
   underMouse: RefObject<((what: "definition" | "usages") => boolean) | null>;
 }

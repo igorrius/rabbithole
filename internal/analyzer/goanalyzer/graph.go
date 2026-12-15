@@ -22,6 +22,8 @@ import (
 type graphBuilder struct {
 	a     *Analyzer
 	edges map[analyzer.Edge]struct{}
+	// typeUses are kept apart: control does not flow through declarations.
+	typeUses map[analyzer.Edge]struct{}
 	// resolved marks call sites (path:offset) where VTA found a non-test callee in the repository.
 	resolved map[siteKey]bool
 	problems []analyzer.Problem
@@ -34,7 +36,7 @@ type siteKey struct {
 }
 
 func newGraphBuilder(a *Analyzer) *graphBuilder {
-	return &graphBuilder{a: a, edges: map[analyzer.Edge]struct{}{}, resolved: map[siteKey]bool{}}
+	return &graphBuilder{a: a, edges: map[analyzer.Edge]struct{}{}, typeUses: map[analyzer.Edge]struct{}{}, resolved: map[siteKey]bool{}}
 }
 
 func (g *graphBuilder) add(pkgs []*packages.Package) {
@@ -56,7 +58,13 @@ func (g *graphBuilder) link(from, to *decl, kind analyzer.EdgeKind, path string,
 		return
 	}
 	switch from.sym.Kind {
-	case analyzer.KindType, analyzer.KindConst:
+	case analyzer.KindType:
+		if to.sym.Kind == analyzer.KindType && from != to {
+			g.typeUses[analyzer.Edge{From: from.sym.ID, To: to.sym.ID, Kind: kind,
+				Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}}] = struct{}{}
+		}
+		return
+	case analyzer.KindConst:
 		return
 	}
 	if from == to && kind != analyzer.EdgeCall && kind != analyzer.EdgeDynamic {
@@ -278,9 +286,21 @@ func calledIdent(fun ast.Expr) *ast.Ident {
 	}
 }
 
-func (g *graphBuilder) finish() (callees, callers map[analyzer.SymbolID][]analyzer.Edge) {
-	all := make([]analyzer.Edge, 0, len(g.edges))
-	for e := range g.edges {
+func (g *graphBuilder) finish() (callees, callers, typeUses map[analyzer.SymbolID][]analyzer.Edge) {
+	callees, callers, typeUses = map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}
+	for _, e := range inSourceOrder(g.edges) {
+		callees[e.From] = append(callees[e.From], e)
+		callers[e.To] = append(callers[e.To], e)
+	}
+	for _, e := range inSourceOrder(g.typeUses) {
+		typeUses[e.From] = append(typeUses[e.From], e)
+	}
+	return callees, callers, typeUses
+}
+
+func inSourceOrder(edges map[analyzer.Edge]struct{}) []analyzer.Edge {
+	all := make([]analyzer.Edge, 0, len(edges))
+	for e := range edges {
 		all = append(all, e)
 	}
 	sort.Slice(all, func(i, j int) bool {
@@ -298,10 +318,5 @@ func (g *graphBuilder) finish() (callees, callers map[analyzer.SymbolID][]analyz
 			return a.Kind < b.Kind
 		}
 	})
-	callees, callers = map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}
-	for _, e := range all {
-		callees[e.From] = append(callees[e.From], e)
-		callers[e.To] = append(callers[e.To], e)
-	}
-	return callees, callers
+	return all
 }

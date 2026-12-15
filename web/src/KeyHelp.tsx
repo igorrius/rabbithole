@@ -4,6 +4,7 @@ import { COMMANDS, commandFor, keyLabel } from "./keys";
 const MOUSE: [string, string][] = [
   [`${keyLabel("Mod")}${keyLabel("Mod") === "Ctrl" ? "+" : ""}click on a name`, "Go to definition"],
   ["Rest on a name", "What it is, where it lives"],
+  [`Hold ${keyLabel("Mod")} over a name`, "Look inside"],
   ["Middle click on a tab", "Close the file"],
   ["+ in the gutter", "Comment on the line"],
   ["Drag a border", "Resize a panel; double-click resets"],

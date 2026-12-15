@@ -241,3 +241,46 @@ func TestDefinitionOfPackageName(t *testing.T) {
 		}
 	}
 }
+
+func TestTypeUses(t *testing.T) {
+	const archive = `
+-- go.mod --
+module m
+
+go 1.24
+-- a/a.go --
+package a
+
+import "strings"
+
+type Provider interface{ Name() string }
+
+type Perm string
+
+type Granting struct {
+	inner Provider
+	perms []Perm
+	next  *Granting
+	b     strings.Builder
+}
+
+func New(p Provider) *Granting { return nil }
+`
+	a, _ := load(t, archive)
+	var got []string
+	for _, e := range a.TypeUses("m/a.Granting") {
+		got = append(got, fmt.Sprintf("%s %s:%d", e.To, e.Kind, e.Site.Line))
+	}
+	if want := []string{"m/a.Provider use:10", "m/a.Perm use:11"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	// Routes lead through code, not through declarations.
+	if c := a.Callees("m/a.Granting"); len(c) != 0 {
+		t.Errorf("a type calls %+v", c)
+	}
+	for _, e := range a.Callers("m/a.Provider") {
+		if e.From == "m/a.Granting" {
+			t.Errorf("a type is a caller: %+v", e)
+		}
+	}
+}
