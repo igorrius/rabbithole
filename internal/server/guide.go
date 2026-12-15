@@ -35,6 +35,8 @@ type guideEvent struct {
 	Problem string `json:"problem,omitempty"` // see guideProblem
 	// Hints come with the overview.
 	Hints []guidance.Hint `json:"hints,omitempty"`
+	// Outdated says what has changed since an earlier answer was made, except the code.
+	Outdated []string `json:"outdated,omitempty"`
 }
 
 // StartGuide makes the guide available. url is where this server is reached: the
@@ -104,8 +106,8 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		_ = rc.Flush() // a reader who left is noticed through the context
 	}
 
-	done := func(answer string) {
-		e := guideEvent{Kind: "done", Text: answer}
+	done := func(answer string, outdated []string) {
+		e := guideEvent{Kind: "done", Text: answer, Outdated: outdated}
 		if in.Kind == guidance.KindOverview {
 			e.Text, e.Hints = guidance.SplitHints(answer, s.files)
 		}
@@ -124,7 +126,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 			send(guideEvent{Kind: "none"})
 			return
 		}
-		done(answer)
+		done(answer.Text, answer.Outdated)
 		return
 	}
 	answer, err := s.guide.Ask(ctx, in.Question, set, func(e guide.Event) {
@@ -140,7 +142,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: err.Error()})
 		return
 	}
-	done(answer)
+	done(answer, nil)
 }
 
 var errNotSetUp = errors.New("the guide is not set up; run `rabbithole init`")

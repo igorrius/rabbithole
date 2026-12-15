@@ -178,8 +178,8 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 		if q.Again {
 			return "", false
 		}
-		a, err := s.d.Store.Answer(ctx, key)
-		return a, err == nil
+		a, err := s.latest(ctx, q, set)
+		return a.Text, err == nil
 	}
 	if a, ok := cached(); ok {
 		on(guide.Event{Kind: guide.EventText, Text: a})
@@ -220,7 +220,7 @@ func (s *Service) launch(key string, q Question, set Settings) *flight {
 		defer cancel()
 		answer, err := s.fly(ctx, f, q, set)
 		if err == nil {
-			_ = s.d.Store.SaveAnswer(s.ctx, key, answer) // without the cache it is only asked again
+			_ = s.d.Store.SaveResult(s.ctx, s.result(q, set, answer)) // without it the model is only asked again
 		}
 		s.mu.Lock()
 		s.forget(key, f)
@@ -249,15 +249,65 @@ func (s *Service) forget(key string, f *flight) {
 	}
 }
 
-// Cached returns an earlier answer, or store.ErrNotFound. It never asks the model.
-func (s *Service) Cached(ctx context.Context, q Question, set Settings) (string, error) {
+// Cached is an earlier answer for the same code.
+type Cached struct {
+	Text string
+	// Outdated says what is different now: "instruction", "model", "language",
+	// "analysis". The reviewer decides whether a new answer is worth its price.
+	Outdated []string
+}
+
+// Cached returns the latest answer for the same code, or store.ErrNotFound. It
+// never asks the model.
+func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached, error) {
 	if err := q.Validate(); err != nil {
-		return "", err
+		return Cached{}, err
 	}
 	if q.Kind == KindChat {
-		return "", store.ErrNotFound
+		return Cached{}, store.ErrNotFound
 	}
-	return s.d.Store.Answer(ctx, s.key(q, set))
+	was, err := s.latest(ctx, q, set)
+	if err != nil {
+		return Cached{}, err
+	}
+	now := s.result(q, set, "")
+	c := Cached{Text: was.Text}
+	for _, d := range []struct {
+		what    string
+		changed bool
+	}{
+		{"instruction", was.Prompt != now.Prompt}, {"model", was.Provider != now.Provider || was.Model != now.Model},
+		{"language", was.Language != now.Language}, {"analysis", !was.Analyzed && now.Analyzed},
+	} {
+		if d.changed {
+			c.Outdated = append(c.Outdated, d.what)
+		}
+	}
+	return c, nil
+}
+
+func (s *Service) result(q Question, set Settings, text string) store.Result {
+	return store.Result{
+		Base: s.d.Base, Head: s.d.Head, Kind: string(q.Kind), Symbol: q.Symbol, Provider: set.Provider, Model: set.modelFor(q.Kind), Language: set.Language,
+		Prompt: promptVersion[q.Kind], Analyzed: s.d.Tools.Analysis() != nil, Text: text,
+	}
+}
+
+// latest finds the newest answer for the same code, whatever made it.
+func (s *Service) latest(ctx context.Context, q Question, set Settings) (store.Result, error) {
+	r, err := s.d.Store.LatestResult(ctx, s.d.Base, s.d.Head, string(q.Kind), q.Symbol)
+	if !errors.Is(err, store.ErrNotFound) {
+		return r, err
+	}
+	// Up to v0.12 answers were kept by a hash of what they depended on.
+	for v := promptVersion[q.Kind]; v > 0; v-- {
+		if text, err := s.d.Store.Answer(ctx, s.keyFor(v, q, set)); err == nil {
+			r := s.result(q, set, text)
+			r.Prompt = v
+			return r, nil
+		}
+	}
+	return store.Result{}, store.ErrNotFound
 }
 
 // run asks the provider and gives up on one that hangs.
@@ -314,8 +364,12 @@ func (q Question) Validate() error {
 
 // key covers everything an answer depends on.
 func (s *Service) key(q Question, set Settings) string {
+	return s.keyFor(promptVersion[q.Kind], q, set)
+}
+
+func (s *Service) keyFor(version int, q Question, set Settings) string {
 	analyzed := s.d.Tools.Analysis() != nil // before that the guide knows much less
-	b, err := json.Marshal([]any{promptVersion[q.Kind], analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
+	b, err := json.Marshal([]any{version, analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
 	if err != nil {
 		panic(err) // strings always marshal
 	}

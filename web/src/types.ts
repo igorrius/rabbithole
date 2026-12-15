@@ -237,6 +237,8 @@ export interface Hint {
 export interface GuideEvent {
   kind: "text" | "tool" | "done" | "none" | "error";
   hints?: Hint[];
+  /** What has changed since this earlier answer was made, except the code. */
+  outdated?: string[];
   text?: string;
   tool?: string;
   problem?: string;

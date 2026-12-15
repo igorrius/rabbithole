@@ -11,6 +11,7 @@ import type { CodeLinks, Near } from "./names";
 import { Short } from "./Rendered";
 import { ThreadCard } from "./ThreadCard";
 import { asked, explained, question, splitThreads, type Thread } from "./threads";
+import { madeWith } from "./answer";
 import { useAnswer } from "./useAnswer";
 import { useThreads } from "./useThreads";
 
@@ -129,6 +130,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
       onDelete={() => remove(t.id)}
     />
   );
+  const note = madeWith(overview.answer.outdated);
   const { open, archive } = splitThreads(threads);
 
   return (
@@ -151,6 +153,14 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
               </button>
             )}
           </div>
+          {showOverview && note && (
+            <div className="guide-note">
+              {note}{" "}
+              <button className="guide-link" onClick={() => void askOverview({ kind: "overview", again: true })}>
+                Make a new one
+              </button>
+            </div>
+          )}
           {showOverview &&
             (ready ? (
               <AnswerView a={overview.answer} near={change} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={() => void start()} />

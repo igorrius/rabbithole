@@ -11,8 +11,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/codetools"
 )
 
-// promptVersion is part of the cache key: raise it for the kinds of questions
-// whose prompts change, so that the other answers are not paid for again.
+// promptVersion is kept with every answer: raise it for the kinds of questions
+// whose prompts change. Reviewers are then offered a new answer; it is never made
+// by itself.
 var promptVersion = map[Kind]int{KindOverview: 3, KindExplain: 4}
 
 // maxGiven limits the code put into a question up front. It saves the model the
