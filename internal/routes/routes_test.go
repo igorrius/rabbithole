@@ -32,6 +32,7 @@ func (f *fake) Resolve(string, analyzer.SymbolID) []analyzer.Symbol             
 func (f *fake) Fragments([]byte, analyzer.Place, analyzer.Place) []analyzer.Fragment { return nil }
 func (f *fake) Similar(analyzer.SymbolID, int) []analyzer.Similar                    { return nil }
 func (f *fake) Find(string, int) []analyzer.Symbol                                   { return nil }
+func (f *fake) Occurrences(string, int, int) []analyzer.Span                         { return nil }
 func (f *fake) References(analyzer.SymbolID, int) ([]analyzer.Location, int) {
 	return nil, 0
 }

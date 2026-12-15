@@ -42,6 +42,13 @@ type Location struct {
 	External  bool   `json:"external,omitempty"`
 }
 
+// Span is an identifier in a file; columns are 1-based bytes, End is exclusive.
+type Span struct {
+	Line int `json:"line"`
+	Col  int `json:"col"`
+	End  int `json:"end"`
+}
+
 // Symbol is a declaration.
 type Symbol struct {
 	ID        SymbolID `json:"id"`
@@ -219,6 +226,9 @@ type Analyzer interface {
 	TypeUses(id SymbolID) []Edge
 	// Definition resolves the identifier at a position of the head commit.
 	Definition(path string, line, col int) (Symbol, bool)
+	// Occurrences returns every place of the file that names the same thing as the
+	// identifier at a position, that one and the declaration included, in order.
+	Occurrences(path string, line, col int) []Span
 	// Similar returns up to limit functions that look like they do the same as id,
 	// the most alike first. They are candidates: the code has to be compared.
 	Similar(id SymbolID, limit int) []Similar

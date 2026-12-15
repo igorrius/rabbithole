@@ -5,6 +5,8 @@ import {
   type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
+import type { NameSpan } from "../types";
+import { sameNames } from "./sameNames";
 import { commentHover } from "./commentHover";
 import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
@@ -130,6 +132,8 @@ export interface DiffViewProps {
   commands: RefObject<((id: CommandId) => void) | null>;
   /** Explains the name at a new-side place (line 0 = deleted line); qualifier is the column of the name before its dot. */
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
+  /** All places of the file that name the same thing. */
+  same: (path: string, line: number, col: number) => Promise<NameSpan[]>;
   /** A piece of code was clicked, selected, or asked for with a key. */
   onPick: OnPick;
   /** held: Ctrl/Cmd is down. */
@@ -200,6 +204,7 @@ export function DiffView(props: DiffViewProps) {
             },
             onHint: (e, at, held) => live.current.onHint(e, at, held),
           }),
+          path.endsWith(".go") ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : [],
           editorPick(path, getDoc, (...a) => live.current.onPick(...a)),
           EditorView.domEventHandlers({
             mousedown(e, v) {

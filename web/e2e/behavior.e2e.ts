@@ -161,6 +161,18 @@ test("marking a file reviewed opens the next one", async ({ app, review: page })
   await clear();
 });
 
+test("a click on a name shows it everywhere in the file", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const same = page.locator(".cm-same");
+  await word(page, "func ValidateAndCalculateTotals", "quantity").click();
+  await expect(same).toHaveText(["quantity", "quantity", "quantity", "quantity"]);
+  await expect.poll(() => page.locator(".cm-same-marks i").count()).toBeGreaterThan(1);
+  await word(page, "const Limit = 20", "Limit").click();
+  await expect(same).toHaveText(["Limit", "Limit"]); // not the deleted line, it is other code
+  await page.locator(".cm-line", { hasText: "return 0" }).first().click({ position: { x: 400, y: 5 } });
+  await expect(same).toHaveCount(0);
+});
+
 test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("orders/model.go");

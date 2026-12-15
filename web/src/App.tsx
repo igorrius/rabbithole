@@ -396,6 +396,7 @@ export function App() {
     },
     [ready],
   );
+  const same = useCallback((path: string, line: number, col: number) => (ready ? api.same(path, line, col) : Promise.resolve([])), [ready]);
   const onHint = useCallback((e: Explained | null, at?: HintAt, held = false) => setHint(e && at ? { ...e, at, held } : null), []);
   useEffect(() => {
     if (!hint) return;
@@ -777,6 +778,7 @@ export function App() {
                 onUsages={onUsages}
                 commands={editorCommands}
                 explain={explain}
+                same={same}
                 onHint={onHint}
                 onPick={onPick}
                 onCursor={(line, col) => {

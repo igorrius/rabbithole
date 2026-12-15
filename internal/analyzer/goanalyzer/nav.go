@@ -198,17 +198,41 @@ func kindOf(obj types.Object) analyzer.Kind {
 	return analyzer.KindLocal
 }
 
-// Definition resolves the identifier that contains or ends at the position.
-func (a *Analyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
+// identAt returns the identifier that contains or ends at the position.
+func (a *Analyzer) identAt(path string, line, col int) (ident, bool) {
 	list := a.nav.idents[path]
 	// The last identifier starting at or before the position.
 	i := sort.Search(len(list), func(i int) bool {
 		return list[i].line > line || (list[i].line == line && list[i].col > col)
 	}) - 1
 	if i < 0 || list[i].line != line || col > list[i].end {
+		return ident{}, false
+	}
+	return list[i], true
+}
+
+// Definition resolves the identifier that contains or ends at the position.
+func (a *Analyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
+	id, ok := a.identAt(path, line, col)
+	if !ok {
 		return analyzer.Symbol{}, false
 	}
-	return a.Symbol(list[i].target)
+	return a.Symbol(id.target)
+}
+
+// Occurrences returns every place of the file that names the same thing.
+func (a *Analyzer) Occurrences(path string, line, col int) []analyzer.Span {
+	id, ok := a.identAt(path, line, col)
+	if !ok {
+		return nil
+	}
+	var out []analyzer.Span
+	for _, x := range a.nav.idents[path] {
+		if x.target == id.target {
+			out = append(out, analyzer.Span{Line: x.line, Col: x.col, End: x.end})
+		}
+	}
+	return out
 }
 
 // References returns uses of a symbol, one per source line, ordered by place.

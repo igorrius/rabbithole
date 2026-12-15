@@ -207,6 +207,13 @@ export interface EntryMark {
   site?: Location;
 }
 
+/** A name in a file; columns are 1-based bytes, end is exclusive. */
+export interface NameSpan {
+  line: number;
+  col: number;
+  end: number;
+}
+
 export interface FileContext {
   symbols: SymbolContext[];
   entries?: EntryMark[];
