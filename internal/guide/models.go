@@ -32,6 +32,15 @@ type modelList struct {
 // Models returns the models of p, asking it at most once an hour. When that
 // fails, the last known list comes with the error.
 func (c *ModelCache) Models(ctx context.Context, p Provider, a Access) ([]Model, error) {
+	return c.get(ctx, p, a, modelsFresh)
+}
+
+// Refresh is Models that asks p in any case.
+func (c *ModelCache) Refresh(ctx context.Context, p Provider, a Access) ([]Model, error) {
+	return c.get(ctx, p, a, 0)
+}
+
+func (c *ModelCache) get(ctx context.Context, p Provider, a Access, fresh time.Duration) ([]Model, error) {
 	ctx, cancel := context.WithTimeout(ctx, modelsTimeout)
 	defer cancel()
 	l := c.list(modelsKey{p.ID(), a})
@@ -41,7 +50,7 @@ func (c *ModelCache) Models(ctx context.Context, p Provider, a Access) ([]Model,
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if !l.at.IsZero() && time.Since(l.at) < modelsFresh {
+	if !l.at.IsZero() && time.Since(l.at) < fresh {
 		return l.models, nil
 	}
 	models, err := p.Models(ctx, a)

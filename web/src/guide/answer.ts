@@ -79,7 +79,7 @@ export function advice(problem: string, detail: string): { text: string; command
     case "not-installed":
       return { text: `The guide cannot answer: ${detail}, then run:`, command: "rabbithole init" };
     case "signed-out":
-      return { text: "The guide is signed out. Sign in again in a terminal:", command: "rabbithole init" };
+      return { text: "The guide is signed out. Sign in again in a terminal:", command: "rabbithole init", settings: true };
     case "rate-limited":
       return { text: `The usage limit of your account is reached. ${detail}` };
     case "unknown-model":

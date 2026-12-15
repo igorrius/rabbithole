@@ -29,6 +29,9 @@ describe("filterRows", () => {
   it("still finds Cyrillic text as it is", () => {
     expect(filterRows([{ text: "// фгер", place: "a.go:1" }], "фгер")).toEqual([0]);
   });
+  it("finds by what is not shown, too", () => {
+    expect(filterRows([{ text: "Opus", place: "Claude" }, { text: "Large", place: "Other", find: "vendor/large-1" }], "vendor")).toEqual([1]);
+  });
   it("finds nothing when nothing matches", () => {
     expect(places("zzz")).toEqual([]);
   });

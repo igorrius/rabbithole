@@ -3,7 +3,6 @@
 package guidance
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -74,28 +73,19 @@ type Question struct {
 	Again    bool      `json:"again"`    // ignore the cached answer
 }
 
-// SameModel as FastModel means the thorough one, even if the default is another.
-const SameModel = "same"
-
-// Settings say who answers and how.
-type Settings struct {
-	Runner    guide.Runner
-	Access    guide.Access
-	Provider  string
-	Model     string // thorough, for the change as a whole
-	FastModel string // for questions while reading; empty or SameModel: Model
-	Language  string // BCP 47 tag
+// Thorough reports whether a question is worth a thorough model: one about the
+// change as a whole. Others are asked while reading and should be answered soon.
+func (k Kind) Thorough() bool {
+	return k == KindOverview || k == KindTask || k == KindLook || k == KindModule
 }
 
-// modelFor picks the model for a question.
-func (set Settings) modelFor(k Kind) string {
-	if k == KindOverview || k == KindTask || k == KindLook || k == KindModule {
-		return set.Model
-	}
-	if set.FastModel == SameModel {
-		return set.Model
-	}
-	return cmp.Or(set.FastModel, set.Model)
+// Settings say who answers a question and how.
+type Settings struct {
+	Runner   guide.Runner
+	Access   guide.Access
+	Provider string
+	Model    string
+	Language string // BCP 47 tag
 }
 
 // Deps of a Service.
@@ -192,7 +182,7 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 	if err != nil {
 		return "", err
 	}
-	if set.modelFor(q.Kind) == "" {
+	if set.Model == "" {
 		return "", ErrNoModel
 	}
 	if q.Kind == KindChat || q.Kind == KindModule {
@@ -344,7 +334,7 @@ func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached,
 
 func (s *Service) result(q Question, set Settings, text string) store.Result {
 	return store.Result{
-		Review: s.d.Review, Base: s.d.Base, Head: s.d.Head, Kind: string(q.Kind), Symbol: q.Symbol, Provider: set.Provider, Model: set.modelFor(q.Kind), Language: set.Language,
+		Review: s.d.Review, Base: s.d.Base, Head: s.d.Head, Kind: string(q.Kind), Symbol: q.Symbol, Provider: set.Provider, Model: set.Model, Language: set.Language,
 		Prompt: promptVersion[q.Kind], Analyzed: s.d.Tools.Analysis() != nil, Text: text,
 	}
 }
@@ -375,7 +365,7 @@ func (s *Service) answer(ctx context.Context, q Question, set Settings, on func(
 }
 
 func (s *Service) ask(ctx context.Context, q Question, set Settings, prompt string, on func(guide.Event)) (string, error) {
-	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.modelFor(q.Kind), Quick: q.Kind == KindExplain || q.Kind == KindChat}
+	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.Model, Quick: q.Kind == KindExplain || q.Kind == KindChat}
 	if s.d.Grant != nil {
 		tools, release := s.d.Grant(q.Kind)
 		defer release()
@@ -447,7 +437,7 @@ func (s *Service) key(q Question, set Settings) string {
 
 func (s *Service) keyFor(version int, q Question, set Settings) string {
 	analyzed := s.d.Tools.Analysis() != nil // before that the guide knows much less
-	b, err := json.Marshal([]any{version, analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.modelFor(q.Kind), set.Language})
+	b, err := json.Marshal([]any{version, analyzed, s.d.Base, s.d.Head, q.Kind, q.Symbol, set.Provider, set.Model, set.Language})
 	if err != nil {
 		panic(err) // strings always marshal
 	}

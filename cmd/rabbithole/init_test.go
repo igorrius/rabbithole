@@ -259,27 +259,58 @@ func TestInitOffersTheSavedAddress(t *testing.T) {
 	}
 }
 
-func TestInitSwitchesTheProvider(t *testing.T) {
+// Models may come from several providers, so another one is added to those in use.
+func TestInitAddsAProvider(t *testing.T) {
 	dir := t.TempDir()
+	before := config.Defaults{Provider: "claude", Model: "opus", FastModel: "haiku", ExplainLanguage: "uk", ReportLanguage: "en"}
 	if err := config.Update(dir, func(c *config.Config) {
-		c.Defaults = config.Defaults{Provider: "claude", Model: "opus", FastModel: "haiku", ExplainLanguage: "uk", ReportLanguage: "en"}
+		c.Defaults = before
 		c.Providers["claude"] = config.Provider{Auth: "current"}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := setUp(t, dir, answers("2", "2", guidetest.FakeURL), initOptions{}); err != nil {
+	_, out, err := setUp(t, dir, answers("2", "2", guidetest.FakeURL), initOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
 	c, _ := config.Load(dir)
-	if c.Defaults != (config.Defaults{Provider: "fake", ExplainLanguage: "uk", ReportLanguage: "en"}) || c.Providers["claude"].Auth != "current" {
+	if c.Defaults != before || c.Providers["claude"].Auth != "current" || c.Providers["fake"].Auth != "none" {
 		t.Errorf("config = %+v", c)
 	}
-	// Enter stays with the one in use.
-	if _, out, err := setUp(t, dir, answers("", "2", ""), initOptions{}); err != nil || !strings.Contains(out, "1) Fake AI (in use)") {
-		t.Errorf("%v\n%s", err, out)
+	if !strings.Contains(out, "stay as they are") {
+		t.Errorf("it is not told that the models stay:\n%s", out)
 	}
-	if c, _ := config.Load(dir); c.Defaults.Provider != "fake" {
-		t.Errorf("config = %+v", c)
+}
+
+func TestInitSwitchesTheProvider(t *testing.T) {
+	for name, c := range map[string]config.Config{
+		"no model is chosen yet":        {Defaults: config.Defaults{Provider: "claude"}, Providers: map[string]config.Provider{"claude": {Auth: "current"}}},
+		"the earlier one has no access": {Defaults: config.Defaults{Provider: "claude", Model: "opus", FastProvider: "claude", FastModel: "haiku"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := config.Update(dir, func(was *config.Config) {
+				was.Defaults = c.Defaults
+				if c.Providers != nil {
+					was.Providers = c.Providers
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := setUp(t, dir, answers("2", "2", guidetest.FakeURL), initOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if c, _ := config.Load(dir); c.Defaults != (config.Defaults{Provider: "fake"}) {
+				t.Errorf("defaults = %+v", c.Defaults)
+			}
+			// Enter stays with the one in use.
+			if _, out, err := setUp(t, dir, answers("", "2", ""), initOptions{}); err != nil || !strings.Contains(out, "1) Fake AI (in use)") {
+				t.Errorf("%v\n%s", err, out)
+			}
+			if c, _ := config.Load(dir); c.Defaults.Provider != "fake" {
+				t.Errorf("defaults = %+v", c.Defaults)
+			}
+		})
 	}
 }
 

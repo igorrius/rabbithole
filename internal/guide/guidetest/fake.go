@@ -17,6 +17,7 @@ type Fake struct {
 	Scenario  Scenario       // empty: Answers
 	ModelsErr error          // what asking for models fails with
 	Logins    []guide.Access // asked for so far
+	Asked     []guide.Request
 }
 
 var (
@@ -70,7 +71,8 @@ func (f *Fake) Login(_ context.Context, a guide.Access, lio guide.LoginIO) (stri
 	return "", fmt.Errorf("unknown way to sign in: %q", a.Method)
 }
 
-func (f *Fake) Run(ctx context.Context, _ guide.Access, _ guide.Request, on func(guide.Event)) (guide.Answer, error) {
+func (f *Fake) Run(ctx context.Context, _ guide.Access, r guide.Request, on func(guide.Event)) (guide.Answer, error) {
+	f.Asked = append(f.Asked, r)
 	switch f.Scenario {
 	case Hangs:
 		<-ctx.Done()
@@ -85,5 +87,5 @@ func (f *Fake) Run(ctx context.Context, _ guide.Access, _ guide.Request, on func
 	on(guide.Event{Kind: guide.EventTool, Tool: Tool})
 	on(guide.Event{Kind: guide.EventText, Text: Answer[:len(Answer)/2]})
 	on(guide.Event{Kind: guide.EventText, Text: Answer[len(Answer)/2:]})
-	return guide.Answer{Text: Answer, Usage: guide.Usage{InputTokens: 1, OutputTokens: 1, Turns: 1}}, nil
+	return guide.Answer{Text: Answer, Usage: guide.Usage{InputTokens: 1, OutputTokens: 1, Turns: 1, Cost: 0.002}}, nil
 }

@@ -7,10 +7,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/guidetest"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -305,5 +307,184 @@ func TestRetentionIsChosenForAProvider(t *testing.T) {
 	}
 	if code, _ := f.put("/api/providers/fake", `{}`); code != 400 {
 		t.Errorf("an empty change: %d", code)
+	}
+}
+
+func (f *fixture) post(url, body string) (int, string) {
+	req := httptest.NewRequest("POST", url, strings.NewReader(body))
+	req.Header.Set("X-Rabbithole-Token", f.token)
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, req)
+	return w.Code, w.Body.String()
+}
+
+// saveSettings returns the settings after a change that must be accepted.
+func (f *fixture) saveSettings(t *testing.T, body string) settingsResp {
+	t.Helper()
+	var got settingsResp
+	code, text := f.put("/api/settings", body)
+	if err := json.Unmarshal([]byte(text), &got); code != 200 || err != nil {
+		t.Fatalf("%d %s", code, text)
+	}
+	return got
+}
+
+func TestFastModelOfAnotherProvider(t *testing.T) {
+	f, dir, _ := twoProviders(t)
+	if got := f.saveSettings(t, `{"review": {}}`); got.Defaults.FastProvider != "claude" || got.Effective.FastProvider != "claude" {
+		t.Errorf("the provider of the fast model is not told: %+v", got)
+	}
+	got := f.saveSettings(t, `{"review": {"fastProvider": "fake", "fastModel": "fake/small"}}`)
+	if e := got.Effective; e.Provider != "claude" || e.Model != "opus" || e.FastProvider != "fake" || e.FastModel != "fake/small" {
+		t.Errorf("effective = %+v", e)
+	}
+	thorough, err := f.srv.guideSettings(t.Context(), guidance.KindOverview)
+	if err != nil || thorough.Provider != "claude" || thorough.Model != "opus" || thorough.Access.Secret != "sk-secret" || thorough.Runner.(guide.Provider).ID() != "claude" {
+		t.Errorf("thorough: %s %s, %v", thorough.Provider, thorough.Model, err)
+	}
+	fast, err := f.srv.guideSettings(t.Context(), guidance.KindExplain)
+	if err != nil || fast.Provider != "fake" || fast.Model != "fake/small" || fast.Access.Secret != "fake-key" || fast.Runner.(guide.Provider).ID() != "fake" {
+		t.Errorf("fast: %s %s, %v", fast.Provider, fast.Model, err)
+	}
+	// One that does not work does not stop the other.
+	if err := config.Update(dir, func(c *config.Config) { delete(c.Providers, "fake") }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.guideSettings(t.Context(), guidance.KindOverview); err != nil {
+		t.Error(err)
+	}
+	if _, err := f.srv.guideSettings(t.Context(), guidance.KindExplain); !errors.Is(err, errNotSetUp) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestFastModelFollowsTheThoroughOne(t *testing.T) {
+	f, _, _ := twoProviders(t)
+	for name, body := range map[string]string{
+		"said outright":    `{"review": {"provider": "fake", "model": "~fake/large", "fastProvider": "claude", "fastModel": "same"}}`,
+		"another provider": `{"review": {"provider": "fake", "model": "~fake/large"}}`,
+	} {
+		if e := f.saveSettings(t, body).Effective; e.FastProvider != "" {
+			t.Errorf("%s: %+v", name, e)
+		}
+		set, err := f.srv.guideSettings(t.Context(), guidance.KindChat)
+		if err != nil || set.Provider != "fake" || set.Model != "~fake/large" {
+			t.Errorf("%s: %s %s, %v", name, set.Provider, set.Model, err)
+		}
+	}
+}
+
+// A choice for a review stays what it is when the defaults change later.
+func TestFastModelKeepsItsProvider(t *testing.T) {
+	f, dir, _ := twoProviders(t)
+	if r := f.saveSettings(t, `{"review": {"fastModel": "sonnet"}}`).Review; r.FastProvider != "claude" || r.Provider != "" {
+		t.Errorf("review = %+v", r)
+	}
+	if err := config.Update(dir, func(c *config.Config) {
+		c.Defaults.Provider, c.Defaults.Model, c.Defaults.FastProvider, c.Defaults.FastModel = "fake", "~fake/large", "", ""
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := f.srv.effective(t.Context()); err != nil || e.Provider != "fake" || e.Model != "~fake/large" || e.FastProvider != "claude" || e.FastModel != "sonnet" {
+		t.Errorf("effective = %+v, %v", e, err)
+	}
+	if code, _ := f.put("/api/settings", `{"review": {"fastProvider": "nobody", "fastModel": "m"}}`); code != 400 {
+		t.Errorf("an unknown provider = %d", code)
+	}
+}
+
+func TestRecentModels(t *testing.T) {
+	f, dir, _ := twoProviders(t)
+	if r := f.saveSettings(t, `{"review": {"explainLanguage": "pl"}}`).Recent; len(r) != 0 {
+		t.Errorf("nothing was chosen: %v", r)
+	}
+	f.saveSettings(t, `{"review": {"provider": "claude", "model": "sonnet"}}`)
+	got := f.saveSettings(t, `{"review": {"provider": "fake", "model": "~fake/large", "fastProvider": "claude", "fastModel": "sonnet"}}`).Recent
+	if want := []config.Model{{Provider: "fake", ID: "~fake/large"}, {Provider: "claude", ID: "sonnet"}}; !slices.Equal(got, want) {
+		t.Errorf("recent = %v", got)
+	}
+	for _, m := range []string{"a", "b", "c", "d", "e", "f"} {
+		got = f.saveSettings(t, `{"review": {"provider": "fake", "model": "`+m+`"}}`).Recent
+	}
+	if len(got) != 5 || got[0].ID != "f" || got[4].ID != "b" {
+		t.Errorf("recent = %v", got)
+	}
+	if c, _ := config.Load(dir); len(c.RecentModels) != 5 || c.Defaults.Model != "opus" {
+		t.Errorf("config = %+v", c)
+	}
+}
+
+func TestProvidersAreAskedAgainOnRequest(t *testing.T) {
+	f, _, fake := twoProviders(t)
+	get := func(url string) providerResp {
+		t.Helper()
+		var got []providerResp
+		if code := f.get(t, url, &got); code != 200 || len(got) != 2 {
+			t.Fatalf("%d %+v", code, got)
+		}
+		return got[1]
+	}
+	get("/api/providers")
+	fake.ModelsErr = errors.New("the server is down")
+	if p := get("/api/providers"); p.ModelsError != "" {
+		t.Errorf("asked again without need: %s", p.ModelsError)
+	}
+	if p := get("/api/providers?refresh=1"); p.ModelsError != "the server is down" || len(p.Models) != 2 {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestCheckModel(t *testing.T) {
+	f, dir, fake := twoProviders(t)
+	check := func(provider, model string) (int, modelCheckResp) {
+		t.Helper()
+		code, text := f.post("/api/providers/"+provider+"/check", `{"model": "`+model+`"}`)
+		var got modelCheckResp
+		if err := json.Unmarshal([]byte(text), &got); code == 200 && err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if strings.Contains(text, "fake-key") {
+			t.Error("the answer shows the key")
+		}
+		return code, got
+	}
+	if code, got := check("fake", "~fake/large"); code != 200 || got.Problem != "" || got.Cost != 0.002 {
+		t.Errorf("%d %+v", code, got)
+	}
+	if len(fake.Asked) != 1 || fake.Asked[0].Model != "~fake/large" || fake.Asked[0].Tools != nil || !fake.Asked[0].Quick || len(fake.Asked[0].Prompt) > 100 {
+		t.Errorf("asked %+v", fake.Asked)
+	}
+	for sc, want := range map[guidetest.Scenario]string{guidetest.UnknownModel: "unknown-model", guidetest.SignedOut: "signed-out", guidetest.RateLimited: "rate-limited"} {
+		fake.Scenario = sc
+		if code, got := check("fake", "m"); code != 200 || got.Problem != want || got.Detail == "" {
+			t.Errorf("%s: %d %+v", sc, code, got)
+		}
+	}
+	asked := len(fake.Asked)
+	for _, wrong := range [][2]string{{"nobody", "m"}, {"fake", "--x"}, {"fake", ""}} {
+		if code, _ := check(wrong[0], wrong[1]); code != 400 {
+			t.Errorf("%v = %d", wrong, code)
+		}
+	}
+	if err := config.Update(dir, func(c *config.Config) { delete(c.Providers, "fake") }); err != nil {
+		t.Fatal(err)
+	}
+	if code, got := check("fake", "m"); code != 200 || got.Problem != "not-set-up" {
+		t.Errorf("not set up: %d %+v", code, got)
+	}
+	if len(fake.Asked) != asked {
+		t.Error("a question was sent without need")
+	}
+}
+
+// The command names the provider, so the person does not have to find it in a list.
+func TestNotSetUpTellsTheCommand(t *testing.T) {
+	f, dir, _ := twoProviders(t)
+	if err := config.Update(dir, func(c *config.Config) { delete(c.Providers, "fake") }); err != nil {
+		t.Fatal(err)
+	}
+	var got []providerResp
+	if code := f.get(t, "/api/providers", &got); code != 200 || got[1].Status.Problem != guide.ProblemNotSetUp || got[1].Status.Fix != "rabbithole init --provider fake" {
+		t.Errorf("%d %+v", code, got)
 	}
 }

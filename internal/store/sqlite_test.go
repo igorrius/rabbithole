@@ -225,7 +225,7 @@ func TestSettingsPerReview(t *testing.T) {
 	if got, err := s.Settings(ctx, key1); err != nil || got != (Settings{}) {
 		t.Errorf("nothing saved yet: %+v, %v", got, err)
 	}
-	want := Settings{Provider: "claude", Model: "opus", FastModel: "haiku", ExplainLanguage: "uk"}
+	want := Settings{Provider: "claude", Model: "opus", FastProvider: "openrouter", FastModel: "haiku", ExplainLanguage: "uk"}
 	for _, v := range []Settings{{Model: "x"}, want} {
 		if err := s.SetSettings(ctx, key1, v); err != nil {
 			t.Fatal(err)
@@ -260,7 +260,8 @@ func TestModelsGetTheirProvider(t *testing.T) {
 	s, _ := mustOpen(t, db, "")
 	with, without := Settings{FastModel: "haiku"}, Settings{ExplainLanguage: "uk"}
 	for key, v := range map[ReviewKey]Settings{key1: with, key2: without} {
-		if err := s.SetSettings(ctx, key, v); err != nil {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO settings (base_ref, head_ref, provider, model, fast_model, explain_language, report_language) VALUES (?, ?, '', '', ?, ?, '')`,
+			key.BaseRef, key.HeadRef, v.FastModel, v.ExplainLanguage); err != nil {
 			t.Fatal(err)
 		}
 	}

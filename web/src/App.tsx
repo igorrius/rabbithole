@@ -114,7 +114,7 @@ export function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [allHints, setAllHints] = useState<Hint[]>([]);
-  const [oldDismissed, setOldDismissed] = useState<Set<string>>(new Set()); // up to v0.29
+  const [oldDismissed, setOldDismissed] = useState<Set<string>>(new Set()); // up to v0.30
   const [clicks, setClicks] = useState<ReadonlyMap<string, Done>>(new Map());
   const judged = useMemo(() => withClicks(allHints, clicks), [allHints, clicks]);
   const hints = useMemo(() => toDo(judged), [judged]);

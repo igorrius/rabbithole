@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -136,7 +136,10 @@ export function createApi(token: string) {
     },
     settings: () => call<SettingsInfo>("GET", "/api/settings"),
     setSettings: (s: { review: ReviewSettings; makeDefault: boolean }) => call<SettingsInfo>("PUT", "/api/settings", s),
-    providers: () => call<ProviderInfo[]>("GET", "/api/providers"),
+    /** refresh: load the lists of models again, too. */
+    providers: (refresh = false) => call<ProviderInfo[]>("GET", `/api/providers${refresh ? "?refresh=1" : ""}`),
+    /** Asks a model for one word, which costs next to nothing. */
+    checkModel: (m: ModelRef) => call<ModelCheck>("POST", `/api/providers/${encodeURIComponent(m.provider)}/check`, { model: m.id }),
     /** For every review. */
     setRetention: (provider: string, allowRetention: boolean) => call<void>("PUT", `/api/providers/${encodeURIComponent(provider)}`, { allowRetention }),
     /** The translated report; ask: the model translates what is missing, which costs tokens. */

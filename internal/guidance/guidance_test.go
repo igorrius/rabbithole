@@ -74,7 +74,7 @@ func service(t *testing.T, r *runner) *Service {
 }
 
 func with(r *runner) Settings {
-	return Settings{Runner: r, Provider: "claude", Model: "opus", FastModel: "haiku", Language: "uk"}
+	return Settings{Runner: r, Provider: "claude", Model: "opus", Language: "uk"}
 }
 
 func text(events *[]guide.Event) (func(guide.Event), func() string) {
@@ -374,27 +374,23 @@ func TestPrompts(t *testing.T) {
 }
 
 // The overview is worth a thorough model; questions while reading should be quick.
-func TestModelPerKind(t *testing.T) {
+func TestThoroughOrQuick(t *testing.T) {
 	chat := Question{Kind: KindChat, Messages: []Message{{Role: "user", Text: "hi"}}}
-	explain := Question{Kind: KindExplain, Symbol: "x"}
 	for _, tt := range []struct {
-		q          Question
-		fast, want string
-	}{
-		{Question{Kind: KindOverview}, "haiku", "opus"}, {explain, "haiku", "haiku"}, {chat, "haiku", "haiku"},
-		{explain, "", "opus"}, {chat, "", "opus"}, {chat, SameModel, "opus"},
-	} {
+		q        Question
+		thorough bool
+	}{{Question{Kind: KindOverview}, true}, {Question{Kind: KindExplain, Symbol: "x"}, false}, {chat, false}} {
 		r := &runner{}
-		set := with(r)
-		set.FastModel = tt.fast
-		if _, err := service(t, r).Ask(t.Context(), tt.q, set, func(guide.Event) {}); err != nil {
+		if _, err := service(t, r).Ask(t.Context(), tt.q, with(r), func(guide.Event) {}); err != nil {
 			t.Fatal(err)
 		}
-		if r.requests[0].Quick != (tt.q.Kind != KindOverview) {
-			t.Errorf("%s: quick = %v", tt.q.Kind, r.requests[0].Quick)
+		if r.requests[0].Quick == tt.thorough || tt.q.Kind.Thorough() != tt.thorough {
+			t.Errorf("%s: quick = %v, thorough = %v", tt.q.Kind, r.requests[0].Quick, tt.q.Kind.Thorough())
 		}
-		if got := r.requests[0].Model; got != tt.want {
-			t.Errorf("%s with fast %q: %s, want %s", tt.q.Kind, tt.fast, got, tt.want)
+	}
+	for _, k := range []Kind{KindTask, KindLook, KindModule} {
+		if !k.Thorough() {
+			t.Errorf("%s is asked in a hurry", k)
 		}
 	}
 }

@@ -1,11 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { testClass } from "../files/buildTree";
 import { filterRows } from "./filterRows";
 
+export interface PickRow {
+  text: string;
+  place: string;
+  /** The file of the place, to tell tests apart. */
+  path?: string;
+  /** Found by this too, though it is not shown. */
+  find?: string;
+  /** Shown at the end. */
+  note?: string;
+  title?: string;
+  /** Heading of the rows it has in common with its neighbours. */
+  group?: string;
+}
+
 interface Props {
   title: ReactNode;
-  /** path: the file of the place, to tell tests apart. */
-  rows: { text: string; place: string; path?: string }[];
+  rows: PickRow[];
   /** What can be typed to filter. */
   hint?: string;
   onPick: (index: number) => void;
@@ -64,10 +77,14 @@ export function PickPopup({ title, rows, hint = "Type to filter by package, path
         />
         <div className="qo-list" ref={list}>
           {shown.map((row, i) => (
-            <div key={row} className={`qo-row${testClass(rows[row].path ?? "")}${i === sel ? " sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => onPick(row)}>
-              <span className="usage-text">{rows[row].text}</span>
-              <span className="qo-dir">{rows[row].place}</span>
-            </div>
+            <Fragment key={row}>
+              {rows[row].group && rows[row].group !== rows[shown[i - 1]]?.group && <div className="qo-group">{rows[row].group}</div>}
+              <div className={`qo-row${testClass(rows[row].path ?? "")}${i === sel ? " sel" : ""}`} title={rows[row].title} onMouseMove={() => setSel(i)} onClick={() => onPick(row)}>
+                <span className="usage-text">{rows[row].text}</span>
+                <span className="qo-dir">{rows[row].place}</span>
+                {rows[row].note !== undefined && <span className="qo-note">{rows[row].note}</span>}
+              </div>
+            </Fragment>
           ))}
           {found.length === 0 && <div className="empty">No matches</div>}
           {found.length > SHOWN && <div className="route-more">{found.length - SHOWN} more, type to narrow the list</div>}

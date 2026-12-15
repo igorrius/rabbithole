@@ -131,6 +131,8 @@ CREATE TABLE drafts (
 `, `
 UPDATE settings SET provider = 'claude' WHERE provider = '' AND (model <> '' OR fast_model <> '');
 `, `
+ALTER TABLE settings ADD COLUMN fast_provider TEXT NOT NULL DEFAULT '';
+`, `
 CREATE TABLE dismissals (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	base_ref   TEXT NOT NULL,

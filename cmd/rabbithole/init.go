@@ -148,12 +148,15 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 	if err := config.SaveSecret(dir, name, secret); err != nil {
 		return err
 	}
+	kept := false // another provider is in use
 	if err := config.Update(dir, func(c *config.Config) {
 		pc := c.Providers[p.ID()]
 		pc.Auth, pc.URL = method, url
 		c.Providers[p.ID()] = pc
-		if c.Defaults.Provider != p.ID() {
-			c.Defaults.Provider, c.Defaults.Model, c.Defaults.FastModel = p.ID(), "", "" // the models were of another provider
+		kept = c.Defaults.Provider != p.ID() && c.Defaults.Model != "" && c.Providers[c.Defaults.Provider].Auth != ""
+		if c.Defaults.Provider != p.ID() && !kept {
+			// The models were of another provider.
+			c.Defaults.Provider, c.Defaults.Model, c.Defaults.FastProvider, c.Defaults.FastModel = p.ID(), "", "", ""
 		}
 	}); err != nil {
 		return errors.Join(err, config.SaveSecret(dir, name, old)) // leave the access as it was
@@ -165,6 +168,10 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 		if err := config.SaveSecret(dir, config.SecretName(p.ID(), before.URL), ""); err != nil {
 			ask.con.Print("warning: the key for the earlier address is still saved: %v", err)
 		}
+	}
+	if kept {
+		ask.con.Print("✓ %s is set up. The models you use now stay as they are; choose others in the settings of the guide.", p.Name())
+		return nil
 	}
 	ask.con.Print("✓ %s is set up. Run rabbithole in a repository and choose a model there.", p.Name())
 	return nil

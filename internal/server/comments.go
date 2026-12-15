@@ -111,7 +111,7 @@ func (s *Server) check(ctx context.Context) error {
 	if len(byHead) == 0 {
 		return nil
 	}
-	set, err := s.guideSettings(ctx)
+	set, err := s.guideSettings(ctx, guidance.KindOverview) // this needs the thorough model
 	if err != nil {
 		return err
 	}

@@ -39,7 +39,7 @@ func (r *translator) Run(_ context.Context, _ guide.Access, q guide.Request, _ f
 func TestTranslate(t *testing.T) {
 	s := service(t, &runner{})
 	r := &translator{}
-	set := Settings{Runner: r, Provider: "claude", Model: "opus", FastModel: "haiku", Language: "uk"}
+	set := Settings{Runner: r, Provider: "claude", Model: "haiku", Language: "uk"}
 	texts := []string{"Чому `x`?", "Гонка", "Чому `x`?"}
 
 	got, missing, err := s.Translated(t.Context(), texts, "en")
