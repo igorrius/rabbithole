@@ -1,0 +1,223 @@
+package live
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/igorrius/rabbithole/internal/gitx"
+)
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "protocol.file.allow=always"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func commit(t *testing.T, dir, message string) {
+	t.Helper()
+	f, err := os.OpenFile(filepath.Join(dir, "a.txt"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintln(f, message)
+	_ = f.Close()
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", message)
+}
+
+// page is a review that shows its head and gets prepared on demand.
+type page struct {
+	head  string
+	ready chan struct{}
+	ctx   context.Context
+}
+
+func (p *page) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, p.head) })
+}
+func (p *page) Start(ctx context.Context) { p.ctx = ctx }
+func (p *page) Prepared(ctx context.Context) {
+	select {
+	case <-p.ready:
+	case <-p.ctx.Done():
+	case <-ctx.Done():
+	}
+}
+func (p *page) Wait() { <-p.ctx.Done() }
+
+type fixture struct {
+	*Host
+	mu    sync.Mutex
+	pages []*page
+}
+
+func (f *fixture) page(i int) *page {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i >= len(f.pages) {
+		return nil
+	}
+	return f.pages[i]
+}
+
+func follow(t *testing.T, dir string, rg gitx.Range) *fixture {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	g, err := gitx.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := gitx.Resolve(ctx, g, rg, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{}
+	f.Host, err = New(ctx, res, Config{Git: g, Token: "secret", Fetch: true, Every: 10 * time.Millisecond, FetchEvery: 20 * time.Millisecond, Log: t.Logf,
+		Open: func(r gitx.Resolved) (Review, error) {
+			p := &page{head: r.HeadSHA, ready: make(chan struct{})}
+			f.mu.Lock()
+			f.pages = append(f.pages, p)
+			f.mu.Unlock()
+			return p, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Start()
+	t.Cleanup(func() { cancel(); f.Wait() })
+	return f
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 500 {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out: %s", what)
+}
+
+func repo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	commit(t, dir, "start")
+	git(t, dir, "switch", "-qc", "work")
+	commit(t, dir, "first")
+	return dir
+}
+
+func (f *fixture) call(method, body, token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "/api/news", strings.NewReader(body))
+	r.Header.Set("X-Rabbithole-Token", token)
+	w := httptest.NewRecorder()
+	f.Handler().ServeHTTP(w, r)
+	return w
+}
+
+func (f *fixture) served() string {
+	w := httptest.NewRecorder()
+	f.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	return w.Body.String()
+}
+
+func TestNewCommitsArePreparedAndShownOnRequest(t *testing.T) {
+	dir := repo(t)
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "work"})
+	first := f.served()
+	if n := f.News(); n.Next != nil || n.Head != first {
+		t.Fatalf("%+v", n)
+	}
+	commit(t, dir, "second")
+	commit(t, dir, "third")
+	eventually(t, "both commits", func() bool { n := f.News().Next; return n != nil && n.Total == 2 })
+	n := f.News().Next
+	if n.Ready || !slices.Equal(n.Commits, []string{"third", "second"}) || f.served() != first {
+		t.Errorf("%+v", n)
+	}
+	if f.Switch(n.Head) {
+		t.Error("switched to a version that is not ready")
+	}
+	f.mu.Lock()
+	last := f.pages[len(f.pages)-1]
+	f.mu.Unlock()
+	close(last.ready)
+	eventually(t, "ready", func() bool { n := f.News().Next; return n != nil && n.Ready })
+	if f.served() != first {
+		t.Error("the code has moved under the eyes of the reviewer")
+	}
+	if w := f.call("POST", `{"head":"`+n.Head+`"}`, "wrong"); w.Code != 401 {
+		t.Errorf("without the token: %d", w.Code)
+	}
+	if w := f.call("POST", `{"head":"`+n.Head+`"}`, "secret"); w.Code != 204 || f.served() != n.Head || f.News().Next != nil {
+		t.Errorf("%d, served %s", w.Code, f.served())
+	}
+	eventually(t, "the old version ends", func() bool { return f.page(0).ctx.Err() != nil })
+	if w := f.call("POST", `{"head":"`+first+`"}`, "secret"); w.Code != 409 {
+		t.Errorf("back to an old version: %d", w.Code)
+	}
+	if w := f.call("POST", `{"head":"`+n.Head+`"}`, "secret"); w.Code != 204 {
+		t.Errorf("from a second window: %d", w.Code)
+	}
+}
+
+func TestNewerCommitsReplaceThoseBeingPrepared(t *testing.T) {
+	dir := repo(t)
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "work"})
+	commit(t, dir, "second")
+	eventually(t, "second", func() bool { return f.News().Next != nil })
+	commit(t, dir, "third")
+	eventually(t, "third", func() bool { n := f.News().Next; return n != nil && n.Total == 2 })
+	eventually(t, "the skipped version ends", func() bool { return f.page(1).ctx.Err() != nil })
+	git(t, dir, "reset", "-q", "--hard", "HEAD~2")
+	eventually(t, "back to what is shown", func() bool { return f.News().Next == nil })
+}
+
+func TestFollowsTheRemote(t *testing.T) {
+	origin := repo(t)
+	dir := t.TempDir()
+	git(t, dir, "clone", "-q", origin, ".")
+	f := follow(t, dir, gitx.Range{BaseRef: "origin/main", HeadRef: "origin/work"})
+	commit(t, origin, "pushed")
+	eventually(t, "the pushed commit", func() bool { n := f.News().Next; return n != nil && n.Total == 1 && n.Commits[0] == "pushed" })
+}
+
+func TestAnotherBranchIsAnotherReview(t *testing.T) {
+	dir := repo(t)
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "HEAD"})
+	git(t, dir, "switch", "-qc", "other")
+	commit(t, dir, "elsewhere")
+	time.Sleep(150 * time.Millisecond)
+	if n := f.News().Next; n != nil {
+		t.Errorf("%+v", n)
+	}
+	git(t, dir, "switch", "-q", "work")
+	commit(t, dir, "here")
+	eventually(t, "the commit in the branch", func() bool { n := f.News().Next; return n != nil && n.Commits[0] == "here" })
+}
+
+func TestMovedBaseAloneIsNoNews(t *testing.T) {
+	dir := repo(t)
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "work"})
+	git(t, dir, "switch", "-q", "main")
+	commit(t, dir, "other work")
+	git(t, dir, "switch", "-q", "work")
+	time.Sleep(200 * time.Millisecond)
+	if f.News().Next != nil || f.page(1) != nil {
+		t.Errorf("the change is the same: %+v", f.News().Next)
+	}
+}

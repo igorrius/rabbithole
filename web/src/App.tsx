@@ -26,6 +26,7 @@ import { createNames, type CodeLinks } from "./guide/names";
 import { PickBar, type Picked } from "./pick/PickBar";
 import type { OnPick } from "./pick/fragment";
 import { PickPopup } from "./nav/PickPopup";
+import { NewsBar } from "./live/NewsBar";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
 import { keysOf, type CommandId } from "./keys";
@@ -189,6 +190,15 @@ export function App() {
       const { stack } = navReducer(p, { type: "cursor", ...cursor.current });
       api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }).catch(() => {}); // not worth an error message
     }, 400);
+  }, []);
+  /** Before the page is loaded again: the place is saved now, an unfinished comment stops it. */
+  const leave = useCallback(async () => {
+    const texts = [...document.querySelectorAll<HTMLTextAreaElement>(".comment-box textarea")];
+    if (texts.some((t) => t.value.trim())) return false;
+    clearTimeout(saving.current);
+    const p = here.current;
+    if (p && restored.current) await api.setPlace({ ...p, v: 1, stack: navReducer(p, { type: "cursor", ...cursor.current }).stack, blocks: [...openBlocks.current] }).catch(() => {});
+    return true;
   }, []);
   useEffect(savePlace, [savePlace, tabs, stack, future, bottom, dismissed, overviewClosed]);
 
@@ -535,6 +545,7 @@ export function App() {
               ✓ {doneFiles}/{filesToReview.length} files · {doneHunks}/{totalHunks} changes
             </span>
             <AnalysisStatus analysis={analysis} />
+            <NewsBar api={api} head={review.head} onLeave={leave} />
             {review.warnings.map((w) => (
               <span key={w} className="warning" title={w}>
                 ⚠ {w}

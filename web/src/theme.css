@@ -344,3 +344,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .status-fixed, .status-gone { color: var(--add-fg, #98c379); }
 .status-partly { color: var(--warn); }
 .status-open { color: var(--del-fg); }
+
+.news { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 1px 4px 1px 10px; border: 1px solid var(--accent); border-radius: 12px; }
+.news-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.news button { padding: 0 8px; border-radius: 10px; }
