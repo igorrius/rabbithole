@@ -308,3 +308,26 @@ func TestAt(t *testing.T) {
 		t.Errorf("found %+v", s)
 	}
 }
+
+func TestOccurrences(t *testing.T) {
+	src := "-- go.mod --\nmodule m\n\ngo 1.24\n-- a/a.go --\npackage a\n\nconst Max = 3\n\nfunc F(n int) int {\n\tif n > Max {\n\t\treturn Max\n\t}\n\tMax := n // another one\n\treturn Max\n}\n"
+	a, _ := load(t, src)
+	show := func(line, col int) string {
+		var out []string
+		for _, s := range a.Occurrences("a/a.go", line, col) {
+			out = append(out, fmt.Sprintf("%d:%d-%d", s.Line, s.Col, s.End))
+		}
+		return strings.Join(out, " ")
+	}
+	for at, want := range map[[2]int]string{
+		{3, 7}:  "3:7-10 6:9-12 7:10-13",
+		{6, 10}: "3:7-10 6:9-12 7:10-13",
+		{9, 2}:  "9:2-5 10:9-12", // the same name, but not the same thing
+		{4, 1}:  "",
+		{5, 1}:  "",
+	} {
+		if got := show(at[0], at[1]); got != want {
+			t.Errorf("%v: %q, want %q", at, got, want)
+		}
+	}
+}

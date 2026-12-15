@@ -3,7 +3,8 @@ import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
 import type { CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
-import { fileMark, toggleFile } from "./files/reviewed";
+import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
+import { arrive, keep, noTabs, passing, shut, use } from "./files/tabs";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
@@ -43,7 +44,7 @@ const resolveNames = createNames(api.names);
 function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; reviewed: Record<string, boolean>; onClick: () => void }) {
   const { state, text } = fileMark(file.hunks, reviewed);
   return (
-    <button className={`file-reviewed ${state}`} onClick={onClick} title={`${state === "done" ? "Unmark" : "Mark"} the whole file (${keysOf("fileReviewed")}); ${keysOf("reviewed")} marks one change`}>
+    <button className={`file-reviewed ${state}`} onClick={onClick} title={`${state === "done" ? "Unmark the whole file" : "Mark the whole file and open the next one"} (${keysOf("fileReviewed")}); ${keysOf("reviewed")} marks one change`}>
       {state === "done" ? "✓ File reviewed" : `Mark file reviewed${state === "part" ? ` (${text})` : ""}`}
     </button>
   );
@@ -66,10 +67,18 @@ type Notice = { text: string; x: number; y: number };
 export function App() {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tabs, setTabs] = useState<string[]>([]);
+  const [tabs, setTabs] = useState(noTabs);
   const [{ stack, future }, navigate] = useReducer(navReducer, { stack: [], future: [] });
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
+  const marks = useRef(reviewed); // ahead of the state right after a mark
+  marks.current = reviewed;
+  /** Whether all changes of a file are reviewed. */
+  const isDone = useRef<(path: string) => boolean>(() => false);
+  isDone.current = (path) => {
+    const f = review?.files.find((f) => f.path === path);
+    return !!f && fileMark(f.hunks, marks.current).state === "done";
+  };
   const [overviewClosed, setOverviewClosed] = useState(false);
   const [bottom, setBottom] = useState<Place["bottom"]>("comments");
   const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
@@ -144,7 +153,7 @@ export function App() {
   /** Brings a place on screen; the stack is updated by the callers below. */
   const show = useCallback(
     (f: Frame, r?: Reveal) => {
-      setTabs((t) => (t.includes(f.path) ? t : [...t, f.path]));
+      setTabs((t) => arrive(t, f.path, isDone.current));
       ensure(f.path, { ranges: f.range ? [f.range] : [] });
       visit.current++;
       cursor.current = { line: f.line, col: f.col ?? 1 };
@@ -224,7 +233,7 @@ export function App() {
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs, stack, future, bottom, filesMode, dismissed: [...dismissed], overviewClosed };
+  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...dismissed], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -259,7 +268,7 @@ export function App() {
         const p = restorePlace(saved, review.head, review.files.map((f) => f.path));
         if (!p || here.current?.stack.length) return; // nothing to restore, or the reviewer was faster
         openBlocks.current = new Set(p.blocks);
-        setTabs(p.tabs);
+        setTabs({ open: p.tabs, used: p.usedTabs ?? [], kept: p.keptTabs ?? [] });
         setBottom(p.bottom);
         if (p.filesMode === "all") setFilesMode("all");
         setOverviewClosed(p.overviewClosed === true);
@@ -321,10 +330,10 @@ export function App() {
   }, [show, future]);
 
   const close = (path: string) => {
-    const n = tabs.filter((x) => x !== path);
+    const n = shut(tabs, path);
     setTabs(n);
     if (active !== path) return;
-    if (n.length > 0) open(n[n.length - 1]);
+    if (n.open.length > 0) open(n.open[n.open.length - 1]);
     else navigate({ type: "reset", frames: [] });
   };
 
@@ -387,6 +396,7 @@ export function App() {
     },
     [ready],
   );
+  const same = useCallback((path: string, line: number, col: number) => (ready ? api.same(path, line, col) : Promise.resolve([])), [ready]);
   const onHint = useCallback((e: Explained | null, at?: HintAt, held = false) => setHint(e && at ? { ...e, at, held } : null), []);
   useEffect(() => {
     if (!hint) return;
@@ -449,18 +459,15 @@ export function App() {
     [resolve, showUsages],
   );
 
-  const marks = useRef(reviewed);
-  marks.current = reviewed;
   const mark = useCallback(
     (ids: string[], on: boolean) => {
-      setReviewed((r) => {
-        const n = { ...r };
-        for (const id of ids) {
-          if (on) n[id] = true;
-          else delete n[id];
-        }
-        return n;
-      });
+      const n = { ...marks.current };
+      for (const id of ids) {
+        if (on) n[id] = true;
+        else delete n[id];
+      }
+      marks.current = n;
+      setReviewed(n);
       Promise.all(ids.map((id) => api.setReviewed(id, on))).catch(fail);
     },
     [fail],
@@ -468,6 +475,14 @@ export function App() {
   const markFile = (f: FileSummary) => {
     const { ids, on } = toggleFile(f.hunks, marks.current);
     mark(ids, on);
+    return on;
+  };
+  /** Marks the file on screen and goes on with the next one; taking the mark back stays here. */
+  const finishFile = (f: FileSummary) => {
+    if (!markFile(f)) return;
+    const next = nextToReview(review?.files ?? [], f.path, marks.current);
+    if (next) open(next);
+    else setNotice({ text: "All files are reviewed", x: window.innerWidth - 440, y: 80 });
   };
 
   const handlers: CommentHandlers = useMemo(
@@ -475,6 +490,7 @@ export function App() {
       add: async (a, kind, body) => {
         if (!active) return;
         await api.addComment({ path: active, side: a.side, line: a.line, hunkId: a.hunkId, kind, body });
+        setTabs((t) => use(t, active));
         await reloadComments();
       },
       update: async (id, kind, body) => {
@@ -488,7 +504,10 @@ export function App() {
       links,
       openPlace,
       dismissHint: (id) => setDismissed((d) => new Set([...d, id])),
-      toggleReviewed: (hunkId) => mark([hunkId], !marks.current[hunkId]),
+      toggleReviewed: (hunkId) => {
+        mark([hunkId], !marks.current[hunkId]);
+        if (active) setTabs((t) => use(t, active));
+      },
     }),
     [active, reloadComments, mark, links, openPlace],
   );
@@ -586,7 +605,7 @@ export function App() {
       else guideCommands.current?.ask();
     }
     else if ((id === "wider" || id === "narrower") && picked) setPicked({ ...picked, level: Math.max(0, Math.min(picked.levels.length - 1, picked.level + (id === "wider" ? 1 : -1))) });
-    else if (id === "fileReviewed") activeFile?.hunks.length && markFile(activeFile);
+    else if (id === "fileReviewed") activeFile?.hunks.length && finishFile(activeFile);
     else if (id === "comment" || id === "reviewed") editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
@@ -679,15 +698,16 @@ export function App() {
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
         }
-        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => (open(p), editor.focus())} onToggleReviewed={markFile} />}
+        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => (open(p), editor.focus())} onKeep={(p) => setTabs((all) => keep(all, p))} onToggleReviewed={markFile} />}
         center={
           <>
             <div className="tabs">
-              {tabs.map((t) => (
+              {tabs.open.map((t) => (
                 <div
                   key={t}
-                  title={t}
-                  className={`tab${t === active && flow !== "front" ? " active" : ""}`}
+                  title={passing(tabs, t, isDone.current) ? `${t}\nCloses when you go on. Double click to keep it.` : t}
+                  className={`tab${t === active && flow !== "front" ? " active" : ""}${passing(tabs, t, isDone.current) ? " passing" : ""}`}
+                  onDoubleClick={() => setTabs((all) => keep(all, t))}
                   onClick={() => {
                     if (t !== active) return open(t);
                     setFlow((f) => (f === "front" ? "behind" : f));
@@ -729,7 +749,7 @@ export function App() {
               </div>
             )}
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
-                {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => markFile(activeFile)} />}
+                {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
             {!active && (
               <div className="empty">
@@ -758,6 +778,7 @@ export function App() {
                 onUsages={onUsages}
                 commands={editorCommands}
                 explain={explain}
+                same={same}
                 onHint={onHint}
                 onPick={onPick}
                 onCursor={(line, col) => {
@@ -902,6 +923,7 @@ export function App() {
           onAsking={() => setPicked({ ...picked, asking: true })}
           onAsk={(text) => {
             guideCommands.current?.askAbout(text, pickedCode, picked.surface.path, picked.within);
+            if (active) setTabs((t) => use(t, active));
             unpick();
           }}
           onDefinition={(f, at) => {

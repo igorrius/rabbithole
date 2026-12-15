@@ -81,6 +81,10 @@ The left panel starts at entry points (`net/http`, chi and `map[string]handler` 
 
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
 
+A click on a name highlights it everywhere in the file, with marks beside the scrollbar; only the same variable, constant or function counts, not the same text.
+
+Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed.
+
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
 **All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P` finds any file too, the changed ones first.
@@ -116,11 +120,12 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
 | `R` | Mark the change at the cursor reviewed, or the nearest one |
-| `Shift+R` or a click on the mark in the file list | Mark the whole file reviewed |
+| `Shift+R` or **Mark file reviewed** | Mark the whole file reviewed and open the next one that is not. A click on the mark in the file list only marks it |
 | `E` | Explain the code at the cursor |
 | `A` | Ask the guide about the code at the cursor |
 | `Alt+↑` / `Alt+↓` | Highlight more / less code around it |
 | Middle click on a tab | Close the file |
+| Double click on a tab, or on a file in the list | Keep the tab open |
 
 ## The guide
 

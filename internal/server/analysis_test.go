@@ -109,6 +109,12 @@ func (stubAnalyzer) Similar(id analyzer.SymbolID, _ int) []analyzer.Similar {
 	return nil
 }
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
+func (stubAnalyzer) Occurrences(path string, line, col int) []analyzer.Span {
+	if path != "a.go" || line != 3 {
+		return nil
+	}
+	return []analyzer.Span{{Line: 3, Col: 6, End: 7}}
+}
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
 		return nil, 0
@@ -440,5 +446,19 @@ func TestContextMarksEntryPoints(t *testing.T) {
 	}
 	if got := marks("a.go"); got != "" { // exported functions are not registered anywhere
 		t.Errorf("a plain function: %q", got)
+	}
+}
+
+func TestSame(t *testing.T) {
+	f, _ := analyzing(t, stubAnalyzer{})
+	f.waitState(t, "ready")
+	for query, want := range map[string]string{"path=a.go&line=3&col=6": "[{3 6 7}]", "path=b.go&line=1&col=1": "[]"} {
+		var got []analyzer.Span
+		if code := f.get(t, "/api/same?"+query, &got); code != 200 || got == nil || fmt.Sprint(got) != want {
+			t.Errorf("%s: %d %v, want %s", query, code, got, want)
+		}
+	}
+	if code := f.get(t, "/api/same?path=a.go&line=x&col=1", nil); code != 400 {
+		t.Errorf("no number: %d", code)
 	}
 }

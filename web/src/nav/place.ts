@@ -6,6 +6,9 @@ export interface Place {
   /** The commit it was saved for. */
   head: string;
   tabs: string[];
+  /** See files/tabs.ts. */
+  usedTabs?: string[];
+  keptTabs?: string[];
   stack: Frame[];
   future: Frame[];
   /** Keys of opened context blocks. */

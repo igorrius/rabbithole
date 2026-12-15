@@ -83,6 +83,96 @@ test("test files have a background of their own", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("a file that was only looked at leaves no tab", async ({ app, review: page }) => {
+  const file = (path: string) => page.locator(`.tree-file[title="${path}"]`);
+  const tabs = page.locator(".ide-center > .tabs .tab");
+  const closeAll = async () => {
+    for (let n = await tabs.count(); n > 0; n--) {
+      await tabs.first().locator(".close").click();
+      await expect(tabs).toHaveCount(n - 1);
+    }
+  };
+  const names = () => tabs.evaluateAll((all) => all.map((t) => t.getAttribute("title")!.split("\n")[0].split("/").pop()));
+  const handlers = "internal/interface/http/handlers/handlers.go";
+  await closeAll();
+  await file(CHECKOUT).click();
+  await expect(tabs.first()).toHaveClass(/passing/);
+  await file(handlers).click();
+  await expect.poll(names).toEqual(["handlers.go"]);
+
+  // Kept with a double click, also after the page is loaded again.
+  await file(CHECKOUT).dblclick();
+  await expect(tabs.first()).not.toHaveClass(/passing/);
+  await file("README.md").click();
+  await expect.poll(names).toEqual(["checkout.go", "README.md"]);
+  await page.waitForTimeout(700); // the place is saved shortly after
+  await page.reload();
+  await file(handlers).click();
+  await expect.poll(names).toEqual(["checkout.go", "handlers.go"]);
+
+  // A comment keeps it, until the file is reviewed.
+  await page.locator(".cm-line", { hasText: "ValidateAndCalculateTotals(r.Context(), 2)" }).first().click();
+  await page.keyboard.press("c");
+  await page.locator(".comment-box textarea").fill("Why two?");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator(".comment-card", { hasText: "Why two?" })).toBeVisible();
+  await file("README.md").click();
+  await expect.poll(names).toEqual(["checkout.go", "handlers.go", "README.md"]);
+  await tabs.filter({ hasText: "handlers.go" }).click();
+  await page.keyboard.press("Shift+R"); // goes on to README.md
+  await expect.poll(names).toEqual(["checkout.go", "README.md"]);
+
+  for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
+  for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Why two?") await app.api("DELETE", `/api/comments/${c.id}`);
+  await closeAll();
+  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] }).tabs).toEqual([]); // for the next test
+});
+
+test("marking a file reviewed opens the next one", async ({ app, review: page }) => {
+  const current = page.locator(".breadcrumb .crumb.current");
+  const tabs = page.locator(".ide-center > .tabs .tab");
+  const clear = async () => {
+    for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
+  };
+  await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+  await expect(current).toContainText("checkout.go");
+  await page.locator(".file-reviewed").click();
+  await expect(current).toContainText("old.go");
+  await expect(tabs.filter({ hasText: "checkout.go" })).toHaveCount(0);
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("a_file_with_a_rather_long_name");
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("handlers.go");
+
+  // Taking a mark back stays in the file, and so does a mark in the list.
+  await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+  await page.keyboard.press("Shift+R");
+  await expect(page.locator(".file-reviewed")).toHaveText("Mark file reviewed");
+  await page.locator(`.tree-file[title="${CHECKOUT}"] .mark`).click();
+  await expect(page.locator(".file-reviewed")).toContainText("File reviewed");
+  await expect(current).toContainText("checkout.go");
+
+  await page.locator('.tree-file[title="README.md"]').click();
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("handlers.go");
+  await page.keyboard.press("Shift+R");
+  await expect(page.locator(".notice")).toHaveText("All files are reviewed");
+  await expect(current).toContainText("handlers.go");
+  await clear();
+});
+
+test("a click on a name shows it everywhere in the file", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const same = page.locator(".cm-same");
+  await word(page, "func ValidateAndCalculateTotals", "quantity").click();
+  await expect(same).toHaveText(["quantity", "quantity", "quantity", "quantity"]);
+  await expect.poll(() => page.locator(".cm-same-marks i").count()).toBeGreaterThan(1);
+  await word(page, "const Limit = 20", "Limit").click();
+  await expect(same).toHaveText(["Limit", "Limit"]); // not the deleted line, it is other code
+  await page.locator(".cm-line", { hasText: "return 0" }).first().click({ position: { x: 400, y: 5 } });
+  await expect(same).toHaveCount(0);
+});
+
 test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("orders/model.go");
