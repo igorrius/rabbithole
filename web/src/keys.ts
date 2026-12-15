@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "comment" | "reviewed" | "help";
+export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "comment" | "reviewed" | "fileReviewed" | "help";
 
 export interface Command {
   id: CommandId;
@@ -20,6 +20,7 @@ export const COMMANDS: Command[] = [
   { id: "previous", label: "Previous change", group: "Review", keys: ["P", "Shift+F7"] },
   { id: "comment", label: "Comment on the line", group: "Review", keys: ["C"] },
   { id: "reviewed", label: "Mark the change reviewed", group: "Review", keys: ["R"] },
+  { id: "fileReviewed", label: "Mark the whole file reviewed", group: "Review", keys: ["Shift+R"] },
   { id: "help", label: "Show these keys", group: "Review", keys: ["?", "F1"] },
 ];
 
@@ -43,7 +44,7 @@ export function commandFor(e: KeyPress): { id: CommandId; plain: boolean } | nul
       const [needMod, needAlt, needShift] = ["Mod", "Alt", "Shift"].map((m) => parts.includes(m));
       // Alt+arrows also work with Ctrl held; "?" needs Shift on most layouts.
       if (needAlt !== e.altKey || (!needAlt && needMod !== mod) || (key !== "?" && needShift !== e.shiftKey)) continue;
-      return { id: c.id, plain: parts.length === 0 && key.length === 1 };
+      return { id: c.id, plain: !needMod && !needAlt && key.length === 1 };
     }
   }
   return null;
