@@ -60,6 +60,8 @@ Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `-
 | `F12` or `Ctrl/Cmd`+click | Go to definition |
 | `Shift+F12` | Find usages |
 | `Alt+←` or `Esc` | One level up |
+| `Alt+→` | Forward again |
+| Middle click on a tab | Close the file |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
 | `R` | Mark the hunk reviewed |

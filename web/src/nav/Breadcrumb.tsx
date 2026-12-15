@@ -4,10 +4,12 @@ import type { Frame } from "./nav";
 interface Props {
   stack: Frame[];
   onTo: (index: number) => void;
+  /** Missing when there is nothing to go forward to. */
+  onForward?: () => void;
 }
 
 /** The dive path: every level is clickable, the file of the current place is on the right. */
-export function Breadcrumb({ stack, onTo }: Props) {
+export function Breadcrumb({ stack, onTo, onForward }: Props) {
   const last = stack.length - 1;
   return (
     <div className="breadcrumb">
@@ -25,6 +27,11 @@ export function Breadcrumb({ stack, onTo }: Props) {
       {last > 0 && (
         <button className="crumb-back" onClick={() => onTo(last - 1)} title="One level up (Alt+← or Esc)">
           ← back
+        </button>
+      )}
+      {onForward && (
+        <button className="crumb-back" onClick={onForward} title="Forward again (Alt+→)">
+          forward →
         </button>
       )}
     </div>

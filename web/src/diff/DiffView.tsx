@@ -11,6 +11,7 @@ import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
 import type { DiffDoc } from "./diffDoc";
 import { docEdits, lineKey } from "./expand";
+import { linkHover } from "./linkHover";
 import { holdScroll, releaseScroll } from "./steady";
 
 class NumMarker extends GutterMarker {
@@ -114,6 +115,9 @@ export interface DiffViewProps {
   onDefinition: (t: CursorTarget) => void;
   onUsages: (t: CursorTarget) => void;
   onBack: () => void;
+  onForward: () => void;
+  /** Whether "go to definition" at this new-side place (0 = deleted line) would show anything. */
+  leads: (line: number, col: number) => Promise<boolean>;
   /** New-side place of the cursor (or the closest line above it). */
   onCursor: (line: number, col: number) => void;
 }
@@ -175,8 +179,13 @@ export function DiffView(props: DiffViewProps) {
             { key: "F12", run: (v) => (live.current.onDefinition(targetAt(v, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
             { key: "Shift-F12", run: (v) => (live.current.onUsages(targetAt(v, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
             { key: "Alt-ArrowLeft", run: () => (live.current.onBack(), true), preventDefault: true },
+            { key: "Alt-ArrowRight", run: () => (live.current.onForward(), true), preventDefault: true },
           ]),
           keymap.of(standardKeymap),
+          linkHover((v, pos) => {
+            const t = targetAt(v, getDoc(), pos);
+            return live.current.leads(t.line, t.col);
+          }),
           EditorView.domEventHandlers({
             mousedown(e, v) {
               if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;

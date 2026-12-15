@@ -62,7 +62,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, onDive, onDele
     const go = (j: number) => rows[j] && setSelected(rows[j].key);
     if (e.key === "ArrowDown") go(i + 1);
     else if (e.key === "ArrowUp") go(Math.max(i - 1, 0));
-    else if (e.key === "ArrowRight" && row) {
+    else if (e.key === "ArrowRight" && row && !e.altKey) {
       if (row.node.children?.length && !expanded.has(row.key)) toggle(row.key, true);
       else if (row.node.children?.length) go(i + 1);
     } else if (e.key === "ArrowLeft" && row && !e.altKey) {

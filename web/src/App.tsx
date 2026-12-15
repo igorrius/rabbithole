@@ -27,7 +27,7 @@ export function App() {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tabs, setTabs] = useState<string[]>([]);
-  const [stack, navigate] = useReducer(navReducer, []);
+  const [{ stack, future }, navigate] = useReducer(navReducer, { stack: [], future: [] });
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
   const [bottom, setBottom] = useState<"comments" | "report">("comments");
@@ -124,12 +124,19 @@ export function App() {
   const goTo = useCallback(
     (index: number) => {
       if (index < 0 || index >= stack.length - 1) return;
+      navigate({ type: "cursor", ...cursor.current });
       navigate({ type: "to", index });
       show(stack[index]);
     },
     [show, stack],
   );
   const back = useCallback(() => goTo(stack.length - 2), [goTo, stack.length]);
+  const forward = useCallback(() => {
+    if (future.length === 0) return;
+    navigate({ type: "cursor", ...cursor.current });
+    navigate({ type: "forward" });
+    show(future[0]);
+  }, [show, future]);
 
   const close = (path: string) => {
     const n = tabs.filter((x) => x !== path);
@@ -179,6 +186,25 @@ export function App() {
       }
     },
     [active, analysis.state, fail],
+  );
+
+  /** Whether Ctrl+click on a place would show anything; asked once per place. */
+  const definable = useRef(new Map<string, Promise<boolean>>());
+  const leads = useCallback(
+    (line: number, col: number): Promise<boolean> => {
+      if (!ready || !active?.endsWith(".go") || line === 0) return Promise.resolve(false);
+      const key = `${active}:${line}:${col}`;
+      let known = definable.current.get(key);
+      if (!known) {
+        known = api.definition(active, line, col).then(
+          () => true,
+          () => false,
+        );
+        definable.current.set(key, known);
+      }
+      return known;
+    },
+    [ready, active],
   );
 
   const onDefinition = useCallback(
@@ -253,7 +279,7 @@ export function App() {
     [onCommentsView, onContextView],
   );
 
-  const keys = useMemo(() => ({ quickOpen: () => setQuickOpen(true), back: () => (usages ? setUsages(null) : back()) }), [usages, back]);
+  const keys = useMemo(() => ({ quickOpen: () => setQuickOpen(true), back: () => (usages ? setUsages(null) : back()), forward }), [usages, back, forward]);
   useGlobalKeys(keys);
 
   const { fd, doc, empty } = files.view;
@@ -309,7 +335,13 @@ export function App() {
           <>
             <div className="tabs">
               {tabs.map((t) => (
-                <div key={t} className={`tab${t === active ? " active" : ""}`} onClick={() => t !== active && open(t)}>
+                <div
+                  key={t}
+                  className={`tab${t === active ? " active" : ""}`}
+                  onClick={() => t !== active && open(t)}
+                  onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll
+                  onAuxClick={(e) => e.button === 1 && close(t)}
+                >
                   {t.split("/").pop()}
                   <span
                     className="close"
@@ -323,7 +355,7 @@ export function App() {
                 </div>
               ))}
             </div>
-            {active && <Breadcrumb stack={stack} onTo={goTo} />}
+            {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined} />}
             {!active && (
               <div className="empty">
                 Pick a file on the left or press Ctrl/Cmd+P. In the editor: F12 or Ctrl/Cmd+click definition, Shift+F12 usages, Alt+← or Esc back, F7 / Shift+F7
@@ -349,6 +381,8 @@ export function App() {
                 onDefinition={onDefinition}
                 onUsages={onUsages}
                 onBack={back}
+                onForward={forward}
+                leads={leads}
                 onCursor={(line, col) => (cursor.current = { line, col })}
               />
             )}
