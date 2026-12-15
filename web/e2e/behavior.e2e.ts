@@ -122,7 +122,7 @@ test("links in hints and comments open files that are not changed", async ({ app
   const runner = "internal/interface/kafka/consumergroup/runner.go:16";
   const saved = (await (await app.api("POST", "/api/comments", { path: checkout, side: "new", line: 12, hunkId: "h", kind: "remark", body: `Compare ${runner}\nand \`Limit\`` })).json()) as { id: number };
   const hint = { id: "h1", path: checkout, line: 13, hunkId: "h", kind: "risk", text: `Not the way of \`${runner}\`` };
-  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints: [hint] })}\n\n` }));
+  await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints: [hint] })}\n\n` }));
   await page.route("**/api/comments", async (r) => {
     if (r.request().method() !== "GET") return r.fallback();
     const list = (await (await r.fetch()).json()) as { id: number }[];
@@ -233,4 +233,38 @@ test("dragging the flow past its edge moves the flow and nothing else", async ({
 
   await page.locator(".flow.large .flow-node").first().click(); // a click still opens the code
   await expect(box).toHaveCount(0);
+});
+
+test("a closer look is taken only on request and marks its notes", async ({ app, review: page }) => {
+  const path = "internal/application/checkout/checkout.go";
+  const asked: string[] = [];
+  await page.route("**/api/guide/ask", async (r) => {
+    const q = r.request().postDataJSON() as { kind: string; look?: string; cachedOnly?: boolean };
+    if (q.kind !== "look") return r.fallback();
+    if (!q.cachedOnly) asked.push(q.look!);
+    const hints = [{ id: "l1", path, line: 13, hunkId: "h", kind: "risk", text: "Two at once" }];
+    await r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(q.cachedOnly ? { kind: "none" } : { kind: "done", text: "One problem.", hints })}\n\n` });
+  });
+  await page.reload();
+  const row = page.locator(".look", { hasText: "Concurrency" });
+  await expect(row.getByRole("button", { name: "Look", exact: true })).toBeEnabled();
+  expect(asked).toEqual([]);
+  await row.getByRole("button", { name: "Look", exact: true }).click();
+  await expect(row.locator(".look-state")).toHaveText("1 note");
+  expect(asked).toEqual(["concurrency"]);
+  await row.locator(".guide-hints button").click();
+  await expect(page.locator(".hint-card")).toContainText("Concurrency");
+  await page.locator(".hint-card").getByRole("button", { name: "Dismiss" }).click();
+  await expect(row.locator(".look-state")).toHaveText("dealt with");
+
+  await page.getByRole("button", { name: "+ Add your own" }).click();
+  await page.locator(".look-name").fill("Money");
+  await page.locator(".task-text").fill("Only whole cents.");
+  await page.getByRole("button", { name: "Save" }).click();
+  const own = page.locator(".look", { hasText: "Money" });
+  await own.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(own).toHaveCount(0);
+  await expect(page.locator(".look")).toHaveCount(5);
+  expect(await (await app.api("GET", "/api/looks")).json()).toHaveLength(5);
 });

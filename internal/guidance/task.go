@@ -61,6 +61,13 @@ func (s *Service) resolve(ctx context.Context, q Question) (Question, error) {
 		}
 		q.Symbol = taskID(text)
 	}
+	if q.Kind == KindLook {
+		l, err := s.look(ctx, q.Look)
+		if err != nil {
+			return q, err
+		}
+		q.Symbol = l.Key()
+	}
 	return q, q.Validate()
 }
 

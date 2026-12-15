@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CommentKind, Hint } from "../types";
 import type { CodeLinks } from "../guide/names";
 import { Linked } from "../guide/Rendered";
-import { hintMark, hintName } from "../guide/hints";
+import { hintMark, hintTitle } from "../guide/hints";
 import { CommentBox } from "./CommentBox";
 
 interface Props {
@@ -21,7 +21,7 @@ export function HintCard({ hint, links, onOpen, onComment, onDismiss }: Props) {
   return (
     <div className={`hint-card hint-${hint.kind}`} onMouseDown={(e) => e.stopPropagation()}>
       <span className="hint-mark" title="Suggested by the guide, not part of the report">
-        {hintMark[hint.kind]} {hintName[hint.kind]}
+        {hintMark[hint.kind]} {hintTitle(hint)}
       </span>
       <span className="comment-body">
         <Linked text={hint.text} links={links} onOpen={onOpen} near={{ path: hint.path, line: hint.line }} />

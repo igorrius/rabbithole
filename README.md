@@ -97,6 +97,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Ask where the code is.** Click a name: rabbithole highlights the whole piece of code it belongs to, such as `app.Service`, with **Ask**, **Definition** and **Usages** beside it. `Alt+↑` takes in more: the call, the statement, the function. A selection grows to whole pieces too, so the guide always knows exactly what you mean. `A` asks about the code at the cursor. It also works in blocks opened inside the diff.
 - **The task.** Paste what the change was supposed to do, for example from Jira. The guide then knows the purpose, and **Compare with the change** goes through the requirements one by one: done, partly, missing, with the places, and what the change does beyond the task.
+- **Look closer.** Besides the overview the guide can go into one subject: security, concurrency, errors and failures, performance, tests, or one of your own, written in plain words, such as "every consumer takes the same message twice". It runs only when you click it, knows the notes you have already, and puts its own at their lines under its name. The result is kept; after new commits it stays, and **Check new commits** looks only at the difference.
 - **What is fixed.** After new commits your comments move with their lines, and **Check what is fixed** asks the thorough model to compare them with the new code. It proposes fixed, partly fixed, not fixed, or that the code is gone, and says where it has seen that. You confirm: settled comments are folded and stay out of the report.
 - **The report in another language.** The report opens in the language from the settings, and everything you copy is in it; **As written** shows the original. What is not translated yet is translated by the fast model when you press Translate or copy it, leaving code as it is. Translations are kept, so only new or edited comments are translated again.
 - **Questions about the change** go into the field at the bottom of the panel. The guide knows where you are and how you got there.
@@ -153,7 +154,7 @@ rabbithole is young: expect rough edges, and please [report them](https://github
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
-Next: review strategies of your own, and settings kept in a repository. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: settings kept in a repository. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

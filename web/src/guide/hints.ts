@@ -2,7 +2,10 @@ import type { Hint, RouteNode } from "../types";
 
 /** How a kind of hint is marked. */
 export const hintMark = { security: "⛨", risk: "⚠", question: "?" } satisfies Record<Hint["kind"], string>;
-export const hintName = { security: "Security", risk: "Guide", question: "Guide" } satisfies Record<Hint["kind"], string>;
+const hintName = { security: "Security", risk: "Guide", question: "Guide" } satisfies Record<Hint["kind"], string>;
+
+/** Who speaks: a look by its name. */
+export const hintTitle = (h: Hint) => h.look ?? hintName[h.kind];
 
 /** Hints inside the declaration of a route node; none where it is only repeated. */
 export function hintsIn(n: RouteNode, hints: Hint[]): Hint[] {

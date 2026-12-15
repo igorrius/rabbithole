@@ -525,3 +525,11 @@ button.primary:disabled { opacity: 0.5; }
 /* Tests are seen at once and can be skipped. An image, so that the color of the selection stays below it. */
 .qo-row.test-code { background-image: linear-gradient(var(--add-bg), var(--add-bg)); }
 .tree-row.test-code { background-image: linear-gradient(color-mix(in srgb, var(--add-bg) 60%, transparent), color-mix(in srgb, var(--add-bg) 60%, transparent)); }
+
+.look { padding: 2px 0; }
+.look-row { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.look-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--fg); }
+.look-state { color: var(--fg2); font-size: 12px; white-space: nowrap; }
+.look-run { flex: none; padding: 1px 8px; font-size: 12px; }
+.look-answer { margin: 2px 0 8px; padding-left: 12px; border-left: 2px solid var(--border); }
+.look-name { width: 100%; padding: 5px 7px; font: inherit; }

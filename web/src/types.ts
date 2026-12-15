@@ -297,7 +297,9 @@ export interface GuideMessage {
 }
 
 export interface GuideQuestion {
-  kind: "overview" | "explain" | "chat" | "task" | "module";
+  kind: "overview" | "explain" | "chat" | "task" | "look" | "module";
+  /** The subject of a look. */
+  look?: string;
   symbol?: string;
   /** How the reviewer got here, from the entry point. */
   trail?: string[];
@@ -335,6 +337,16 @@ export interface Hint {
   hunkId: string;
   kind: "security" | "risk" | "question";
   text: string;
+  /** The name of the look that has found it; absent for the overview. */
+  look?: string;
+}
+
+/** A subject the guide can look at more closely. */
+export interface Look {
+  id: string;
+  name: string;
+  text: string;
+  own: boolean;
 }
 
 export interface GuideEvent {

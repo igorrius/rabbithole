@@ -14,7 +14,7 @@ import (
 // promptVersion is kept with every answer: raise it for the kinds of questions
 // whose prompts change. Reviewers are then offered a new answer; it is never made
 // by itself.
-var promptVersion = map[Kind]int{KindOverview: 4, KindExplain: 5, KindTask: 1}
+var promptVersion = map[Kind]int{KindOverview: 4, KindExplain: 5, KindTask: 1, KindLook: 1}
 
 // maxGiven limits the code put into a question up front. It saves the model the
 // most obvious lookups; the rest it reads with the tools.
@@ -166,6 +166,9 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 	switch q.Kind {
 	case KindOverview:
 		b.WriteString(overviewPrompt + s.taskContext(ctx))
+		give("change", codetools.Input{})
+	case KindLook:
+		b.WriteString(s.lookPrompt(ctx, q) + s.taskContext(ctx))
 		give("change", codetools.Input{})
 	case KindTask:
 		b.WriteString(taskPrompt + s.taskContext(ctx))
