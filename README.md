@@ -103,7 +103,7 @@ Entry points are found by modules, one for each kind. **Modules** above the rout
 
 If a library is unknown, or your team hides it behind a wrapper, choose **Write with the guide**. It looks at how handlers are registered in your code, writes a module, tries it, and shows what it finds. You turn it on, have it changed, or go back to the version before. It works together with the built-in module for the library, and what both find is there once. Routes shows only entry points that lead to the change; the window lists the others too. Modules are JavaScript in a WebAssembly sandbox without files or network; they are kept for you in the application directory, never in the repository, and work in later reviews without the guide.
 
-**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code.
+**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow.
 
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
 
