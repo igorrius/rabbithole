@@ -67,7 +67,7 @@ func (a *analysis) set(st analysisState) {
 // ends open event streams. It must be called before the server starts serving.
 func (s *Server) StartAnalysis(ctx context.Context) {
 	s.an.done = ctx.Done()
-	if s.d.Analyzer == nil {
+	if s.d.Analyzer == nil || !s.hasGoFiles() {
 		return
 	}
 	s.an.set(analysisState{State: "running"})
@@ -81,6 +81,15 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 		}
 		s.an.set(analysisState{State: "ready", Mode: st.Mode, Problems: st.Problems})
 	}()
+}
+
+func (s *Server) hasGoFiles() bool {
+	for _, f := range s.files {
+		if strings.HasSuffix(f.Path(), ".go") {
+			return true
+		}
+	}
+	return false
 }
 
 // WaitAnalysis returns when the background analysis has stopped and cleaned up.

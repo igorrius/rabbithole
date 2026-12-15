@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -26,85 +27,225 @@ func sh(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func TestE2E(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "rabbithole")
-	sh(t, ".", "go", "build", "-o", bin, ".")
+type app struct {
+	cmd         *exec.Cmd
+	base, token string
+	cache       string
+	stderr      *bytes.Buffer
+}
 
+// buildRepo commits base files on main and head files on feat.
+func buildRepo(t *testing.T, base, head map[string]string) string {
+	t.Helper()
 	repo := t.TempDir()
+	write := func(files map[string]string) {
+		for name, src := range files {
+			p := filepath.Join(repo, name)
+			os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sh(t, repo, "git", "add", "-A")
+		sh(t, repo, "git", "commit", "-qm", "x")
+	}
 	sh(t, repo, "git", "init", "-q", "-b", "main")
 	sh(t, repo, "git", "config", "user.email", "t@e")
 	sh(t, repo, "git", "config", "user.name", "t")
-	os.WriteFile(filepath.Join(repo, "a.go"), []byte("package a\n"), 0o644)
-	sh(t, repo, "git", "add", "-A")
-	sh(t, repo, "git", "commit", "-qm", "base")
+	write(base)
 	sh(t, repo, "git", "checkout", "-q", "-b", "feat")
-	os.WriteFile(filepath.Join(repo, "a.go"), []byte("package a\n\nfunc A() {}\n"), 0o644)
-	sh(t, repo, "git", "commit", "-qam", "feat")
+	write(head)
+	return repo
+}
 
-	cmd := exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
-	cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+t.TempDir())
-	stdout, _ := cmd.StdoutPipe()
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+func start(t *testing.T, repo string) *app {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "rabbithole")
+	sh(t, ".", "go", "build", "-o", bin, ".")
+	a := &app{cache: t.TempDir(), stderr: &bytes.Buffer{}}
+	a.cmd = exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
+	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache)
+	stdout, err := a.cmd.StdoutPipe()
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer cmd.Process.Kill()
-
-	urlRe := regexp.MustCompile(`(http://127\.0\.0\.1:\d+)/\?t=([0-9a-f]{32})`)
-	lines := make(chan string)
+	a.cmd.Stderr = a.stderr
+	if err := a.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.cmd.Process.Kill() })
+	lines := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(stdout)
-		for sc.Scan() {
+		if sc.Scan() {
 			lines <- sc.Text()
 		}
-		close(lines)
 	}()
-	var base, token string
 	select {
 	case l := <-lines:
-		m := urlRe.FindStringSubmatch(l)
+		m := regexp.MustCompile(`(http://127\.0\.0\.1:\d+)/\?t=([0-9a-f]{32})`).FindStringSubmatch(l)
 		if m == nil {
-			t.Fatalf("unexpected first line %q (stderr %s)", l, stderr.String())
+			t.Fatalf("unexpected first line %q", l)
 		}
-		base, token = m[1], m[2]
+		a.base, a.token = m[1], m[2]
 	case <-time.After(20 * time.Second):
-		t.Fatalf("no URL printed; stderr: %s", stderr.String())
+		t.Fatal("no URL printed")
 	}
+	return a
+}
 
-	do := func(method, path, body string) (int, string) {
-		req, _ := http.NewRequest(method, base+path, strings.NewReader(body))
-		req.Header.Set("X-Rabbithole-Token", token)
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		b, _ := io.ReadAll(res.Body)
-		return res.StatusCode, string(b)
+func (a *app) do(t *testing.T, method, path, body string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(method, a.base+path, strings.NewReader(body))
+	req.Header.Set("X-Rabbithole-Token", a.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, body := do("GET", "/api/review", ""); code != 200 || !strings.Contains(body, `"a.go"`) {
-		t.Fatalf("review %d %s", code, body)
-	}
-	if code, body := do("POST", "/api/comments", `{"path":"a.go","side":"new","line":3,"hunkId":"x","kind":"question","body":"why empty?"}`); code != 201 {
-		t.Fatalf("comment %d %s", code, body)
-	}
-	if _, body := do("GET", "/api/report.md", ""); !strings.Contains(body, "why empty?") {
-		t.Fatalf("report %s", body)
-	}
-	if res, err := http.Get(base + "/"); err != nil || res.StatusCode != 200 {
-		t.Fatalf("index: %v %v", res, err)
-	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
 
-	cmd.Process.Signal(syscall.SIGINT)
-	done := make(chan error)
-	go func() { done <- cmd.Wait() }()
+// interrupt sends SIGINT and expects a clean exit in time.
+func (a *app) interrupt(t *testing.T, limit time.Duration) {
+	t.Helper()
+	a.cmd.Process.Signal(syscall.SIGINT)
+	done := make(chan error, 1)
+	go func() { done <- a.cmd.Wait() }()
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("exit: %v; stderr %s", err, stderr.String())
+			t.Fatalf("exit: %v; stderr %s", err, a.stderr)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("did not exit after SIGINT")
+	case <-time.After(limit):
+		t.Fatalf("still running %s after SIGINT", limit)
+	}
+}
+
+func (a *app) exports(t *testing.T) []string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(a.cache, "rabbithole", "*", "export", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestE2E(t *testing.T) {
+	a := start(t, buildRepo(t, map[string]string{"a.go": "package a\n"}, map[string]string{"a.go": "package a\n\nfunc A() {}\n"}))
+	if code, body := a.do(t, "GET", "/api/review", ""); code != 200 || !strings.Contains(body, `"a.go"`) {
+		t.Fatalf("review %d %s", code, body)
+	}
+	if code, body := a.do(t, "POST", "/api/comments", `{"path":"a.go","side":"new","line":3,"hunkId":"x","kind":"question","body":"why empty?"}`); code != 201 {
+		t.Fatalf("comment %d %s", code, body)
+	}
+	if _, body := a.do(t, "GET", "/api/report.md", ""); !strings.Contains(body, "why empty?") {
+		t.Fatalf("report %s", body)
+	}
+	if res, err := http.Get(a.base + "/"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("index: %v %v", res, err)
+	}
+	a.interrupt(t, 10*time.Second)
+}
+
+var service = map[string]string{
+	"go.mod": "module example.com/orders\n\ngo 1.24\n",
+	"cmd/orders/main.go": `package main
+
+import (
+	"net/http"
+
+	"example.com/orders/repo"
+	"example.com/orders/svc"
+)
+
+func main() {
+	s := &svc.Service{Store: &repo.Repo{}}
+	http.HandleFunc("POST /order", s.Create)
+	http.ListenAndServe(":0", nil)
+}
+`,
+	"svc/svc.go": `package svc
+
+import "net/http"
+
+type Store interface{ Save(qty int) error }
+
+type Service struct{ Store Store }
+
+func (s *Service) Create(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.Save(1); err != nil {
+		w.WriteHeader(500)
+	}
+}
+`,
+	"repo/repo.go": "package repo\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(qty int) error {\n\treturn nil\n}\n",
+}
+
+func TestE2ERoutes(t *testing.T) {
+	repo := buildRepo(t, service, map[string]string{
+		"repo/repo.go": "package repo\n\nimport \"errors\"\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(qty int) error {\n\tif qty < 1 {\n\t\treturn errors.New(\"qty\")\n\t}\n\treturn nil\n}\n",
+	})
+	a := start(t, repo)
+	var state string
+	for range 600 {
+		if _, state = a.do(t, "GET", "/api/analysis", ""); !strings.Contains(state, `"running"`) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(state, `"ready"`) || !strings.Contains(state, `"full"`) {
+		t.Fatalf("analysis: %s", state)
+	}
+
+	type node struct {
+		Symbol   struct{ ID string }
+		Change   string
+		Children []node
+	}
+	var tree struct {
+		Routes []struct {
+			Entry struct{ Label string }
+			Root  node
+		}
+	}
+	_, body := a.do(t, "GET", "/api/routes", "")
+	if err := json.Unmarshal([]byte(body), &tree); err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Routes) != 1 || tree.Routes[0].Entry.Label != "POST /order" {
+		t.Fatalf("routes: %s", body)
+	}
+	root := tree.Routes[0].Root
+	if root.Symbol.ID != "example.com/orders/svc.(Service).Create" || len(root.Children) != 1 ||
+		root.Children[0].Symbol.ID != "example.com/orders/repo.(Repo).Save" || root.Children[0].Change != "modified" {
+		t.Fatalf("route: %s", body)
+	}
+
+	// The type named in main.go leads to its declaration.
+	if code, body := a.do(t, "GET", "/api/definition?path=cmd/orders/main.go&line=11&col=33", ""); code != 200 || !strings.Contains(body, `"example.com/orders/repo.Repo"`) {
+		t.Errorf("definition: %d %s", code, body)
+	}
+	if out, err := exec.Command("git", "-C", repo, "status", "--porcelain").Output(); err != nil || len(out) > 0 {
+		t.Errorf("repository changed: %s %v", out, err)
+	}
+	if left := a.exports(t); len(left) != 0 {
+		t.Errorf("exports left: %v", left)
+	}
+	a.interrupt(t, 5*time.Second)
+}
+
+func TestInterruptDuringAnalysis(t *testing.T) {
+	a := start(t, buildRepo(t, service, map[string]string{"repo/new.go": "package repo\n\nfunc New() *Repo { return &Repo{} }\n"}))
+	// An open event stream must not delay the exit either.
+	res, err := http.Get(a.base + "/api/analysis/events?t=" + a.token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	a.interrupt(t, 5*time.Second)
+	if left := a.exports(t); len(left) != 0 {
+		t.Errorf("exports left: %v", left)
 	}
 }

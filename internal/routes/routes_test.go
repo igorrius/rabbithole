@@ -131,6 +131,24 @@ func TestBuild(t *testing.T) {
 	}
 }
 
+func TestUsesFollowCallsWithoutRepeats(t *testing.T) {
+	g := graph("E", "E>T E>a a>T a>X")
+	for i := range g.edges {
+		if g.edges[i].To == "T" {
+			g.edges[i].Kind = analyzer.EdgeUse
+		}
+	}
+	if got := showAll(Build(g, changed("T", "X")).Routes); got != "http:E(a(X*) T*)" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestUnreachedAfterRoutes(t *testing.T) {
+	if got := showAll(Build(graph("E", "E>a a>X"), changed("A", "X")).Routes); got != "http:E(a(X*))\nunreached:A*" {
+		t.Errorf("got %s", got)
+	}
+}
+
 func TestNodeDetails(t *testing.T) {
 	tree := Build(graph("E", "E>X"), changed("X"))
 	x := tree.Routes[0].Root.Children[0]

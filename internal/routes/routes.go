@@ -134,7 +134,8 @@ func (b *builder) climb(from []id, ok func(analyzer.Symbol) bool, stop func(id) 
 	return r
 }
 
-// steps lists edges a route follows from s, one per target, in call order.
+// steps lists edges a route follows from s, one per target: calls in source
+// order, then types, variables and constants.
 func (b *builder) steps(s id, r reach) []analyzer.Edge {
 	var out []analyzer.Edge
 	seen := map[id]bool{}
@@ -148,6 +149,7 @@ func (b *builder) steps(s id, r reach) []analyzer.Edge {
 		seen[e.To] = true
 		out = append(out, e)
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Kind != analyzer.EdgeUse && out[j].Kind == analyzer.EdgeUse })
 	return out
 }
 
@@ -216,6 +218,9 @@ func (b *builder) routes(entries []analyzer.Entry, r reach, live []id, limit, no
 		}
 	}
 	sort.SliceStable(hit, func(i, j int) bool {
+		if ui, uj := hit[i].Kind == analyzer.EntryUnreached, hit[j].Kind == analyzer.EntryUnreached; ui != uj {
+			return uj
+		}
 		if di, dj := r.dist[hit[i].Symbol], r.dist[hit[j].Symbol]; di != dj {
 			return di < dj
 		}
@@ -306,6 +311,9 @@ func (b *builder) expand(start id, r reach, must map[link]bool, budget int) (Nod
 	for queue := []work{{&root, start}}; len(queue) > 0; queue = queue[1:] {
 		w := queue[0]
 		for _, e := range b.steps(w.id, r) {
+			if e.Kind == analyzer.EdgeUse && expanded[e.To] {
+				continue // a type is interesting once, not at every mention
+			}
 			if !must[link{w.id, e.To}] {
 				if spare <= 0 {
 					b.tree.Truncated = true
