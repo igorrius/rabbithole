@@ -19,7 +19,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
   - `routes` — route tree; depends on the interface only
   - `guide` — `Provider` interface; `guide/claude` — Claude through the Claude Code CLI, never run inside a repository
-  - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` when prompts change)
+  - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` of the changed kind when prompts change)
   - `codetools` — read-only answers about the code for the model; `mcpserver` serves them with per-question tokens
   - `appdir`, `config` — application directory, `config.json`, `credentials.json` (secrets never leave it)
   - `store` — reviews in SQLite; released migrations never change

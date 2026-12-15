@@ -49,6 +49,7 @@ export function App() {
   const [{ stack, future }, navigate] = useReducer(navReducer, { stack: [], future: [] });
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
+  const [overviewClosed, setOverviewClosed] = useState(false);
   const [bottom, setBottom] = useState<"comments" | "report">("comments");
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -146,7 +147,7 @@ export function App() {
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs, stack, future, bottom, dismissed: [...dismissed] };
+  here.current = review && { head: review.head, tabs, stack, future, bottom, dismissed: [...dismissed], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -159,7 +160,7 @@ export function App() {
       api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }).catch(() => {}); // not worth an error message
     }, 400);
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, dismissed]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, dismissed, overviewClosed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -174,6 +175,7 @@ export function App() {
         openBlocks.current = new Set(p.blocks);
         setTabs(p.tabs);
         setBottom(p.bottom);
+        setOverviewClosed(p.overviewClosed === true);
         setDismissed(new Set(p.dismissed ?? []));
         navigate({ type: "restore", nav: p });
         const top = p.stack[p.stack.length - 1];
@@ -585,7 +587,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onHints={setAllHints} hints={hints} commands={guideCommands} />}
+        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">

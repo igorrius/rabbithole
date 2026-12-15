@@ -90,7 +90,8 @@ func (a *Analyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbo
 		if fit := a.qualified(found, quals, imports); len(fit) > 0 {
 			return fit
 		}
-		if len(found) == 1 && !a.contradicts(found[0], quals) {
+		found = slices.DeleteFunc(found, func(s analyzer.Symbol) bool { return a.contradicts(s, quals) })
+		if len(found) == 1 {
 			return found
 		}
 	}

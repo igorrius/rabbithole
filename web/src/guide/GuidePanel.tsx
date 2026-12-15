@@ -30,6 +30,8 @@ interface Props {
   place: { path: string; line: number } | null;
   onOpen: (path: string, line: number) => void;
   links: CodeLinks;
+  showOverview: boolean;
+  onShowOverview: (on: boolean) => void;
   /** Reports the hints that come with the overview. */
   onHints: (h: Hint[]) => void;
   /** Those the reviewer has not dealt with yet. */
@@ -40,11 +42,10 @@ interface Props {
 const change: Near = {};
 
 /** The right panel: the change as a whole, conversations, the archive of read ones. */
-export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, onHints, hints, commands }: Props) {
+export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onHints, hints, commands }: Props) {
   const overview = useAnswer(api);
   const { threads, live, save, ask, stop, remove } = useThreads(api);
   const [settings, setSettings] = useState(false);
-  const [showOverview, setShowOverview] = useState(true);
   const [showArchive, setShowArchive] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -140,7 +141,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
       <div className="guide-body" ref={body}>
         <section>
           <div className="guide-title">
-            <button className="guide-toggle" onClick={() => setShowOverview(!showOverview)} aria-expanded={showOverview}>
+            <button className="guide-toggle" onClick={() => onShowOverview(!showOverview)} aria-expanded={showOverview}>
               {showOverview ? "▾" : "▸"} This change
             </button>
             {overview.answer.state === "done" && (
