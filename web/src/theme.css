@@ -315,3 +315,6 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-body section.closed { padding: 5px 0; }
 .archive .thread { padding-left: 12px; }
 .archive .thread:first-of-type { margin-top: 6px; }
+.hint-security { border-color: var(--del-fg); }
+.guide-hints .hint-security { border-left-color: var(--del-fg); }
+.hint-security .hint-mark { color: var(--del-fg); }

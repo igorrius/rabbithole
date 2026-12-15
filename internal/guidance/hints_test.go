@@ -14,6 +14,18 @@ var hintFiles = []diffparse.FileDiff{
 	{OldPath: "gone.go", Hunks: []diffparse.Hunk{{ID: "h2", Lines: []diffparse.Line{{Kind: diffparse.KindDel, OldNo: 1}}}}},
 }
 
+func TestSecurityHintsComeFirst(t *testing.T) {
+	files := []diffparse.FileDiff{{NewPath: "a.go", Hunks: []diffparse.Hunk{{ID: "h", Lines: []diffparse.Line{{NewNo: 1}, {NewNo: 2}, {NewNo: 3}}}}}}
+	_, hints := SplitHints("x\n"+hintsMark+`[{"path":"a.go","line":1,"kind":"risk","text":"r"},{"path":"a.go","line":2,"kind":"question","text":"q"},{"path":"a.go","line":3,"kind":"security","text":"s"}]`, files)
+	got := ""
+	for _, h := range hints {
+		got += h.Kind + " "
+	}
+	if got != "security risk question " {
+		t.Error(got)
+	}
+}
+
 func TestSplitHints(t *testing.T) {
 	const good = `[{"path":"a.go","line":10,"kind":"risk","text":"Overflow."},{"path":"./a.go","line":11,"kind":"nonsense","text":" Why? "},
 		{"path":"a.go","line":99,"kind":"risk","text":"not in the diff"},{"path":"gone.go","line":1,"kind":"risk","text":"x"},{"path":"b.go","line":1,"kind":"risk","text":"x"},{"path":"a.go","line":9,"kind":"risk","text":""}]`

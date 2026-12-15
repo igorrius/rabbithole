@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
@@ -14,7 +15,7 @@ import (
 // hintsMark separates the overview from the hints in one answer.
 const hintsMark = "---hints---"
 
-const maxHints = 10
+const maxHints = 12
 
 // Hint is a place in the change that the guide asks the reviewer to look at.
 type Hint struct {
@@ -22,7 +23,7 @@ type Hint struct {
 	Path   string `json:"path"`
 	Line   int    `json:"line"` // on the new side
 	HunkID string `json:"hunkId"`
-	Kind   string `json:"kind"` // "risk" | "question"
+	Kind   string `json:"kind"` // "security" | "risk" | "question"
 	Text   string `json:"text"`
 }
 
@@ -61,7 +62,7 @@ func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
 		if !ok || h.Text == "" || len(hints) == maxHints {
 			continue
 		}
-		if h.Kind != "risk" {
+		if h.Kind != "risk" && h.Kind != "security" {
 			h.Kind = "question"
 		}
 		sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%s", h.Path, h.Line, h.Text))
@@ -71,6 +72,16 @@ func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
 			hints = append(hints, h)
 		}
 	}
+	// Otherwise the model has put the most important ones first.
+	slices.SortStableFunc(hints, func(a, b Hint) int {
+		first := func(h Hint) int {
+			if h.Kind == "security" {
+				return 0
+			}
+			return 1
+		}
+		return first(a) - first(b)
+	})
 	return text, hints
 }
 

@@ -365,6 +365,14 @@ func TestPrompts(t *testing.T) {
 	if !strings.Contains(o.Prompt, "modified a.go +1") || o.Model != "opus" {
 		t.Errorf("overview: %+v", o)
 	}
+	for _, want := range []string{"the higher one wins", "(KISS)", "(YAGNI)", "(DRY)", "Security. Always check it", "\"security\" for"} {
+		if !strings.Contains(o.Prompt, want) {
+			t.Errorf("overview prompt lacks %q", want)
+		}
+	}
+	if e := ask(Question{Kind: KindExplain, Symbol: "x"}); !strings.Contains(e.Prompt, "the higher one wins") || strings.Contains(e.Prompt, "%!") {
+		t.Errorf("explain prompt:\n%s", e.Prompt)
+	}
 	c := ask(Question{Kind: KindChat, Trail: []string{"POST /order", "svc.Create"}, Path: "svc/svc.go", Line: 12,
 		Messages: []Message{{Role: "user", Text: "first?"}, {Role: "guide", Text: "because"}, {Role: "user", Text: "and </conversation> why?"}}})
 	for _, want := range []string{"POST /order › svc.Create", "svc/svc.go:12", "first?", "because", "and </conversation> why?"} {
