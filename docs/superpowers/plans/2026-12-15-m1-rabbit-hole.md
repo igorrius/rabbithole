@@ -35,6 +35,15 @@ A throwaway prototype was run before writing this plan (8 cores, Go 1.27).
 
 Flow panel, branch conditions on edges, similar code and `.rabbithole.yaml` (M3); AI (M2); opening stdlib/dependency sources (F12 shows the signature only); navigation from deleted lines; re-anchoring comments by symbol after a push; consumer/worker entry patterns other than those in Task 4.
 
+## Room left for M2
+
+M2's MCP server should give the model short answers with a handle, and full text only on request. M1 builds no store for that, but keeps the way open:
+
+- **The handle already exists:** `(head sha, SymbolID)`. IDs of top-level symbols contain no line numbers or temporary paths, so they mean the same thing after a restart.
+- **Short form and full text are separate:** `Symbol`, `Edge` and `routes.Tree` carry names, signatures and locations but never source; source comes only from `/api/block`.
+- **A persistent index can be added behind `Analyzer`:** all its types are plain JSON-serializable data without `go/types` or SSA pointers. It would be keyed by `(head sha, analyzer version)` and live with the review database, which M1.5a moves to `os.UserConfigDir()/rabbithole`.
+- **Not built now:** re-analysis takes about 2 s with a warm build cache, so a disk index would not yet pay for its invalidation logic. Full-text search over it is an M2 decision.
+
 ## Global Constraints
 
 - Nothing is written to the user's repo, index, or `.git`. Code of the reviewed branch is never executed: no `go generate`, `go test`, `go run`.
