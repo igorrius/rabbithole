@@ -319,3 +319,14 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-hints .hint-security { border-left-color: var(--del-fg); }
 .hint-security .hint-mark { color: var(--del-fg); }
 .guide-note { margin-bottom: 6px; color: var(--fg2); font-size: 12px; }
+
+.cm-picked { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; box-shadow: 0 1px 0 var(--accent); }
+::highlight(picked) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+.pick-bar { position: fixed; z-index: 22; max-width: 460px; padding: 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
+.pick-actions, .pick-ready { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.pick-actions button, .pick-ready button { padding: 2px 8px; font-size: 12px; }
+.pick-actions button:disabled { opacity: 0.4; cursor: default; }
+.pick-actions .ctx-dim { margin: 0 4px; font-size: 11px; }
+.pick-ready { margin-top: 6px; }
+.pick-bar .guide-ask { width: 440px; max-width: 100%; padding: 6px 0 0; border: 0; }
+.thread-fragment { margin: 0 0 8px; padding: 5px 8px; overflow: auto; max-height: 180px; font: 12px/1.5 var(--mono); background: var(--bg); border-left: 2px solid var(--accent); tab-size: 4; }

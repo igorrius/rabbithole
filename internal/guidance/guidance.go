@@ -48,13 +48,21 @@ type Message struct {
 	Text string `json:"text"`
 }
 
+// Fragment is a piece of code a question is about.
+type Fragment struct {
+	Text   string `json:"text"`
+	Symbol string `json:"symbol"` // what the name in it stands for, if known
+}
+
 // Question to the guide.
 type Question struct {
-	Kind     Kind      `json:"kind"`
-	Symbol   string    `json:"symbol"`   // what to explain, or where the reviewer is
-	Trail    []string  `json:"trail"`    // how the reviewer got here, from the entry point
-	Path     string    `json:"path"`     // the open file
-	Line     int       `json:"line"`     // of the cursor
+	Kind   Kind     `json:"kind"`
+	Symbol string   `json:"symbol"` // what to explain, or where the reviewer is
+	Trail  []string `json:"trail"`  // how the reviewer got here, from the entry point
+	Path   string   `json:"path"`   // the open file
+	Line   int      `json:"line"`   // of the cursor
+	// Fragment is the piece of code the question is about, at Path and Line.
+	Fragment *Fragment `json:"fragment"`
 	Messages []Message `json:"messages"` // the conversation, the new question last
 	Again    bool      `json:"again"`    // ignore the cached answer
 }
@@ -347,6 +355,9 @@ func (q Question) Validate() error {
 		}
 	case KindChat:
 		size := 0
+		if q.Fragment != nil {
+			size = len(q.Fragment.Text)
+		}
 		for _, m := range q.Messages {
 			size += len(m.Text)
 		}

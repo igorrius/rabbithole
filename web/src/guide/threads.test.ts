@@ -11,6 +11,11 @@ describe("threads", () => {
     expect(q).toMatchObject({ kind: "question", title: "Why?", symbol: "m/a.F", path: "a/a.go", line: 7, read: false, closed: false });
     expect(questionOf(q)).toEqual({ kind: "chat", symbol: "m/a.F", trail: ["x"], path: "a/a.go", line: 7, messages: [{ role: "user", text: "Why?\nReally" }] });
   });
+  it("remember the piece of code they are about", () => {
+    const f = question({ ...at, text: "Why?", symbol: sym, trail: [], place: { path: "a/a.go", line: 7 }, fragment: { text: "app.Service", symbol: "m/app.Service" } });
+    expect(questionOf(asked(answered(f, "So.", 11), "And?", 12))).toMatchObject({ path: "a/a.go", line: 7, fragment: { text: "app.Service", symbol: "m/app.Service" } });
+    expect("fragment" in questionOf(q)).toBe(false);
+  });
   it("start with an explanation, and go on as a conversation", () => {
     const e = explained({ ...at, symbol: sym });
     expect(e).toMatchObject({ kind: "explain", title: "a.F", path: "a/a.go", line: 5 });

@@ -4,6 +4,7 @@ import { keysOf } from "../keys";
 import { baseName, symbolLabel } from "../nav/symbols";
 import { SettingsPanel } from "../settings/SettingsPanel";
 import type { CodeSymbol, Hint } from "../types";
+import type { Fragment } from "../pick/fragment";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
 import { hintMark } from "./hints";
@@ -18,6 +19,8 @@ import { useThreads } from "./useThreads";
 export interface GuideCommands {
   explain: () => void;
   ask: () => void;
+  /** Starts a thread about a piece of code. */
+  askAbout: (text: string, f: Fragment, path: string, within: CodeSymbol | null) => void;
 }
 
 interface Props {
@@ -34,6 +37,8 @@ interface Props {
   links: CodeLinks;
   showOverview: boolean;
   onShowOverview: (on: boolean) => void;
+  /** Reports whether the guide is set up to answer. */
+  onUsable: (on: boolean) => void;
   /** Reports the hints that come with the overview. */
   onHints: (h: Hint[]) => void;
   /** Those the reviewer has not dealt with yet. */
@@ -44,7 +49,7 @@ interface Props {
 const change: Near = {};
 
 /** The right panel: the change as a whole, conversations, the archive of read ones. */
-export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onHints, hints, commands }: Props) {
+export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onUsable, onHints, hints, commands }: Props) {
   const overview = useAnswer(api);
   const { threads, live, save, ask, stop, remove } = useThreads(api);
   const [settings, setSettings] = useState(false);
@@ -65,6 +70,9 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
   const found = overview.answer.hints;
   useEffect(() => onHints(found), [found, onHints]);
 
+  const usable = !["not-set-up", "no-model", "not-installed"].includes(overview.answer.problem);
+  useEffect(() => onUsable(usable), [usable, onUsable]);
+
   // A thread that was just started or asked for comes into view.
   const [wanted, setWanted] = useState<{ id: string } | null>(null);
   useEffect(() => {
@@ -84,8 +92,8 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
     void ask(t);
     setWanted({ id: t.id });
   };
-  const askNew = (text: string) => {
-    const t = question({ ...begin(), text, symbol, trail, place });
+  const askNew = (text: string, about: Partial<Parameters<typeof question>[0]> = {}) => {
+    const t = question({ ...begin(), text, symbol, trail, place, ...about });
     void ask(t);
     setWanted({ id: t.id });
   };
@@ -98,6 +106,10 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
     ask: () => {
       setSettings(false);
       setTimeout(() => input.current?.focus()); // after the field is back
+    },
+    askAbout: (text, f, path, within) => {
+      setSettings(false);
+      askNew(text, { symbol: within, place: { path, line: f.from.line }, fragment: { text: f.text, symbol: f.symbol } });
     },
   };
 
@@ -198,7 +210,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
           </button>
         </div>
       )}
-      <Composer ref={input} rows={2} onSend={askNew} placeholder={symbol ? `Ask about ${symbolLabel(symbol)} (${keysOf("ask")})` : `Ask about the change (${keysOf("ask")})`} />
+      <Composer ref={input} rows={2} onSend={(text) => askNew(text)} placeholder={symbol ? `Ask about ${symbolLabel(symbol)} (${keysOf("ask")})` : `Ask about the change (${keysOf("ask")})`} />
     </div>
   );
 }

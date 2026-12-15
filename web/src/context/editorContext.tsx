@@ -8,6 +8,7 @@ import { holdScroll } from "../diff/steady";
 import type { Frame } from "../nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
 import type { Explained, HintAt } from "../nav/SymbolHint";
+import type { OnPick } from "../pick/fragment";
 import type { CodeSymbol, FileContext } from "../types";
 import { annotationsFor, foldsFor, type Annotation } from "./annotations";
 import { CodeBlock } from "./CodeBlock";
@@ -24,10 +25,11 @@ export interface ContextHandlers {
   definition: (t: CursorTarget, from: number) => void;
   usages: (t: CursorTarget, from: number) => void;
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
+  onPick: OnPick;
   /** held: Ctrl/Cmd is down. */
   onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
   /** Set while the mouse is over a block: navigation keys then mean the name under it. */
-  underMouse: RefObject<((what: "definition" | "usages") => boolean) | null>;
+  underMouse: RefObject<((what: "definition" | "usages" | "ask") => boolean) | null>;
 }
 
 function Callers({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from: number }) {

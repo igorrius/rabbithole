@@ -216,6 +216,8 @@ export interface GuideQuestion {
   trail?: string[];
   path?: string;
   line?: number;
+  /** The piece of code it is about, at path and line. */
+  fragment?: { text: string; symbol?: string };
   messages?: GuideMessage[];
   /** Ignore the cached answer. */
   again?: boolean;

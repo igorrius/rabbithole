@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "help";
+export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "help";
 
 export interface Command {
   id: CommandId;
@@ -22,7 +22,9 @@ export const COMMANDS: Command[] = [
   { id: "reviewed", label: "Mark the change reviewed", group: "Review", keys: ["R"] },
   { id: "fileReviewed", label: "Mark the whole file reviewed", group: "Review", keys: ["Shift+R"] },
   { id: "explain", label: "Explain the code at the cursor", group: "Guide", keys: ["E"] },
-  { id: "ask", label: "Ask the guide", group: "Guide", keys: ["A"] },
+  { id: "ask", label: "Ask the guide about the code at the cursor", group: "Guide", keys: ["A"] },
+  { id: "wider", label: "Take in more code", group: "Guide", keys: ["Alt+ArrowUp"] },
+  { id: "narrower", label: "Take in less code", group: "Guide", keys: ["Alt+ArrowDown"] },
   { id: "help", label: "Show these keys", group: "Review", keys: ["?", "F1"] },
 ];
 
@@ -54,7 +56,7 @@ export function commandFor(e: KeyPress): { id: CommandId; plain: boolean } | nul
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-const SYMBOLS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+const SYMBOLS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" };
 
 export function keyLabel(key: string, mac = isMac): string {
   const names: Record<string, string> = mac ? { Mod: "⌘", Alt: "⌥", Shift: "⇧" } : { Mod: "Ctrl" };

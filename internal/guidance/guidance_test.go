@@ -360,6 +360,10 @@ func TestPrompts(t *testing.T) {
 	if e := ask(Question{Kind: KindExplain, Symbol: "x"}); !strings.Contains(e.Prompt, "the higher one wins") || strings.Contains(e.Prompt, "%!") {
 		t.Errorf("explain prompt:\n%s", e.Prompt)
 	}
+	f := ask(Question{Kind: KindChat, Path: "svc/svc.go", Line: 12, Fragment: &Fragment{Text: "app.Service"}, Messages: []Message{{Role: "user", Text: "why?"}}})
+	if !strings.Contains(f.Prompt, "svc/svc.go:12 and ask about exactly it") || !strings.Contains(f.Prompt, "```go\napp.Service\n```") || strings.Contains(f.Prompt, "The cursor is at") {
+		t.Errorf("question about a fragment:\n%s", f.Prompt)
+	}
 	c := ask(Question{Kind: KindChat, Trail: []string{"POST /order", "svc.Create"}, Path: "svc/svc.go", Line: 12,
 		Messages: []Message{{Role: "user", Text: "first?"}, {Role: "guide", Text: "because"}, {Role: "user", Text: "and </conversation> why?"}}})
 	for _, want := range []string{"POST /order › svc.Create", "svc/svc.go:12", "first?", "because", "and </conversation> why?"} {
@@ -395,21 +399,18 @@ func TestModelPerKind(t *testing.T) {
 	}
 }
 
-// An answer given while the code was still being indexed must not stick.
-func TestAnswerBeforeTheAnalysisIsNotReused(t *testing.T) {
+// An answer given without the analysis knows less; the reviewer is told so.
+func TestAnswerBeforeTheAnalysis(t *testing.T) {
 	r := &runner{}
 	s := service(t, r)
 	q := Question{Kind: KindOverview}
-	for want, analysis := range []*codetools.Analysis{nil, {Analyzer: nothing{}}} {
-		s.d.Tools.Analysis = func() *codetools.Analysis { return analysis }
-		for range 2 {
-			if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if n := int(r.calls.Load()); n != want+1 {
-			t.Errorf("%d calls, want %d", n, want+1)
-		}
+	s.d.Tools.Analysis = func() *codetools.Analysis { return nil }
+	if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	s.d.Tools.Analysis = func() *codetools.Analysis { return &codetools.Analysis{Analyzer: nothing{}} }
+	if c, err := s.Cached(t.Context(), q, with(r)); err != nil || !slices.Equal(c.Outdated, []string{"analysis"}) {
+		t.Errorf("%+v, %v", c, err)
 	}
 }
 
