@@ -122,7 +122,7 @@ func checkPackage(fset *token.FileSet, p *packages.Package, full bool) {
 	for _, name := range p.CompiledGoFiles {
 		src, err := os.ReadFile(name)
 		if err != nil {
-			p.Errors = append(p.Errors, packages.Error{Pos: name, Msg: err.Error(), Kind: packages.ParseError})
+			p.Errors = append(p.Errors, packages.Error{Pos: name, Msg: err.Error(), Kind: packages.UnknownError})
 			continue
 		}
 		f, err := parser.ParseFile(fset, name, src, parser.AllErrors|parser.SkipObjectResolution)

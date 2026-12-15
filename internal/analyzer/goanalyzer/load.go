@@ -33,7 +33,12 @@ const (
 
 // Analyzer is the Go implementation of analyzer.Analyzer.
 type Analyzer struct {
+	// Cache is optional; set it before Load.
+	Cache *Cache
+
 	cacheDir string
+	key      string // of a result worth keeping, or ""
+	status   analyzer.Status
 
 	src      analyzer.Source
 	root     string // export directory, valid during Load
@@ -46,7 +51,10 @@ type Analyzer struct {
 	nav      *navIndex
 }
 
-var _ analyzer.Analyzer = (*Analyzer)(nil)
+var (
+	_ analyzer.Analyzer = (*Analyzer)(nil)
+	_ analyzer.Keeper   = (*Analyzer)(nil)
+)
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
 func New(cacheDir string) *Analyzer {
@@ -69,6 +77,15 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 
 	a.src = src
+	if a.Cache != nil {
+		stage(analyzer.StageCache)
+	}
+	if st, ok := a.reuse(ctx, src); ok {
+		return st, nil
+	}
+	if ctx.Err() != nil {
+		return analyzer.Status{}, ctx.Err()
+	}
 	dir, err := a.exportDir()
 	if err != nil {
 		return analyzer.Status{}, err
@@ -97,6 +114,9 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			return analyzer.Status{}, ctx.Err()
 		}
 		if err != nil {
+			if !errors.Is(err, errNoPackages) {
+				a.key = "" // may work next time
+			}
 			st.Problems = append(st.Problems, analyzer.Problem{Package: g.name, Message: a.cleanMessage(err.Error())})
 			continue
 		}
@@ -130,6 +150,10 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	a.summarize(&st, loads)
 	a.entries = append(a.entries, a.declaredEntries(a.entries, st.Mode != analyzer.ModeAST)...)
 	sortEntries(a.entries)
+	if !repeatable(loads) {
+		a.key = ""
+	}
+	a.status = st
 	return st, nil
 }
 
@@ -203,8 +227,15 @@ func (a *Analyzer) indexTree(ctx context.Context) error {
 			return nil
 		}
 		switch {
+		case d.Name() == "go.work":
+			if b, err := os.ReadFile(p); err == nil && usesOutsideFiles(rel, b) {
+				a.key = ""
+			}
 		case d.Name() == "go.mod":
 			if b, err := os.ReadFile(p); err == nil {
+				if usesOutsideFiles(rel, b) {
+					a.key = ""
+				}
 				if mp := modfile.ModulePath(b); mp != "" {
 					mods = append(mods, module{dir: path.Dir(rel), path: mp})
 				}
@@ -279,7 +310,7 @@ func (a *Analyzer) loadPackages(ctx context.Context, c *checker, g loadGroup) ([
 		return nil, err
 	}
 	if len(roots) == 0 {
-		return nil, errors.New("no packages")
+		return nil, errNoPackages
 	}
 	if err := c.check(ctx, roots, a.ownPackage); err != nil {
 		return nil, err
