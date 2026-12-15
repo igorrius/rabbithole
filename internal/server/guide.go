@@ -28,10 +28,11 @@ type guideReq struct {
 // guideEvent is one SSE message of an answer. The last one is "done" with the
 // whole text, "none" when nothing is cached, or "error".
 type guideEvent struct {
-	Kind    string `json:"kind"` // "text" | "tool" | "done" | "none" | "error"
-	Text    string `json:"text,omitempty"`
-	Tool    string `json:"tool,omitempty"`
-	Problem string `json:"problem,omitempty"` // see guideProblem
+	Kind    string  `json:"kind"` // "text" | "tool" | "cost" | "done" | "none" | "error"
+	Text    string  `json:"text,omitempty"`
+	Tool    string  `json:"tool,omitempty"`
+	Cost    float64 `json:"cost,omitempty"`    // US dollars
+	Problem string  `json:"problem,omitempty"` // see guideProblem
 	// Hints come with the overview.
 	Hints []guidance.Hint `json:"hints,omitempty"`
 	// Outdated says what has changed since an earlier answer was made, except the code.
@@ -129,7 +130,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		flush()
-		send(guideEvent{Kind: string(e.Kind), Tool: e.Tool})
+		send(guideEvent{Kind: string(e.Kind), Tool: e.Tool, Cost: e.Cost})
 	})
 	flush()
 	if err != nil {

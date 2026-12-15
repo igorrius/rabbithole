@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Api } from "../api";
+import { PickPopup } from "../nav/PickPopup";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
 import { SAME, changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
 
@@ -53,6 +55,19 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
   const provider = providers?.find((p) => p.id === (draft.provider || providers[0]?.id));
   const advice = provider && providerAdvice(provider);
   const modelHint = provider?.models[0] ? `Model name, e.g. ${provider.models[0].id}` : "Model name";
+  const allowRetention = async (allow: boolean) => {
+    if (!provider) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setRetention(provider.id, allow);
+      setProviders(await api.providers()); // other models can be chosen now
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   const set = (change: Partial<ReviewSettings>) => {
     setDraft({ ...draft, ...change });
     setSaved(false);
@@ -111,6 +126,11 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
           </select>
         </label>
       )}
+      {provider?.allowRetention !== undefined && !advice && (
+        <label className="settings-check" title="Your code goes only to services that promise not to keep it. Fewer models can be chosen. This applies to every review.">
+          <input type="checkbox" checked={!provider.allowRetention} disabled={busy} onChange={(e) => void allowRetention(!e.target.checked)} /> Only services that keep no data
+        </label>
+      )}
       {provider?.modelsError && !advice && (
         <div className="settings-note">
           The list of models could not be loaded: {provider.modelsError}. You can type a name under Other…{" "}
@@ -151,6 +171,8 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
   );
 }
 
+const LONG = 15; // a longer list needs a search
+
 const OTHER = "\u0000other";
 
 /** A list with an "Other…" entry that turns into a text field. */
@@ -163,6 +185,7 @@ function Choice({ label, value, options, name = (o) => o, hint, onChange }: {
   onChange: (v: string) => void;
 }) {
   const [typing, setTyping] = useState(false);
+  const [picking, setPicking] = useState(false);
   if (typing)
     return (
       <label>
@@ -176,6 +199,34 @@ function Choice({ label, value, options, name = (o) => o, hint, onChange }: {
       </label>
     );
   const all = value && !options.includes(value) ? [...options, value] : options;
+  if (options.length > LONG)
+    return (
+      <div className="settings-field">
+        {label}
+        <span className="settings-typing">
+          <button type="button" className="settings-pick" aria-label={label} onClick={() => setPicking(true)}>
+            {value ? name(value) : "Choose…"}
+          </button>
+          <button type="button" title="Type a name that is not in the list" onClick={() => (onChange(""), setTyping(true))}>
+            Other…
+          </button>
+        </span>
+        {picking &&
+          createPortal(
+            <PickPopup
+              title={label}
+              rows={all.map((o) => ({ text: name(o), place: o === SAME || name(o) === o ? "" : o }))}
+              hint="Type a part of the name, e.g. opus"
+              onPick={(i) => {
+                onChange(all[i]);
+                setPicking(false);
+              }}
+              onClose={() => setPicking(false)}
+            />,
+            document.body,
+          )}
+      </div>
+    );
   return (
     <label>
       {label}

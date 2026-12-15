@@ -132,7 +132,12 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 ## The guide
 
-The right panel explains the change in your language. Set it up once with `rabbithole init`: it goes through the AI provider, for now Claude, and then the way to sign in. Use a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
+The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the AI provider and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku.
+
+- **Claude** works with your subscription, through [Claude Code](https://code.claude.com), which has to be installed. Use a separate token or the account Claude Code is signed in to.
+- **[OpenRouter](https://openrouter.ai)** has models of many companies, paid for by use. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. The list of models comes from OpenRouter and is searched by typing; only those that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
+
+Tokens and keys are kept in `credentials.json`, readable only by you. To change the provider, run `rabbithole init` again.
 
 ![A question about a picked piece of code and the answer in the right panel](docs/images/ask.png)
 
@@ -158,7 +163,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 </tr>
 </table>
 
-Answers use your Claude subscription or account. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers, and reads the code only through rabbithole, which gives it nothing but read access. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
+The model reads the code only through rabbithole, which gives it nothing but read access. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers; models of OpenRouter have no other tools at all. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
 
 ## Entry point modules
 

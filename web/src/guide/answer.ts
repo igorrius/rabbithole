@@ -11,9 +11,11 @@ export interface Answer {
   hints: Hint[];
   /** See GuideEvent. */
   outdated: string[];
+  /** US dollars; 0: nothing, or unknown. */
+  cost: number;
 }
 
-export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "", hints: [], outdated: [] };
+export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "", hints: [], outdated: [], cost: 0 };
 
 export function apply(a: Answer, e: GuideEvent): Answer {
   switch (e.kind) {
@@ -21,13 +23,22 @@ export function apply(a: Answer, e: GuideEvent): Answer {
       return { ...a, tool: null, text: a.text + (e.text ?? "") };
     case "tool":
       return { ...a, tool: e.tool ?? "" };
+    case "cost":
+      return { ...a, cost: a.cost + (e.cost ?? 0) };
     case "done":
-      return { ...idle, state: "done", text: e.text ?? "", hints: e.hints ?? [], outdated: e.outdated ?? [] };
+      return { ...idle, cost: a.cost, state: "done", text: e.text ?? "", hints: e.hints ?? [], outdated: e.outdated ?? [] };
     case "none":
       return idle;
     case "error":
       return { ...a, state: "error", tool: null, problem: e.problem ?? "failed", detail: e.text ?? "" };
   }
+}
+
+/** "$0.0042" for a sum in US dollars, or "" when there is none. */
+export function price(cost: number): string {
+  if (cost <= 0) return "";
+  if (cost < 0.0001) return "less than $0.0001";
+  return `$${cost >= 0.1 ? cost.toFixed(2) : Number(cost.toPrecision(2)).toString()}`;
 }
 
 const LOOKUPS: Record<string, string> = {

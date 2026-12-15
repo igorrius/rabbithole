@@ -44,15 +44,13 @@ var providerID = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // Run tests a provider; set connects it to an other side that behaves as asked.
 func Run(t *testing.T, set func(t *testing.T, s Scenario) Subject) {
+	tools := Tools(t, func(string, string) string { return "func Answer() string" })
 	ask := func(ctx context.Context, s Subject, on func(guide.Event)) (guide.Answer, error) {
-		return s.Provider.Run(ctx, s.Access, guide.Request{
-			System: "be brief", Prompt: "what is it?", Model: "some-model",
-			Tools: &guide.ToolServer{URL: "http://127.0.0.1:1/mcp", Token: "tool-secret", Names: []string{Tool}},
-		}, on)
+		return s.Provider.Run(ctx, s.Access, guide.Request{System: "be brief", Prompt: "what is it?", Model: "some-model", Tools: tools}, on)
 	}
 	noLeak := func(t *testing.T, s Subject, text string) {
 		t.Helper()
-		for _, secret := range []string{s.Access.Secret, "tool-secret"} {
+		for _, secret := range []string{s.Access.Secret, toolToken} {
 			if secret != "" && strings.Contains(text, secret) {
 				t.Error("a secret leaks into a message")
 			}
