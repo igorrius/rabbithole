@@ -50,11 +50,19 @@ rabbithole                          # HEAD vs the default remote branch (origin/
 rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole 1a2b3c4                  # a single commit
+rabbithole https://gitlab.example.com/team/shop/-/merge_requests/42
 rabbithole init                     # set up the AI guide
+rabbithole init gitlab <address>    # let rabbithole read your merge requests
 rabbithole update                   # install the latest release
 ```
 
-Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--reindex`, `--port N`, `--repo PATH`, `--version`.
+Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--reindex`, `--port N`, `--repo PATH`, `--base BRANCH` (for links), `--version`.
+
+### GitLab merge requests
+
+Give rabbithole the link of a merge request, of GitLab on any domain. It finds your clone: in the current folder, or anywhere if you have reviewed that project before. The commits are fetched with the access your git already has. No branch is created or switched, and your files stay as they are. New commits of the merge request are followed.
+
+Git does not know the target branch. For a public project GitLab tells it; for a private one the review is against the default branch, with a note, unless you name another with `--base`. To get it right by itself, run `rabbithole init gitlab <address>` once and enter a token with the scope `read_api`. The title and the description then become the task of the review, too. The token is kept in `credentials.json`, readable only by you, and is sent to that GitLab only, over https. rabbithole never writes to GitLab.
 
 ### Keys
 

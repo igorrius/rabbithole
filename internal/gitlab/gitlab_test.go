@@ -1,0 +1,102 @@
+package gitlab
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestParseLink(t *testing.T) {
+	want := MR{Site: "https://git.corp.example", Project: "team/sub/shop", Number: 42}
+	for _, link := range []string{
+		"https://git.corp.example/team/sub/shop/-/merge_requests/42",
+		"https://Git.Corp.Example/team/sub/shop/-/merge_requests/42/",
+		"https://git.corp.example/team/sub/shop/-/merge_requests/42/diffs?tab=x#note_1",
+		"https://someone@git.corp.example/team/sub/shop/merge_requests/42",
+		" https://git.corp.example/team/sub/shop/-/merge_requests/42 ",
+	} {
+		if got, err := ParseLink(link); err != nil || got != want {
+			t.Errorf("ParseLink(%q) = %+v, %v", link, got, err)
+		}
+	}
+	if want.Link() != "https://git.corp.example/team/sub/shop/-/merge_requests/42" || want.Name() != "shop!42" {
+		t.Errorf("Link %q, Name %q", want.Link(), want.Name())
+	}
+	for _, link := range []string{
+		"https://git.corp.example/team/shop", "https://git.corp.example/team/shop/-/merge_requests/", "https://git.corp.example/team/shop/-/merge_requests/new",
+		"https://git.corp.example/-/merge_requests/1", "https://git.corp.example/shop/-/merge_requests/1", "ftp://x/a/b/-/merge_requests/1", "main..feat",
+		"https://git.corp.example/team/shop/-/merge_requests/-4",
+	} {
+		if got, err := ParseLink(link); err == nil {
+			t.Errorf("ParseLink(%q) = %+v, want an error", link, got)
+		}
+	}
+	if _, err := ParseLink("https://me:secret@git.corp.example/x"); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("the password is shown: %v", err)
+	}
+}
+
+func TestMatch(t *testing.T) {
+	m := MR{Site: "https://git.corp.example:8443", Project: "team/sub/shop", Number: 1}
+	for remote, want := range map[string]Match{
+		"https://git.corp.example:8443/team/sub/shop.git":   SameProject,
+		"https://oauth2:tok@git.corp.example/Team/sub/shop": SameProject,
+		"git@git.corp.example:team/sub/shop.git":            SameProject,
+		"ssh://git@git.corp.example:2222/team/sub/shop.git": SameProject,
+		"git@work:team/sub/shop.git":                        SamePath,
+		"git@git.corp.example:other/sub/shop.git":           Other,
+		"git@git.corp.example:sub/shop-two.git":             Other,
+		"/srv/team/sub/shop":                                Other,
+		"../shop":                                           Other,
+		"":                                                  Other,
+	} {
+		if got := m.Match(remote); got != want {
+			t.Errorf("Match(%q) = %d, want %d", remote, got, want)
+		}
+	}
+	under := MR{Site: "https://example.com", Project: "gitlab/team/shop", Number: 1}
+	if under.Match("git@example.com:team/shop.git") != SameProject || under.Match("git@example.com:shop.git") != Other || under.Match("git@work:team/shop.git") != Other {
+		t.Error("GitLab under a path")
+	}
+}
+
+func TestDetails(t *testing.T) {
+	var gone int
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { gone++ }))
+	defer elsewhere.Close()
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			t.Errorf("%s: only reading is allowed", r.Method)
+		case r.URL.EscapedPath() == "/api/v4/projects/moved%2Fshop/merge_requests/7":
+			http.Redirect(w, r, elsewhere.URL, http.StatusFound)
+		case r.Header.Get("PRIVATE-TOKEN") != "tok":
+			http.Error(w, `{"message":"404 Project Not Found"}`, http.StatusNotFound)
+		case r.URL.EscapedPath() == "/api/v4/projects/team%2Fshop/merge_requests/7":
+			_, _ = w.Write([]byte(`{"title":"Fix","description":"Why","target_branch":"develop","state":"opened"}`))
+		case r.URL.Path == "/api/v4/user":
+			_, _ = w.Write([]byte(`{"username":"ann"}`))
+		}
+	}))
+	defer s.Close()
+	c := Client{Site: s.URL, Token: "tok", HTTP: s.Client()}
+	mr := MR{Site: s.URL, Project: "team/shop", Number: 7}
+	if d, err := c.Details(t.Context(), mr); err != nil || d != (Details{"Fix", "Why", "develop"}) {
+		t.Errorf("Details = %+v, %v", d, err)
+	}
+	if u, err := c.User(t.Context()); err != nil || u != "ann" {
+		t.Errorf("User = %q, %v", u, err)
+	}
+	if _, err := c.Details(t.Context(), MR{Site: s.URL, Project: "moved/shop", Number: 7}); !errors.Is(err, ErrNoAccess) || gone > 0 {
+		t.Errorf("a redirect: %v, followed %d times", err, gone)
+	}
+	c.Token = ""
+	if _, err := c.Details(t.Context(), mr); !errors.Is(err, ErrNoAccess) {
+		t.Errorf("without a token: %v", err)
+	}
+	if _, err := (Client{Site: elsewhere.URL, Token: "tok"}).User(t.Context()); !errors.Is(err, ErrNotSafe) || gone > 0 {
+		t.Errorf("over http: %v", err)
+	}
+}

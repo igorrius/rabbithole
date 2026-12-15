@@ -33,6 +33,9 @@ type Config struct {
 	Token string
 	// Fetch allows asking the remotes of the range for new commits.
 	Fetch bool
+	// Pull gets new commits that a fetch of the remotes does not bring, such as those
+	// of a merge request; it may be nil.
+	Pull func(context.Context) error
 	// Open makes the review of a range as it is now.
 	Open func(gitx.Resolved) (Review, error)
 	// Log tells the person at the console.
@@ -157,13 +160,15 @@ func (h *Host) follow() {
 			return
 		case <-look.C:
 		}
-		if len(remotes) > 0 && time.Now().After(fetchAt) {
+		if (len(remotes) > 0 || h.pulls()) && time.Now().After(fetchAt) {
 			pause = h.fetch(remotes, pause)
 			fetchAt = time.Now().Add(pause)
 		}
 		h.look()
 	}
 }
+
+func (h *Host) pulls() bool { return h.c.Fetch && h.c.Pull != nil }
 
 // fetch asks the remotes and returns when to do it again: later after failures,
 // such as no network.
@@ -173,6 +178,13 @@ func (h *Host) fetch(remotes []string, pause time.Duration) time.Duration {
 		err := h.c.Git.Fetch(ctx, r)
 		cancel()
 		if err != nil {
+			return min(2*pause, maxFetchEvery)
+		}
+	}
+	if h.pulls() {
+		ctx, cancel := context.WithTimeout(h.ctx, time.Minute)
+		defer cancel()
+		if err := h.c.Pull(ctx); err != nil {
 			return min(2*pause, maxFetchEvery)
 		}
 	}
@@ -198,6 +210,7 @@ func (h *Host) look() {
 	if err != nil {
 		return
 	}
+	res.About = was.About
 	h.prepare(res)
 }
 
@@ -242,7 +255,7 @@ func (h *Host) prepare(res gitx.Resolved) {
 	h.mu.Lock()
 	h.next, h.news = v, &Next{Head: res.HeadSHA, Commits: subjects, Total: total}
 	h.mu.Unlock()
-	h.c.Log("New commits in %s: preparing %s", res.HeadRef, res.HeadSHA[:7])
+	h.c.Log("New commits in %s: preparing %s", res.HeadName(), res.HeadSHA[:7])
 	h.wg.Go(func() {
 		v.review.Prepared(h.ctx)
 		h.mu.Lock()

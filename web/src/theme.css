@@ -101,6 +101,8 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 a.version:hover { color: var(--accent); opacity: 1; }
 .brand img { width: 20px; height: 20px; }
 .range { font-family: var(--mono); }
+.range a { color: var(--accent); text-decoration: none; }
+.range a:hover { text-decoration: underline; }
 .shas { font-family: var(--mono); color: var(--fg2); }
 .warning { color: var(--warn); overflow: hidden; text-overflow: ellipsis; }
 .panel-title { padding: 6px 8px; color: var(--fg2); text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }

@@ -603,7 +603,18 @@ export function App() {
               rabbithole
               <Version v={review.version} />
             </span>
-            <span className="range">{title}</span>
+            <span className="range">
+              {review.link ? (
+                <>
+                  <a href={review.link} target="_blank" rel="noreferrer" title={review.link}>
+                    {review.headRef}
+                  </a>{" "}
+                  → {review.baseRef}
+                </>
+              ) : (
+                title
+              )}
+            </span>
             <span className="shas">
               {review.mergeBase.slice(0, 7)}..{review.head.slice(0, 7)}
             </span>

@@ -27,7 +27,10 @@ func short(sha string) string {
 // Markdown renders the report. Comments are grouped by kind and ordered by path and line.
 func Markdown(res gitx.Resolved, comments []store.Comment) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Review: %s → %s\n", res.HeadRef, res.BaseRef)
+	fmt.Fprintf(&b, "# Review: %s → %s\n", res.HeadName(), res.BaseRef)
+	if l := res.About.Link; l != "" {
+		fmt.Fprintf(&b, "<%s>\n\n", l)
+	}
 	if len(comments) == 0 {
 		fmt.Fprintf(&b, "`%s..%s` · 0 comments\n\n_No comments._\n", short(res.MergeBaseSHA), short(res.HeadSHA))
 		return b.String()

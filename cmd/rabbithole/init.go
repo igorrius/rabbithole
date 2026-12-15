@@ -35,7 +35,7 @@ func runInit(args []string) error {
 	fs.StringVar(&opts.provider, "provider", "", "AI provider (claude)")
 	fs.StringVar(&opts.auth, "auth", "", "how to sign in: token or current")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
+		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n       rabbithole init gitlab <address>   let rabbithole read merge requests\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -44,14 +44,18 @@ func runInit(args []string) error {
 		}
 		return err
 	}
-	if fs.NArg() > 0 {
-		return errors.New("init takes no arguments")
+	gitLab := fs.NArg() == 2 && fs.Arg(0) == "gitlab"
+	if fs.NArg() > 0 && !gitLab {
+		return errors.New("init takes no arguments, or: init gitlab <address>")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	dir, err := appdir.Dir()
 	if err != nil {
 		return err
+	}
+	if gitLab {
+		return initGitLab(ctx, dir, fs.Arg(1), newPrompt(os.Stdin, os.Stdout), gitlabClient)
 	}
 	c, err := config.Load(dir)
 	if err != nil {

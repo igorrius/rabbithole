@@ -26,6 +26,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
   - `guide` — `Provider` interface; `guide/claude` — Claude through the Claude Code CLI, never run inside a repository
   - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` of the changed kind when prompts change)
   - `codetools` — read-only answers about the code for the model; `mcpserver` serves them with per-question tokens
+  - `gitlab` — links to merge requests and reading them, never writing; tokens go to their own host only
   - `appdir`, `config` — application directory, `config.json`, `credentials.json` (secrets never leave it)
   - `store` — reviews in SQLite; released migrations never change
 - `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`

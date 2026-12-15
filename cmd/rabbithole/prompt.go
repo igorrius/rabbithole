@@ -20,10 +20,13 @@ type prompt struct {
 	out      io.Writer
 	terminal bool
 	readLine func(ctx context.Context) (string, error)
+	// readSecret shows a text and reads a line without showing it.
+	readSecret func(ctx context.Context, text string) (string, error)
 }
 
 func newPrompt(in, out *os.File) *prompt {
 	p := &prompt{in: in, out: out, terminal: term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))}
+	p.readSecret = p.secret
 	p.readLine = interruptible(func() (string, error) {
 		// Byte by byte: anything read too early would be missing for the next reader.
 		var line []byte

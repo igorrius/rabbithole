@@ -47,6 +47,8 @@ export interface Review {
   version: string;
   baseRef: string;
   headRef: string;
+  /** To the merge request, if it was opened by its link. */
+  link?: string;
   mergeBase: string;
   head: string;
   warnings: string[];

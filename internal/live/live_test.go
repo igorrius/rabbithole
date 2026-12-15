@@ -72,7 +72,7 @@ func (f *fixture) page(i int) *page {
 	return f.pages[i]
 }
 
-func follow(t *testing.T, dir string, rg gitx.Range) *fixture {
+func follow(t *testing.T, dir string, rg gitx.Range, change ...func(*gitx.Resolved, *Config)) *fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	g, err := gitx.Open(ctx, dir)
@@ -84,14 +84,18 @@ func follow(t *testing.T, dir string, rg gitx.Range) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{}
-	f.Host, err = New(ctx, res, Config{Git: g, Token: "secret", Fetch: true, Every: 10 * time.Millisecond, FetchEvery: 20 * time.Millisecond, Log: t.Logf,
+	c := Config{Git: g, Token: "secret", Fetch: true, Every: 10 * time.Millisecond, FetchEvery: 20 * time.Millisecond, Log: t.Logf,
 		Open: func(r gitx.Resolved) (Review, error) {
 			p := &page{head: r.HeadSHA, ready: make(chan struct{})}
 			f.mu.Lock()
 			f.pages = append(f.pages, p)
 			f.mu.Unlock()
 			return p, nil
-		}})
+		}}
+	for _, f := range change {
+		f(&res, &c)
+	}
+	f.Host, err = New(ctx, res, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,4 +252,34 @@ func TestReopen(t *testing.T) {
 	if err := <-done; err == nil || f.page(2).ctx.Err() != nil {
 		t.Errorf("given up: %v", err)
 	}
+}
+
+func TestFollowsWhatIsPulled(t *testing.T) {
+	remote := repo(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, remote, "update-ref", "refs/merge-requests/5/head", "work")
+	git(t, filepath.Dir(clone), "clone", "-q", "--branch", "main", remote, clone)
+	g, err := gitx.Open(t.Context(), clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ref = "refs/rabbithole/origin/merge-requests/5"
+	pull := func(ctx context.Context) error { return g.FetchRef(ctx, "origin", "refs/merge-requests/5/head", ref) }
+	if err := pull(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	f := follow(t, clone, gitx.Range{BaseRef: "origin/main", HeadRef: ref}, func(res *gitx.Resolved, c *Config) {
+		res.About.Name = "shop!5"
+		c.Pull = pull
+		open := c.Open
+		c.Open = func(r gitx.Resolved) (Review, error) { names = append(names, r.HeadName()); return open(r) }
+	})
+	commit(t, remote, "second")
+	git(t, remote, "update-ref", "refs/merge-requests/5/head", "work")
+	eventually(t, "the next version", func() bool { return f.News().Next != nil })
+	if n := f.News().Next; !slices.Equal(n.Commits, []string{"second"}) || !slices.Equal(names, []string{"shop!5", "shop!5"}) {
+		t.Errorf("next %+v, names %v", n, names)
+	}
+	close(f.page(1).ready)
 }
