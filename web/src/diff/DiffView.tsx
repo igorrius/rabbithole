@@ -20,6 +20,7 @@ import { linkHover } from "./linkHover";
 import type { Explained, HintAt } from "../nav/SymbolHint";
 import { editorPick, pickHere } from "../pick/editorPick";
 import type { OnPick } from "../pick/fragment";
+import { Hold, holdOnlySame, type Place } from "./onlySame";
 import { holdScroll, releaseScroll } from "./steady";
 
 class NumMarker extends GutterMarker {
@@ -136,6 +137,12 @@ export interface DiffViewProps {
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
   /** All places of the file that name the same thing. */
   same: (path: string, line: number, col: number) => Promise<NameSpan[]>;
+  /** The whole file with the change in it, as far as it is known. */
+  whole: () => DiffDoc | null;
+  /** Leads to a line of this file that may not be in the document yet. */
+  onGo: (p: Place) => void;
+  /** Says something near the cursor. */
+  onNotice: (text: string, x: number, y: number) => void;
   /** A piece of code was clicked, selected, or asked for with a key. */
   onPick: OnPick;
   /** held: Ctrl/Cmd is down. */
@@ -178,6 +185,16 @@ export function DiffView(props: DiffViewProps) {
     if (!host.current) return;
     shown.current = live.current.doc;
     const getDoc = () => shown.current;
+    /** What the code looks like, here and where the file is squeezed. */
+    const look = (of: () => DiffDoc) => [
+      numberGutter(of, "old"),
+      numberGutter(of, "new"),
+      lineClasses(of, () => live.current.reviewed),
+      path.endsWith(".go") ? go() : [],
+      syntaxHighlighting(ideHighlight),
+    ];
+    const names = path.endsWith(".go") ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : null;
+    const hold = new Hold();
     const view = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -188,11 +205,7 @@ export function DiffView(props: DiffViewProps) {
           EditorState.lineSeparator.of("\n"), // a stray \r must not shift lines against lineMeta
           highlightActiveLine(),
           drawSelection(),
-          numberGutter(getDoc, "old"),
-          numberGutter(getDoc, "new"),
-          lineClasses(getDoc, () => live.current.reviewed),
-          path.endsWith(".go") ? go() : [],
-          syntaxHighlighting(ideHighlight),
+          look(getDoc),
           commentHover,
           EditorView.lineWrapping,
           ...live.current.extensions.map((f) => f(getDoc)),
@@ -206,7 +219,7 @@ export function DiffView(props: DiffViewProps) {
             },
             onHint: (e, at, held) => live.current.onHint(e, at, held),
           }),
-          path.endsWith(".go") ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : [],
+          names?.extension ?? [],
           editorPick(path, getDoc, (...a) => live.current.onPick(...a)),
           EditorView.domEventHandlers({
             mousedown(e, v) {
@@ -233,6 +246,16 @@ export function DiffView(props: DiffViewProps) {
       if (id === "next" || id === "previous") jumpHunk(view, getDoc(), id === "next" ? 1 : -1);
       else if (id === "definition") live.current.onDefinition(here());
       else if (id === "usages") live.current.onUsages(here());
+      else if (id === "only") {
+        hold.press(() => {
+          const places = names?.places(view.state) ?? [];
+          const { line, x, y } = here();
+          if (places.length > 1) return holdOnlySame({ over: view, doc: live.current.whole() ?? getDoc(), places, line, look, onGo: (p) => live.current.onGo(p) });
+          live.current.onNotice(places.length ? "This is its only place in the file" : "Click a name first, then hold the key", x, y);
+          return null;
+        });
+        return;
+      }
       else {
         if (id === "ask" || id === "wider") pickHere(view, path, getDoc, live.current.onPick, id === "ask");
         return;
@@ -241,6 +264,7 @@ export function DiffView(props: DiffViewProps) {
     };
     return () => {
       commands.current = null;
+      hold.release();
       onView(null);
       viewRef.current = null;
       view.destroy();
