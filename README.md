@@ -3,7 +3,7 @@
 # rabbithole
 
 [![Latest release](https://img.shields.io/github/v/release/igorrius/rabbithole)](https://github.com/igorrius/rabbithole/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/igorrius/rabbithole)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/github/license/igorrius/rabbithole)](LICENSE)
 
 **Review Go changes by following the code, not the list of files.**
 
@@ -150,4 +150,4 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). Releases up to v0.13.0 were published under the MIT License and stay under it.
