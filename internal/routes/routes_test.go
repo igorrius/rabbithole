@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
@@ -14,6 +15,7 @@ import (
 type fake struct {
 	entries []analyzer.Entry
 	edges   []analyzer.Edge
+	out, in map[analyzer.SymbolID][]analyzer.Edge // used instead of edges when set
 }
 
 func (f *fake) Load(context.Context, analyzer.Source, func(string)) (analyzer.Status, error) {
@@ -29,6 +31,9 @@ func (f *fake) References(analyzer.SymbolID, int) ([]analyzer.Location, int) {
 	return nil, 0
 }
 func (f *fake) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
+	if f.in != nil {
+		return f.in[id]
+	}
 	for _, e := range f.edges {
 		if e.To == id {
 			out = append(out, e)
@@ -37,6 +42,9 @@ func (f *fake) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
 	return out
 }
 func (f *fake) Callees(id analyzer.SymbolID) (out []analyzer.Edge) {
+	if f.out != nil {
+		return f.out[id]
+	}
 	for _, e := range f.edges {
 		if e.From == id {
 			out = append(out, e)
@@ -49,7 +57,7 @@ func sym(id string) analyzer.Symbol {
 	return analyzer.Symbol{ID: analyzer.SymbolID(id), Name: id, Kind: analyzer.KindFunc, Test: strings.HasPrefix(id, "Test")}
 }
 
-// graph parses "a>b a>c"; call sites are numbered in order.
+// graph parses "a>b a~c": a calls b and refers to c as a value; call sites are numbered in order.
 func graph(entries, edges string) *fake {
 	f := &fake{}
 	for _, e := range strings.Fields(entries) {
@@ -60,8 +68,13 @@ func graph(entries, edges string) *fake {
 		f.entries = append(f.entries, analyzer.Entry{Symbol: analyzer.SymbolID(e), Kind: kind, Label: e})
 	}
 	for i, e := range strings.Fields(edges) {
+		kind := analyzer.EdgeCall
+		if strings.Contains(e, "~") {
+			kind = analyzer.EdgeRef
+			e = strings.Replace(e, "~", ">", 1)
+		}
 		from, to, _ := strings.Cut(e, ">")
-		f.edges = append(f.edges, analyzer.Edge{From: analyzer.SymbolID(from), To: analyzer.SymbolID(to), Kind: analyzer.EdgeCall, Site: analyzer.Location{Path: "x.go", Line: i + 1}})
+		f.edges = append(f.edges, analyzer.Edge{From: analyzer.SymbolID(from), To: analyzer.SymbolID(to), Kind: kind, Site: analyzer.Location{Path: "x.go", Line: i + 1}})
 	}
 	return f
 }
@@ -103,8 +116,10 @@ func showAll(rs []Route) string {
 func TestBuild(t *testing.T) {
 	tests := []struct{ name, entries, edges, changed, routes, tests string }{
 		{"prunes irrelevant branches", "E", "E>a a>X a>b E>c c>d", "X", "http:E(a(X*))", ""},
-		{"stops at entry", "main POST", "main>setup setup>POST POST>X", "X", "http:POST(X*)", ""},
-		{"entry changed itself", "main POST", "main>setup setup>POST", "POST", "http:POST*", ""},
+		{"stops at entry", "main POST", "main>setup setup~POST POST>X", "X", "http:POST(X*)", ""},
+		{"entry changed itself", "main POST", "main>setup setup~POST", "POST", "http:POST*", ""},
+		{"entry calling another entry", "V1 V2", "V2>V1 V1>X", "X", "http:V1(X*)\nhttp:V2(V1(X*))", ""},
+		{"test that only registers", "POST TestX", "TestX>setup setup~POST POST>X", "X", "http:POST(X*)", ""},
 		{"changed below changed", "E", "E>X X>Y", "X Y", "http:E(X*(Y*))", ""},
 		{"cycle", "E", "E>a a>b b>a b>X", "X", "http:E(a(b(a↑ X*)))", ""},
 		{"diamond", "E", "E>a E>b a>c b>c c>X", "X", "http:E(a(c(X*)) b(c↑))", ""},
@@ -170,6 +185,30 @@ func TestDeletedListed(t *testing.T) {
 	tree := Build(graph("", ""), []analyzer.ChangedSymbol{gone})
 	if len(tree.Deleted) != 1 || len(tree.Routes) != 0 {
 		t.Errorf("tree = %+v", tree)
+	}
+}
+
+// A big new package that nothing calls yet must not stall the analysis.
+func TestManyUnreachedChangesAreFast(t *testing.T) {
+	const n = 4000
+	g := &fake{out: map[analyzer.SymbolID][]analyzer.Edge{}, in: map[analyzer.SymbolID][]analyzer.Edge{}}
+	var ids []string
+	for i := range n {
+		from := fmt.Sprintf("f%d", i)
+		ids = append(ids, from)
+		for _, step := range []int{1, 2, 3, 5, 8, 13, 21, 34} {
+			e := analyzer.Edge{From: analyzer.SymbolID(from), To: analyzer.SymbolID(fmt.Sprintf("f%d", (i+step)%n)), Kind: analyzer.EdgeCall}
+			g.out[e.From] = append(g.out[e.From], e)
+			g.in[e.To] = append(g.in[e.To], e)
+		}
+	}
+	start := time.Now()
+	tree := Build(g, changed(ids...))
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("took %s", d)
+	}
+	if len(tree.Routes) != 1 {
+		t.Errorf("routes = %d, want one for the whole cycle", len(tree.Routes))
 	}
 }
 

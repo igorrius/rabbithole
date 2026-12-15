@@ -59,6 +59,13 @@ var routePatterns, prefixPatterns = func() (map[funcKey]routePattern, map[funcKe
 	return routes, prefixes
 }()
 
+// registration is the byte span of a handler expression: what it mentions is
+// registered there, not called.
+type registration struct {
+	from, to int
+	target   analyzer.SymbolID
+}
+
 // entryDetector finds registered entry points. It must run before the graph is
 // built, because function literals it registers become symbols of their own.
 type entryDetector struct {
@@ -68,6 +75,7 @@ type entryDetector struct {
 }
 
 func (a *Analyzer) detectEntries(loads [][]*packages.Package) []analyzer.Entry {
+	a.regs = map[string][]registration{}
 	d := &entryDetector{a: a, seen: map[analyzer.Entry]bool{}}
 	for _, pkgs := range loads {
 		for _, p := range pkgs {
@@ -231,6 +239,9 @@ func (d *fileDetector) value(e ast.Expr) string {
 func (d *fileDetector) register(kind analyzer.EntryKind, label, litName string, site ast.Node, expr ast.Expr) {
 	p := d.fset.PositionFor(site.Pos(), false)
 	for _, target := range d.handlers(litName, expr) {
+		d.a.regs[d.file] = append(d.a.regs[d.file], registration{
+			from: d.fset.PositionFor(expr.Pos(), false).Offset, to: d.fset.PositionFor(expr.End(), false).Offset, target: target.sym.ID,
+		})
 		e := analyzer.Entry{Symbol: target.sym.ID, Kind: kind, Label: label, Site: analyzer.Location{Path: d.file, Line: p.Line, Col: p.Column}}
 		if !d.seen[e] { // test variants repeat the same file
 			d.seen[e] = true
@@ -284,7 +295,7 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 				for _, arg := range n.Args {
 					inner = inspect(arg, false) || inner
 				}
-				if target := d.a.declAt(d.fset, f.Origin().Pos()); target != nil {
+				if target := d.a.declOf(d.fset, f.Origin()); target != nil {
 					if !inner {
 						add(&constructors, target)
 					}
@@ -297,7 +308,7 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 					variable = true
 				}
 				if f, ok := d.info.Uses[n].(*types.Func); ok && !called[n] {
-					if target := d.a.declAt(d.fset, f.Origin().Pos()); target != nil && target.sym.Kind != analyzer.KindType {
+					if target := d.a.declOf(d.fset, f.Origin()); target != nil && target.sym.Kind != analyzer.KindType {
 						add(&values, target)
 					}
 				}
@@ -327,7 +338,7 @@ func (d *fileDetector) serveHTTP(e ast.Expr) *decl {
 	}
 	obj, _, _ := types.LookupFieldOrMethod(tv.Type, true, nil, "ServeHTTP")
 	if f, ok := obj.(*types.Func); ok {
-		return d.a.declAt(d.fset, f.Origin().Pos())
+		return d.a.declOf(d.fset, f.Origin())
 	}
 	return nil
 }

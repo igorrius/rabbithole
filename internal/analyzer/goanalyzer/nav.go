@@ -84,8 +84,14 @@ func (a *Analyzer) target(p *packages.Package, obj types.Object) analyzer.Symbol
 	qualifier := func(q *types.Package) string { return q.Name() }
 	file, pos := a.position(p.Fset, obj.Pos())
 	if file == "" {
+		if d := a.declNamed(obj); d != nil {
+			return d.sym.ID
+		}
 		id := analyzer.SymbolID(obj.Name())
-		if f, ok := obj.(*types.Func); ok {
+		if v, ok := obj.(*types.Var); ok && v.IsField() {
+			at := p.Fset.Position(obj.Pos()) // a type of the package may have the same name
+			id = analyzer.SymbolID(fmt.Sprintf("%s:%d:%s", at.Filename, at.Line, obj.Name()))
+		} else if f, ok := obj.(*types.Func); ok {
 			id = analyzer.SymbolID(f.FullName())
 		} else if obj.Pkg() != nil {
 			id = analyzer.SymbolID(obj.Pkg().Path() + "." + obj.Name())

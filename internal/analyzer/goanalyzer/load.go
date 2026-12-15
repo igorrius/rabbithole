@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +39,7 @@ type Analyzer struct {
 	callees map[analyzer.SymbolID][]analyzer.Edge
 	callers map[analyzer.SymbolID][]analyzer.Edge
 	entries []analyzer.Entry
+	regs    map[string][]registration // by file
 	nav     *navIndex
 }
 
@@ -84,7 +87,11 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		loads = append(loads, pkgs)
 	}
 
+	// Nothing reads the files from here on, and building the graph cannot be interrupted.
+	os.RemoveAll(dir)
+
 	progress("graph")
+	a.ix.prefer(a.typeChecked(loads))
 	a.entries = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
 	for _, pkgs := range loads {
@@ -159,8 +166,7 @@ func (a *Analyzer) indexTree(ctx context.Context) error {
 		}
 		rel := a.rel(p)
 		if d.IsDir() {
-			n := d.Name()
-			if rel != "." && (n == "vendor" || n == "testdata" || n == "node_modules" || n[0] == '.' || n[0] == '_') {
+			if rel != "." && ignoredDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -280,6 +286,17 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 			st.Problems = append(st.Problems, analyzer.Problem{Package: p.PkgPath, Message: a.cleanMessage(msg)})
 		}
 	}
+	var cgo []string
+	for _, f := range a.ix.files {
+		if f.cgo && !slices.Contains(cgo, f.pkgPath) {
+			cgo = append(cgo, f.pkgPath)
+		}
+	}
+	slices.Sort(cgo)
+	for _, pkg := range cgo {
+		broken = true
+		st.Problems = append(st.Problems, analyzer.Problem{Package: pkg, Message: "uses cgo: calls made in files that import \"C\" are not analyzed"})
+	}
 	switch {
 	case !loaded:
 		st.Mode = analyzer.ModeAST
@@ -326,4 +343,54 @@ func (a *Analyzer) declAt(fset *token.FileSet, pos token.Pos) *decl {
 		return nil
 	}
 	return a.ix.enclosing(file, p.Offset)
+}
+
+// declOf returns the declaration an object belongs to. Modules of the repository
+// that import each other are loaded separately and see each other as compiled
+// packages without usable positions; there the name decides.
+func (a *Analyzer) declOf(fset *token.FileSet, obj types.Object) *decl {
+	if d := a.declAt(fset, obj.Pos()); d != nil {
+		return d
+	}
+	return a.declNamed(obj)
+}
+
+func (a *Analyzer) declNamed(obj types.Object) *decl {
+	if obj.Pkg() == nil {
+		return nil
+	}
+	name := obj.Name()
+	if f, ok := obj.(*types.Func); ok && f.Signature().Recv() != nil {
+		t := f.Signature().Recv().Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		n, ok := t.(*types.Named)
+		if !ok {
+			return nil
+		}
+		if types.IsInterface(n) {
+			name = n.Obj().Name()
+		} else {
+			name = "(" + n.Obj().Name() + ")." + name
+		}
+	} else if obj.Parent() != obj.Pkg().Scope() {
+		return nil
+	}
+	return a.ix.syms[analyzer.SymbolID(obj.Pkg().Path()+"."+name)]
+}
+
+// typeChecked lists the repository files that were compiled for this platform.
+func (a *Analyzer) typeChecked(loads [][]*packages.Package) map[string]bool {
+	out := map[string]bool{}
+	for _, pkgs := range loads {
+		for _, p := range pkgs {
+			for _, f := range p.Syntax {
+				if file, _ := a.position(p.Fset, f.Package); file != "" {
+					out[file] = true
+				}
+			}
+		}
+	}
+	return out
 }

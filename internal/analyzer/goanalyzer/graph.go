@@ -63,6 +63,11 @@ func (g *graphBuilder) link(from, to *decl, kind analyzer.EdgeKind, path string,
 	if from == to && kind != analyzer.EdgeCall && kind != analyzer.EdgeDynamic {
 		return
 	}
+	for _, r := range g.a.regs[path] {
+		if r.target == to.sym.ID && r.from <= pos.Offset && pos.Offset < r.to {
+			kind = analyzer.EdgeRef // e.g. the constructor in mux.Handle("/x", h.Create())
+		}
+	}
 	g.edges[analyzer.Edge{From: from.sym.ID, To: to.sym.ID, Kind: kind,
 		Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}}] = struct{}{}
 }
@@ -83,7 +88,7 @@ func (g *graphBuilder) addVTA(pkgs []*packages.Package) (err error) {
 			if e.Site == nil || e.Site.Common().StaticCallee() != nil {
 				continue // static calls are found in syntax
 			}
-			path, pos := g.a.position(prog.Fset, e.Site.Pos())
+			path, pos := g.a.position(prog.Fset, e.Site.Common().Pos())
 			if path == "" {
 				continue
 			}
@@ -118,6 +123,11 @@ func (g *graphBuilder) targets(fset *token.FileSet, n *callgraph.Node, seen map[
 	var out []*decl
 	for _, e := range n.Out {
 		out = append(out, g.targets(fset, e.Callee, seen)...)
+	}
+	if len(out) == 0 && f.Object() != nil {
+		if d := g.a.declNamed(f.Object()); d != nil { // compiled from another module of the repository
+			out = append(out, d)
+		}
 	}
 	return out
 }
@@ -186,7 +196,7 @@ func (g *graphBuilder) addUse(fset *token.FileSet, path string, obj types.Object
 	switch obj := obj.(type) {
 	case *types.Func:
 		obj = obj.Origin()
-		to := g.a.declAt(fset, obj.Pos())
+		to := g.a.declOf(fset, obj)
 		if to == nil {
 			return
 		}
@@ -204,7 +214,7 @@ func (g *graphBuilder) addUse(fset *token.FileSet, path string, obj types.Object
 		g.link(from, to, analyzer.EdgeCall, path, fset.PositionFor(call.Lparen, false))
 	case *types.Var, *types.Const, *types.TypeName:
 		if obj.Parent() == obj.Pkg().Scope() {
-			g.link(from, g.a.declAt(fset, obj.Pos()), analyzer.EdgeUse, path, pos)
+			g.link(from, g.a.declOf(fset, obj), analyzer.EdgeUse, path, pos)
 		}
 	}
 }

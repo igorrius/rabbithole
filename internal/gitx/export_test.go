@@ -50,6 +50,10 @@ func TestExportLeavesRepoUntouched(t *testing.T) {
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// read-tree fires this one even with a private index.
+	if err := os.WriteFile(filepath.Join(repo.dir, ".git/hooks/post-index-change"), []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for name, stage := range map[string]bool{"x.go": true, "y.go": false} {
 		if err := os.WriteFile(filepath.Join(repo.dir, name), []byte("changed"), 0o644); err != nil {
 			t.Fatal(err)
@@ -59,6 +63,7 @@ func TestExportLeavesRepoUntouched(t *testing.T) {
 		}
 	}
 	status := repo.git("status", "--porcelain")
+	os.Remove(marker) // the setup above may have fired the hooks
 	index, err := os.ReadFile(filepath.Join(repo.dir, ".git/index"))
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +74,9 @@ func TestExportLeavesRepoUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a hook ran")
+	}
 	after, err := os.ReadFile(filepath.Join(repo.dir, ".git/index"))
 	if err != nil {
 		t.Fatal(err)
@@ -81,9 +89,6 @@ func TestExportLeavesRepoUntouched(t *testing.T) {
 	}
 	if n := len(strings.Split(repo.git("worktree", "list"), "\n")); n != 1 {
 		t.Errorf("worktrees = %d, want 1", n)
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Error("post-checkout hook ran")
 	}
 }
 

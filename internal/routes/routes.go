@@ -81,8 +81,8 @@ func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree {
 		}
 	}
 
-	// Production code: tests are invisible, and a route ends at the first entry point.
-	prod := b.climb(live, func(from analyzer.Symbol) bool { return !from.Test }, func(s id) bool { _, ok := b.entry[s]; return ok })
+	// Production code: tests are invisible.
+	prod := b.climb(live, func(from analyzer.Symbol) bool { return !from.Test })
 	var prodLive, testLive []id
 	for _, s := range live {
 		if b.changed[s].Test {
@@ -95,7 +95,7 @@ func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree {
 	b.tree.Routes, b.tree.HiddenEntries, b.tree.Truncated = b.routes(entries, prod, prodLive, maxRoutes, maxNodes)
 
 	// Tests may pass through production entry points on their way.
-	all := b.climb(live, func(analyzer.Symbol) bool { return true }, func(id) bool { return false })
+	all := b.climb(live, func(analyzer.Symbol) bool { return true })
 	tests = append(tests, b.unreached(tests, all, testLive)...)
 	b.tree.Tests, b.tree.HiddenTests, b.tree.TestsTruncated = b.routes(tests, all, testLive, maxTests, maxTestNodes)
 	return b.tree
@@ -103,14 +103,21 @@ func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree {
 
 // reach is the set of symbols from which a change can be reached.
 type reach struct {
-	dist map[id]int // calls to the nearest change
-	next map[id]id  // next symbol on that shortest path
-	ok   func(analyzer.Symbol) bool
+	dist map[id]int             // calls to the nearest change
+	next map[id]id              // next symbol on that shortest path
+	memo map[id][]analyzer.Edge // see steps
 }
 
-// climb walks callers up from the changes, not going above symbols where stop is true.
-func (b *builder) climb(from []id, ok func(analyzer.Symbol) bool, stop func(id) bool) reach {
-	r := reach{dist: map[id]int{}, next: map[id]id{}, ok: ok}
+// registers reports whether an edge only hands an entry point over, e.g. to a
+// router: main sets up every handler, but does not call it.
+func (b *builder) registers(e analyzer.Edge) bool {
+	_, isEntry := b.entry[e.To]
+	return isEntry && e.Kind == analyzer.EdgeRef
+}
+
+// climb walks callers up from the changes.
+func (b *builder) climb(from []id, ok func(analyzer.Symbol) bool) reach {
+	r := reach{dist: map[id]int{}, next: map[id]id{}, memo: map[id][]analyzer.Edge{}}
 	var queue []id
 	for _, s := range from {
 		if sym, found := b.a.Symbol(s); found && ok(sym) {
@@ -120,11 +127,8 @@ func (b *builder) climb(from []id, ok func(analyzer.Symbol) bool, stop func(id) 
 	}
 	for ; len(queue) > 0; queue = queue[1:] {
 		s := queue[0]
-		if stop(s) {
-			continue
-		}
 		for _, e := range b.a.Callers(s) {
-			if _, seen := r.dist[e.From]; seen {
+			if _, seen := r.dist[e.From]; seen || b.registers(e) {
 				continue
 			}
 			if sym, found := b.a.Symbol(e.From); !found || !ok(sym) {
@@ -140,19 +144,20 @@ func (b *builder) climb(from []id, ok func(analyzer.Symbol) bool, stop func(id) 
 // steps lists edges a route follows from s, one per target: calls in source
 // order, then types, variables and constants.
 func (b *builder) steps(s id, r reach) []analyzer.Edge {
+	if out, ok := r.memo[s]; ok {
+		return out
+	}
 	var out []analyzer.Edge
 	seen := map[id]bool{}
 	for _, e := range b.a.Callees(s) {
-		if _, in := r.dist[e.To]; !in || seen[e.To] {
+		if _, in := r.dist[e.To]; !in || seen[e.To] || b.registers(e) {
 			continue
-		}
-		if _, isEntry := b.entry[e.To]; isEntry && e.Kind == analyzer.EdgeRef {
-			continue // registering a handler is not calling it
 		}
 		seen[e.To] = true
 		out = append(out, e)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Kind != analyzer.EdgeUse && out[j].Kind == analyzer.EdgeUse })
+	r.memo[s] = out
 	return out
 }
 
@@ -186,18 +191,38 @@ func (b *builder) unreached(entries []analyzer.Entry, r reach, live []id) []anal
 			left = append(left, s)
 		}
 	}
-	// Start with changes that no other unreached change leads to.
-	below := map[id]bool{}
-	for _, s := range left {
-		sub := map[id]bool{}
-		b.covered(s, r, sub)
-		for _, t := range left {
-			if t != s && sub[t] {
-				below[t] = true
+	// A change that leads to others must come before them, so that they end up on
+	// its route: that is reverse postorder. Walking backwards keeps the original
+	// order of independent changes.
+	var post []id
+	visited := map[id]bool{}
+	var visit func(id)
+	visit = func(s id) {
+		visited[s] = true
+		for _, e := range b.steps(s, r) {
+			if !visited[e.To] {
+				visit(e.To)
 			}
 		}
+		if _, ok := b.changed[s]; ok {
+			post = append(post, s)
+		}
 	}
-	sort.SliceStable(left, func(i, j int) bool { return !below[left[i]] && below[left[j]] })
+	for i := len(left) - 1; i >= 0; i-- {
+		if !visited[left[i]] {
+			visit(left[i])
+		}
+	}
+	isLeft := map[id]bool{}
+	for _, s := range left {
+		isLeft[s] = true
+	}
+	left = left[:0]
+	for i := len(post) - 1; i >= 0; i-- {
+		if isLeft[post[i]] {
+			left = append(left, post[i])
+		}
+	}
 	var out []analyzer.Entry
 	for _, s := range left {
 		if seen[s] {

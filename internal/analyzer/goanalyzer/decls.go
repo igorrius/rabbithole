@@ -24,6 +24,7 @@ type decl struct {
 type fileIndex struct {
 	pkgPath string
 	pkgName string  // as declared in the file
+	cgo     bool    // imports "C"
 	decls   []*decl // in source order; registered literals follow
 }
 
@@ -72,7 +73,11 @@ func (ix *index) addFileAs(p string, src []byte, dir string) {
 	for _, d := range f.Decls {
 		b.add(d)
 	}
-	ix.files[p] = &fileIndex{pkgPath: pkg, pkgName: f.Name.Name, decls: b.out}
+	fi := &fileIndex{pkgPath: pkg, pkgName: f.Name.Name, decls: b.out}
+	for _, imp := range f.Imports {
+		fi.cgo = fi.cgo || imp.Path.Value == `"C"`
+	}
+	ix.files[p] = fi
 	for _, d := range b.out {
 		// The same name may be declared once per build configuration; the first file wins.
 		if _, dup := ix.syms[d.sym.ID]; !dup {
@@ -96,15 +101,60 @@ func (ix *index) enclosing(p string, off int) *decl {
 	return best
 }
 
-// atLine returns the declarations that cover a line.
+// prefer makes IDs point to declarations in the given files. A name declared once
+// per platform then means the one that was type-checked.
+func (ix *index) prefer(files map[string]bool) {
+	for p := range files {
+		if f := ix.files[p]; f != nil {
+			for _, d := range f.decls {
+				if !files[ix.syms[d.sym.ID].sym.Loc.Path] {
+					ix.syms[d.sym.ID] = d
+				}
+			}
+		}
+	}
+}
+
+// in returns the declaration of id in a particular file.
+func (ix *index) in(p string, id analyzer.SymbolID) *decl {
+	if f := ix.files[p]; f != nil {
+		for _, d := range f.decls {
+			if d.sym.ID == id {
+				return d
+			}
+		}
+	}
+	return nil
+}
+
+// handlerAt returns the innermost handler literal that covers all lines from..to.
+func (ix *index) handlerAt(p string, from, to int) *decl {
+	f := ix.files[p]
+	if f == nil {
+		return nil
+	}
+	var best *decl
+	for _, d := range f.decls {
+		if d.sym.Kind == analyzer.KindHandler && d.sym.Loc.StartLine <= from && to <= d.sym.Loc.EndLine && (best == nil || d.end-d.start < best.end-best.start) {
+			best = d
+		}
+	}
+	return best
+}
+
+// atLine returns what a change of the line changes: the innermost handler, or
+// the declarations that cover the line.
 func (ix *index) atLine(p string, line int) []*decl {
+	if h := ix.handlerAt(p, line, line); h != nil {
+		return []*decl{h}
+	}
 	f := ix.files[p]
 	if f == nil {
 		return nil
 	}
 	var out []*decl
 	for _, d := range f.decls {
-		if d.sym.Kind != analyzer.KindHandler && d.sym.Loc.StartLine <= line && line <= d.sym.Loc.EndLine {
+		if d.sym.Loc.StartLine <= line && line <= d.sym.Loc.EndLine {
 			out = append(out, d)
 		}
 	}

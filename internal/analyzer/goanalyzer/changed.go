@@ -34,7 +34,7 @@ func changedSymbols(head *index, files []diffparse.FileDiff, baseFiles func(dir 
 
 	var goFiles []diffparse.FileDiff
 	for _, f := range files {
-		if strings.HasSuffix(f.Path(), ".go") && len(f.Hunks) > 0 {
+		if strings.HasSuffix(f.Path(), ".go") && len(f.Hunks) > 0 && !ignoredPath(f.Path()) {
 			goFiles = append(goFiles, f)
 		}
 	}
@@ -63,17 +63,11 @@ func changedSymbols(head *index, files []diffparse.FileDiff, baseFiles func(dir 
 
 	byID := map[analyzer.SymbolID]*analyzer.ChangedSymbol{}
 	var order []analyzer.SymbolID
-	touch := func(d *decl, hunk string) {
+	touch := func(d *decl, change analyzer.Change, hunk string) {
 		id := d.sym.ID
 		c := byID[id]
 		if c == nil {
-			c = &analyzer.ChangedSymbol{Symbol: d.sym, Change: analyzer.Deleted}
-			if h, ok := head.syms[id]; ok {
-				c.Symbol, c.Change = h.sym, analyzer.Added
-				if _, ok := base.syms[id]; ok {
-					c.Change = analyzer.Modified
-				}
-			}
+			c = &analyzer.ChangedSymbol{Symbol: d.sym, Change: change}
 			byID[id] = c
 			order = append(order, id)
 		}
@@ -82,17 +76,58 @@ func changedSymbols(head *index, files []diffparse.FileDiff, baseFiles func(dir 
 		}
 	}
 	for _, f := range goFiles {
+		added := map[int]bool{}
 		for _, h := range f.Hunks {
+			for _, l := range h.Lines {
+				if l.Kind == diffparse.KindAdd {
+					added[l.NewNo] = true
+				}
+			}
+		}
+		// status of a head declaration; a handler literal has no identity in base,
+		// so it is new only if every line of it is.
+		status := func(d *decl) analyzer.Change {
+			if d.sym.Kind == analyzer.KindHandler {
+				for n := d.sym.Loc.StartLine; n <= d.sym.Loc.EndLine; n++ {
+					if !added[n] {
+						return analyzer.Modified
+					}
+				}
+				return analyzer.Added
+			}
+			if _, ok := base.syms[d.sym.ID]; ok {
+				return analyzer.Modified
+			}
+			return analyzer.Added
+		}
+		for _, h := range f.Hunks {
+			next := h.NewStart // new-side line that follows the current position
+			if h.NewLines == 0 {
+				next++
+			}
 			for _, l := range h.Lines {
 				switch l.Kind {
 				case diffparse.KindAdd:
 					for _, d := range head.atLine(f.NewPath, l.NewNo) {
-						touch(d, h.ID)
+						touch(d, status(d), h.ID)
 					}
 				case diffparse.KindDel:
-					for _, d := range base.atLine(f.OldPath, l.OldNo) {
-						touch(d, h.ID)
+					for _, old := range base.atLine(f.OldPath, l.OldNo) {
+						d := head.in(f.NewPath, old.sym.ID)
+						if d == nil {
+							d = head.syms[old.sym.ID] // moved to another file
+						} else if lit := deletedFrom(head, f.NewPath, next, replaced(h, l)); lit != nil {
+							d = lit
+						}
+						if d == nil {
+							touch(old, analyzer.Deleted, h.ID)
+						} else {
+							touch(d, status(d), h.ID)
+						}
 					}
+				}
+				if l.Kind != diffparse.KindDel {
+					next = l.NewNo + 1
 				}
 			}
 		}
@@ -109,4 +144,42 @@ func changedSymbols(head *index, files []diffparse.FileDiff, baseFiles func(dir 
 		return a.Line < b.Line
 	})
 	return out, nil
+}
+
+// deletedFrom returns the handler a line was deleted from, given the new-side
+// line that now follows the place.
+func deletedFrom(head *index, file string, next int, replaced bool) *decl {
+	if replaced {
+		return head.handlerAt(file, next, next)
+	}
+	return head.handlerAt(file, next-1, next)
+}
+
+// replaced reports whether added lines follow the block of deletions that l is part of.
+func replaced(h diffparse.Hunk, l diffparse.Line) bool {
+	for i := range h.Lines {
+		if h.Lines[i].Kind == diffparse.KindDel && h.Lines[i].OldNo == l.OldNo {
+			for ; i < len(h.Lines); i++ {
+				if h.Lines[i].Kind != diffparse.KindDel {
+					return h.Lines[i].Kind == diffparse.KindAdd
+				}
+			}
+		}
+	}
+	return false
+}
+
+// ignoredDir reports whether the go tool and the index skip a directory.
+func ignoredDir(name string) bool {
+	return name == "vendor" || name == "testdata" || name == "node_modules" || (len(name) > 1 && (name[0] == '.' || name[0] == '_'))
+}
+
+// ignoredPath reports whether a file is inside an ignored directory.
+func ignoredPath(p string) bool {
+	for _, dir := range strings.Split(path.Dir(p), "/") {
+		if ignoredDir(dir) {
+			return true
+		}
+	}
+	return false
 }

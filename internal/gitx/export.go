@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// noHooks keeps git from running the repository's hooks (read-tree has post-index-change).
+const noHooks = "core.hooksPath=" + os.DevNull
+
 // Export writes the tree of commit sha into dir, creating it. It uses a private
 // index, so the user's index, working tree, worktree list and hooks are not involved.
 func (r *Runner) Export(ctx context.Context, sha, dir string) error {
@@ -24,10 +27,10 @@ func (r *Runner) Export(ctx context.Context, sha, dir string) error {
 	}
 	defer os.RemoveAll(tmp)
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(tmp, "index"), "GIT_LFS_SKIP_SMUDGE=1"}
-	if _, err := r.runEnv(ctx, env, "read-tree", sha); err != nil {
+	if _, err := r.runEnv(ctx, env, "-c", noHooks, "read-tree", sha); err != nil {
 		return fmt.Errorf("export %s: %w", sha, err)
 	}
-	if _, err := r.runEnv(ctx, env, "checkout-index", "--all", "--prefix="+filepath.ToSlash(dir)+"/"); err != nil {
+	if _, err := r.runEnv(ctx, env, "-c", noHooks, "checkout-index", "--all", "--prefix="+filepath.ToSlash(dir)+"/"); err != nil {
 		return fmt.Errorf("export %s: %w", sha, err)
 	}
 	return nil
