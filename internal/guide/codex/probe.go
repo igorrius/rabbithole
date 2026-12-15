@@ -80,7 +80,7 @@ func (c *Codex) trap(ctx context.Context, r *probe.Report) {
 	t.foreign = func(what string) { foreign[what] = true }
 	t.environ = func() []string { return s.environ(c.environ()) }
 	t.config = s.config()
-	access := guide.Access{Method: MethodAccount} // a key, in the home of the traps
+	access := guide.Access{Method: MethodSignedIn} // a key, in the home of the traps
 	models, err := t.Models(ctx, access)
 	if err != nil {
 		r.Add(probe.Unknown, "Isolation", "no models to play: %v", err)

@@ -24,7 +24,7 @@ var question = guide.Request{
 func TestProvider(t *testing.T) {
 	guidetest.Run(t, func(t *testing.T, s guidetest.Scenario) guidetest.Subject {
 		c, _ := stubbed(t, string(s))
-		return guidetest.Subject{Provider: c, Access: guide.Access{Method: MethodAccount, Secret: secret}}
+		return guidetest.Subject{Provider: c, Access: guide.Access{Method: MethodSignedIn, Secret: secret}}
 	})
 }
 
@@ -45,7 +45,7 @@ func run(t *testing.T, a guide.Access, r guide.Request, env ...string) (guide.An
 }
 
 func TestOnlyOurToolsAreLeft(t *testing.T) {
-	answer, log := run(t, guide.Access{Method: MethodAccount}, question, "CODEX_API_KEY=other", "OPENAI_BASE_URL=http://elsewhere", "NO_PROXY=corp")
+	answer, log := run(t, guide.Access{Method: MethodSignedIn}, question, "CODEX_API_KEY=other", "OPENAI_BASE_URL=http://elsewhere", "NO_PROXY=corp")
 	if answer.Usage != (guide.Usage{InputTokens: 220, OutputTokens: 10, Turns: 2}) {
 		t.Errorf("usage = %+v", answer.Usage)
 	}
@@ -99,7 +99,7 @@ func TestOnlyOurToolsAreLeft(t *testing.T) {
 func TestQuickQuestionsUseLittleEffort(t *testing.T) {
 	r := question
 	r.Quick = true
-	if _, log := run(t, guide.Access{Method: MethodAccount}, r); !strings.Contains(log("turn-start"), `"effort":"low"`) {
+	if _, log := run(t, guide.Access{Method: MethodSignedIn}, r); !strings.Contains(log("turn-start"), `"effort":"low"`) {
 		t.Error(log("turn-start"))
 	}
 }
@@ -107,7 +107,7 @@ func TestQuickQuestionsUseLittleEffort(t *testing.T) {
 // A copy of the sign-in would sign the user out as soon as the CLI renews it.
 func TestTheSignInIsSharedNotCopied(t *testing.T) {
 	c, _ := stubbed(t, "")
-	b, err := c.newBox(guide.Access{Method: MethodAccount}, nil)
+	b, err := c.newBox(guide.Access{Method: MethodSignedIn}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestStopsWhenTheModelHasMore(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
 			c, log := stubbed(t, what)
-			if _, err := c.Run(t.Context(), guide.Access{Method: MethodAccount}, question, func(guide.Event) {}); !errors.Is(err, ErrNotIsolated) {
+			if _, err := c.Run(t.Context(), guide.Access{Method: MethodSignedIn}, question, func(guide.Event) {}); !errors.Is(err, ErrNotIsolated) {
 				t.Errorf("err = %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(log, "turn-start")); strings.HasPrefix(what, "company-") && err == nil {
@@ -158,7 +158,7 @@ func TestStopsWhenTheModelHasMore(t *testing.T) {
 
 func TestRefusesRequests(t *testing.T) {
 	c, log := stubbed(t, "asks")
-	if _, err := c.Run(t.Context(), guide.Access{Method: MethodAccount}, question, func(guide.Event) {}); err != nil {
+	if _, err := c.Run(t.Context(), guide.Access{Method: MethodSignedIn}, question, func(guide.Event) {}); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(log, "refused")); err != nil || !strings.Contains(string(b), `"id":"q1"`) || !strings.Contains(string(b), `"error"`) {
@@ -168,28 +168,28 @@ func TestRefusesRequests(t *testing.T) {
 
 func TestErrors(t *testing.T) {
 	c, _ := stubbed(t, "expired")
-	if _, err := c.Run(t.Context(), guide.Access{Method: MethodAccount}, question, func(guide.Event) {}); !errors.Is(err, guide.ErrSignedOut) {
+	if _, err := c.Run(t.Context(), guide.Access{Method: MethodSignedIn}, question, func(guide.Event) {}); !errors.Is(err, guide.ErrSignedOut) {
 		t.Errorf("an old sign-in: %v", err)
 	}
 	if err := explain(turnError{Message: `{"detail":"The 'x' model is not supported when using Codex with a ChatGPT account."}`, Info: []byte(`"badRequest"`)}); !errors.Is(err, guide.ErrUnknownModel) {
 		t.Errorf("a model that is not in the subscription: %v", err)
 	}
 	c, _ = stubbed(t, "dies")
-	if _, err := c.Run(t.Context(), guide.Access{Method: MethodAccount}, question, func(guide.Event) {}); err == nil || !strings.Contains(err.Error(), "out of luck") {
+	if _, err := c.Run(t.Context(), guide.Access{Method: MethodSignedIn}, question, func(guide.Event) {}); err == nil || !strings.Contains(err.Error(), "out of luck") {
 		t.Errorf("a crash: %v", err)
 	}
 	c = New("/nonexistent/codex")
-	if _, err := c.Run(t.Context(), guide.Access{Method: MethodAccount}, question, func(guide.Event) {}); !errors.Is(err, guide.ErrNotInstalled) {
+	if _, err := c.Run(t.Context(), guide.Access{Method: MethodSignedIn}, question, func(guide.Event) {}); !errors.Is(err, guide.ErrNotInstalled) {
 		t.Errorf("not installed: %v", err)
 	}
-	if st := c.Status(t.Context(), guide.Access{Method: MethodAccount}); st.Problem != guide.ProblemNotInstalled {
+	if st := c.Status(t.Context(), guide.Access{Method: MethodSignedIn}); st.Problem != guide.ProblemNotInstalled {
 		t.Errorf("not installed: %+v", st)
 	}
 }
 
 func TestModels(t *testing.T) {
 	c, _ := stubbed(t, "")
-	models, err := c.Models(t.Context(), guide.Access{Method: MethodAccount})
+	models, err := c.Models(t.Context(), guide.Access{Method: MethodSignedIn})
 	if err != nil || len(models) != 2 || models[0] != (guide.Model{ID: "gpt-5.9", Name: "GPT-5.9", Subscription: true}) || models[1].Name != "gpt-5.9-mini" {
 		t.Errorf("%+v, %v", models, err)
 	}
@@ -200,7 +200,7 @@ func TestModels(t *testing.T) {
 
 func TestLogin(t *testing.T) {
 	c, _ := stubbed(t, string(guidetest.SignedOut))
-	if _, err := c.Login(t.Context(), guide.Access{Method: MethodAccount}, guide.LoginIO{}); err == nil || !strings.Contains(err.Error(), "codex login") {
+	if _, err := c.Login(t.Context(), guide.Access{Method: MethodSignedIn}, guide.LoginIO{}); err == nil || !strings.Contains(err.Error(), "codex login") {
 		t.Errorf("signed out: %v", err)
 	}
 	typed := ""

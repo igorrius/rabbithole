@@ -331,6 +331,8 @@ export interface ProviderInfo {
   models: ModelInfo[];
   /** Why models are missing or old. */
   modelsError?: string;
+  /** Tried less than Claude. */
+  experimental?: boolean;
   /** Whether services may keep the data; missing if the provider has no such choice. */
   allowRetention?: boolean;
   /** A check shows whether a model can use tools, so one is checked as soon as it is chosen. */

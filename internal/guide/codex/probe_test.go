@@ -17,7 +17,7 @@ import (
 func probed(t *testing.T, does string) *probe.Report {
 	t.Helper()
 	c, _ := stubbed(t, does)
-	return c.Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {})
+	return c.Probe(t.Context(), guide.Access{Method: MethodSignedIn}, "", func(string) {})
 }
 
 func TestProbePasses(t *testing.T) {
@@ -56,7 +56,7 @@ func TestProbeThatCouldNotLookDoesNotPass(t *testing.T) {
 			t.Errorf("%s:\n%s", what, r)
 		}
 	}
-	if r := New("/nonexistent/codex").Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {}); r.Verdict() == probe.Passed || !strings.Contains(r.String(), "not installed") {
+	if r := New("/nonexistent/codex").Probe(t.Context(), guide.Access{Method: MethodSignedIn}, "", func(string) {}); r.Verdict() == probe.Passed || !strings.Contains(r.String(), "not installed") {
 		t.Errorf("missing:\n%s", r)
 	}
 }

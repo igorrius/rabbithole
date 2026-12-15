@@ -17,16 +17,32 @@ func TestProbeNeedsAKnownProgram(t *testing.T) {
 	}
 }
 
-// Grok Build and Codex stay out until a person has run the probe with the real
-// program and an account, and it has passed:
-// https://github.com/igorrius/rabbithole/issues/128 and 129.
-func TestProbedProgramsAreNotOfferedYet(t *testing.T) {
+func TestProbesAreOfProviders(t *testing.T) {
 	for name, probed := range probes() {
-		if probed.ID() != name {
-			t.Errorf("%s is called %s", name, probed.ID())
+		if probed.ID() != name || !slices.ContainsFunc(providers(config.Config{}), func(p guide.Provider) bool { return p.ID() == name }) {
+			t.Errorf("%s: %s", name, probed.ID())
 		}
-		if slices.ContainsFunc(providers(config.Config{}), func(p guide.Provider) bool { return p.ID() == name }) {
-			t.Errorf("%s is offered without proof that it only reads", name)
+	}
+}
+
+func TestOnlyClaudeIsNotExperimental(t *testing.T) {
+	var proven []string
+	all := providers(config.Config{Providers: map[string]config.Provider{"api-home": {Auth: "none", Name: "Home", URL: "http://localhost:1"}}})
+	for _, p := range all {
+		if !guide.Experimental(p) {
+			proven = append(proven, p.ID())
+		}
+	}
+	if !slices.Equal(proven, []string{"claude"}) || len(all) != 6 {
+		t.Errorf("proven: %v of %d", proven, len(all))
+	}
+}
+
+// Scripts that leave out --provider must not change their meaning.
+func TestWaysToSignInStillFindTheirProvider(t *testing.T) {
+	for method, want := range map[string]string{"token": "claude", "current": "claude", "browser": "openrouter", "account": "grok", "signed-in": "codex"} {
+		if got := providerWith(method, providers(config.Config{})); got != want {
+			t.Errorf("%s: %q, want %q", method, got, want)
 		}
 	}
 }

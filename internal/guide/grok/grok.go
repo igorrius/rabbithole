@@ -18,7 +18,7 @@ import (
 
 // Ways to sign in.
 const (
-	MethodCurrent = "current"
+	MethodAccount = "account" // not "current": that is how scripts ask for Claude
 	MethodKey     = "key"
 )
 
@@ -28,8 +28,7 @@ const (
 	setUp   = "rabbithole init --provider grok"
 )
 
-// Grok implements guide.Provider. It is not among the providers of rabbithole
-// until Probe has passed with the real program, see issue 128.
+// Grok implements guide.Provider.
 type Grok struct {
 	binary  string
 	timeout time.Duration // for status commands
@@ -58,7 +57,7 @@ func (*Grok) URLExample() string { return "" }
 
 func (*Grok) AuthMethods() []guide.AuthMethod {
 	return []guide.AuthMethod{
-		{ID: MethodCurrent, Description: "The account grok is signed in to now"},
+		{ID: MethodAccount, Description: "The account grok is signed in to now"},
 		{ID: MethodKey, Description: "A key of the xAI API, paid for by use", Terminal: true},
 	}
 }
@@ -111,7 +110,7 @@ func (g *Grok) Status(ctx context.Context, a guide.Access) guide.Status {
 		if a.Secret == "" {
 			st.Problem, st.Detail, st.Fix = guide.ProblemSignedOut, "There is no saved key", setUp
 		}
-	case MethodCurrent:
+	case MethodAccount:
 		out, err = g.short(ctx, a, "models")
 		switch {
 		case saysSignedOut(out):
@@ -130,7 +129,7 @@ func (g *Grok) Status(ctx context.Context, a guide.Access) guide.Status {
 // used: the documentation does not promise that listing models needs a good one.
 func (g *Grok) Login(ctx context.Context, a guide.Access, lio guide.LoginIO) (string, error) {
 	switch a.Method {
-	case MethodCurrent:
+	case MethodAccount:
 		st := g.Status(ctx, guide.Access{Method: a.Method})
 		if st.Problem == guide.ProblemSignedOut {
 			return "", errors.New(program + " is signed out; run `grok login` first")

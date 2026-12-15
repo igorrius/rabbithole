@@ -72,6 +72,16 @@ type Access struct {
 // It uses only those that keep no data, unless Access.AllowRetention is set.
 type RetentionChoice interface{ RetentionChoice() }
 
+// Proven is a Provider that has been in daily use. All others are experimental,
+// and a person is told so.
+type Proven interface{ Proven() }
+
+// Experimental reports whether p is not Proven.
+func Experimental(p Provider) bool {
+	_, proven := p.(Proven)
+	return !proven
+}
+
 // LoginIO connects an interactive login with the user.
 type LoginIO struct {
 	In  *os.File
