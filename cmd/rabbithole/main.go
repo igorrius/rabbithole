@@ -116,7 +116,11 @@ func run() error {
 	}
 	defer func() { _ = st.Close() }() // every change is already on disk
 
-	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets()}
+	home, err := appdir.Dir()
+	if err != nil {
+		return err
+	}
+	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers}
 	if !*noAnalysis {
 		deps.Analyzer, deps.Source = goanalyzer.New(cache), gitSource{g, res}
 	}

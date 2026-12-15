@@ -26,6 +26,7 @@ type Problem string
 
 const (
 	ProblemNone         Problem = ""
+	ProblemNotSetUp     Problem = "not-set-up" // `rabbithole init` was not run
 	ProblemNotInstalled Problem = "not-installed"
 	ProblemSignedOut    Problem = "signed-out"
 	ProblemUnknown      Problem = "unknown"

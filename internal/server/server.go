@@ -15,8 +15,10 @@ import (
 	"sync"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/gitx"
+	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -32,6 +34,9 @@ type Deps struct {
 	// Analyzer is optional; without it the review has no routes and navigation.
 	Analyzer analyzer.Analyzer
 	Source   analyzer.Source
+	// ConfigDir is the application directory with the settings.
+	ConfigDir string
+	Providers func(config.Config) []guide.Provider
 }
 
 // Server serves one review.
@@ -90,6 +95,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/place", s.handleSetPlace)
 	api.HandleFunc("GET /api/report.md", s.handleReport)
 	s.analysisRoutes(api)
+	s.settingsRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", s.requireToken(api))
