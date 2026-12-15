@@ -66,6 +66,9 @@ export function madeWith(outdated: string[]): string {
 
 export const lookingUp = (tool: string | null) => (tool === null ? "Thinking…" : (LOOKUPS[tool] ?? "Reading the code…"));
 
+/** Problems that stay until the settings change: there is no guide to ask. */
+export const cannotAnswer = (problem: string) => ["not-set-up", "no-model", "not-installed"].includes(problem);
+
 /** What to tell about a problem; settings: the panel with settings helps. */
 export function advice(problem: string, detail: string): { text: string; command?: string; settings?: boolean } {
   switch (problem) {

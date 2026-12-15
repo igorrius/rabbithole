@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
+import { STATUS, toConfirm } from "../comments/checks";
 import { advice } from "../guide/answer";
 import { copyWidth, copyWidthCookie, DEFAULT_COPY, parseCopyWidth } from "../layout/sizes";
 import { Splitter } from "../layout/Splitter";
@@ -17,6 +18,8 @@ interface Props {
   /** Show the comments as they were written and not in the language of the report. */
   asWritten: boolean;
   onAsWritten: (on: boolean) => void;
+  /** Leads to the comments the guide takes for dealt with. */
+  onConfirm: () => void;
 }
 
 async function copy(text: string): Promise<boolean> {
@@ -36,7 +39,7 @@ async function copy(text: string): Promise<boolean> {
 
 const count = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
-export function ReportTab({ api, comments, fileName, canTranslate, asWritten, onAsWritten }: Props) {
+export function ReportTab({ api, comments, fileName, canTranslate, asWritten, onAsWritten, onConfirm }: Props) {
   const [original, setOriginal] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [translation, setTranslation] = useState<ReportTranslation | null>(null);
@@ -62,6 +65,7 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
   useEffect(() => void load(false), [load, comments]); // what is translated already is free
 
   const list = inReport(comments);
+  const proposed = list.filter(toConfirm).length;
   const language = translation?.language && list.length > 0 && (canTranslate || translation.missing === 0) ? plainLanguage(translation.language) : "";
   const shown = !asWritten && translation && language ? translation : null;
   const missing = shown?.missing ?? 0;
@@ -132,6 +136,12 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
           {!busy && <button onClick={() => void load(true)}>Translate</button>}
         </div>
       )}
+      {proposed > 0 && (
+        <div className="report-note" role="status">
+          <span>{`The guide thinks ${count(proposed)} may be dealt with. ${proposed === 1 ? "It stays" : "They stay"} in the report until you settle ${proposed === 1 ? "it" : "them"}.`}</span>
+          <button onClick={onConfirm}>Look and settle</button>
+        </div>
+      )}
       <div className="report-body" ref={body}>
         <pre className="report-md">{md}</pre>
         {list.length > 0 && (
@@ -159,7 +169,7 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
                     <button disabled={busy} title={first ? "Translate and copy" : `Copy${shown ? ` in ${language}` : ""}`} onClick={() => void copyAs(id, (t) => gitlabText(c, t?.bodies[c.id] ?? c.body))}>
                       {copied === id ? "✓ Copied" : "Copy"}
                     </button>
-                    <span className="report-text">{text.split("\n")[0]}</span>
+                    <span className="report-text">{toConfirm(c) && <span className={`status status-${c.check!.status}`}>{STATUS[c.check!.status]} </span>}{text.split("\n")[0]}</span>
                   </div>
                 );
               })}

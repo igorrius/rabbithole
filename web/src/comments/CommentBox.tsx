@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CodeLinks } from "../guide/names";
 import { Linked } from "../guide/Rendered";
-import { STATUS } from "./checks";
+import { STATUS, toConfirm } from "./checks";
 import { COMMENT_KINDS, type Comment, type CommentKind } from "../types";
 
 interface BoxProps {
@@ -76,10 +76,11 @@ interface CardProps {
   onOpen: (path: string, line: number) => void;
   onUpdate: (kind: CommentKind, body: string) => Promise<void>;
   onDelete: () => Promise<void>;
+  onSettle: (settled: boolean) => void;
 }
 
 /** A saved comment shown inline under its line. */
-export function CommentCard({ c, links, onOpen, onUpdate, onDelete }: CardProps) {
+export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle }: CardProps) {
   const [editing, setEditing] = useState(false);
   if (editing)
     return (
@@ -107,6 +108,16 @@ export function CommentCard({ c, links, onOpen, onUpdate, onDelete }: CardProps)
         <CommentText c={c} links={links} onOpen={onOpen} />
       </span>
       <span className="comment-tools">
+        {toConfirm(c) && (
+          <>
+            <button onClick={() => onSettle(true)} title="Nothing is left to do: fold it and leave it out of the report">
+              Settle
+            </button>
+            <button onClick={() => onSettle(false)} title="The guide is wrong: the comment stays open">
+              Still open
+            </button>
+          </>
+        )}
         <button onClick={() => setEditing(true)}>Edit</button>
         <button onClick={() => onDelete()}>Delete</button>
       </span>

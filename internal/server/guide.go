@@ -105,6 +105,11 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		e := guideEvent{Kind: "done", Text: answer, Outdated: outdated}
 		if in.Kind == guidance.KindOverview || in.Kind == guidance.KindLook {
 			e.Text, e.Hints = guidance.SplitHints(answer, s.files)
+			if in.Kind == guidance.KindOverview {
+				e.Hints = s.guide.WithFinished(ctx, e.Hints)
+			} else {
+				e.Hints = s.guide.Finished(ctx, e.Hints)
+			}
 		}
 		send(e)
 	}
@@ -138,6 +143,30 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	done(answer, nil)
+}
+
+// handleHintDone records how the reviewer has dealt with a note of the guide; "" brings it back.
+func (s *Server) handleHintDone(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Hint guidance.Hint `json:"hint"`
+		Done string        `json:"done"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.guide == nil {
+		http.Error(w, "the guide is not running", http.StatusServiceUnavailable)
+		return
+	}
+	switch err := s.guide.Finish(r.Context(), in.Hint, in.Done); {
+	case errors.Is(err, guidance.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case err != nil:
+		writeErr(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 var errNotSetUp = errors.New("the guide is not set up; run `rabbithole init`")

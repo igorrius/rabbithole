@@ -132,6 +132,23 @@ CREATE TABLE drafts (
 UPDATE settings SET provider = 'claude' WHERE provider = '' AND (model <> '' OR fast_model <> '');
 `, `
 ALTER TABLE settings ADD COLUMN fast_provider TEXT NOT NULL DEFAULT '';
+`, `
+CREATE TABLE dismissals (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	base_ref   TEXT NOT NULL,
+	head_ref   TEXT NOT NULL,
+	head_sha   TEXT NOT NULL,
+	note_id    TEXT NOT NULL,
+	path       TEXT NOT NULL,
+	line       INTEGER NOT NULL,
+	kind       TEXT NOT NULL,
+	text       TEXT NOT NULL,
+	done       TEXT NOT NULL,
+	code       TEXT NOT NULL,
+	center     INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	UNIQUE (base_ref, head_ref, head_sha, note_id)
+);
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

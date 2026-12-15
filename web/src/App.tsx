@@ -21,6 +21,9 @@ import { Layout } from "./layout/Layout";
 import { useEditorComments, type CommentHandlers } from "./comments/editorComments";
 import { useEditorContext, type ContextHandlers } from "./context/editorContext";
 import { CommentsPanel } from "./comments/CommentsPanel";
+import { toConfirm } from "./comments/checks";
+import { useCheck } from "./comments/useCheck";
+import { dismissed, toDo, withClicks, type Done } from "./guide/finished";
 import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
 import { KeyHelp } from "./KeyHelp";
@@ -111,8 +114,11 @@ export function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [allHints, setAllHints] = useState<Hint[]>([]);
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
-  const hints = useMemo(() => allHints.filter((h) => !dismissed.has(h.id)), [allHints, dismissed]);
+  const [oldDismissed, setOldDismissed] = useState<Set<string>>(new Set()); // up to v0.30
+  const [clicks, setClicks] = useState<ReadonlyMap<string, Done>>(new Map());
+  const judged = useMemo(() => withClicks(allHints, clicks), [allHints, clicks]);
+  const hints = useMemo(() => toDo(judged), [judged]);
+  const dismissedHints = useMemo(() => dismissed(judged), [judged]);
   const [contexts, setContexts] = useState<Record<string, FileContext>>({});
   const cursor = useRef({ line: 0, col: 1 });
   const visit = useRef(0); // changes with every jump: late answers belong to an earlier one
@@ -130,6 +136,26 @@ export function App() {
     api.reviewed().then(setReviewed).catch(() => {});
     reloadComments().catch(() => {});
   }, [reloadComments, fail]);
+
+  const settle = useCallback((c: Comment, settled: boolean) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail), [reloadComments, fail]);
+
+  /** The note goes, or comes back, at once; the server remembers it for later commits. */
+  const finishHint = useCallback(
+    (h: Hint, done: Done) => {
+      setClicks((c) => new Map(c).set(h.id, done));
+      api.finishHint(h, done).catch((e) => {
+        setClicks((c) => new Map(c).set(h.id, h.done ?? ""));
+        fail(e);
+      });
+    },
+    [fail],
+  );
+  useEffect(() => {
+    const taken = allHints.filter((h) => oldDismissed.has(h.id));
+    if (taken.length === 0) return;
+    for (const h of taken) if (!h.done) finishHint(h, "dismissed");
+    setOldDismissed((d) => new Set([...d].filter((id) => !taken.some((h) => h.id === id))));
+  }, [allHints, oldDismissed, finishHint]);
 
   const ready = analysis.state === "ready";
   useEffect(() => {
@@ -176,6 +202,8 @@ export function App() {
   // The piece of code picked with a click, a selection or a key.
   const [picked, setPicked] = useState<Picked | null>(null);
   const [usable, setUsable] = useState(true);
+  const canCheck = usable && analysis.state !== "running";
+  const check = useCheck(api, comments, review?.head, canCheck, setComments);
   const picking = useRef(0);
   const unpick = useCallback(() => {
     picking.current++;
@@ -237,7 +265,7 @@ export function App() {
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...dismissed], overviewClosed };
+  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -259,7 +287,7 @@ export function App() {
     if (p && restored.current) await api.setPlace({ ...p, v: 1, stack: navReducer(p, { type: "cursor", ...cursor.current }).stack, blocks: [...openBlocks.current] }).catch(() => {});
     return true;
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, dismissed, overviewClosed]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, overviewClosed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -276,7 +304,7 @@ export function App() {
         setBottom(p.bottom);
         if (p.filesMode === "all") setFilesMode("all");
         setOverviewClosed(p.overviewClosed === true);
-        setDismissed(new Set(p.dismissed ?? []));
+        setOldDismissed(new Set(p.dismissed ?? []));
         navigate({ type: "restore", nav: p });
         const top = p.stack[p.stack.length - 1];
         if (!top) return;
@@ -508,15 +536,17 @@ export function App() {
       },
       links,
       openPlace,
-      dismissHint: (id) => setDismissed((d) => new Set([...d, id])),
+      finishHint,
+      settle,
       toggleReviewed: (hunkId) => {
         mark([hunkId], !marks.current[hunkId]);
         if (active) setTabs((t) => use(t, active));
       },
     }),
-    [active, reloadComments, mark, links, openPlace],
+    [active, reloadComments, mark, links, openPlace, finishHint, settle],
   );
 
+  const toSettle = comments.filter(toConfirm).length;
   const fileHints = useMemo(() => hints.filter((h) => h.path === active), [hints, active]);
   const fileComments = useMemo(() => comments.filter((c) => c.path === active && !c.settled), [comments, active]);
   const editor = useEditorComments(fileComments, fileHints, handlers);
@@ -811,12 +841,13 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} onModuleAnswer={countDrafts} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} commands={guideCommands} />}
+        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} onModuleAnswer={countDrafts} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} dismissed={dismissedHints} onRestore={(h) => finishHint(h, "")} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">
               <div className={`tab${bottom === "comments" ? " active" : ""}`} onClick={() => setBottom("comments")}>
                 Comments ({comments.length})
+                {toSettle > 0 && <span className="tab-news" title="The guide thinks these may be dealt with"> · {toSettle} to confirm</span>}
               </div>
               <div className={`tab${bottom === "report" ? " active" : ""}`} onClick={() => setBottom("report")}>
                 Report
@@ -832,19 +863,15 @@ export function App() {
                 <CommentsPanel
                   comments={comments}
                   head={review.head}
-                  canCheck={usable && analysis.state !== "running"}
+                  canCheck={canCheck}
                   links={links}
                   onOpen={openPlace}
                   onJump={(c) => open(c.path, { side: c.side, line: c.line })}
-                  onCheck={async () => {
-                    const r = await api.checkComments();
-                    setComments(r.comments);
-                    return r;
-                  }}
-                  onSettle={(c, settled) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail)}
+                  check={check}
+                  onSettle={settle}
                 />
               ) : (
-                <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} />
+                <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} onConfirm={() => setBottom("comments")} />
               )}
             </div>
           </>

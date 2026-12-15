@@ -16,7 +16,7 @@ export interface Place {
   bottom: "comments" | "report" | "flow";
   /** Which files the sidebar lists. */
   filesMode?: "changed" | "all";
-  /** IDs of hints the reviewer has dealt with. */
+  /** IDs of dismissed hints, up to v0.30; the server remembers them now. */
   dismissed?: string[];
   /** The overview of the guide is collapsed. */
   overviewClosed?: boolean;

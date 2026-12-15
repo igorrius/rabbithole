@@ -165,7 +165,7 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 	}
 	switch q.Kind {
 	case KindOverview:
-		b.WriteString(overviewPrompt + s.taskContext(ctx))
+		b.WriteString(overviewPrompt + s.dismissedNotes(ctx) + s.taskContext(ctx))
 		give("change", codetools.Input{})
 	case KindLook:
 		b.WriteString(s.lookPrompt(ctx, q) + s.taskContext(ctx))

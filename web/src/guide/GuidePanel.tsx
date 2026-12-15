@@ -8,13 +8,13 @@ import type { Fragment } from "../pick/fragment";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
 import { distinct } from "./looks";
-import { HintList } from "./HintList";
+import { DismissedList, HintList } from "./HintList";
 import { LooksSection } from "./LooksSection";
 import type { CodeLinks, Near } from "./names";
 import { TaskSection } from "./TaskSection";
 import { ThreadCard } from "./ThreadCard";
 import { asked, explained, moduleThread, question, splitThreads, type Thread } from "./threads";
-import { madeWith } from "./answer";
+import { cannotAnswer, madeWith } from "./answer";
 import { useAnswer } from "./useAnswer";
 import { useThreads } from "./useThreads";
 import { Gear } from "../nav/Gear";
@@ -50,13 +50,15 @@ interface Props {
   onHints: (h: Hint[]) => void;
   /** Those the reviewer has not dealt with yet. */
   hints: Hint[];
+  dismissed: Hint[];
+  onRestore: (h: Hint) => void;
   commands: React.RefObject<GuideCommands | null>;
 }
 
 const change: Near = {};
 
 /** The right panel: the change as a whole, conversations, the archive of read ones. */
-export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onModuleAnswer, onUsable, onHints, hints, commands }: Props) {
+export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onModuleAnswer, onUsable, onHints, hints, dismissed, onRestore, commands }: Props) {
   const overview = useAnswer(api);
   const { threads, live, save, ask, stop, remove } = useThreads(api);
   const [settings, setSettings] = useState(false);
@@ -78,7 +80,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
   const [looked, setLooked] = useState<Hint[]>([]);
   useEffect(() => onHints(distinct([...found, ...looked])), [found, looked, onHints]);
 
-  const usable = !["not-set-up", "no-model", "not-installed"].includes(overview.answer.problem);
+  const usable = !cannotAnswer(overview.answer.problem);
   useEffect(() => onUsable(usable), [usable, onUsable]);
 
   const writing = threads.filter((t) => t.kind === "module" && live[t.id]?.state === "running").length;
@@ -206,6 +208,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
         </section>
         <TaskSection api={api} ready={ready} links={links} onOpen={onOpen} onSettings={openSettings} />
         <LooksSection api={api} ready={ready} links={links} onOpen={onOpen} onSettings={openSettings} onHints={setLooked} hints={hints} />
+        <DismissedList hints={dismissed} onOpen={onOpen} onRestore={onRestore} />
         {open.map(card)}
         {archive.length > 0 && (
           <section className="archive">

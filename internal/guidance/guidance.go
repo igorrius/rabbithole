@@ -272,7 +272,7 @@ func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) 
 				answer, err = s.ask(ctx, q, set, s.lookPrompt(ctx, q)+lookUpdate+updateNotes+s.earlierText(e, "answer")+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
 				return merge(answer, e), e.Head, err
 			}
-			answer, err := s.ask(ctx, q, set, s.updatePrompt(e)+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
+			answer, err := s.ask(ctx, q, set, s.updatePrompt(e)+s.dismissedNotes(ctx)+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
 			return merge(answer, e), e.Head, err
 		}
 	}

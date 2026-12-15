@@ -122,6 +122,21 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "flow");
     });
 
+    test("comments the guide takes for dealt with, and dismissed notes", async ({ app, review: page }) => {
+      const all = ((await (await app.api("GET", "/api/comments")).json()) as { kind: string }[]).map((c) => (c.kind === "note" ? c : { ...c, headSha: "earlier", check: { status: c.kind === "blocker" ? "partly" : "fixed", reason: `${CHECKOUT}:14 refuses them, but the caller in internal/interface/http/handlers/handlers.go:11 still cannot tell why.`, by: "guide" } }));
+      await page.route("**/api/comments", (r) => r.fulfill({ json: all }));
+      const hints = [1, 2].map((i) => ({ id: `d${i}`, path: CHECKOUT, line: 12 + i, hunkId: "h", kind: "security", text: "Anyone can ask for a negative quantity, and nobody would notice.", done: "dismissed" }));
+      await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints })}\n\n` }));
+      await page.reload();
+      await page.getByRole("button", { name: "Dismissed (2)" }).click();
+      await look(page, ".ide-right", "dismissed notes");
+      await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+      await look(page, ".ide-bottom", "comments to confirm");
+      await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+      await page.locator(".report-note").first().waitFor();
+      await look(page, ".ide-bottom", "report to confirm");
+    });
+
     test("guide and settings", async ({ review: page }) => {
       await page.locator(".archive .guide-toggle").click();
       await look(page, ".ide-right", "guide");

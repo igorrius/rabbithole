@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guidance"
@@ -99,10 +100,12 @@ func (s *Server) check(ctx context.Context) error {
 		return err
 	}
 	byHead := map[string][]guidance.Commented{}
+	asked := map[int64]time.Time{} // the versions of the texts
 	for _, c := range list {
 		if c.HeadSHA == s.d.Res.HeadSHA || c.Settled || c.Check != nil || c.Kind == "note" {
 			continue
 		}
+		asked[c.ID] = c.UpdatedAt
 		byHead[c.HeadSHA] = append(byHead[c.HeadSHA], guidance.Commented{ID: c.ID, Path: c.Path, Line: c.Line, Changed: c.Outdated, Kind: c.Kind, Body: c.Body})
 	}
 	if len(byHead) == 0 {
@@ -130,8 +133,17 @@ func (s *Server) check(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		for _, c := range comments {
-			if err := s.d.Store.SetCheck(ctx, c.ID, s.d.Res.HeadSHA, got[c.ID]); err != nil {
+		// Meanwhile the reviewer may have changed, deleted or decided about a comment.
+		now, err := s.d.Store.ListComments(ctx, s.key, s.d.Res.HeadSHA)
+		if err != nil {
+			return err
+		}
+		for _, c := range now {
+			check, ok := got[c.ID]
+			if !ok || c.Check != nil || !c.UpdatedAt.Equal(asked[c.ID]) {
+				continue
+			}
+			if err := s.d.Store.SetCheck(ctx, c.ID, s.d.Res.HeadSHA, check); err != nil {
 				return err
 			}
 		}

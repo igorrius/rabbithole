@@ -147,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/file", s.handleGuideFile)
+	api.HandleFunc("PUT /api/hints/done", s.handleHintDone)
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", s.requireToken(api))
