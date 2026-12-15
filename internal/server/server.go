@@ -40,6 +40,8 @@ type Deps struct {
 	// ConfigDir is the application directory with the settings.
 	ConfigDir string
 	Providers func(config.Config) []guide.Provider
+	// Token is the secret of the API; empty means a new one.
+	Token string
 }
 
 // Server serves one review.
@@ -66,6 +68,15 @@ type Server struct {
 	guideDone <-chan struct{}
 }
 
+// NewToken returns a secret for the API.
+func NewToken() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("token: %w", err)
+	}
+	return hex.EncodeToString(buf), nil
+}
+
 // New computes the diff once and prepares the server.
 func New(d Deps) (*Server, error) {
 	raw, err := d.Git.Diff(context.Background(), d.Res.MergeBaseSHA, d.Res.HeadSHA)
@@ -76,12 +87,13 @@ func New(d Deps) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse diff: %w", err)
 	}
-	buf := make([]byte, 16)
-	if _, err := rand.Read(buf); err != nil {
-		return nil, fmt.Errorf("token: %w", err)
+	if d.Token == "" {
+		if d.Token, err = NewToken(); err != nil {
+			return nil, err
+		}
 	}
 	s := &Server{
-		d: d, token: hex.EncodeToString(buf), files: files, byPath: map[string]int{}, an: newAnalysis(),
+		d: d, token: d.Token, files: files, byPath: map[string]int{}, an: newAnalysis(),
 		key: store.ReviewKey{BaseRef: d.Res.BaseRef, HeadRef: d.Res.HeadRef},
 	}
 	for i, f := range files {

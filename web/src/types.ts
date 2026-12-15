@@ -55,6 +55,13 @@ export type CommentKind = "question" | "remark" | "blocker" | "note";
 export const COMMENT_KINDS: CommentKind[] = ["question", "remark", "blocker", "note"];
 export type Side = "old" | "new";
 
+/** New commits in the repository. */
+export interface News {
+  /** Commit of the review that is served. */
+  head: string;
+  next: { head: string; commits: string[]; total: number; ready: boolean } | null;
+}
+
 export interface CommentCheck {
   status: "fixed" | "partly" | "open" | "gone";
   reason: string;

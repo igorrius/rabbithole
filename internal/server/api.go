@@ -223,6 +223,12 @@ func (s *Server) handlePlace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	var of struct{ Head string }
+	if json.Unmarshal(p, &of) == nil && of.Head != "" && of.Head != s.d.Res.HeadSHA {
+		if d, err := s.since(r.Context(), of.Head); err == nil {
+			p = movePlace(p, d)
+		}
+	}
 	writeJSON(w, http.StatusOK, p)
 }
 

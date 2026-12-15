@@ -3,7 +3,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, News, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -62,6 +62,9 @@ export function createApi(token: string) {
     updateComment: (id: number, kind: CommentKind, body: string) =>
       call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
     deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
+    news: () => call<News>("GET", "/api/news"),
+    /** Serves the version with this head from now on; the page has to be loaded again. */
+    switchTo: (head: string) => call<void>("POST", "/api/news", { head }),
     /** The guide tells which comments the new commits have settled. */
     checkComments: () => call<{ comments: Comment[]; problem?: string; detail?: string }>("POST", "/api/comments/check"),
     settleComment: (id: number, settled: boolean) => call<void>("PUT", `/api/comments/${id}/settled`, { settled }),

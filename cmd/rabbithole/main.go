@@ -23,6 +23,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/gitx"
+	"github.com/igorrius/rabbithole/internal/live"
 	"github.com/igorrius/rabbithole/internal/server"
 	"github.com/igorrius/rabbithole/internal/store"
 	"github.com/igorrius/rabbithole/web"
@@ -122,13 +123,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers}
-	if !*noAnalysis {
-		an := goanalyzer.New(cache)
-		an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex, Warn: func(err error) { con.Print("warning: %v", err) }}
-		deps.Analyzer, deps.Source = an, gitSource{g, res}
-	}
-	srv, err := server.New(deps)
+	token, err := server.NewToken()
 	if err != nil {
 		return err
 	}
@@ -136,7 +131,29 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	url := fmt.Sprintf("http://%s/?t=%s", ln.Addr(), srv.Token())
+	base := "http://" + ln.Addr().String()
+	first := true
+	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token}
+		if !*noAnalysis {
+			an := goanalyzer.New(cache)
+			an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex, Warn: func(err error) { con.Print("warning: %v", err) }}
+			deps.Analyzer, deps.Source = an, gitSource{g, res}
+		}
+		srv, err := server.New(deps)
+		if err != nil {
+			return nil, err
+		}
+		v := &opened{Server: srv, url: base}
+		if first {
+			v.con, first = con, false
+		}
+		return v, nil
+	}})
+	if err != nil {
+		return err
+	}
+	url := base + "/?t=" + token
 	fmt.Printf("%s\n", url)
 	if *noOpen {
 		con.Print("Open the link in a browser; press Ctrl+C to stop")
@@ -144,10 +161,8 @@ func run() error {
 		con.Print("Opening it in the browser; press Ctrl+C to stop")
 	}
 
-	srv.StartGuide(ctx, "http://"+ln.Addr().String())
-	srv.StartAnalysis(ctx)
-	go showAnalysis(ctx, con, srv)
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	host.Start()
+	hs := &http.Server{Handler: host.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
 	if !*noOpen {
@@ -168,12 +183,34 @@ func run() error {
 	}
 	// Let the analysis remove its temporary files; leftovers are cleaned up by a later run.
 	stopped := make(chan struct{})
-	go func() { srv.WaitAnalysis(); srv.WaitGuide(); close(stopped) }()
+	go func() { host.Wait(); close(stopped) }()
 	select {
 	case <-stopped:
 	case <-shutdownCtx.Done():
 	}
 	return nil
+}
+
+// opened is the review of one head commit.
+type opened struct {
+	*server.Server
+	url string
+	con *console.Console // set for the first one: its progress is shown
+}
+
+func (v *opened) Start(ctx context.Context) {
+	v.StartGuide(ctx, v.url)
+	v.StartAnalysis(ctx)
+	if v.con != nil {
+		go showAnalysis(ctx, v.con, v.Server)
+	}
+}
+
+func (v *opened) Prepared(ctx context.Context) { v.FollowAnalysis(ctx, func(server.AnalysisState) {}) }
+
+func (v *opened) Wait() {
+	v.WaitAnalysis()
+	v.WaitGuide()
 }
 
 // showAnalysis tells in the console how far the code analysis is.

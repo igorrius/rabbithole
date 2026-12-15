@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -84,4 +85,23 @@ func contains(s, part string) bool { return strings.Contains(s, part) }
 func providersOf(a answering) func(config.Config) []guide.Provider {
 	a.stubProvider = stubProvider{new(guide.Access)}
 	return func(config.Config) []guide.Provider { return []guide.Provider{a} }
+}
+
+func TestPlaceFollowsTheCode(t *testing.T) {
+	d, err := diffparse.Parse([]byte("diff --git a/a.go b/b.go\nsimilarity index 90%\nrename from a.go\nrename to b.go\n--- a/a.go\n+++ b/b.go\n@@ -1,2 +1,4 @@\n+x\n+y\n a\n b\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(movePlace([]byte(`{"v":1,"head":"h","tabs":["a.go"],"stack":[{"path":"a.go","line":9,"label":"f","range":{"from":8,"to":12}},{"path":"z.go","line":0}],"future":[]}`), d))
+	for _, want := range []string{`"line":11`, `"path":"b.go"`, `"from":10`, `"to":14`, `"label":"f"`, `"v":1`, `{"line":0,"path":"z.go"}`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %s: %s", want, got)
+		}
+	}
+	if got := string(movePlace([]byte(`null`), d)); got != "null" {
+		t.Errorf("nothing saved: %s", got)
+	}
+	if got := string(movePlace([]byte(`{"stack":5}`), d)); got != `{"stack":5}` {
+		t.Errorf("other data: %s", got)
+	}
 }

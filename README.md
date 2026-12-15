@@ -74,6 +74,10 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `Shift+R` or a click on the mark in the file list | Mark the whole file reviewed |
 | Middle click on a tab | Close the file |
 
+### New commits
+
+rabbithole follows the branch while you review. Commits in the repository are noticed within seconds, pushed ones within a minute if the range names a remote branch (not with `--no-fetch`). The new version is prepared in the background, and the code on the screen stays until you press **Show**. Then your place, comments, reviewed marks and threads are kept, and comments move with their lines.
+
 ### The guide
 
 The right panel explains the change in your language. Set it up once with `rabbithole init`: sign in with a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or use the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
@@ -129,7 +133,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: following the branch while you review, and explanations prepared ahead. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: explanations prepared ahead, and the task behind the change as context for the guide. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 
