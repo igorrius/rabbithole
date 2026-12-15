@@ -17,6 +17,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - `cmd/rabbithole` — entrypoint/wiring
 - `internal/...` — Go packages (one responsibility per package)
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
+  - `entries` — how modules find entry points: interests, facts, found; one package per built-in module. Modules never see the code
   - `routes` — route tree; depends on the interface only
   - `guide` — `Provider` interface; `guide/claude` — Claude through the Claude Code CLI, never run inside a repository
   - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` of the changed kind when prompts change)

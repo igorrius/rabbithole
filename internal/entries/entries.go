@@ -1,0 +1,146 @@
+// Package entries describes how a module finds entry points: places where a
+// library starts code of the repository, such as HTTP handlers. A module never
+// sees the code. It says what it is interested in, gets facts about those places
+// and returns what it has recognized. All types can be sent as JSON.
+package entries
+
+// Version of the facts. It changes when their meaning does.
+const Version = 1
+
+// Module finds entry points of one kind.
+type Module interface {
+	Info() Info
+	Interests() Interests
+	// Detect returns the entry points among the facts, which are those the module
+	// has asked for, in the order of the code.
+	Detect(Facts) ([]Found, error)
+}
+
+// Info describes a module to people.
+type Info struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Tag         string   `json:"tag"` // short, shown next to its routes
+	Description string   `json:"description"`
+	Libraries   []string `json:"libraries"`
+}
+
+// Func names a function. Recv is the type a method belongs to, without "*".
+type Func struct {
+	Pkg  string `json:"pkg"`
+	Recv string `json:"recv,omitempty"`
+	Name string `json:"name"`
+}
+
+// Interests say which places of the code a module wants to know about. Types are
+// written as "import/path.Name", pointers as "*import/path.Name".
+type Interests struct {
+	// Calls of these functions.
+	Calls []Func `json:"calls,omitempty"`
+	// CallsWith are calls of functions that have a parameter of one of these types.
+	CallsWith []string `json:"callsWith,omitempty"`
+	// Literals of these struct types.
+	Literals []string `json:"literals,omitempty"`
+	// Tables asks for maps from strings to handlers, filled in a literal or by assignment.
+	Tables bool `json:"tables,omitempty"`
+	// Handler describes what a handler looks like, if it is not just any function.
+	Handler *Handler `json:"handler,omitempty"`
+	// Constants of the package of the called function with this suffix are added to the fact.
+	Constants string `json:"constants,omitempty"`
+}
+
+// Handler is a value of an interface, or a function whose first parameters have
+// these types. Both may be wrapped in calls, as middleware does.
+type Handler struct {
+	Interface string   `json:"interface"`
+	Method    string   `json:"method"` // of the interface: what runs
+	Params    []string `json:"params"`
+}
+
+// Facts about the code.
+type Facts struct {
+	Version int    `json:"version"`
+	Facts   []Fact `json:"facts"`
+}
+
+// FactKind tells which interest a fact answers.
+type FactKind string
+
+const (
+	FactCall    FactKind = "call"
+	FactLiteral FactKind = "literal"
+	FactTable   FactKind = "table"
+)
+
+// Fact is one place in the code.
+type Fact struct {
+	ID   string   `json:"id"`
+	Kind FactKind `json:"kind"`
+	At   Place    `json:"at"`
+	In   string   `json:"in,omitempty"` // the function around it
+	Call *Call    `json:"call,omitempty"`
+	// Type and Fields of a literal.
+	Type   string           `json:"type,omitempty"`
+	Fields map[string]Value `json:"fields,omitempty"`
+	// Key and Value of a table.
+	Key   *Value `json:"key,omitempty"`
+	Value *Value `json:"value,omitempty"`
+	// Within are the calls in whose function literals this place is, the outermost
+	// first, as far as the module is interested in them.
+	Within []Call `json:"within,omitempty"`
+	// Constants by name, see Interests.
+	Constants map[string]string `json:"constants,omitempty"`
+}
+
+// Place in the code; lines and columns start at 1.
+type Place struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+}
+
+// Call of a function.
+type Call struct {
+	Func Func    `json:"func"`
+	Args []Value `json:"args"`
+}
+
+// Value is an expression.
+type Value struct {
+	ID   string `json:"id"`
+	Text string `json:"text"` // as in the code
+	// Const is the value of a string constant.
+	Const *string `json:"const,omitempty"`
+	Type  string  `json:"type,omitempty"`
+	// Items of a slice literal.
+	Items []Value `json:"items,omitempty"`
+	// Param is the type of the parameter, and Methods what it requires if it is an interface.
+	Param   string   `json:"param,omitempty"`
+	Methods []string `json:"methods,omitempty"`
+}
+
+// String is the value of a constant, otherwise the code.
+func (v Value) String() string {
+	if v.Const != nil {
+		return *v.Const
+	}
+	return v.Text
+}
+
+// Found is an entry point.
+type Found struct {
+	Fact  string `json:"fact"`  // ID of the place that registers it
+	Label string `json:"label"` // such as "GET /orders"
+	Run   Run    `json:"run"`
+}
+
+// Run says what is started. Which declaration that is, is found out by the
+// analyzer, which knows the types.
+type Run struct {
+	// Value is the ID of an expression: a function, or a handler of the module's kind.
+	Value string `json:"value,omitempty"`
+	// Method of the value runs, not the value itself.
+	Method string `json:"method,omitempty"`
+	// Around: the function around the fact runs, such as a loop that reads messages.
+	Around bool `json:"around,omitempty"`
+}

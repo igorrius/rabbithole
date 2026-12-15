@@ -66,7 +66,7 @@ func sym(id string) analyzer.Symbol {
 func graph(entries, edges string) *fake {
 	f := &fake{}
 	for _, e := range strings.Fields(entries) {
-		kind := analyzer.EntryHTTP
+		kind := analyzer.EntryKind("http")
 		if strings.HasPrefix(e, "Test") {
 			kind = analyzer.EntryTest
 		}

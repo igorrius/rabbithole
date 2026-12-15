@@ -160,6 +160,8 @@ export interface Analysis {
   cached: boolean;
   mode: "" | "full" | "partial" | "ast";
   problems: { package: string; message: string }[];
+  /** Places that register a handler which could not be found. */
+  unseen: { kind: string; tag: string; label: string; site: Location }[];
   error: string;
 }
 
@@ -179,7 +181,7 @@ export interface RouteNode {
 }
 
 export interface Route {
-  entry: { symbol: string; kind: "http" | "cmd" | "main" | "exported" | "test" | "unreached"; label: string; site: Location };
+  entry: { symbol: string; /** ID of a module, or main, exported, test, unreached. */ kind: string; tag: string; label: string; site: Location };
   root: RouteNode;
 }
 

@@ -81,8 +81,8 @@ func Do()                                                     {}
 func Undo()                                                   {}
 `
 
-// entries formats entry points as "kind label → symbol", leaving out uncalled exported functions.
-func entries(a *Analyzer) string {
+// entryList formats entry points as "kind label → symbol", leaving out uncalled exported functions.
+func entryList(a *Analyzer) string {
 	var s []string
 	for _, e := range a.EntryPoints() {
 		if e.Kind != analyzer.EntryExported {
@@ -125,7 +125,7 @@ func TestEntryPatterns(t *testing.T) {
 			if st.Mode != analyzer.ModeFull {
 				t.Fatalf("status = %+v", st)
 			}
-			if got := entries(a); got != tt.want {
+			if got := entryList(a); got != tt.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
 			}
 		})
@@ -155,7 +155,7 @@ import "testing"
 func TestRoutes(t *testing.T) { routes() }
 `)
 	want := "http /do → a.routes$/do\nhttp /undo → a.routes$/undo\ntest TestRoutes → a.TestRoutes"
-	if got := entries(a); got != want {
+	if got := entryList(a); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	wantEdges(t, a, "m/a.routes$/do", "call h.Do")
@@ -188,7 +188,7 @@ var serveCmd = &cobra.Command{
 
 func main() { _ = serveCmd }
 `)
-	if got, want := entries(a), "cmd serve → cmd/app.serveCmd$serve\nmain main cmd/app → cmd/app.main"; got != want {
+	if got, want := entryList(a), "cmd serve → cmd/app.serveCmd$serve\nmain main cmd/app → cmd/app.main"; got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	wantEdges(t, a, "m/cmd/app.serveCmd$serve", "call h.Do")

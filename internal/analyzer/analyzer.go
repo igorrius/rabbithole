@@ -87,12 +87,10 @@ type Edge struct {
 	Site Location `json:"site"`
 }
 
-// EntryKind of an entry point.
+// EntryKind of an entry point: the ID of the module that has found it, or one of these.
 type EntryKind string
 
 const (
-	EntryHTTP      EntryKind = "http"
-	EntryCmd       EntryKind = "cmd"
 	EntryMain      EntryKind = "main"
 	EntryExported  EntryKind = "exported"
 	EntryTest      EntryKind = "test"
@@ -103,6 +101,7 @@ const (
 type Entry struct {
 	Symbol SymbolID  `json:"symbol"`
 	Kind   EntryKind `json:"kind"`
+	Tag    string    `json:"tag"` // the kind in a word, for people
 	Label  string    `json:"label"`
 	Site   Location  `json:"site"`
 }
@@ -126,7 +125,10 @@ type Problem struct {
 type Status struct {
 	Mode     Mode      `json:"mode"`
 	Problems []Problem `json:"problems"`
-	Cached   bool      `json:"cached,omitempty"` // taken from an earlier run
+	// Unseen are places that register a handler which could not be found, as when a
+	// library is wrapped. They have no Symbol.
+	Unseen []Entry `json:"unseen,omitempty"`
+	Cached bool    `json:"cached,omitempty"` // taken from an earlier run
 }
 
 // Stages of Load, in order. StageCache may be missing, or the only one. With several modules Load and Check alternate.
