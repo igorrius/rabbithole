@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Route, RouteNode } from "../types";
-import { layout, MAX_NODES, routesWith } from "./flow";
+import { bestLayout, fitScale, layout, MAX_NODES, placeLabels, placesOf, routesWith } from "./flow";
 
 const node = (name: string, children: RouteNode[] = [], more: Partial<RouteNode> = {}): RouteNode => ({
   symbol: { id: name, name, pkg: "m/p", signature: "", kind: "func", loc: { path: `${name}.go`, line: 1, col: 1 } },
@@ -29,7 +29,7 @@ describe("layout", () => {
     const long = f.edges.find((e) => e.from.id === "a" && e.to.id === "d")!;
     expect(long.through).toHaveLength(2);
     for (const p of long.through)
-      for (const n of f.nodes) expect(n.x < p.x2 && n.x + n.w > p.x1 && Math.abs(n.y + 12 - p.y) < 12).toBe(false);
+      for (const n of f.nodes) expect(n.x < p.x2 && n.x + n.w > p.x1 && Math.abs(n.y + 12 - p.y1) < 12).toBe(false);
   });
   it("names conditions, unless some call has none", () => {
     const f = layout(diamond);
@@ -49,6 +49,46 @@ describe("layout", () => {
     const f = layout(route(node("a", Array.from({ length: 200 }, (_, i) => node(`n${i}`)))));
     expect(f.nodes).toHaveLength(MAX_NODES);
     expect(f.hidden).toBe(201 - MAX_NODES);
+  });
+  it("has room for the package when it is large", () => {
+    const f = layout(diamond, "large");
+    expect([at(f, "b").label, at(f, "b").sub, at(f, "a").label]).toEqual(["b", "p", "GET /x"]);
+    expect(at(f, "b").h).toBeGreaterThan(at(layout(diamond), "b").h);
+    const ys = f.nodes.filter((n) => n.x === at(f, "b").x).map((n) => n.y).sort((p, q) => p - q);
+    expect(ys[1] - ys[0]).toBeGreaterThan(at(f, "b").h);
+  });
+  it("goes from top to bottom where that can be read better", () => {
+    let chain = node("n9");
+    for (let i = 8; i >= 0; i--) chain = node(`n${i}`, i === 4 ? [chain, node("n9", [], { repeat: true })] : [chain]);
+    const long = route(chain);
+    const f = bestLayout(long, { width: 900, height: 900 });
+    expect(f.down).toBe(true);
+    for (const e of f.edges) expect(e.to.y).toBeGreaterThanOrEqual(e.from.y + e.from.h);
+    for (const n of f.nodes) expect(n.x >= 0 && n.x + n.w <= f.width && n.y + n.h <= f.height).toBe(true);
+    const past = f.edges.find((e) => e.from.id === "n4" && e.to.id === "n9")!.through;
+    expect(past).toHaveLength(4);
+    for (const p of past) for (const n of f.nodes) expect(n.y < p.y2 && n.y + n.h > p.y1 && n.x < p.x1 && n.x + n.w > p.x1).toBe(false);
+    expect(bestLayout(long, { width: 2000, height: 150 }).down).toBe(false);
+  });
+  it("writes conditions so that none covers another", () => {
+    const from = { x: 400, y: 40 };
+    const arrows = Array.from({ length: 8 }, (_, i) => ({ text: `name is "callers${i}"`, from, to: { x: 40 + i * 110, y: 94 } }));
+    const got = placeLabels([null, ...arrows], { nodes: [], down: true });
+    expect(got[0]).toBeNull();
+    const shown = got.filter((l) => l !== null);
+    expect(shown.length).toBeGreaterThanOrEqual(6);
+    for (const a of shown) for (const b of shown) if (a !== b) expect(Math.abs(a.y - b.y) >= 13 || Math.abs(a.x - b.x) >= ((a.text.length + b.text.length) / 2) * 6.4).toBe(true);
+  });
+  it("knows which lines of code it consists of", () => {
+    const places = placesOf({ routes: [diamond], tests: [] });
+    expect(places.get("b.go")?.get(1)).toEqual({ id: "b", call: false });
+    expect(places.get("x.go")?.get(3)?.call).toBe(true);
+    expect(places.get("a.go")?.get(2)).toBeUndefined();
+  });
+  it("fits as long as it can be read", () => {
+    expect(fitScale({ width: 1000, height: 100 }, { width: 800, height: 800 })).toBe(0.8);
+    expect(fitScale({ width: 9000, height: 100 }, { width: 800, height: 800 })).toBe(0.75);
+    expect(fitScale({ width: 100, height: 100 }, { width: 800, height: 800 })).toBe(1.2);
   });
   it("finds the routes of a declaration", () => {
     const other = route(node("z"));
