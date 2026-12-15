@@ -21,9 +21,11 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
 	"github.com/igorrius/rabbithole/internal/appdir"
+	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/live"
+	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/server"
 	"github.com/igorrius/rabbithole/internal/store"
 	"github.com/igorrius/rabbithole/web"
@@ -134,10 +136,16 @@ func run() error {
 	base := "http://" + ln.Addr().String()
 	first := true
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version, Modules: modules.Builtin()}
 		if !*noAnalysis {
+			c, err := config.Load(home)
+			if err != nil {
+				return nil, err
+			}
 			an := goanalyzer.New(cache)
-			an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex, Warn: func(err error) { con.Print("warning: %v", err) }}
+			an.Modules = modules.Enabled(deps.Modules, c.ModulesOff)
+			deps.ModulesOff = c.ModulesOff
+			an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex && first, Warn: func(err error) { con.Print("warning: %v", err) }}
 			deps.Analyzer, deps.Source = an, gitSource{g, res}
 		}
 		srv, err := server.New(deps)

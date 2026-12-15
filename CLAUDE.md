@@ -18,6 +18,8 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - `internal/...` — Go packages (one responsibility per package)
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
   - `entries` — how modules find entry points: interests, facts, found; one package per built-in module. Modules never see the code
+  - `modules` — the list of entry point modules and which are on
+  - `live` — serves one version of the review, prepares the next one (new commits, other modules)
   - `routes` — route tree; depends on the interface only
   - `guide` — `Provider` interface; `guide/claude` — Claude through the Claude Code CLI, never run inside a repository
   - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` of the changed kind when prompts change)

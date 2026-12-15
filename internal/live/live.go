@@ -4,9 +4,11 @@
 package live
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -82,6 +84,8 @@ type Host struct {
 	ctx    context.Context
 	branch string // HEAD was on at the start
 	wg     sync.WaitGroup
+
+	reopening sync.Mutex
 
 	mu   sync.Mutex
 	cur  *version
@@ -275,6 +279,43 @@ func (h *Host) Switch(head string) bool {
 	return true
 }
 
+// Reopen prepares the served commit again, for example with other settings, and
+// serves the result. The old version stays in use until then.
+func (h *Host) Reopen(ctx context.Context) error {
+	h.reopening.Lock()
+	defer h.reopening.Unlock()
+	h.mu.Lock()
+	res := h.cur.res
+	h.mu.Unlock()
+	v, err := h.open(res)
+	if err != nil {
+		return err
+	}
+	h.start(v)
+	v.review.Prepared(ctx)
+	if err := cmp.Or(ctx.Err(), h.ctx.Err()); err != nil {
+		v.end()
+		return err
+	}
+	h.mu.Lock()
+	old, next := h.cur, h.next
+	if old.res.HeadSHA != res.HeadSHA { // switched to new commits meanwhile
+		h.mu.Unlock()
+		v.end()
+		return errMoved
+	}
+	// New commits were being prepared with the old settings: they are found again.
+	h.cur, h.next, h.news = v, nil, nil
+	h.mu.Unlock()
+	h.wg.Go(old.end)
+	if next != nil {
+		h.wg.Go(next.end)
+	}
+	return nil
+}
+
+var errMoved = errors.New("new commits were opened meanwhile")
+
 func (h *Host) current() Review {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -289,6 +330,13 @@ func (h *Host) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(h.News())
+	}))
+	mux.Handle("POST /api/reopen", h.private(func(w http.ResponseWriter, r *http.Request) {
+		if err := h.Reopen(r.Context()); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.Handle("POST /api/news", h.private(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

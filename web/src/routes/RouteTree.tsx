@@ -11,13 +11,15 @@ interface Props {
   hasGoFiles: boolean;
   reviewed: Record<string, boolean>;
   hints: Hint[];
+  /** Opens the window with the modules, at one of them if given. */
+  onModules: (id?: string) => void;
   onDive: (frames: Frame[]) => void;
   /** Opens the old file at a deleted declaration. */
   onDeleted: (path: string, oldLine: number) => void;
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModules, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -103,7 +105,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive,
           {r.label}
           {r.depth === 0 && r.node.symbol.kind !== "handler" && r.label !== symbolLabel(r.node.symbol) && <span className="route-symbol"> {symbolLabel(r.node.symbol)}</span>}
         </span>
-        {r.depth === 0 && <span className="route-kind">{r.route.entry.tag}</span>}
+        {r.depth === 0 && <button className="route-kind" tabIndex={-1} title="What finds such routes" onClick={(e) => (e.stopPropagation(), onModules(r.route.entry.kind))}>{r.route.entry.tag}</button>}
         {hintsOn(r.node, hints, expanded.has(r.key)).length > 0 && (
           <span className="hinted" title="The guide suggests to look here">
             ⚠
@@ -118,7 +120,12 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive,
 
   return (
     <div className="route-tree" ref={box} tabIndex={0} onKeyDown={onKeyDown}>
-      <div className="panel-title">Routes{tree ? ` (${tree.routes.length + tree.hiddenEntries})` : ""}</div>
+      <div className="panel-title routes-title">
+        Routes{tree ? ` (${tree.routes.length + tree.hiddenEntries})` : ""}
+        <button className="guide-small" onClick={() => onModules()} title="What finds entry points: HTTP, gRPC, Kafka and others">
+          Modules
+        </button>
+      </div>
       {incomplete && (
         <div className="route-banner">
           <div onClick={() => setShowProblems((v) => !v)}>

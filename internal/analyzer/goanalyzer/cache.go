@@ -98,7 +98,7 @@ func (a *Analyzer) Keep(ctx context.Context) {
 }
 
 // cacheKey names everything the result of Load depends on: the files of the commit,
-// go.mod and go.sum included, the Go environment and this very program. It is ""
+// go.mod and go.sum included, the Go environment, the modules and this very program. It is ""
 // when files outside the commit matter too.
 func (a *Analyzer) cacheKey(ctx context.Context, src analyzer.TreeSource) (string, error) {
 	tree, err := src.Tree(ctx)
@@ -119,6 +119,9 @@ func (a *Analyzer) cacheKey(ctx context.Context, src analyzer.TreeSource) (strin
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%q %q %q\n", program, tree, os.Getenv("GOPACKAGESDRIVER"))
+	for _, m := range a.Modules { // their code is part of the program
+		fmt.Fprintf(h, "module %q\n", m.Info().ID)
+	}
 	for _, name := range slices.Sorted(maps.Keys(env)) {
 		fmt.Fprintf(h, "%s=%q\n", name, env[name])
 	}

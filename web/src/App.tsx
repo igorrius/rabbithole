@@ -26,6 +26,7 @@ import { createNames, type CodeLinks } from "./guide/names";
 import { PickBar, type Picked } from "./pick/PickBar";
 import type { OnPick } from "./pick/fragment";
 import { PickPopup } from "./nav/PickPopup";
+import { ModulesWindow } from "./modules/ModulesWindow";
 import { NewsBar } from "./live/NewsBar";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
@@ -69,6 +70,7 @@ export function App() {
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  const [modules, setModules] = useState<{ at?: string } | null>(null);
   const editorCommands = useRef<((id: CommandId) => void) | null>(null);
   const underMouse = useRef<((what: "definition" | "usages" | "ask") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
@@ -521,7 +523,7 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  const popup = quickOpen || help || usages !== null || choice !== null;
+  const popup = quickOpen || help || usages !== null || choice !== null || modules !== null;
   useGlobalKeys(run, back, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
@@ -582,6 +584,7 @@ export function App() {
             hasGoFiles={review.files.some((f) => f.path.endsWith(".go"))}
             reviewed={reviewed}
             hints={hints}
+            onModules={(at) => setModules({ at })}
             onDive={openRoute}
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
@@ -686,6 +689,23 @@ export function App() {
           </>
         }
       />
+      {modules && (
+        <ModulesWindow
+          api={api}
+          initial={modules.at}
+          onClose={() => setModules(null)}
+          onOpen={(path, line, label) => {
+            setModules(null);
+            dive({ path, line, label, range: { from: line - 5, to: line + 5 } });
+          }}
+          onUpdate={async () => {
+            if (!(await leave())) return "Save or close the open comment first";
+            await api.reopen();
+            window.location.reload();
+            return "";
+          }}
+        />
+      )}
       {help && <KeyHelp onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen
