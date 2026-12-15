@@ -4,6 +4,7 @@ import { byteCol, utf16Col } from "../nav/columns";
 import type { NameSpan } from "../types";
 import type { DiffDoc } from "./diffDoc";
 import { identifierAt, type Span } from "./identifier";
+import { scrollMarks, type ScrollMark } from "./scrollMarks";
 
 /** Where the given places of the file are in the document; those not shown are left out. */
 export function shownSpans(state: EditorState, doc: DiffDoc, places: NameSpan[]): Span[] {
@@ -51,17 +52,12 @@ export type LoadSame = (line: number, col: number) => Promise<NameSpan[]>;
  */
 export function sameNames(getDoc: () => DiffDoc, load: LoadSame): { extension: Extension; places: (state: EditorState) => NameSpan[] } {
   const field = found(getDoc);
-  const marks = ViewPlugin.fromClass(
+  const look = ViewPlugin.fromClass(
     class {
-      bar = document.createElement("div");
       asked = 0;
-      constructor(readonly view: EditorView) {
-        this.bar.className = "cm-same-marks";
-        view.dom.append(this.bar);
-      }
+      constructor(readonly view: EditorView) {}
       update(u: ViewUpdate) {
         if (u.selectionSet) this.look(u.transactions.some((t) => t.isUserEvent("select.pointer")));
-        if (u.geometryChanged || u.startState.field(field) !== u.state.field(field)) this.draw();
       }
       look(clicked: boolean) {
         const now = ++this.asked;
@@ -78,31 +74,19 @@ export function sameNames(getDoc: () => DiffDoc, load: LoadSame): { extension: E
           if (places.length > 0 || state.field(field).places.length > 0) this.view.dispatch({ effects: setPlaces.of(places) });
         });
       }
-      draw() {
-        this.view.requestMeasure({
-          key: this,
-          read: (view) => {
-            const { scrollHeight, clientHeight } = view.scrollDOM;
-            if (scrollHeight <= clientHeight) return [];
-            const tops = new Set<number>();
-            view.state.field(field).deco.between(0, view.state.doc.length, (from) => void tops.add(Math.round((view.lineBlockAt(from).top / scrollHeight) * 1000) / 10));
-            return [...tops];
-          },
-          write: (tops) =>
-            this.bar.replaceChildren(
-              ...tops.map((top) => {
-                const m = document.createElement("i");
-                m.style.top = `${top}%`;
-                return m;
-              }),
-            ),
-        });
-      }
       destroy() {
         this.asked++;
-        this.bar.remove();
       }
     },
   );
-  return { extension: [field, marks], places: (state) => state.field(field).places };
+  const marks = scrollMarks(
+    "cm-same-marks",
+    (state) => {
+      const out: ScrollMark[] = [];
+      state.field(field).deco.between(0, state.doc.length, (pos) => void out.push({ pos }));
+      return out;
+    },
+    (u) => u.startState.field(field) !== u.state.field(field),
+  );
+  return { extension: [field, look, marks], places: (state) => state.field(field).places };
 }

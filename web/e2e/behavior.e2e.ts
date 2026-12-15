@@ -211,6 +211,33 @@ test("a click on a name shows it everywhere in the file", async ({ review: page 
   await expect(same).toHaveCount(0);
 });
 
+test("notes of the guide are marked beside the scrollbar", async ({ review: page }) => {
+  const hints = [
+    { id: "h1", path: CHECKOUT, line: 13, hunkId: "h", kind: "risk", text: "Is it enough?" },
+    { id: "h2", path: CHECKOUT, line: 13, hunkId: "h", kind: "question", text: "Why here?" },
+  ];
+  await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints })}\n\n` }));
+  await page.reload();
+  await open(page, CHECKOUT);
+  await expect(page.locator(".hint-card")).toHaveCount(2);
+  const marks = page.locator(".cm-hint-marks i");
+  await expect(marks).toHaveCount(1);
+
+  // Scrolled as far as the mark says, the note is on the screen.
+  const scroller = page.locator(".diff-host > .cm-editor .cm-scroller");
+  const top = await marks.evaluate((m) => parseFloat((m as HTMLElement).style.top));
+  // For a few frames after opening, the editor still holds its place.
+  await expect(async () => {
+    await scroller.evaluate((e, t) => (e.scrollTop = (e.scrollHeight * t) / 100 - 40), top);
+    await expect(page.locator(".hint-card").first()).toBeInViewport({ timeout: 300 });
+  }).toPass();
+
+  await page.locator(".hint-card").first().getByRole("button", { name: "Dismiss" }).click();
+  await expect(marks).toHaveCount(1);
+  await page.locator(".hint-card").first().getByRole("button", { name: "Dismiss" }).click();
+  await expect(marks).toHaveCount(0);
+});
+
 test("holding H squeezes the file to the highlighted name", async ({ review: page }) => {
   await open(page, CHECKOUT);
   const only = page.locator(".only-same");
