@@ -11,62 +11,121 @@ const open = async (page: Page, path: string) => {
 /** The middle of a word in the code. */
 const word = (page: Page, line: string, text: string) => page.locator(".cm-line", { hasText: line }).first().locator("span", { hasText: new RegExp(`^${text}$`) }).first();
 
-test("another provider brings its own models", async ({ review: page }) => {
-  const ready = { program: "", version: "", problem: "", detail: "", fix: "" };
-  await page.route("**/api/providers", (r) =>
-    r.fulfill({
-      json: [
-        { id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus" }], status: { ...ready, program: "Claude Code", version: "2.1.0" } },
-        { id: "fake", name: "Fake AI", models: [{ id: "~fake/large", name: "Large" }], modelsError: "the server is down", status: ready },
-      ],
-    }),
-  );
-  const none = { provider: "", model: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
+const READY = { program: "", version: "", problem: "", detail: "", fix: "" };
+
+/** Settings kept by the test instead of the server; returns what was sent. */
+async function fakeSettings(page: Page, recent: { provider: string; id: string }[] = []): Promise<unknown[]> {
+  const none = { provider: "", model: "", fastProvider: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
   const defaults = { ...none, provider: "claude", model: "opus", explainLanguage: "uk", reportLanguage: "en" };
-  let sent: unknown;
+  const sent: unknown[] = [];
   await page.route("**/api/settings", async (r) => {
     let review = none;
-    if (r.request().method() === "PUT") ({ review } = (sent = r.request().postDataJSON()) as { review: typeof none });
+    if (r.request().method() === "PUT") {
+      const body = r.request().postDataJSON() as { review: typeof none };
+      sent.push(body);
+      ({ review } = body);
+    }
     const set = Object.fromEntries(Object.entries(review).filter(([, v]) => v));
-    await r.fulfill({ json: { review, defaults, effective: { ...defaults, ...set }, languages: ["uk", "en"] } });
+    await r.fulfill({ json: { review, defaults, effective: { ...defaults, ...set }, languages: ["uk", "en"], recent } });
   });
-  await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.locator(".settings");
-  await expect(settings.locator(".settings-status")).toHaveText("✓ Claude is ready Claude Code 2.1.0");
-  await expect(settings).not.toContainText("the server is down");
+  return sent;
+}
 
-  await settings.getByLabel("Provider").selectOption("fake");
-  await expect(settings.locator(".settings-status")).toHaveText("✓ Fake AI is ready");
-  await expect(settings).toContainText("the server is down");
-  await expect(settings).not.toContainText("Claude Code");
-  const model = settings.getByLabel("Model for the overview");
-  await expect(model).toHaveValue("");
-  await model.selectOption("~fake/large");
+const openSettings = async (page: Page) => {
+  await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+  return page.locator(".settings");
+};
+
+test("questions are answered by a model of another provider", async ({ review: page }) => {
+  const asked: string[] = [];
+  await page.route("**/api/providers*", (r) => {
+    asked.push(new URL(r.request().url()).search);
+    return r.fulfill({
+      json: [
+        { id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus", subscription: true }], status: { ...READY, program: "Claude Code", version: "2.1.0" } },
+        { id: "fake", name: "Fake AI", models: [{ id: "~fake/large", name: "Large", context: 1_000_000, price: { input: 2.5, output: 10 } }], modelsError: "the server is down", status: READY },
+        { id: "third", name: "Third", models: [{ id: "x", name: "Unreachable" }], status: { ...READY, problem: "not-set-up", fix: "rabbithole init --provider third" } },
+        { id: "fourth", name: "Fourth", models: [], status: { ...READY, problem: "signed-out", detail: "The key does not work any more", fix: "rabbithole init" } },
+      ],
+    });
+  });
+  const sent = await fakeSettings(page, [{ provider: "fake", id: "~fake/large" }]);
+  const settings = await openSettings(page);
+  const provider = (name: string) => settings.locator(".settings-provider", { hasText: name });
+  await expect(provider("Claude")).toContainText("ready");
+  await expect(provider("Fake AI")).toContainText("the server is down");
+  await expect(provider("Third")).toContainText("rabbithole init --provider third");
+  await expect(provider("Fourth")).toContainText("signed out");
+  await expect(settings).toContainText("Claude · subscription");
+
+  const fast = settings.getByRole("button", { name: "Model for explanations and questions: fast" });
+  await expect(fast).toHaveText("The same as above");
+  await fast.click();
+  await expect(page.locator(".qo-group")).toHaveText(["Recent", "All models"]);
+  await expect(page.locator(".qo")).not.toContainText("Unreachable");
+  await page.keyboard.type("large");
+  await expect(page.locator(".qo-row")).toContainText("$2.50 / $10 · 1M");
+  await page.keyboard.press("Enter");
+  await expect(fast).toHaveText("Large");
+  await expect(settings).toContainText("Fake AI · $2.50 in, $10 out for a million tokens · 1M context");
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(settings).toContainText("✓ Saved");
-  expect(sent).toMatchObject({ review: { provider: "fake", model: "~fake/large" }, makeDefault: false });
+  expect(sent).toEqual([{ review: { provider: "", model: "", fastProvider: "fake", fastModel: "~fake/large", explainLanguage: "", reportLanguage: "" }, makeDefault: false }]);
+
+  await settings.getByRole("button", { name: "Check again" }).click();
+  await expect.poll(() => asked).toEqual(["", "?refresh=1"]);
+});
+
+test("a model is tried with one click", async ({ review: page }) => {
+  await page.route("**/api/providers", (r) => r.fulfill({ json: [{ id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus" }], status: READY }] }));
+  await fakeSettings(page);
+  let result = { problem: "", detail: "", tookMs: 1240, cost: 0.0002 };
+  const asked: unknown[] = [];
+  await page.route("**/api/providers/claude/check", (r) => {
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ json: result });
+  });
+  const settings = await openSettings(page);
+  await settings.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(settings).toContainText("✓ It answers: 1.2 s, $0.0002");
+  result = { problem: "unknown-model", detail: "No such model.", tookMs: 10, cost: 0 };
+
+  // A name that is not in the list.
+  await settings.getByRole("button", { name: "Other…" }).first().click();
+  const save = settings.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await settings.getByRole("textbox", { name: "Model for the overview: thorough" }).fill("opus-99");
+  await expect(settings).not.toContainText("It answers");
+  await expect(save).toBeEnabled();
+  await settings.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(settings).toContainText("This model is not available. No such model.");
+  expect(asked).toEqual([{ model: "opus" }, { model: "opus-99" }]);
+
+  // Giving up on typing brings the earlier one back.
+  await settings.getByRole("textbox", { name: "Model for the overview: thorough" }).fill("");
+  await settings.getByTitle("Back to the list").click();
+  await expect(settings.getByRole("button", { name: "Model for the overview: thorough" })).toHaveText("Opus");
 });
 
 test("a model is found among hundreds, also those that keep data", async ({ review: page }) => {
-  const status = { program: "", version: "", problem: "", detail: "", fix: "" };
   const models = Array.from({ length: 300 }, (_, i) => ({ id: `vendor/model-${i}`, name: `Vendor: Model ${i}` }));
   let allowRetention = false;
   await page.route("**/api/providers", (r) =>
-    r.fulfill({ json: [{ id: "many", name: "Many", allowRetention, models: allowRetention ? [...models, { id: "other/keeps", name: "Other: Keeps data" }] : models, status }] }),
+    r.fulfill({ json: [{ id: "many", name: "Many", allowRetention, models: allowRetention ? [...models, { id: "other/keeps", name: "Other: Keeps data" }] : models, status: READY }] }),
   );
   await page.route("**/api/providers/many", async (r) => {
     ({ allowRetention } = r.request().postDataJSON() as { allowRetention: boolean });
     await r.fulfill({ status: 204 });
   });
-  await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
-  const model = page.locator(".settings").getByRole("button", { name: "Model for the overview: thorough" });
+  const settings = await openSettings(page);
+  const model = settings.getByRole("button", { name: "Model for the overview: thorough" });
   await model.click();
   await page.keyboard.type("model 217");
   await expect(page.locator(".qo-row")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(page.locator(".qo")).toHaveCount(0);
   await expect(model).toHaveText("Vendor: Model 217");
-  await expect(page.locator(".settings")).not.toContainText("✓ Saved"); // Enter chose a model and did nothing else
+  await expect(settings).not.toContainText("✓ Saved"); // Enter chose a model and did nothing else
 
   const only = page.getByLabel("Only services that keep no data");
   await expect(only).toBeChecked();

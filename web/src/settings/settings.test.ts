@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
-import { SAME, changed, draftOf, languageName, payload, providerAdvice, plainLanguage } from "./settings";
+import { SAME, changed, complete, draftOf, languageName, payload, providerAdvice, plainLanguage, providerState } from "./settings";
 
-const defaults: ReviewSettings = { provider: "claude", model: "opus", fastModel: "", explainLanguage: "uk", reportLanguage: "en" };
-const none: ReviewSettings = { provider: "", model: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
+const defaults: ReviewSettings = { provider: "claude", model: "opus", fastProvider: "", fastModel: "", explainLanguage: "uk", reportLanguage: "en" };
+const none: ReviewSettings = { provider: "", model: "", fastProvider: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
 const info = (review: Partial<ReviewSettings> = {}): SettingsInfo => {
   const r = { ...none, ...review };
   const effective = Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, r[k as keyof ReviewSettings] || v])) as unknown as ReviewSettings;
-  return { review: r, defaults, effective, languages: ["uk", "en"] };
+  return { review: r, defaults, effective, languages: ["uk", "en"], recent: [] };
 };
 
 describe("plainLanguage", () => {
@@ -33,7 +33,7 @@ describe("payload", () => {
   it("leaves fields that equal the default empty, so they follow it later", () => {
     const i = info({ model: "sonnet" });
     expect(payload({ ...draftOf(i), reportLanguage: "pl" }, i, false)).toEqual({
-      review: { ...none, model: "sonnet", reportLanguage: "pl" }, makeDefault: false,
+      review: { ...none, provider: "claude", model: "sonnet", reportLanguage: "pl" }, makeDefault: false,
     });
     expect(payload(draftOf(info()), info(), false).review).toEqual(none);
   });
@@ -50,18 +50,42 @@ describe("payload", () => {
 describe("another provider", () => {
   it("is sent with its models, also when they have the name of a default one", () => {
     const i = info();
-    i.defaults = { ...defaults, fastModel: "haiku" };
-    const draft = { ...draftOf(i), provider: "other", model: "opus", fastModel: "haiku" };
-    expect(payload(draft, i, false).review).toEqual({ ...none, provider: "other", model: "opus", fastModel: "haiku" });
+    i.defaults = { ...defaults, fastProvider: "claude", fastModel: "haiku" };
+    const draft = { ...draftOf(i), provider: "other", model: "opus", fastProvider: "claude", fastModel: "haiku" };
+    expect(payload(draft, i, false).review).toEqual({ ...none, provider: "other", model: "opus", fastProvider: "claude", fastModel: "haiku" });
+  });
+  it("can answer questions only", () => {
+    const i = info();
+    const draft = { ...draftOf(i), fastProvider: "other", fastModel: "small" };
+    expect(changed(draft, i)).toBe(true);
+    expect(payload(draft, i, false).review).toEqual({ ...none, fastProvider: "other", fastModel: "small" });
+  });
+  it("may have a model of the same name", () => {
+    const i = info({ fastProvider: "claude", fastModel: "m" });
+    expect(changed({ ...draftOf(i), fastProvider: "other" }, i)).toBe(true);
+  });
+});
+
+describe("complete", () => {
+  it("is not, while the name of a model is still to be typed", () => {
+    const i = info();
+    expect(complete(draftOf(i), i)).toBe(true);
+    expect(complete({ ...draftOf(i), model: " " }, i)).toBe(false);
+    expect(complete({ ...draftOf(i), fastProvider: "claude", fastModel: "" }, i)).toBe(false);
+  });
+  it("is without a model if there has never been one", () => {
+    const i = info();
+    i.effective = i.defaults = { ...none, reportLanguage: "en" };
+    expect(complete(draftOf(i), i)).toBe(true);
   });
 });
 
 describe("the same model for questions", () => {
   it("can be chosen against another default", () => {
     const i = info();
-    i.defaults = { ...defaults, fastModel: "haiku" };
-    i.effective = { ...i.effective, fastModel: "haiku" };
-    const draft = { ...draftOf(i), fastModel: SAME };
+    i.defaults = { ...defaults, fastProvider: "claude", fastModel: "haiku" };
+    i.effective = { ...i.effective, fastProvider: "claude", fastModel: "haiku" };
+    const draft = { ...draftOf(i), fastProvider: "", fastModel: SAME };
     expect(changed(draft, i)).toBe(true);
     expect(payload(draft, i, false).review.fastModel).toBe(SAME);
     expect(payload(draftOf(i), i, false).review.fastModel).toBe("");
@@ -82,6 +106,10 @@ describe("providerAdvice", () => {
   });
   it("is silent when the provider is ready", () => {
     expect(providerAdvice(p(""))).toBeNull();
+    expect(providerState(p(""))).toBe("ready");
+  });
+  it("comes with the state in two words", () => {
+    expect((["not-set-up", "signed-out", "not-installed", "unknown"] as const).map((x) => providerState(p(x)))).toEqual(["not set up", "signed out", "not installed", "does not work"]);
   });
   it("names the command that helps", () => {
     expect(providerAdvice(p("not-set-up", "rabbithole init"))?.command).toBe("rabbithole init");

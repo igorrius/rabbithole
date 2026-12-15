@@ -90,3 +90,21 @@ func TestModelCacheDoesNotWaitForever(t *testing.T) {
 		}
 	})
 }
+
+func TestModelCacheIsRefreshedOnRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c ModelCache
+		p := &lister{id: "p"}
+		_, _ = c.Models(t.Context(), p, Access{})
+		if l, err := c.Refresh(t.Context(), p, Access{}); len(l) != 1 || err != nil || p.asked != 2 {
+			t.Errorf("%v, %v, asked %d times", l, err, p.asked)
+		}
+		p.err = errors.New("boom")
+		if l, err := c.Refresh(t.Context(), p, Access{}); len(l) != 1 || err == nil {
+			t.Errorf("the known list is gone: %v, %v", l, err)
+		}
+		if l, err := c.Models(t.Context(), p, Access{}); len(l) != 1 || err != nil || p.asked != 3 {
+			t.Errorf("a failed refresh spoils the list: %v, %v", l, err)
+		}
+	})
+}

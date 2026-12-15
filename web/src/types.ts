@@ -283,6 +283,8 @@ export interface ReviewSettings {
   provider: string;
   /** Thorough, for the change as a whole. */
   model: string;
+  /** Of fastModel; empty when that is the same model. */
+  fastProvider: string;
   /** For questions while reading; empty or "same": the same model. */
   fastModel: string;
   explainLanguage: string;
@@ -295,12 +297,38 @@ export interface SettingsInfo {
   defaults: ReviewSettings;
   effective: ReviewSettings;
   languages: string[];
+  /** Chosen lately in any review, the latest first. */
+  recent: ModelRef[];
+}
+
+export interface ModelRef {
+  provider: string;
+  id: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  /** Tokens it can keep in mind, if known. */
+  context?: number;
+  /** US dollars for a million tokens, if known. */
+  price?: { input: number; output: number };
+  /** A subscription covers it. */
+  subscription?: boolean;
+}
+
+/** What a model has answered to a short question; problem: as in GuideEvent, empty if all is well. */
+export interface ModelCheck {
+  problem: string;
+  detail: string;
+  tookMs: number;
+  cost: number;
 }
 
 export interface ProviderInfo {
   id: string;
   name: string;
-  models: { id: string; name: string }[];
+  models: ModelInfo[];
   /** Why models are missing or old. */
   modelsError?: string;
   /** Whether services may keep the data; missing if the provider has no such choice. */

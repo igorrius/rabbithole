@@ -110,7 +110,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	text, flush := guidance.HideHints(func(t string) { send(guideEvent{Kind: "text", Text: t}) })
 
-	set, err := s.guideSettings(ctx)
+	set, err := s.guideSettings(ctx, in.Kind)
 	if err != nil {
 		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: err.Error()})
 		return
@@ -142,8 +142,8 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 
 var errNotSetUp = errors.New("the guide is not set up; run `rabbithole init`")
 
-// guideSettings resolves who answers in this review.
-func (s *Server) guideSettings(ctx context.Context) (guidance.Settings, error) {
+// guideSettings resolves who answers questions of a kind in this review.
+func (s *Server) guideSettings(ctx context.Context, k guidance.Kind) (guidance.Settings, error) {
 	c, err := config.Load(s.d.ConfigDir)
 	if err != nil {
 		return guidance.Settings{}, err
@@ -152,8 +152,12 @@ func (s *Server) guideSettings(ctx context.Context) (guidance.Settings, error) {
 	if err != nil {
 		return guidance.Settings{}, err
 	}
+	provider, model := eff.Provider, eff.Model
+	if !k.Thorough() && eff.FastProvider != "" {
+		provider, model = eff.FastProvider, eff.FastModel
+	}
 	for _, p := range s.d.Providers(c) {
-		if p.ID() != eff.Provider {
+		if p.ID() != provider {
 			continue
 		}
 		access, err := s.access(c, p.ID())
@@ -163,7 +167,7 @@ func (s *Server) guideSettings(ctx context.Context) (guidance.Settings, error) {
 		if access.Method == "" {
 			break
 		}
-		return guidance.Settings{Runner: p, Access: access, Provider: p.ID(), Model: eff.Model, FastModel: eff.FastModel, Language: eff.ExplainLanguage}, nil
+		return guidance.Settings{Runner: p, Access: access, Provider: p.ID(), Model: model, Language: eff.ExplainLanguage}, nil
 	}
 	return guidance.Settings{}, errNotSetUp
 }

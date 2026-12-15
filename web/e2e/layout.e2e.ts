@@ -130,19 +130,41 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-right", "settings");
     });
 
-    test("settings with two providers and no list of models", async ({ review: page }) => {
+    test("settings with providers in every state", async ({ review: page }) => {
       const status = { program: "", version: "", problem: "", detail: "", fix: "" };
       const modelsError = "Get https://gateway.internal.example.com/v1/models: connection refused";
-      await page.route("**/api/providers", (r) => r.fulfill({ json: ["first", "second"].map((id) => ({ id, name: `The ${id} provider`, models: [], modelsError, status })) }));
+      const provider = (id: string, name: string, more: object) => ({ id, name, models: [], status, ...more });
+      await page.route("**/api/providers", (r) =>
+        r.fulfill({
+          json: [
+            provider("first", "The first provider", { modelsError, allowRetention: false }),
+            provider("second", "A provider with a name that is rather long", { status: { ...status, problem: "signed-out", fix: "rabbithole init --provider second" } }),
+            provider("third", "Third", { status: { ...status, problem: "not-set-up", fix: "rabbithole init --provider third" } }),
+            provider("fourth", "Fourth", { status: { ...status, problem: "unknown", detail: modelsError } }),
+          ],
+        }),
+      );
+      await page.route("**/check", (r) => r.fulfill({ json: { problem: "failed", detail: modelsError, tookMs: 1, cost: 0 } }));
       await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
-      await page.locator(".settings-note").waitFor();
+      await page.locator(".settings-provider").nth(3).waitFor();
       await look(page, ".ide-right", "settings-providers");
+      await page.locator(".settings").getByRole("button", { name: "Other…" }).first().click();
+      await page.getByRole("textbox", { name: "Model for the overview: thorough" }).fill("some-vendor/a-model-with-a-long-name-preview");
+      await page.locator(".settings").getByRole("button", { name: "Check", exact: true }).click();
+      await page.locator(".settings-bad", { hasText: "could not answer" }).waitFor();
+      await page.locator(".settings-bad", { hasText: "could not answer" }).scrollIntoViewIfNeeded();
+      await look(page, ".ide-right", "settings-typing");
     });
 
     test("a long list of models, and what an answer has cost", async ({ review: page }) => {
       const status = { program: "", version: "", problem: "", detail: "", fix: "" };
-      const models = Array.from({ length: 300 }, (_, i) => ({ id: `some-vendor/a-model-with-a-long-name-${i}-preview`, name: `Some Vendor: A Model With A Long Name ${i} Preview` }));
-      await page.route("**/api/providers", (r) => r.fulfill({ json: [{ id: "many", name: "Many", allowRetention: false, models, status }] }));
+      const models = Array.from({ length: 300 }, (_, i) => ({ id: `some-vendor/a-model-with-a-long-name-${i}-preview`, name: `Some Vendor: A Model With A Long Name ${i} Preview`, context: 1_048_576, price: { input: 0.075, output: 112.5 } }));
+      const claude = { id: "claude", name: "Claude", models: ["Opus", "Sonnet", "Haiku"].map((name) => ({ id: name.toLowerCase(), name, subscription: true })), status: { ...status, program: "Claude Code", version: "2.1.0" } };
+      await page.route("**/api/providers", (r) => r.fulfill({ json: [claude, { id: "many", name: "Many", allowRetention: false, models, status }] }));
+      await page.route("**/api/settings", async (r) => {
+        const res = await r.fetch();
+        await r.fulfill({ json: { ...((await res.json()) as object), recent: [{ provider: "claude", id: "opus" }, { provider: "many", id: models[7].id }] } });
+      });
       const events = [{ kind: "text", text: "It adds totals." }, { kind: "cost", cost: 0.0312 }, { kind: "done", text: "It adds totals." }];
       await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") }));
       await page.reload(); // the overview asks by itself
@@ -150,7 +172,9 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-right", "cost");
       await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("button", { name: "Model for the overview: thorough" }).click();
-      await page.locator(".qo-row").nth(3).click();
+      await page.locator(".qo-row").first().click();
+      await page.getByRole("button", { name: "Model for explanations and questions: fast" }).click();
+      await page.locator(".qo-row").nth(2).click();
       await look(page, ".ide-right", "settings-many-models");
       await page.getByRole("button", { name: "Model for the overview: thorough" }).click();
       await page.locator(".qo-row").first().waitFor();

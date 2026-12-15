@@ -130,6 +130,8 @@ CREATE TABLE drafts (
 );
 `, `
 UPDATE settings SET provider = 'claude' WHERE provider = '' AND (model <> '' OR fast_model <> '');
+`, `
+ALTER TABLE settings ADD COLUMN fast_provider TEXT NOT NULL DEFAULT '';
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

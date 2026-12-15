@@ -2,14 +2,18 @@ package server
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -22,6 +26,7 @@ type settingsResp struct {
 	Defaults  store.Settings `json:"defaults"`  // for all reviews
 	Effective store.Settings `json:"effective"` // what applies now
 	Languages []string       `json:"languages"`
+	Recent    []config.Model `json:"recent"` // models chosen lately, in any review
 }
 
 type settingsReq struct {
@@ -45,6 +50,7 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/settings", s.handleSetSettings)
 	mux.HandleFunc("GET /api/providers", s.handleProviders)
 	mux.HandleFunc("PUT /api/providers/{id}", s.handleSetProvider)
+	mux.HandleFunc("POST /api/providers/{id}/check", s.handleCheckModel)
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -58,23 +64,34 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	d := store.Settings(c.Defaults)
-	writeJSON(w, http.StatusOK, settingsResp{Review: review, Defaults: d, Effective: overlay(d, review), Languages: languages})
+	d := overlay(store.Settings(c.Defaults), store.Settings{})
+	writeJSON(w, http.StatusOK, settingsResp{Review: review, Defaults: d, Effective: overlay(d, review), Languages: languages, Recent: append([]config.Model{}, c.RecentModels...)})
 }
 
-// overlay returns base with the non-empty fields of top. Models of one provider
-// are never used with another.
+// sameModel as FastModel means the thorough one, even if the default is another.
+const sameModel = "same"
+
+// overlay returns base with the non-empty fields of top. A model always comes with
+// its provider: FastProvider is set if the fast model is another one, and only then.
 func overlay(base, top store.Settings) store.Settings {
 	if top.Provider != "" && top.Provider != base.Provider {
-		base.Model, base.FastModel = "", ""
+		base.Model, base.FastProvider, base.FastModel = "", "", ""
 	}
-	return store.Settings{
+	out := store.Settings{
 		Provider:        cmp.Or(top.Provider, base.Provider),
 		Model:           cmp.Or(top.Model, base.Model),
-		FastModel:       cmp.Or(top.FastModel, base.FastModel),
 		ExplainLanguage: cmp.Or(top.ExplainLanguage, base.ExplainLanguage),
 		ReportLanguage:  cmp.Or(top.ReportLanguage, base.ReportLanguage),
 	}
+	fast := base
+	if top.FastModel != "" {
+		fast = top
+	}
+	out.FastModel = fast.FastModel
+	if fast.FastModel != "" && fast.FastModel != sameModel {
+		out.FastProvider = cmp.Or(fast.FastProvider, out.Provider)
+	}
+	return out
 }
 
 func (s *Server) handleSetSettings(w http.ResponseWriter, r *http.Request) {
@@ -92,12 +109,23 @@ func (s *Server) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if in.Review.Provider == "" && (in.Review.Model != "" || in.Review.FastModel != "") {
-		in.Review.Provider = c.Defaults.Provider // the models are chosen for this one, whatever the default is later
+	var chosen []config.Model
+	if v := &in.Review; v.Model != "" {
+		v.Provider = cmp.Or(v.Provider, c.Defaults.Provider) // the model is of this one, whatever the default is later
+		chosen = append(chosen, config.Model{Provider: v.Provider, ID: v.Model})
 	}
-	if in.MakeDefault {
+	if v := &in.Review; v.FastModel != "" && v.FastModel != sameModel {
+		v.FastProvider = cmp.Or(v.FastProvider, v.Provider, c.Defaults.Provider)
+		chosen = append(chosen, config.Model{Provider: v.FastProvider, ID: v.FastModel})
+	} else {
+		v.FastProvider = ""
+	}
+	if in.MakeDefault || len(chosen) > 0 {
 		err := config.Update(s.d.ConfigDir, func(c *config.Config) {
-			c.Defaults = config.Defaults(overlay(store.Settings(c.Defaults), in.Review))
+			c.Remember(chosen...)
+			if in.MakeDefault {
+				c.Defaults = config.Defaults(overlay(store.Settings(c.Defaults), in.Review))
+			}
 		})
 		if err != nil {
 			writeErr(w, err)
@@ -120,25 +148,29 @@ func (s *Server) validate(c config.Config, v store.Settings) error {
 			return fmt.Errorf("%.60q is not a model name", m)
 		}
 	}
-	if v.Provider == "" {
-		return nil
-	}
-	ids := []string{}
+	ids := []string{""} // not chosen
 	for _, p := range s.d.Providers(c) {
 		ids = append(ids, p.ID())
 	}
-	if !slices.Contains(ids, v.Provider) {
-		return fmt.Errorf("unknown provider %.60q; supported: %s", v.Provider, strings.Join(ids, ", "))
+	for _, id := range []string{v.Provider, v.FastProvider} {
+		if !slices.Contains(ids, id) {
+			return fmt.Errorf("unknown provider %.60q; supported: %s", id, strings.Join(ids[1:], ", "))
+		}
 	}
 	return nil
 }
 
 // handleProviders checks the providers on every call: the user may have just signed in.
+// With ?refresh they are asked for their models too, not only once an hour.
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	c, err := config.Load(s.d.ConfigDir)
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	list := s.d.Models.Models
+	if r.URL.Query().Has("refresh") {
+		list = s.d.Models.Refresh
 	}
 	all := s.d.Providers(c)
 	out := make([]providerResp, len(all))
@@ -155,14 +187,14 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			case err != nil:
 				out[i].Status = guide.Status{Problem: guide.ProblemUnknown, Detail: err.Error()}
 			case access.Method == "":
-				out[i].Status = guide.Status{Problem: guide.ProblemNotSetUp, Detail: "Not set up yet", Fix: "rabbithole init"}
+				out[i].Status = guide.Status{Problem: guide.ProblemNotSetUp, Detail: "Not set up yet", Fix: "rabbithole init --provider " + p.ID()}
 			default:
 				out[i].Status = p.Status(r.Context(), access)
 			}
 			if err != nil {
 				return // the access must not be used
 			}
-			models, err := s.d.Models.Models(r.Context(), p, access)
+			models, err := list(r.Context(), p, access)
 			if err != nil {
 				out[i].ModelsError = err.Error()
 			}
@@ -171,6 +203,63 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 	writeJSON(w, http.StatusOK, out)
+}
+
+type modelCheckResp struct {
+	Problem string  `json:"problem"` // see guideProblem; empty: the model has answered
+	Detail  string  `json:"detail"`
+	TookMS  int64   `json:"tookMs"`
+	Cost    float64 `json:"cost"` // US dollars
+}
+
+// checkLimit is how long a person would wait for one word.
+const checkLimit = time.Minute
+
+// handleCheckModel asks a model for one word: whether it answers shows only then.
+func (s *Server) handleCheckModel(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Model string `json:"model"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil || !guide.ValidModel(in.Model) {
+		http.Error(w, "this is not a model name", http.StatusBadRequest)
+		return
+	}
+	c, err := config.Load(s.d.ConfigDir)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	all := s.d.Providers(c)
+	i := slices.IndexFunc(all, func(p guide.Provider) bool { return p.ID() == r.PathValue("id") })
+	if i < 0 {
+		http.Error(w, "unknown provider", http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.checkModel(r.Context(), c, all[i], in.Model))
+}
+
+func (s *Server) checkModel(ctx context.Context, c config.Config, p guide.Provider, model string) modelCheckResp {
+	access, err := s.access(c, p.ID())
+	if err == nil && access.Method == "" {
+		err = errNotSetUp
+	}
+	if err != nil {
+		return modelCheckResp{Problem: guideProblem(err), Detail: err.Error()}
+	}
+	ctx, stop := s.untilStopped(ctx)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, checkLimit)
+	defer cancel()
+	start := time.Now()
+	a, err := p.Run(ctx, access, guide.Request{System: "You answer with one word.", Prompt: "Answer with the word OK.", Model: model, Quick: true}, func(guide.Event) {})
+	out := modelCheckResp{TookMS: time.Since(start).Milliseconds(), Cost: a.Usage.Cost}
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = guidance.ErrTimeout
+		}
+		out.Problem, out.Detail = guideProblem(err), err.Error()
+	}
+	return out
 }
 
 // handleSetProvider changes whether services may keep the data, for every review.

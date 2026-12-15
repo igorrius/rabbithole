@@ -141,12 +141,14 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 ## The guide
 
-The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the AI provider and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku.
+The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the AI provider and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. They may come from different providers.
 
 - **Claude** works with your subscription, through [Claude Code](https://code.claude.com), which has to be installed. Use a separate token or the account Claude Code is signed in to.
-- **[OpenRouter](https://openrouter.ai)** has models of many companies, paid for by use. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. The list of models comes from OpenRouter and is searched by typing; only those that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
+- **[OpenRouter](https://openrouter.ai)** has models of many companies, paid for by use. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. The list of models comes from OpenRouter; only those that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
 
-Tokens and keys are kept in `credentials.json`, readable only by you. To change the provider, run `rabbithole init` again.
+The settings show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
+
+Tokens and keys are kept in `credentials.json`, readable only by you. To add a provider, run `rabbithole init` again; the models you use stay until you choose others.
 
 ![A question about a picked piece of code and the answer in the right panel](docs/images/ask.png)
 

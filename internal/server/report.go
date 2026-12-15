@@ -78,7 +78,7 @@ func (s *Server) translate(ctx context.Context, texts []string, lang string) err
 	if _, missing, err := s.guide.Translated(ctx, texts, lang); err == nil && missing == 0 {
 		return nil // also works signed out
 	}
-	set, err := s.guideSettings(ctx)
+	set, err := s.guideSettings(ctx, guidance.KindChat)
 	if err != nil {
 		return err
 	}
