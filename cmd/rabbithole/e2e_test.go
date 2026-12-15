@@ -60,11 +60,14 @@ func buildRepo(t *testing.T, base, head map[string]string) string {
 	return repo
 }
 
-func start(t *testing.T, repo string) *app {
+func start(t *testing.T, repo string, prepare ...func(cache string)) *app {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "rabbithole")
 	sh(t, ".", "go", "build", "-o", bin, ".")
 	a := &app{cache: t.TempDir(), stderr: &bytes.Buffer{}}
+	for _, f := range prepare {
+		f(a.cache)
+	}
 	a.cmd = exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
 	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache, "RABBITHOLE_HOME="+filepath.Join(a.cache, "home"))
 	stdout, err := a.cmd.StdoutPipe()

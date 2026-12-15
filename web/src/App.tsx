@@ -21,6 +21,7 @@ import { CommentsPanel } from "./comments/CommentsPanel";
 import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
 import { KeyHelp } from "./KeyHelp";
+import { SettingsPanel } from "./settings/SettingsPanel";
 import { useGlobalKeys } from "./keymap";
 import { keysOf, type CommandId } from "./keys";
 
@@ -487,7 +488,7 @@ export function App() {
             )}
           </>
         }
-        right={<div className="guide-placeholder">Guide — coming in M2</div>}
+        right={<SettingsPanel api={api} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">

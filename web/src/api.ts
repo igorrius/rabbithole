@@ -1,5 +1,5 @@
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, NewComment, Review, RouteTree, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, NewComment, ProviderInfo, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -72,6 +72,9 @@ export function createApi(token: string) {
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),
     setPlace: (p: Place) => call<void>("PUT", "/api/place", p),
+    settings: () => call<SettingsInfo>("GET", "/api/settings"),
+    setSettings: (s: { review: ReviewSettings; makeDefault: boolean }) => call<SettingsInfo>("PUT", "/api/settings", s),
+    providers: () => call<ProviderInfo[]>("GET", "/api/providers"),
     reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
   };
 }

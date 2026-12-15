@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useState } from "react";
+import type { Api } from "../api";
+import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
+import { changed, differs, draftOf, languageName, payload, providerAdvice } from "./settings";
+
+/** Provider, model and languages of this review, with an option to keep them for all. */
+export function SettingsPanel({ api }: { api: Api }) {
+  const [info, setInfo] = useState<SettingsInfo | null>(null);
+  const [draft, setDraft] = useState<ReviewSettings | null>(null);
+  const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
+  const [makeDefault, setMakeDefault] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fail = (e: unknown) => setError(String((e as Error).message ?? e));
+
+  const accept = useCallback((s: SettingsInfo) => {
+    setInfo(s);
+    setDraft(draftOf(s));
+    setMakeDefault(!s.defaults.model); // the first choice is usually meant for every review
+  }, []);
+  const check = useCallback(() => {
+    setProviders(null);
+    api.providers().then(setProviders).catch(fail);
+  }, [api]);
+  useEffect(() => {
+    api.settings().then(accept).catch(fail);
+    check();
+  }, [api, accept, check]);
+
+  if (!info || !draft) return <div className="settings">{error ? <div className="comment-err">{error}</div> : "Loading settings…"}</div>;
+
+  const provider = providers?.find((p) => p.id === (draft.provider || providers[0]?.id));
+  const advice = provider && providerAdvice(provider);
+  const set = (change: Partial<ReviewSettings>) => {
+    setDraft({ ...draft, ...change });
+    setSaved(false);
+  };
+  const dirty = changed(draft, info) || (makeDefault && differs(draft, info.defaults));
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      accept(await api.setSettings(payload({ ...draft, provider: draft.provider || (provider?.id ?? "") }, info, makeDefault)));
+      setSaved(true);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="settings"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (dirty && !busy) void save();
+      }}
+    >
+      <div className="panel-title">AI guide</div>
+      <div className="settings-status" role="status">
+        {!providers && !error && "Checking the provider…"}
+        {provider && !advice && (
+          <span className="settings-ok">
+            ✓ {provider.name} is ready <span className="ctx-dim">Claude Code {provider.status.version}</span>
+          </span>
+        )}
+        {advice && (
+          <>
+            <div>{advice.text}</div>
+            {advice.command && <code className="settings-command">{advice.command}</code>}
+            <button type="button" onClick={check}>
+              Check again
+            </button>
+          </>
+        )}
+      </div>
+
+      {providers && providers.length > 1 && (
+        <label>
+          Provider
+          <select value={draft.provider} onChange={(e) => set({ provider: e.target.value, model: "" })}>
+            {providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Choice
+        label="Model"
+        value={draft.model}
+        options={provider?.models.map((m) => m.id) ?? []}
+        name={(id) => provider?.models.find((m) => m.id === id)?.name ?? id}
+        hint="Model name, e.g. claude-opus-5-5"
+        onChange={(model) => set({ model })}
+      />
+      <Choice label="Explanations in" value={draft.explainLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(explainLanguage) => set({ explainLanguage })} />
+      <Choice label="Report in" value={draft.reportLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(reportLanguage) => set({ reportLanguage })} />
+      <label className="settings-check">
+        <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} /> Use for new reviews
+      </label>
+      <div className="settings-actions">
+        <button type="submit" disabled={!dirty || busy}>
+          Save
+        </button>
+        {saved && !dirty && <span className="settings-ok">✓ Saved</span>}
+      </div>
+      {error && <div className="comment-err">{error}</div>}
+      <div className="settings-note">The guide itself comes in the next version; it will use these settings.</div>
+    </form>
+  );
+}
+
+const OTHER = "\u0000other";
+
+/** A list with an "Other…" entry that turns into a text field. */
+function Choice({ label, value, options, name = (o) => o, empty, hint, onChange }: {
+  label: string;
+  value: string;
+  options: string[];
+  name?: (option: string) => string;
+  /** Shown while nothing is chosen. */
+  empty?: string;
+  hint: string;
+  onChange: (v: string) => void;
+}) {
+  const [typing, setTyping] = useState(false);
+  if (typing)
+    return (
+      <label>
+        {label}
+        <span className="settings-typing">
+          <input autoFocus value={value} placeholder={hint} spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+          <button type="button" title="Back to the list" onClick={() => setTyping(false)}>
+            ×
+          </button>
+        </span>
+      </label>
+    );
+  const all = value && !options.includes(value) ? [...options, value] : options;
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(e) => (e.target.value === OTHER ? (onChange(""), setTyping(true)) : onChange(e.target.value))}>
+        {!value && <option value="">{empty ?? "Choose…"}</option>}
+        {all.map((o) => (
+          <option key={o} value={o}>
+            {name(o)}
+          </option>
+        ))}
+        <option value={OTHER}>Other…</option>
+      </select>
+    </label>
+  );
+}
