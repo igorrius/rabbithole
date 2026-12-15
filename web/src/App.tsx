@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Review, RouteTree as Tree, Usages } from "./types";
+import type { Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
+import { isLibrary, shownPath } from "./nav/library";
 import { arrive, keep, noTabs, passing, shut, use } from "./files/tabs";
 import { useFiles } from "./files/useFiles";
-import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
+import { type DiffViewProps, DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
 import { restorePlace, type Place } from "./nav/place";
-import { baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/symbols";
+import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
@@ -49,6 +50,9 @@ function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; review
     </button>
   );
 }
+
+/** Library code has nothing to comment on and no way to the change. */
+const PLAIN: DiffViewProps["extensions"] = [];
 
 const RELEASES = "https://github.com/igorrius/rabbithole/releases";
 
@@ -116,7 +120,7 @@ export function App() {
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
   const active = stack[stack.length - 1]?.path ?? null;
   const analysis = useAnalysis(api);
-  const files = useFiles(api, review, active, fail);
+  const files = useFiles(api, review, active, fail, analysis.state === "ready");
   const { ensure } = files;
 
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
@@ -134,7 +138,7 @@ export function App() {
 
   // Changed declarations are shown whole, with links to what surrounds them.
   useEffect(() => {
-    if (!ready || !active || !active.endsWith(".go") || contexts[active]) return;
+    if (!ready || !active || !active.endsWith(".go") || isLibrary(active) || contexts[active]) return;
     api
       .context(active)
       .then((c) => {
@@ -183,7 +187,7 @@ export function App() {
     async (surface, from, to, ask = false) => {
       if (writing()) return;
       const asked = ++picking.current;
-      const info = from && to ? await api.fragment(surface.path, from, to).catch(() => null) : null;
+      const info = from && to && !isLibrary(surface.path) ? await api.fragment(surface.path, from, to).catch(() => null) : null;
       if (asked !== picking.current) return;
       if (info?.levels.length) setPicked({ ...info, surface, level: 0, asking: ask && usable });
       else setPicked(null);
@@ -213,7 +217,7 @@ export function App() {
   const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
   const follow = useCallback(() => {
     clearTimeout(resting.current);
-    resting.current = setTimeout(() => setSpot(active ? { path: active, line: cursor.current.line } : null), 250);
+    resting.current = setTimeout(() => setSpot(active && !isLibrary(active) ? { path: active, line: cursor.current.line } : null), 250);
   }, [active]);
   useEffect(follow, [follow, stack]);
   useEffect(() => {
@@ -382,7 +386,7 @@ export function App() {
   const known = useRef(new Map<string, Promise<Definition | null>>());
   const explain = useCallback(
     async ({ path, line, col }: { path: string; line: number; col: number }, qualifier?: number): Promise<Explained | null> => {
-      if (!ready || !path.endsWith(".go") || line === 0) return null;
+      if (!ready || !path.endsWith(".go") || isLibrary(path) || line === 0) return null;
       const lookUp = (c: number) => {
         const key = `${path}:${line}:${c}`;
         let found = known.current.get(key);
@@ -396,7 +400,7 @@ export function App() {
     },
     [ready],
   );
-  const same = useCallback((path: string, line: number, col: number) => (ready ? api.same(path, line, col) : Promise.resolve([])), [ready]);
+  const same = useCallback((path: string, line: number, col: number) => (ready && !isLibrary(path) ? api.same(path, line, col) : Promise.resolve([])), [ready]);
   const onHint = useCallback((e: Explained | null, at?: HintAt, held = false) => setHint(e && at ? { ...e, at, held } : null), []);
   useEffect(() => {
     if (!hint) return;
@@ -412,9 +416,10 @@ export function App() {
 
   const onDefinition = useCallback(
     async (t: CursorTarget, from?: number) => {
+      if (isLibrary(t.path)) return setNotice({ text: "This is library code: the way in ends here", x: t.x, y: t.y });
       const s = await resolve(t);
       if (!s) return;
-      if (s.loc.external) setNotice({ text: s.signature, x: t.x, y: t.y });
+      if (!canOpen(s)) setNotice({ text: s.signature, x: t.x, y: t.y });
       else if (s.loc.path === t.path && s.loc.line === t.line) showUsages(s, t, from); // already at the declaration
       else dive(symbolFrame(s.alias && !s.alias.loc.external ? s.alias : s), from); // an alias itself says little
     },
@@ -445,7 +450,7 @@ export function App() {
     const open: CodeLinks["open"] = (name, symbols, at) => {
       const [s] = symbols;
       if (symbols.length > 1) setChoice({ name, symbols });
-      else if (s.loc.external) setNotice({ text: s.signature, ...at });
+      else if (!canOpen(s)) setNotice({ text: s.signature, ...at });
       else dive(symbolFrame(s.alias && !s.alias.loc.external ? s.alias : s));
     };
     return { resolve: resolveNames, open };
@@ -518,16 +523,17 @@ export function App() {
 
   const commented = useMemo(() => new Set([...fileComments.filter((c) => c.side === "new").map((c) => c.line), ...fileHints.map((h) => h.line)]), [fileComments, fileHints]);
   /** The source of a declaration; it never changes during a review. */
-  const texts = useRef(new Map<string, Promise<string>>());
-  const loadBlock = useCallback((id: string) => {
-    let text = texts.current.get(id);
-    if (!text) {
-      text = api.block(id).then((b) => b.text);
-      texts.current.set(id, text);
-      text.catch(() => texts.current.delete(id)); // may work next time
+  const texts = useRef(new Map<string, Promise<Block>>());
+  const loadCode = useCallback((id: string) => {
+    let block = texts.current.get(id);
+    if (!block) {
+      block = api.block(id);
+      texts.current.set(id, block);
+      block.catch(() => texts.current.delete(id)); // may work next time
     }
-    return text;
+    return block;
   }, []);
+  const loadBlock = useCallback((id: string) => loadCode(id).then((b) => b.text), [loadCode]);
   const contextHandlers = useMemo<ContextHandlers>(
     () => ({
       loadBlock,
@@ -563,9 +569,10 @@ export function App() {
   useEffect(() => setInFlow(null), [cursorId]);
   const places = useMemo(() => tree && placesOf(tree), [tree]);
   const openFlow = useCallback((id: string | null) => {
+    unpick(); // its bar belongs to the code below
     setInFlow(id);
     setFlow("front");
-  }, []);
+  }, [unpick]);
   const flowMarks = useFlowMarks(active ? places?.get(active) : undefined, openFlow);
 
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
@@ -585,6 +592,12 @@ export function App() {
   const activeFile = review?.files.find((f) => f.path === active);
   const changedPaths = useMemo(() => new Set(review?.files.map((f) => f.path)), [review]);
   const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
+  const leaveFlow = () => {
+    setFlow("behind");
+    editor.focus();
+  };
+  /** The flow lies over the code one came from, so that is one step back. */
+  const stepBack = () => (flow === "front" && active ? leaveFlow() : back());
   const run = (id: CommandId) => {
     if (id === "files") setQuickOpen(true);
     else if (id === "routes") {
@@ -593,9 +606,9 @@ export function App() {
     }
     else if (id === "help") setHelp(true);
     else if (id === "flow") {
-      if (flow === "front") setFlow("behind");
+      if (flow === "front") leaveFlow();
       else openFlow((active && places?.get(active)?.get(cursor.current.line)?.id) || null);
-    } else if (id === "back") back();
+    } else if (id === "back") stepBack();
     else if (id === "forward") forward();
     else if (id === "explain") guideCommands.current?.explain();
     else if (id === "ask" && picked && usable) setPicked({ ...picked, asking: true });
@@ -606,12 +619,12 @@ export function App() {
     }
     else if ((id === "wider" || id === "narrower") && picked) setPicked({ ...picked, level: Math.max(0, Math.min(picked.levels.length - 1, picked.level + (id === "wider" ? 1 : -1))) });
     else if (id === "fileReviewed") activeFile?.hunks.length && finishFile(activeFile);
-    else if (id === "comment" || id === "reviewed") editor.run(id);
+    else if (id === "comment" || id === "reviewed") !isLibrary(active) && editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
   const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || wish !== null;
-  useGlobalKeys(run, back, popup);
+  useGlobalKeys(run, stepBack, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
 
@@ -705,8 +718,8 @@ export function App() {
               {tabs.open.map((t) => (
                 <div
                   key={t}
-                  title={passing(tabs, t, isDone.current) ? `${t}\nCloses when you go on. Double click to keep it.` : t}
-                  className={`tab${t === active && flow !== "front" ? " active" : ""}${passing(tabs, t, isDone.current) ? " passing" : ""}`}
+                  title={`${shownPath(t)}${isLibrary(t) ? `\nCode of a library, not part of the change` : ""}${passing(tabs, t, isDone.current) ? "\nCloses when you go on. Double click to keep it." : ""}`}
+                  className={`tab${t === active && flow !== "front" ? " active" : ""}${passing(tabs, t, isDone.current) ? " passing" : ""}${isLibrary(t) ? " library" : ""}`}
                   onDoubleClick={() => setTabs((all) => keep(all, t))}
                   onClick={() => {
                     if (t !== active) return open(t);
@@ -771,7 +784,8 @@ export function App() {
                 path={active}
                 doc={doc}
                 reviewed={reviewed}
-                extensions={extensions}
+                extensions={isLibrary(active) ? PLAIN : extensions}
+                library={isLibrary(active)}
                 onView={onView}
                 reveal={reveal}
                 onDefinition={onDefinition}
@@ -939,7 +953,7 @@ export function App() {
           onClose={unpick}
         />
       )}
-      {hint && <SymbolHint {...hint} loadBlock={loadBlock} />}
+      {hint && <SymbolHint {...hint} loadBlock={loadCode} />}
       {notice && (
         <div className="notice" style={{ left: Math.min(notice.x, window.innerWidth - 420), top: notice.y + 4 }} onClick={() => setNotice(null)}>
           {notice.text}

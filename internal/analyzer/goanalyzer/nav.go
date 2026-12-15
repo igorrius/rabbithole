@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -28,14 +29,16 @@ type navIndex struct {
 	refs   map[analyzer.SymbolID][]analyzer.Location // uses, declarations excluded
 	// aliases leads from a type alias to the type at the end of the chain.
 	aliases map[analyzer.SymbolID]analyzer.SymbolID
+	libs    map[string]string // library path to file
 }
 
 func newNavIndex() *navIndex {
 	return &navIndex{idents: map[string][]ident{}, extra: map[analyzer.SymbolID]analyzer.Symbol{}, refs: map[analyzer.SymbolID][]analyzer.Location{},
-		aliases: map[analyzer.SymbolID]analyzer.SymbolID{}}
+		aliases: map[analyzer.SymbolID]analyzer.SymbolID{}, libs: map[string]string{}}
 }
 
 func (a *Analyzer) indexNames(pkgs []*packages.Package) {
+	dirs := libraryDirs(pkgs)
 	for _, p := range pkgs {
 		if p.TypesInfo == nil {
 			continue
@@ -61,9 +64,9 @@ func (a *Analyzer) indexNames(pkgs []*packages.Package) {
 				if obj == nil {
 					return true
 				}
-				target := a.target(p, obj)
+				target := a.target(p, obj, dirs)
 				if real := aliased(obj); real != nil {
-					if to := a.target(p, real); to != target {
+					if to := a.target(p, real, dirs); to != target {
 						a.nav.aliases[target] = to
 					}
 				}
@@ -86,7 +89,7 @@ func (a *Analyzer) indexNames(pkgs []*packages.Package) {
 }
 
 // target returns the ID of an object, recording symbols the declaration index does not have.
-func (a *Analyzer) target(p *packages.Package, obj types.Object) analyzer.SymbolID {
+func (a *Analyzer) target(p *packages.Package, obj types.Object, dirs map[string]string) analyzer.SymbolID {
 	switch o := obj.(type) {
 	case *types.Func:
 		obj = o.Origin()
@@ -112,6 +115,11 @@ func (a *Analyzer) target(p *packages.Package, obj types.Object) analyzer.Symbol
 			s := analyzer.Symbol{ID: id, Name: obj.Name(), Signature: types.ObjectString(obj, qualifier), Kind: kindOf(obj), Loc: analyzer.Location{External: true}}
 			if obj.Pkg() != nil {
 				s.Pkg = obj.Pkg().Path()
+			}
+			if dir, ok := dirs[filepath.Dir(pos.Filename)]; ok && pos.IsValid() {
+				s.Loc.Path = analyzer.LibraryPrefix + dir + "/" + filepath.Base(pos.Filename)
+				s.Loc.Line, s.Loc.Col, s.Loc.StartLine, s.Loc.EndLine = pos.Line, pos.Column, pos.Line, pos.Line
+				a.nav.libs[s.Loc.Path] = pos.Filename
 			}
 			a.nav.extra[id] = s
 		}

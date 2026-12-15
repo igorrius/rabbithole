@@ -3,7 +3,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Look, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Look, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -91,7 +91,7 @@ export function createApi(token: string) {
     analysisEventsUrl: () => `/api/analysis/events?t=${encodeURIComponent(token)}`,
     routes: () => call<RouteTree>("GET", "/api/routes"),
     context: (path: string) => call<FileContext>("GET", `/api/context/${enc(path)}`),
-    block: (symbol: string) => call<{ symbol: CodeSymbol; text: string }>("GET", `/api/block?symbol=${encodeURIComponent(symbol)}`),
+    block: (symbol: string) => call<Block>("GET", `/api/block?symbol=${encodeURIComponent(symbol)}`),
     definition: (path: string, line: number, col: number) =>
       call<Definition>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     /** All places of the file that name the same thing as the given one. */

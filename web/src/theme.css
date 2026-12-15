@@ -18,6 +18,7 @@
   --syn-number: #2aacb8;
   --syn-comment: #7a7e85;
   --syn-comment-quiet: #5d6168;
+  --lib: #a78bda;
   --syn-type: #c77dbb;
   --syn-func: #56a8f5;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -45,6 +46,7 @@
     --syn-number: #1750eb;
     --syn-comment: #8c8c8c;
     --syn-comment-quiet: #b3b5ba;
+    --lib: #7a55c7;
     --syn-type: #871094;
     --syn-func: #00627a;
     color-scheme: light;
@@ -161,6 +163,11 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tabs { display: flex; background: var(--bg2); border-bottom: 1px solid var(--border); overflow-x: auto; min-height: 30px; }
 .tab { padding: 6px 10px; cursor: pointer; font-family: var(--mono); border-right: 1px solid var(--border); white-space: nowrap; color: var(--fg2); }
 .tab.active { color: var(--fg); background: var(--bg); box-shadow: inset 0 -2px var(--accent); }
+/* Code of libraries is seen at once: it is not under review. */
+.tab.library { color: var(--lib); }
+.tab.library.active { background: color-mix(in srgb, var(--lib) 12%, var(--bg)); box-shadow: inset 0 -2px var(--lib); }
+.diff-host.library .cm-editor, .diff-host.library .cm-gutters { background: color-mix(in srgb, var(--lib) 8%, var(--bg)); }
+.library-note { flex: none; margin-left: 8px; padding: 0 7px; font: 11px/18px var(--sans); color: var(--lib); border: 1px solid color-mix(in srgb, var(--lib) 50%, transparent); border-radius: 4px; }
 .tab.passing { font-style: italic; }
 .tab .close { font-style: normal; margin-left: 8px; opacity: 0.5; }
 .tab .close:hover { opacity: 1; }
@@ -184,6 +191,7 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .notice { position: fixed; z-index: 20; max-width: 400px; padding: 4px 8px; font-family: var(--mono); font-size: 12px; background: var(--bg3); border: 1px solid var(--accent); border-radius: 4px; white-space: pre-wrap; }
 .hint-code { margin: 4px 0 6px; padding: 6px 0; border-block: 1px solid var(--border); font: 12px/1.5 var(--mono); white-space: pre-wrap; tab-size: 4; }
 .hint-code:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.hint-doc { margin: 6px 0; font-family: var(--sans); white-space: pre-line; color: var(--fg); }
 .symbol-hint { position: fixed; z-index: 30; max-width: 720px; overflow: hidden; padding: 6px 10px; pointer-events: none; font-family: var(--mono); font-size: 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); overflow-wrap: anywhere; }
 .hint-alias { color: var(--warn); }
 .key-help { outline: none; width: min(780px, 92vw); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; padding: 8px 12px 14px; }
@@ -205,7 +213,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .cm-link, .cm-link * { color: var(--accent); text-decoration: underline; cursor: pointer; }
 /* Comments step back; the one under the mouse or at the cursor is shown in full. */
 .tok-comment { color: var(--syn-comment-quiet); font-style: italic; transition: color 0.12s; }
-.cm-comment-lit .tok-comment, .cm-activeLine .tok-comment, .ctx-code:hover .tok-comment, .symbol-hint .tok-comment { color: var(--syn-comment); }
+.cm-comment-lit .tok-comment, .cm-activeLine .tok-comment, .ctx-code:hover .tok-comment, .symbol-hint .tok-comment, .diff-host.library .tok-comment { color: var(--syn-comment); }
 @media (prefers-contrast: more) { .tok-comment { color: var(--syn-comment); } }
 .cm-route-line { box-shadow: inset 2px 0 var(--accent); }
 .cm-route-mark { margin-left: 12px; padding: 0 7px 0 0; vertical-align: baseline; overflow: hidden; font: 11px/16px var(--sans); color: var(--accent); background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 4px; cursor: pointer; }

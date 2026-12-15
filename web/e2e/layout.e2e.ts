@@ -84,6 +84,13 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".breadcrumb", "path of a route");
     });
 
+    test("code of a library", async ({ review: page }) => {
+      await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+      await page.locator(".cm-line", { hasText: "func ValidateAndCalculateTotals" }).locator("span", { hasText: /^Context$/ }).first().click({ modifiers: ["ControlOrMeta"] });
+      await page.locator(".library-note").waitFor();
+      await look(page, ".ide-center", "library");
+    });
+
     test("comments and report", async ({ review: page }) => {
       await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
       await look(page, ".ide-bottom", "comments");

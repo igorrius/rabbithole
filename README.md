@@ -75,11 +75,13 @@ The left panel starts at entry points (`net/http`, chi and `map[string]handler` 
 
 ![Flow of POST /orders: boxes for functions, arrows for calls with their conditions](docs/images/flow.png)
 
-**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow.
+**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow, and `Alt+←` or `Esc` leads back to the code.
 
 ### Reading the code
 
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
+
+Types and functions of libraries are explained with their documentation, and their definition opens the source of the library, read-only and in a color of its own. Routes and Flow stay in your code.
 
 A click on a name highlights it everywhere in the file, with marks beside the scrollbar; only the same variable, constant or function counts, not the same text.
 

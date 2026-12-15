@@ -207,6 +207,14 @@ export interface EntryMark {
   site?: Location;
 }
 
+/** The source of a declaration. */
+export interface Block {
+  symbol: CodeSymbol;
+  text: string;
+  /** Documentation of library code; elsewhere it is in the text. */
+  doc?: string;
+}
+
 /** A name in a file; columns are 1-based bytes, end is exclusive. */
 export interface NameSpan {
   line: number;

@@ -39,7 +39,19 @@ type Location struct {
 	Col       int    `json:"col"`
 	StartLine int    `json:"startLine,omitempty"`
 	EndLine   int    `json:"endLine,omitempty"`
-	External  bool   `json:"external,omitempty"`
+	// External: not in the repository. Path is then a library path, see
+	// LibraryPrefix, or "" if there is no source, as for built-in types.
+	External bool `json:"external,omitempty"`
+}
+
+// LibraryPrefix starts paths of files outside the repository, such as
+// "lib:github.com/x/y@v1.2.0/z.go" and "lib:std/net/http/server.go".
+const LibraryPrefix = "lib:"
+
+// Declared is what the source says about one declaration. Lines include its comment.
+type Declared struct {
+	From, To int
+	Doc      string
 }
 
 // Span is an identifier in a file; columns are 1-based bytes, End is exclusive.
@@ -226,6 +238,12 @@ type Analyzer interface {
 	TypeUses(id SymbolID) []Edge
 	// Definition resolves the identifier at a position of the head commit.
 	Definition(path string, line, col int) (Symbol, bool)
+	// Library returns the file on this computer behind a library path. Only files
+	// the reviewed code refers to are known.
+	Library(path string) (file string, ok bool)
+	// Declared finds the declaration whose name is on a line of a source. It does
+	// not need Load.
+	Declared(src []byte, line int) (Declared, bool)
 	// Occurrences returns every place of the file that names the same thing as the
 	// identifier at a position, that one and the declaration included, in order.
 	Occurrences(path string, line, col int) []Span
