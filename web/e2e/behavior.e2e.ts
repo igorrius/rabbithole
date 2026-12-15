@@ -12,7 +12,7 @@ const open = async (page: Page, path: string) => {
 const word = (page: Page, line: string, text: string) => page.locator(".cm-line", { hasText: line }).first().locator("span", { hasText: new RegExp(`^${text}$`) }).first();
 
 test("routes are found by path and by a function on the way", async ({ review: page }) => {
-  await page.keyboard.press("f");
+  await page.keyboard.press("s");
   await page.keyboard.type("refunds post");
   await expect(page.locator(".route-row.entry")).toHaveCount(1);
   await expect(page.locator(".route-row.entry .route-path")).toContainText("/refunds/{id}/actions");

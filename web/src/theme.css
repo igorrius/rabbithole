@@ -506,3 +506,15 @@ button.primary:disabled { opacity: 0.5; }
 .found-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; }
 .found-links .found-site { color: var(--fg2); }
 .found-route { color: var(--add-fg); font: 12px var(--sans); white-space: nowrap; }
+
+.ide-center { position: relative; }
+.flow-over { position: absolute; inset: 34px 0 0; z-index: 12; background: var(--bg); }
+.flow-tools { display: flex; gap: 4px; margin-left: auto; }
+.flow-tools button { padding: 1px 8px; font-size: 12px; }
+.flow.large .flow-box { cursor: grab; }
+.flow.large .flow-box:active { cursor: grabbing; }
+.flow.large .flow-edge text { stroke: var(--bg); }
+.flow .flow-sub { fill: var(--fg2); font-size: 11px; }
+.flow-tab { color: var(--accent); }
+.cm-flow-mark { margin-left: 10px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; line-height: 1; opacity: 0.45; cursor: pointer; }
+.cm-flow-mark:hover { opacity: 1; }

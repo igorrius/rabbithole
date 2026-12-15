@@ -29,6 +29,8 @@ import { PickPopup } from "./nav/PickPopup";
 import { keepModule, takeModule } from "./modules/after";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
+import { useFlowMarks } from "./flow/editorFlow";
+import { placesOf } from "./flow/flow";
 import { FlowPanel } from "./flow/FlowPanel";
 import { NewsBar } from "./live/NewsBar";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
@@ -150,6 +152,7 @@ export function App() {
       setUsages(null);
       setNotice(null);
       setHint(null);
+      setFlow((f) => (f === "front" ? "behind" : f));
     },
     [ensure],
   );
@@ -528,16 +531,30 @@ export function App() {
     }),
     [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick, tree],
   );
+  // Flow: the route as a picture, next to the files. It steps back when code is opened.
+  const [flow, setFlow] = useState<"closed" | "behind" | "front">("closed");
+  const [inFlow, setInFlow] = useState<string | null>(null); // asked for from a line; else the declaration at the cursor
+  const cursorId = atCursor?.id ?? null;
+  useEffect(() => setInFlow(null), [cursorId]);
+  const places = useMemo(() => tree && placesOf(tree), [tree]);
+  const openFlow = useCallback((id: string | null) => {
+    setInFlow(id);
+    setFlow("front");
+  }, []);
+  const flowMarks = useFlowMarks(active ? places?.get(active) : undefined, openFlow);
+
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
-  const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
+  const extensions = useMemo(() => [around.extensions, editor.extensions, flowMarks.extensions], [around.extensions, editor.extensions, flowMarks.extensions]);
   const { onView: onCommentsView } = editor;
   const { onView: onContextView } = around;
+  const { onView: onFlowView } = flowMarks;
   const onView = useCallback(
     (v: EditorView | null) => {
       onCommentsView(v);
       onContextView(v);
+      onFlowView(v);
     },
-    [onCommentsView, onContextView],
+    [onCommentsView, onContextView, onFlowView],
   );
 
   const activeFile = review?.files.find((f) => f.path === active);
@@ -550,7 +567,10 @@ export function App() {
       routeSearch.current?.select();
     }
     else if (id === "help") setHelp(true);
-    else if (id === "back") back();
+    else if (id === "flow") {
+      if (flow === "front") setFlow("behind");
+      else openFlow((active && places?.get(active)?.get(cursor.current.line)?.id) || null);
+    } else if (id === "back") back();
     else if (id === "forward") forward();
     else if (id === "explain") guideCommands.current?.explain();
     else if (id === "ask" && picked && usable) setPicked({ ...picked, asking: true });
@@ -650,8 +670,8 @@ export function App() {
                 <div
                   key={t}
                   title={t}
-                  className={`tab${t === active ? " active" : ""}`}
-                  onClick={() => t !== active && open(t)}
+                  className={`tab${t === active && flow !== "front" ? " active" : ""}`}
+                  onClick={() => (t === active ? setFlow((f) => (f === "front" ? "behind" : f)) : open(t))}
                   onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll
                   onAuxClick={(e) => e.button === 1 && close(t)}
                 >
@@ -667,7 +687,26 @@ export function App() {
                   </span>
                 </div>
               ))}
+              {flow !== "closed" && (
+                <div className={`tab flow-tab${flow === "front" ? " active" : ""}`} title={`The route as a picture (${keysOf("flow")})`} onClick={() => setFlow("front")} onAuxClick={(e) => e.button === 1 && setFlow("closed")}>
+                  ⇢ Flow
+                  <span
+                    className="close"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFlow("closed");
+                    }}
+                  >
+                    ×
+                  </span>
+                </div>
+              )}
             </div>
+            {flow === "front" && (
+              <div className="flow-over">
+                <FlowPanel large tree={tree} current={inFlow ?? cursorId} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} />
+              </div>
+            )}
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => markFile(activeFile)} />}
               </Breadcrumb>}
@@ -726,7 +765,7 @@ export function App() {
             </div>
             <div className="bottom-body">
               {bottom === "flow" ? (
-                <FlowPanel tree={tree} current={atCursor?.id ?? null} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} />
+                <FlowPanel tree={tree} current={atCursor?.id ?? null} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} onLarge={() => openFlow(null)} />
               ) : bottom === "comments" ? (
                 <CommentsPanel
                   comments={comments}
