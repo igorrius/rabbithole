@@ -52,12 +52,21 @@ export function blockSurface(pre: HTMLElement, text: string, path: string, first
       else CSS.highlights.delete(NAME);
     },
     rect: (f) => {
-      const r = pre.isConnected ? rangesOf(pre, text, firstLine, f)[0]?.getClientRects()[0] : undefined;
+      const rows = pre.isConnected ? rangesOf(pre, text, firstLine, f).flatMap((x) => [...x.getClientRects()]) : [];
       const box = pre.getBoundingClientRect();
-      if (!r || r.bottom <= box.top || r.top >= box.bottom) return null;
+      const area = (pre.closest(".cm-scroller") ?? pre).getBoundingClientRect();
+      const seen = rows.filter((r) => r.bottom > box.top && r.top < box.bottom); // the block may scroll by itself
+      if (!seen.length) return null;
+      const r = rows[0];
+      const begins = seen[0] === r;
+      const top = Math.max(box.top, seen[0].top);
+      const last = Math.min(box.bottom, Math.max(...seen.map((x) => x.bottom)));
+      if (last <= area.top || top >= area.bottom) return null;
       const right = box.left + pre.clientWidth;
-      return { x: r.left, top: r.top, bottom: r.bottom, end: Math.min(right, textEnd(pre, r) ?? right), right };
+      const end = (row: DOMRect) => Math.min(right, textEnd(pre, row) ?? right);
+      return { x: seen[0].left, top: begins ? r.top : top, bottom: seen[0].bottom, end: end(seen[0]), begins, last, widest: Math.max(...seen.map(end)), right, area: { top: area.top, bottom: area.bottom } };
     },
+    scrollBy: (dy) => pre.closest(".cm-scroller")?.scrollBy({ top: dy, behavior: "instant" }),
     holds: (e, f) => {
       if (!(e.target instanceof Node) || !pre.contains(e.target)) return false;
       const rows = rangesOf(pre, text, firstLine, f).flatMap((x) => [...x.getClientRects()]);

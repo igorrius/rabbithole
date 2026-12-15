@@ -176,6 +176,46 @@ test("one click moves the highlight, a click beside the code removes it", async 
   await expect(marked).toHaveCount(0);
 });
 
+test.describe("the question never covers the highlighted code", () => {
+  /** Highlights more and more code; what covers it at each step. */
+  const widen = async (page: Page) => {
+    const bar = page.locator(".pick-bar.asking");
+    const more = bar.getByRole("button", { name: "More code" });
+    const steps: { lines: number; covered: number; hidden: number }[] = [];
+    for (;;) {
+      await page.waitForTimeout(100); // the place follows scrolling
+      await expect(bar).toBeVisible();
+      steps.push(
+        await page.evaluate(() => {
+          const b = document.querySelector(".pick-bar")!.getBoundingClientRect();
+          const area = document.querySelector(".diff-host > .cm-editor .cm-scroller")!.getBoundingClientRect();
+          const all = [...document.querySelectorAll(".cm-picked")].map((e) => e.getBoundingClientRect());
+          return {
+            lines: new Set(all.map((r) => Math.round(r.top))).size,
+            covered: all.filter((r) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top).length,
+            hidden: all.filter((r) => r.top < area.top - 1 || r.bottom > area.bottom + 1).length,
+          };
+        }),
+      );
+      if (!(await more.isVisible())) return steps;
+      await more.click();
+    }
+  };
+  for (const height of [950, 720])
+    test(`in a window ${height} high`, async ({ review: page }) => {
+      await page.setViewportSize({ width: 1280, height });
+      await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
+      await page.reload();
+      await open(page, CHECKOUT);
+      await word(page, "if quantity < 1", "1").click();
+      await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
+      const steps = await widen(page);
+      expect(Math.max(...steps.map((s) => s.lines))).toBeGreaterThan(5);
+      expect(steps.filter((s) => s.covered || s.hidden), JSON.stringify(steps)).toEqual([]);
+      await page.screenshot({ path: `e2e/out/question-${height}.png` });
+    });
+});
+
 test("the list of usages is filtered by typing and closed with one Esc", async ({ review: page }) => {
   await open(page, CHECKOUT);
   await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();
@@ -300,6 +340,33 @@ test("a click on a name shows it everywhere in the file", async ({ review: page 
   await expect(same).toHaveText(["Limit", "Limit"]); // not the deleted line, it is other code
   await page.locator(".cm-line", { hasText: "return 0" }).first().click({ position: { x: 400, y: 5 } });
   await expect(same).toHaveCount(0);
+});
+
+test("notes of the guide are marked beside the scrollbar", async ({ review: page }) => {
+  const hints = [
+    { id: "h1", path: CHECKOUT, line: 13, hunkId: "h", kind: "risk", text: "Is it enough?" },
+    { id: "h2", path: CHECKOUT, line: 13, hunkId: "h", kind: "question", text: "Why here?" },
+  ];
+  await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints })}\n\n` }));
+  await page.reload();
+  await open(page, CHECKOUT);
+  await expect(page.locator(".hint-card")).toHaveCount(2);
+  const marks = page.locator(".cm-hint-marks i");
+  await expect(marks).toHaveCount(1);
+
+  // Scrolled as far as the mark says, the note is on the screen.
+  const scroller = page.locator(".diff-host > .cm-editor .cm-scroller");
+  const top = await marks.evaluate((m) => parseFloat((m as HTMLElement).style.top));
+  // For a few frames after opening, the editor still holds its place.
+  await expect(async () => {
+    await scroller.evaluate((e, t) => (e.scrollTop = (e.scrollHeight * t) / 100 - 40), top);
+    await expect(page.locator(".hint-card").first()).toBeInViewport({ timeout: 300 });
+  }).toPass();
+
+  await page.locator(".hint-card").first().getByRole("button", { name: "Dismiss" }).click();
+  await expect(marks).toHaveCount(1);
+  await page.locator(".hint-card").first().getByRole("button", { name: "Dismiss" }).click();
+  await expect(marks).toHaveCount(0);
 });
 
 test("holding H squeezes the file to the highlighted name", async ({ review: page }) => {

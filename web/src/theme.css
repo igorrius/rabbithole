@@ -435,8 +435,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 body:has(.only-same) .pick-bar { visibility: hidden; }
 .only-same-gap { padding: 1px 6px; color: var(--fg2); background: var(--bg2); border: solid var(--border); border-width: 1px 0; font: 11px/16px var(--sans); }
 .only-same-count { position: absolute; right: 16px; bottom: 10px; padding: 3px 10px; color: var(--fg2); background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; font-size: 12px; pointer-events: none; }
-.cm-same-marks { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; z-index: 3; pointer-events: none; }
+.cm-scroll-marks { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; z-index: 3; pointer-events: none; }
 .cm-same-marks i { position: absolute; right: 1px; width: 8px; height: 3px; border-radius: 1px; background: var(--warn); }
+/* Like the sign of the file in the tree, and unlike the marks of a name. */
+.cm-hint-marks { bottom: 9px; z-index: 4; }
+.cm-hint-marks i { position: absolute; right: 1px; width: 10px; height: 9px; background: var(--warn); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.cm-hint-marks i.security { background: var(--del-fg); }
 .cm-picked { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; box-shadow: 0 1px 0 var(--accent); }
 ::highlight(picked) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
 .pick-bar { position: fixed; z-index: 22; max-width: 460px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; }

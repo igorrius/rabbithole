@@ -84,6 +84,16 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".breadcrumb", "path of a route");
     });
 
+    test("notes of the guide in the code and beside the scrollbar", async ({ review: page }) => {
+      const hints = (["risk", "security"] as const).map((kind, i) => ({ id: kind, path: CHECKOUT, line: [6, 13][i], hunkId: "h", kind, text: "Is every order checked before it is paid?" }));
+      await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints })}\n\n` }));
+      await page.reload();
+      await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+      await page.locator(".ctx-callers").first().waitFor();
+      await expect(page.locator(".cm-hint-marks i")).toHaveCount(2);
+      await look(page, ".ide-center", "notes of the guide");
+    });
+
     test("a file squeezed to one name", async ({ review: page }) => {
       await page.locator('.tree-file[title="internal/domain/stock/stock.go"]').click();
       await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).first().click();

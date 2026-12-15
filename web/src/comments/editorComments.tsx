@@ -4,8 +4,10 @@ import { RangeSetBuilder, StateField, type EditorState, type Extension } from "@
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap, type DecorationSet } from "@codemirror/view";
 import type { DiffDoc } from "../diff/diffDoc";
 import { refresh } from "../diff/DiffView";
+import { scrollMarks } from "../diff/scrollMarks";
 import type { CodeLinks } from "../guide/names";
 import { HintCard } from "./HintCard";
+import { hintMarks } from "./hintMarks";
 import type { Comment, CommentKind, Hint } from "../types";
 import { anchorFor, changeAt, metaIndexFor, type Anchor } from "./anchor";
 import { CommentBox, CommentCard } from "./CommentBox";
@@ -180,6 +182,14 @@ export function useEditorComments(comments: Comment[], hints: Hint[], h: Comment
     };
     return [
       widgets(getDoc, () => live.current),
+      scrollMarks(
+        "cm-hint-marks",
+        (state) =>
+          hintMarks(live.current.hints, getDoc().lineMeta)
+            .filter((m) => m.index < state.doc.lines)
+            .map((m) => ({ pos: state.doc.line(m.index + 1).from, className: m.security ? "security" : "" })),
+        (u) => u.docChanged || u.transactions.some((t) => t.effects.some((e) => e.is(refresh))),
+      ),
       gutter({
         class: "cm-comment-gutter",
         lineMarker: (view, line) => (anchorFor(getDoc().lineMeta[view.state.doc.lineAt(line.from).number - 1] ?? { kind: "hunk", oldNo: 0, newNo: 0, hunkId: "" }) ? plus : null),

@@ -45,17 +45,40 @@ export function editorSurface(view: EditorView, path: string, getDoc: () => Diff
       view.dispatch({ effects: setMark.of(f ? Decoration.set(ranges(view.state, getDoc(), f).map((r) => picked.range(r.from, r.to))) : Decoration.none) });
     },
     rect: (f) => {
-      const [first] = ranges(view.state, getDoc(), f);
-      const c = first && view.dom.isConnected ? view.coordsAtPos(first.from, 1) : null;
-      const end = first && c ? view.coordsAtPos(view.state.doc.lineAt(first.from).to, -1) : null;
+      const all = ranges(view.state, getDoc(), f);
+      if (!all.length || !view.dom.isConnected) return null;
+      const [first, last] = [all[0], all[all.length - 1]];
       const box = view.scrollDOM.getBoundingClientRect();
-      if (!c || !end || c.bottom <= box.top || c.top >= box.bottom) return null;
       const right = box.left + view.scrollDOM.clientWidth;
-      const at = view.domAtPos(first.from).node;
-      const mark = (at instanceof Element ? at : at.parentElement)?.closest(".cm-line")?.querySelector(".cm-route-mark")?.getBoundingClientRect();
-      // A wrapped line has no free end, and a mark of a route takes a part of it.
-      return { x: c.left, top: c.top, bottom: c.bottom, end: end.top >= c.bottom || (mark && mark.top >= c.bottom) ? right : Math.max(end.right, mark?.right ?? 0), right };
+      const area = { top: box.top, bottom: box.bottom };
+      /** A line as it is drawn; null far from the screen, where the editor draws nothing. */
+      const drawn = (r: { from: number }) => {
+        const a = view.coordsAtPos(r.from, 1);
+        const b = a && view.coordsAtPos(view.state.doc.lineAt(r.from).to, -1);
+        return a && b ? { left: a.left, top: a.top, bottom: a.bottom, end: b.top >= a.bottom ? right : b.right } : null; // a wrapped line has no free end
+      };
+      const c = drawn(first);
+      const top = c?.top ?? view.documentTop + view.lineBlockAt(first.from).top;
+      const bottom = view.coordsAtPos(last.to, -1)?.bottom ?? view.documentTop + view.lineBlockAt(last.to).bottom;
+      if (bottom <= box.top || top >= box.bottom) return null;
+      const { from, to } = view.viewport;
+      const lines = all.filter((r) => r.to >= from && r.from <= to).flatMap((r) => drawn(r) ?? []);
+      const at = c ? view.domAtPos(first.from).node : null;
+      const mark = (at instanceof Element ? at : at?.parentElement)?.closest(".cm-line")?.querySelector(".cm-route-mark")?.getBoundingClientRect();
+      return {
+        x: c?.left ?? Math.min(right, ...lines.map((l) => l.left)),
+        top,
+        bottom: c?.bottom ?? top,
+        // A mark of a route takes a part of the free end.
+        end: !c || (mark && mark.top >= c.bottom) ? right : Math.max(c.end, mark?.right ?? 0),
+        begins: !!c && c.bottom > box.top && c.top < box.bottom,
+        last: bottom,
+        widest: Math.max(box.left, ...lines.map((l) => l.end)),
+        right,
+        area,
+      };
     },
+    scrollBy: (dy) => view.scrollDOM.scrollBy({ top: dy, behavior: "instant" }),
     holds: (e, f) => {
       const line = e.target instanceof Element ? e.target.closest(".cm-line") : null;
       if (!line || !view.contentDOM.contains(line)) return false;

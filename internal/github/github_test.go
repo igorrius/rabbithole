@@ -1,0 +1,111 @@
+package github
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/igorrius/rabbithole/internal/forge"
+)
+
+func TestParseLink(t *testing.T) {
+	want := PR{Site: "https://github.com", Project: "team/shop", Number: 42}
+	for _, link := range []string{
+		"https://github.com/team/shop/pull/42",
+		"https://www.GitHub.com/team/shop/pull/42/",
+		"http://github.com/team/shop/pull/42",
+		"https://github.com/team/shop/pull/42/files?w=1#diff-1",
+		"https://github.com/team/shop/pull/42/commits/1a2b3c4",
+		"https://me@github.com/team/shop/pull/42",
+		" https://github.com/team/shop/pull/42 ",
+	} {
+		if got, err := ParseLink(link); err != nil || got != want {
+			t.Errorf("ParseLink(%q) = %+v, %v", link, got, err)
+		}
+	}
+	if want.Link() != "https://github.com/team/shop/pull/42" || want.Name() != "shop#42" || want.Ref() != "refs/pull/42/head" {
+		t.Errorf("Link %q, Name %q, Ref %q", want.Link(), want.Name(), want.Ref())
+	}
+	if got, err := ParseLink("https://git.corp.example/team/shop/pull/1"); err != nil || got.Site != "https://git.corp.example" {
+		t.Errorf("GitHub Enterprise: %+v, %v", got, err)
+	}
+	for _, link := range []string{
+		"https://github.com/team/shop", "https://github.com/team/shop/pull/", "https://github.com/team/shop/pull/new", "https://github.com/team/shop/pulls",
+		"https://github.com/team/shop/issues/4", "https://github.com/shop/pull/1", "https://github.com//shop/pull/1", "https://github.com/a/b/c/pull/1",
+		"https://github.com/team/shop/pull/-4", "ftp://github.com/team/shop/pull/1", "main..feat",
+	} {
+		if got, err := ParseLink(link); err == nil {
+			t.Errorf("ParseLink(%q) = %+v, want an error", link, got)
+		}
+	}
+	if _, err := ParseLink("https://me:secret@github.com/x"); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("the password is shown: %v", err)
+	}
+}
+
+func TestAPI(t *testing.T) {
+	for site, want := range map[string]string{
+		"https://github.com":       "https://api.github.com",
+		"https://corp.ghe.com":     "https://api.corp.ghe.com",
+		"https://git.corp.example": "https://git.corp.example/api/v3",
+	} {
+		if got := NewClient(site, "").API; got != want {
+			t.Errorf("API of %s = %s, want %s", site, got, want)
+		}
+	}
+}
+
+func TestDetails(t *testing.T) {
+	var gone int
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { gone++ }))
+	defer elsewhere.Close()
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			t.Errorf("%s: only reading is allowed", r.Method)
+		case r.URL.Path == "/repos/team/busy/pulls/7":
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+		case r.URL.Path == "/repos/team/away/pulls/7":
+			http.Redirect(w, r, elsewhere.URL, http.StatusMovedPermanently)
+		case r.URL.Path == "/repos/team/old/pulls/7":
+			http.Redirect(w, r, "/repositories/1/pulls/7", http.StatusMovedPermanently)
+		case r.Header.Get("Authorization") != "Bearer tok":
+			http.NotFound(w, r)
+		case r.URL.Path == "/repos/team/shop/pulls/7", r.URL.Path == "/repositories/1/pulls/7":
+			_, _ = w.Write([]byte(`{"title":"Fix","body":null,"merged":false,"base":{"ref":"develop","sha":"abc"}}`))
+		case r.URL.Path == "/repos/team/shop/pulls/8":
+			_, _ = w.Write([]byte(`{"title":"Fix","body":"Why","merged":true,"base":{"ref":"develop","sha":"abc"}}`))
+		case r.URL.Path == "/user":
+			_, _ = w.Write([]byte(`{"login":"ann"}`))
+		}
+	}))
+	defer s.Close()
+	c := Client{API: s.URL, Token: "tok", HTTP: s.Client()}
+	for _, project := range []string{"team/shop", "team/old"} { // renamed: GitHub points to the new place
+		if d, err := c.Details(t.Context(), project, 7); err != nil || d != (forge.Details{Title: "Fix", TargetBranch: "develop"}) {
+			t.Errorf("Details of %s = %+v, %v", project, d, err)
+		}
+	}
+	if d, err := c.Details(t.Context(), "team/shop", 8); err != nil || d != (forge.Details{Title: "Fix", Description: "Why", TargetBranch: "develop", MergedInto: "abc"}) {
+		t.Errorf("a merged one: %+v, %v", d, err)
+	}
+	if u, err := c.User(t.Context()); err != nil || u != "ann" {
+		t.Errorf("User = %q, %v", u, err)
+	}
+	if _, err := c.Details(t.Context(), "team/away", 7); !errors.Is(err, forge.ErrNoAccess) || gone > 0 {
+		t.Errorf("a redirect to another server: %v, followed %d times", err, gone)
+	}
+	if _, err := c.Details(t.Context(), "team/busy", 7); !errors.Is(err, forge.ErrLimit) {
+		t.Errorf("over the limit: %v", err)
+	}
+	c.Token = ""
+	if _, err := c.Details(t.Context(), "team/shop", 7); !errors.Is(err, forge.ErrNoAccess) {
+		t.Errorf("without a token: %v", err)
+	}
+	if _, err := (Client{API: elsewhere.URL, Token: "tok"}).User(t.Context()); !errors.Is(err, forge.ErrNotSafe) || gone > 0 {
+		t.Errorf("over http: %v", err)
+	}
+}

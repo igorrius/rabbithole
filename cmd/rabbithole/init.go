@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/github"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/claude"
 	"github.com/igorrius/rabbithole/internal/guide/openrouter"
@@ -39,7 +41,7 @@ func runInit(args []string) error {
 	fs.StringVar(&opts.auth, "auth", "", "how to sign in: "+methods)
 	fs.StringVar(&opts.url, "url", "", "address of the API, for a provider that needs one")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n       rabbithole init gitlab <address>   let rabbithole read merge requests\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
+		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n       rabbithole init gitlab <address>   let rabbithole read merge requests\n       rabbithole init github [address]   let rabbithole read pull requests\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -48,9 +50,15 @@ func runInit(args []string) error {
 		}
 		return err
 	}
-	gitLab := fs.NArg() == 2 && fs.Arg(0) == "gitlab"
-	if fs.NArg() > 0 && !gitLab {
-		return errors.New("init takes no arguments, or: init gitlab <address>")
+	var svc *codeHost
+	address := fs.Arg(1)
+	switch {
+	case fs.NArg() == 2 && fs.Arg(0) == "gitlab":
+		svc = gitLab()
+	case fs.NArg() > 0 && fs.NArg() <= 2 && fs.Arg(0) == "github":
+		svc, address = gitHub(), cmp.Or(address, github.Site)
+	case fs.NArg() > 0:
+		return errors.New("init takes no arguments, or: init gitlab <address>, init github [address]")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -58,8 +66,8 @@ func runInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	if gitLab {
-		return initGitLab(ctx, dir, fs.Arg(1), newPrompt(os.Stdin, os.Stdout), gitlabClient)
+	if svc != nil {
+		return initService(ctx, dir, address, newPrompt(os.Stdin, os.Stdout), svc)
 	}
 	c, err := config.Load(dir)
 	if err != nil {

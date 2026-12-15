@@ -40,7 +40,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **[Modules](#entry-point-modules).** Is a library hidden behind a wrapper of your team? The guide writes a module that finds its entry points, and you turn it on.
 - **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
 - **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
-- **[GitLab merge requests](#gitlab-merge-requests) by link,** read-only.
+- **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, read-only.
 - **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
@@ -52,18 +52,27 @@ rabbithole main..feature/x          # changes on feature/x since it left main, a
 rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole 1a2b3c4                  # a single commit
 rabbithole https://gitlab.example.com/team/shop/-/merge_requests/42
+rabbithole https://github.com/team/shop/pull/42
 rabbithole init                     # set up the AI guide
 rabbithole init gitlab <address>    # let rabbithole read your merge requests
+rabbithole init github              # the same for pull requests, if GitHub CLI is not signed in
 rabbithole update                   # install the latest release
 ```
 
 Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--reindex`, `--port N`, `--repo PATH`, `--base BRANCH` (for links), `--version`.
 
-### GitLab merge requests
+### Merge and pull requests
 
-Give rabbithole the link of a merge request, of GitLab on any domain. It finds your clone: in the current folder, or anywhere if you have reviewed that project before. The commits are fetched with the access your git already has. No branch is created or switched, and your files stay as they are. New commits of the merge request are followed.
+Give rabbithole the link of a merge request of GitLab, on any domain, or of a pull request of GitHub. It finds your clone: in the current folder, or anywhere if you have reviewed that project before. The commits are fetched with the access your git already has, also those of a pull request from a fork. No branch is created or switched, and your files stay as they are. New commits are followed.
 
-Git does not know the target branch. For a public project GitLab tells it; for a private one the review is against the default branch, with a note, unless you name another with `--base`. To get it right by itself, run `rabbithole init gitlab <address>` once and enter a token with the scope `read_api`. The title and the description then become the task of the review, too. The token is kept in `credentials.json`, readable only by you, and is sent to that GitLab only, over https. rabbithole never writes to GitLab.
+Git does not know the target branch. For a public project GitLab or GitHub tells it; for a private one rabbithole needs a token that can read. Without it the review is against the default branch, with a note, unless you name another with `--base`.
+
+- **GitLab:** run `rabbithole init gitlab <address>` once and enter a token with the scope `read_api`.
+- **GitHub:** if [GitHub CLI](https://cli.github.com) is signed in, there is nothing to do: its token is used when github.com does not answer without one, and is not saved. Otherwise run `rabbithole init github` once and enter a token that can read pull requests. For GitHub Enterprise: `rabbithole init github <address>`.
+
+The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. rabbithole never writes to GitLab or GitHub.
+
+A request that is merged already is compared with its target branch as it was before the merge.
 
 ## Reviewing
 
@@ -145,7 +154,7 @@ Tokens and keys are kept in `credentials.json`, readable only by you. To add a p
 
 - **This change** is prepared when you open a review for the first time. As long as the code stays the same it is never made again by itself, also after an update of rabbithole or a change of the model; a button offers a new one. After new commits the guide brings it up to date: it reads only what is new, drops the notes that are settled, and keeps the others at their lines.
 - **Names are links.** Functions, types, flags and errors marked as code in an answer lead to their declarations. The code analysis resolves them, not the model, starting from the code the answer is about.
-- **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
+- **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files, and with a triangle beside the scrollbar of an open file, so you see where to scroll. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Ask where the code is.** Click a name: rabbithole highlights the whole piece of code it belongs to, such as `app.Service`, with **Ask**, **Definition** and **Usages** beside it. `Alt+↑` takes in more: the call, the statement, the function. A selection grows to whole pieces too, so the guide always knows exactly what you mean. `A` asks about the code at the cursor. It also works in blocks opened inside the diff.
 - **The task.** Paste what the change was supposed to do, for example from Jira. The guide then knows the purpose, and **Compare with the change** goes through the requirements one by one: done, partly, missing, with the places, and what the change does beyond the task.

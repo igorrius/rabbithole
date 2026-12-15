@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Composer } from "../guide/Composer";
 import { keysOf } from "../keys";
 import type { Fragment, FragmentInfo, Surface } from "./fragment";
-import { placeBar } from "./placeBar";
+import { placeBar, scrollFor } from "./placeBar";
 
 export interface Picked extends FragmentInfo {
   surface: Surface;
@@ -27,7 +27,7 @@ interface Props {
 
 const READY = ["What does it do?", "Why is it needed here?", "What can go wrong here?"];
 
-/** Actions for the picked piece of code, beside its first line. */
+/** Actions for the picked piece of code, beside its first line; the question stands clear of the whole piece. */
 export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsages, onLevel, covered, onClose }: Props) {
   const { surface, levels, level, asking } = picked;
   const f = levels[level];
@@ -35,12 +35,18 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
-    const put = () => {
+    const measure = () => {
       const at = surface.rect(f);
       const b = box.current?.getBoundingClientRect();
-      if (!at || !b) return setPlace(null);
-      setPlace(placeBar(at, { w: b.width, h: b.height }, { w: window.innerWidth, h: window.innerHeight }, asking));
+      return at && b ? ([at, { w: b.width, h: b.height }, { w: window.innerWidth, h: window.innerHeight }] as const) : null;
     };
+    const put = () => {
+      const m = measure();
+      setPlace(m && placeBar(...m, asking));
+    };
+    const m = asking ? measure() : null;
+    const dy = m ? scrollFor(...m) : 0;
+    if (dy) surface.scrollBy(dy);
     put();
     window.addEventListener("scroll", put, true);
     window.addEventListener("resize", put);
