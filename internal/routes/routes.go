@@ -230,7 +230,7 @@ func (b *builder) unreached(entries []analyzer.Entry, r reach, live []id) []anal
 		}
 		b.covered(s, r, seen)
 		sym := b.changed[s].Symbol
-		out = append(out, analyzer.Entry{Symbol: s, Kind: analyzer.EntryUnreached, Label: path.Base(sym.Pkg) + "." + sym.Name, Site: sym.Loc})
+		out = append(out, analyzer.Entry{Symbol: s, Kind: analyzer.EntryUnreached, Tag: "no route", Label: path.Base(sym.Pkg) + "." + sym.Name, Site: sym.Loc})
 	}
 	return out
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis, Route, RouteNode, RouteTree } from "../types";
-import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors } from "./routeState";
+import { firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, unseenText } from "./routeState";
 
 /** node("a", {change}, child, child…); lines: the symbol is at 10, its call site in the parent at 20. */
 const node = (name: string, opts: Partial<RouteNode> = {}, ...children: RouteNode[]): RouteNode => ({
@@ -9,9 +9,17 @@ const node = (name: string, opts: Partial<RouteNode> = {}, ...children: RouteNod
   ...opts,
   ...(children.length ? { children } : {}),
 });
-const route = (label: string, root: RouteNode): Route => ({ entry: { symbol: root.symbol.id, kind: "http", label, site: root.symbol.loc }, root });
+const route = (label: string, root: RouteNode): Route => ({ entry: { symbol: root.symbol.id, kind: "http", tag: "http", label, site: root.symbol.loc }, root });
 const tree = (routes: Route[], tests: Route[] = []): RouteTree => ({ routes, tests, deleted: [], hiddenEntries: 0, hiddenTests: 0, truncated: false, testsTruncated: false });
 const mod = { change: "modified" as const, hunkIds: ["h1", "h2"] };
+
+describe("unseenText", () => {
+  it("counts places by library", () => {
+    const u = (tag: string) => ({ kind: tag, tag, label: "x", site: { path: "a.go", line: 1, col: 1 } });
+    expect(unseenText([u("kafka")])).toBe("kafka: 1 place where the handler is not visible");
+    expect(unseenText([u("kafka"), u("grpc"), u("kafka")])).toBe("kafka, grpc: 3 places where the handler is not visible");
+  });
+});
 
 describe("nodeStatus", () => {
   it("is reviewed only when every hunk is", () => {
@@ -70,7 +78,7 @@ describe("repeated nodes", () => {
 });
 
 describe("panelMessage", () => {
-  const a = (state: Analysis["state"], more: Partial<Analysis> = {}): Analysis => ({ state, stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, cached: false, mode: "full", problems: [], error: "", ...more });
+  const a = (state: Analysis["state"], more: Partial<Analysis> = {}): Analysis => ({ state, stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, cached: false, mode: "full", problems: [], unseen: [], error: "", ...more });
   const full = tree([route("r", node("a", mod))]);
   it("explains every reason for an empty panel differently", () => {
     const messages = [

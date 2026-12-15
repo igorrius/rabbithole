@@ -251,7 +251,7 @@ func (crowd) EntryPoints() []analyzer.Entry {
 	for i := range 30 {
 		out = append(out, analyzer.Entry{Symbol: analyzer.SymbolID(fmt.Sprintf("m/p.Test%d", i)), Kind: analyzer.EntryTest, Label: fmt.Sprintf("Test%d", i)})
 	}
-	return append(out, analyzer.Entry{Symbol: "m/p.Create", Kind: analyzer.EntryHTTP, Label: "POST /order"})
+	return append(out, analyzer.Entry{Symbol: "m/p.Create", Kind: "http", Label: "POST /order"})
 }
 func (c crowd) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
 	if id != "m/p.Save" {

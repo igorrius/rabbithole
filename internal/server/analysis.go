@@ -37,6 +37,7 @@ type AnalysisState struct {
 	Cached    bool               `json:"cached"` // taken from an earlier launch
 	Mode      analyzer.Mode      `json:"mode"`
 	Problems  []analyzer.Problem `json:"problems"`
+	Unseen    []analyzer.Entry   `json:"unseen"` // see analyzer.Status
 	Error     string             `json:"error"`
 }
 
@@ -53,7 +54,7 @@ type analysis struct {
 }
 
 func newAnalysis() *analysis {
-	return &analysis{state: AnalysisState{State: "off", Problems: []analyzer.Problem{}}, changed: make(chan struct{})}
+	return &analysis{state: AnalysisState{State: "off", Problems: []analyzer.Problem{}, Unseen: []analyzer.Entry{}}, changed: make(chan struct{})}
 }
 
 func (a *analysis) get() (AnalysisState, <-chan struct{}) {
@@ -65,6 +66,9 @@ func (a *analysis) get() (AnalysisState, <-chan struct{}) {
 func (a *analysis) set(st AnalysisState) {
 	if st.Problems == nil {
 		st.Problems = []analyzer.Problem{}
+	}
+	if st.Unseen == nil {
+		st.Unseen = []analyzer.Entry{}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -92,7 +96,7 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 			s.an.set(end)
 			return
 		}
-		end.State, end.Mode, end.Problems, end.Cached = "ready", st.Mode, st.Problems, st.Cached
+		end.State, end.Mode, end.Problems, end.Unseen, end.Cached = "ready", st.Mode, st.Problems, st.Unseen, st.Cached
 		s.an.set(end)
 		if k, ok := s.d.Analyzer.(analyzer.Keeper); ok {
 			// Nobody waits for this, but stopping right after the analysis must not lose it.

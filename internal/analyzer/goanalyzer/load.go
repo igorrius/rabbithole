@@ -24,6 +24,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/entries"
 )
 
 const (
@@ -46,6 +47,7 @@ type Analyzer struct {
 	callees  map[analyzer.SymbolID][]analyzer.Edge
 	typeUses map[analyzer.SymbolID][]analyzer.Edge
 	callers  map[analyzer.SymbolID][]analyzer.Edge
+	modules  []entries.Module // find registered entry points
 	entries  []analyzer.Entry
 	regs     map[string][]registration // by file
 	nav      *navIndex
@@ -61,7 +63,7 @@ var (
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
 func New(cacheDir string) *Analyzer {
-	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex()}
+	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex(), modules: builtinModules()}
 }
 
 // Load exports, type-checks and indexes the head commit. Code that does not
@@ -131,7 +133,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 
 	stage(analyzer.StageGraph)
 	a.ix.prefer(a.typeChecked(loads))
-	a.entries = a.detectEntries(loads)
+	a.entries, st.Unseen = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
 	var names sync.WaitGroup // independent of the graph, so built next to it
 	names.Go(func() {
