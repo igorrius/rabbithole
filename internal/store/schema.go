@@ -64,6 +64,13 @@ CREATE TABLE answers (
 	answer     TEXT NOT NULL
 ) WITHOUT ROWID;
 ALTER TABLE settings ADD COLUMN fast_model TEXT NOT NULL DEFAULT '';
+`, `
+CREATE TABLE analyses (
+	key     TEXT PRIMARY KEY,
+	used_at INTEGER NOT NULL,
+	bytes   INTEGER NOT NULL,
+	data    BLOB NOT NULL
+);
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.
