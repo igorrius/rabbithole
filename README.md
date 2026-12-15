@@ -1,3 +1,5 @@
+<img src="web/public/icon.svg" alt="" width="96" height="96">
+
 # rabbithole
 
 [![Latest release](https://img.shields.io/github/v/release/igorrius/rabbithole)](https://github.com/igorrius/rabbithole/releases/latest)
