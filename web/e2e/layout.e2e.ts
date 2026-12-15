@@ -148,7 +148,7 @@ for (const { spacing, ...size } of SIZES) {
     test("settings with providers in every state", async ({ review: page }) => {
       const status = { program: "", version: "", problem: "", detail: "", fix: "" };
       const modelsError = "Get https://gateway.internal.example.com/v1/models: connection refused";
-      const provider = (id: string, name: string, more: object) => ({ id, name, models: [], status, ...more });
+      const provider = (id: string, name: string, more: object) => ({ id, name, experimental: true, models: [], status, ...more });
       await page.route("**/api/providers", (r) =>
         r.fulfill({
           json: [

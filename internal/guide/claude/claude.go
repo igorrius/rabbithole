@@ -33,7 +33,10 @@ type Claude struct {
 	workDir string        // only for tests
 }
 
-var _ guide.Provider = (*Claude)(nil)
+var (
+	_ guide.Provider = (*Claude)(nil)
+	_ guide.Proven   = (*Claude)(nil)
+)
 
 // New returns the provider; an empty binary means claude from PATH.
 func New(binary string) *Claude {
@@ -42,6 +45,9 @@ func New(binary string) *Claude {
 	}
 	return &Claude{binary: binary, timeout: 10 * time.Second}
 }
+
+// Proven implements guide.Proven.
+func (*Claude) Proven() {}
 
 func (*Claude) ID() string   { return "claude" }
 func (*Claude) Name() string { return "Claude" }

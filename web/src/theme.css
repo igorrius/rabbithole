@@ -351,8 +351,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .settings-head, .settings-provider-name, .settings-about { display: flex; gap: 6px; align-items: baseline; }
 .settings-head { justify-content: space-between; color: var(--fg2); }
 .settings-provider { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.settings-provider-name :nth-child(3) { font-size: 12px; }
-.settings-about button, .settings-provider-name :nth-child(3) { flex: none; }
+.settings-provider-name { flex-wrap: wrap; }
+.settings-provider-name :nth-child(n + 3) { font-size: 12px; }
+.settings-about button, .settings-provider-name :nth-child(n + 3) { flex: none; }
 .settings-about { justify-content: space-between; font-size: 12px; }
 .settings-bad { color: var(--del-fg); overflow-wrap: anywhere; }
 .settings-command { padding: 3px 8px; font-family: var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; user-select: all; }

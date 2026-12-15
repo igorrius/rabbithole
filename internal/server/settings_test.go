@@ -20,6 +20,7 @@ import (
 
 type stubProvider struct{ seen *guide.Access }
 
+func (stubProvider) Proven()            {}
 func (stubProvider) ID() string         { return "claude" }
 func (stubProvider) Name() string       { return "Claude" }
 func (stubProvider) URLExample() string { return "" }
@@ -223,6 +224,9 @@ func TestAccessBelongsToTheAddress(t *testing.T) {
 		var got []providerResp
 		if code := f.get(t, "/api/providers", &got); code != 200 || len(got) != 2 {
 			t.Fatalf("%d %+v", code, got)
+		}
+		if got[0].Experimental || !got[1].Experimental {
+			t.Errorf("experimental: %v, %v", got[0].Experimental, got[1].Experimental)
 		}
 		return got[1].Status
 	}
