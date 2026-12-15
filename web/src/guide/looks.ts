@@ -1,0 +1,20 @@
+import type { Hint } from "../types";
+import type { Answer } from "./answer";
+
+/** Notes that say which look has found them. */
+export const labelled = (hints: Hint[], look: string): Hint[] => hints.map((h) => ({ ...h, look }));
+
+/** What a row says about its look; left: notes not dealt with yet. */
+export function lookState(a: Answer, left: number): string {
+  switch (a.state) {
+    case "idle":
+      return "";
+    case "running":
+      return "looking…";
+    case "error":
+      return "no answer";
+    case "done":
+      if (left > 0) return left === 1 ? "1 note" : `${left} notes`;
+      return a.hints.length > 0 ? "dealt with" : "nothing found";
+  }
+}

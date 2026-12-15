@@ -17,6 +17,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/looks"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -36,6 +37,7 @@ const (
 	KindExplain  Kind = "explain"  // one declaration
 	KindChat     Kind = "chat"     // anything, in a conversation
 	KindTask     Kind = "task"     // whether the change does what the task asks for
+	KindLook     Kind = "look"     // the change, for one subject
 	KindModule   Kind = "module"   // write an entry point module, in a conversation
 )
 
@@ -67,6 +69,7 @@ type Question struct {
 	// Fragment is the piece of code the question is about, at Path and Line.
 	Fragment *Fragment `json:"fragment"`
 	Messages []Message `json:"messages"` // the conversation, the new question last
+	Look     string    `json:"look"`     // the subject of a look
 	Module   string    `json:"module"`   // the entry point module to change, or ""
 	Again    bool      `json:"again"`    // ignore the cached answer
 }
@@ -86,7 +89,7 @@ type Settings struct {
 
 // modelFor picks the model for a question.
 func (set Settings) modelFor(k Kind) string {
-	if k == KindOverview || k == KindTask || k == KindModule {
+	if k == KindOverview || k == KindTask || k == KindLook || k == KindModule {
 		return set.Model
 	}
 	if set.FastModel == SameModel {
@@ -106,6 +109,8 @@ type Deps struct {
 	Delta func(ctx context.Context, from string) ([]diffparse.FileDiff, error)
 	// Task returns what the change was supposed to do, or "".
 	Task func(ctx context.Context) string
+	// Looks returns the subjects the change can be looked at for.
+	Looks func(ctx context.Context) []looks.Look
 	// Grant opens the tools to a provider for one question; nil means no tools.
 	// Questions about modules get the tools for writing them.
 	Grant func(Kind) (*guide.ToolServer, func())
@@ -267,11 +272,15 @@ func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) 
 	f.started = true
 	s.mu.Unlock()
 	on := func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) }
-	if (q.Kind == KindOverview || q.Kind == KindTask) && !q.Again {
+	if (q.Kind == KindOverview || q.Kind == KindTask || q.Kind == KindLook) && !q.Again {
 		if e, ok := s.previous(ctx, q); ok && s.worthUpdating(e) {
 			if q.Kind == KindTask {
 				answer, err = s.ask(ctx, q, set, s.taskUpdatePrompt(e)+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
 				return answer, e.Head, err
+			}
+			if q.Kind == KindLook {
+				answer, err = s.ask(ctx, q, set, s.lookPrompt(ctx, q)+lookUpdate+updateNotes+s.earlierText(e, "answer")+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
+				return merge(answer, e), e.Head, err
 			}
 			answer, err := s.ask(ctx, q, set, s.updatePrompt(e)+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
 			return merge(answer, e), e.Head, err
@@ -292,7 +301,7 @@ func (s *Service) forget(key string, f *flight) {
 type Cached struct {
 	Text string
 	// Outdated says what is different now: "instruction", "model", "language",
-	// "analysis". The reviewer decides whether a new answer is worth its price.
+	// "analysis", "commits". The reviewer decides whether a new answer is worth its price.
 	Outdated []string
 }
 
@@ -307,6 +316,13 @@ func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached,
 		return Cached{}, store.ErrNotFound
 	}
 	was, err := s.latest(ctx, q, set)
+	if q.Kind == KindLook && errors.Is(err, store.ErrNotFound) {
+		// Nobody will ask again by itself, so what is known stays on the screen.
+		if e, ok := s.previous(ctx, q); ok {
+			text, notes := rawHints(e.Text)
+			return Cached{Text: joinHints(text, moved(e.delta, notes)), Outdated: []string{"commits"}}, nil
+		}
+	}
 	if err != nil {
 		return Cached{}, err
 	}
@@ -393,6 +409,10 @@ func (s *Service) run(ctx context.Context, set Settings, r guide.Request, on fun
 func (q Question) Validate() error {
 	switch q.Kind {
 	case KindOverview, KindTask:
+	case KindLook:
+		if q.Look == "" {
+			return fmt.Errorf("%w: nothing to look at", ErrInvalid)
+		}
 	case KindExplain:
 		if q.Symbol == "" {
 			return fmt.Errorf("%w: nothing to explain", ErrInvalid)

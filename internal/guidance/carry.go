@@ -66,7 +66,7 @@ func (s *Service) carry(ctx context.Context, q Question) (store.Result, bool) {
 		if len(e.ours) > 0 {
 			return store.Result{}, false
 		}
-	case KindOverview:
+	case KindOverview, KindLook:
 		if len(e.ours) > 0 {
 			return store.Result{}, false
 		}
@@ -140,10 +140,14 @@ func touched(delta []diffparse.FileDiff, at analyzer.Location) bool {
 
 // updatePrompt asks to bring an earlier overview up to date.
 func (s *Service) updatePrompt(e earlier) string {
+	return updateIntro + overviewFormat + updateNotes + s.earlierText(e, "overview")
+}
+
+// earlierText shows the model what it has said, and what has changed since.
+func (s *Service) earlierText(e earlier, what string) string {
 	text, notes := rawHints(e.Text)
 	var b strings.Builder
-	b.WriteString(updateIntro + overviewFormat + updateNotes)
-	fmt.Fprintf(&b, "Your earlier overview:\n%s\n\nYour earlier notes:\n", text)
+	fmt.Fprintf(&b, "Your earlier %s:\n%s\n\nYour earlier notes:\n", what, text)
 	for i, n := range notes {
 		p, l, ok := diffparse.Follow(e.delta, n.Path, n.Line)
 		state := ""

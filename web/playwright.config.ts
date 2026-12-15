@@ -9,5 +9,5 @@ export default defineConfig({
   workers: 1, // the tests of a file share one review
   timeout: 60_000,
   reporter: "list",
-  use: { channel: "chrome", headless: true, screenshot: "only-on-failure", trace: "off" },
+  use: { actionTimeout: 15_000, channel: "chrome", headless: true, screenshot: "only-on-failure", trace: "off" },
 });
