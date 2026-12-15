@@ -26,6 +26,13 @@ describe("module list", () => {
     expect(ids(arrange(all, "", "on", {}).rest)).toEqual(["a"]);
     expect(ids(arrange(all, "", "off", { a: false }).rest)).toEqual(["a", "b"]);
   });
+  it("knows those of the user, also broken ones", () => {
+    const own = { version: 1, by: "you", changedAt: "", code: "", previous: false };
+    const all = [m("http"), m("cron", 0, { own, used: false }), m("old", 0, { own: { ...own, problem: "x" }, on: false, used: false })];
+    expect(ids(arrange(all, "", "own", {}).rest)).toEqual(["cron", "old"]);
+    expect(pendingCount(all, {})).toBe(1);
+    expect(offList(all, {})).toEqual([]);
+  });
   it("counts changes until they are applied; switching back is none", () => {
     const a = m("a");
     const once = toggle({}, a);

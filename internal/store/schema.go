@@ -116,6 +116,18 @@ CREATE TABLE tasks (
 	text     TEXT NOT NULL,
 	PRIMARY KEY (base_ref, head_ref)
 ) WITHOUT ROWID;
+`, `
+CREATE TABLE drafts (
+	id         TEXT PRIMARY KEY,
+	base_ref   TEXT NOT NULL,
+	head_ref   TEXT NOT NULL,
+	module     TEXT NOT NULL,
+	code       TEXT NOT NULL,
+	by         TEXT NOT NULL,
+	found      TEXT NOT NULL,
+	proposed   INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

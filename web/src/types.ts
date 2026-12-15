@@ -72,6 +72,21 @@ export interface ModuleInfo {
   found: { kind: string; tag: string; label: string; site: Location }[];
   total: number;
   unseen: { kind: string; tag: string; label: string; site: Location }[];
+  /** Why it did not finish in this review. */
+  failed?: string;
+  /** Set for modules of the user. */
+  own?: { version: number; by: string; changedAt: string; code: string; previous: boolean; problem?: string };
+}
+
+/** A module the guide has written and proposes. */
+export interface ModuleDraft {
+  id: string;
+  /** The module it is a new version of, or "". */
+  module: string;
+  was?: string;
+  code: string;
+  by: string;
+  found: { info: { name: string; tag: string; description: string }; places: ModuleInfo["found"]; total: number; unseen: ModuleInfo["found"] };
 }
 
 /** New commits in the repository. */
@@ -249,7 +264,7 @@ export interface GuideMessage {
 }
 
 export interface GuideQuestion {
-  kind: "overview" | "explain" | "chat" | "task";
+  kind: "overview" | "explain" | "chat" | "task" | "module";
   symbol?: string;
   /** How the reviewer got here, from the entry point. */
   trail?: string[];
@@ -258,6 +273,8 @@ export interface GuideQuestion {
   /** The piece of code it is about, at path and line. */
   fragment?: { text: string; symbol?: string };
   messages?: GuideMessage[];
+  /** The entry point module to change. */
+  module?: string;
   /** Ignore the cached answer. */
   again?: boolean;
   /** Only an earlier answer, without spending anything. */

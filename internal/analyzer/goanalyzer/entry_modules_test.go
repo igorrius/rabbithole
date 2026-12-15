@@ -3,6 +3,8 @@ package goanalyzer
 import (
 	"strings"
 	"testing"
+
+	"github.com/igorrius/rabbithole/internal/modules"
 )
 
 const grpcStubs = `
@@ -233,5 +235,128 @@ func Subscribe(g sarama.ConsumerGroup, topic string, h sarama.ConsumerGroupHandl
 	}
 	if len(st.Unseen) != 1 || st.Unseen[0].Tag != "kafka" || st.Unseen[0].Label != "consume topic" || st.Unseen[0].Site.Path != "kit/kit.go" || st.Unseen[0].Site.Line != 10 {
 		t.Errorf("unseen: %+v", st.Unseen)
+	}
+}
+
+// With several candidates rabbithole does not guess.
+func TestSeveralImplementations(t *testing.T) {
+	a, st := load(t, saramaStubs+saramaHandler+strings.ReplaceAll(saramaHandler, "orders", "billing")+`
+-- kit/kit.go --
+package kit
+
+import (
+	"context"
+
+	"github.com/IBM/sarama"
+)
+
+func Run(g sarama.ConsumerGroup, h sarama.ConsumerGroupHandler) { _ = g.Consume(context.Background(), nil, h) }
+`)
+	if got := entryList(a); strings.Contains(got, "sarama") || len(st.Unseen) != 1 {
+		t.Errorf("entries: %s, unseen: %+v", got, st.Unseen)
+	}
+}
+
+// A wrapper hides the handlers; a module for the wrapper finds them.
+func TestScriptForAWrapper(t *testing.T) {
+	const wrapped = saramaStubs + `
+-- kit/kit.go --
+package kit
+
+import (
+	"context"
+
+	"github.com/IBM/sarama"
+)
+
+type Handler func(ctx context.Context, body []byte) error
+
+type claims struct {
+	sarama.ConsumerGroupHandler
+	h map[string]Handler
+}
+
+func Subscribe(g sarama.ConsumerGroup, topic string, h Handler) {
+	_ = g.Consume(context.Background(), []string{topic}, wrap(h))
+}
+
+func wrap(h Handler) sarama.ConsumerGroupHandler { return nil }
+-- orders/orders.go --
+package orders
+
+import (
+	"context"
+
+	"m/kit"
+)
+
+type Service struct{}
+
+func (s *Service) OnCreated(ctx context.Context, body []byte) error { return nil }
+
+func Wire(s *Service) { kit.Subscribe(nil, "orders.created", s.OnCreated) }
+`
+	js, err := modules.NewScript(t.Context(), "kafkakit", `export const info = () => ({name: "kit", tag: "kafka", description: "Handlers of kit."});
+export const interests = () => ({calls: [{pkg: "m/kit", name: "Subscribe"}]});
+export const detect = ({facts}) => facts.map((f) => ({fact: f.id, label: "consume " + (f.call.args[1].const ?? f.call.args[1].text), run: {value: f.call.args[2].id}}));`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken, err := modules.NewScript(t.Context(), "broken", strings.ReplaceAll(modules.Example, "const found = [];", `throw new Error("boom");`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(t.TempDir())
+	a.Modules = append(modules.Builtin(), js, broken)
+	st, err := a.Load(t.Context(), fakeSource{head: files(wrapped), base: files(wrapped)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := entryList(a); !strings.Contains(got, "kafkakit consume orders.created → orders.(Service).OnCreated") {
+		t.Errorf("entries:\n%s", got)
+	}
+	if len(st.Unseen) != 0 { // the module knows the wrapper
+		t.Errorf("unseen: %+v", st.Unseen)
+	}
+	if !strings.Contains(st.Failed["broken"], "boom") || len(st.Failed) != 1 {
+		t.Errorf("failed: %+v", st.Failed)
+	}
+}
+
+func TestProbe(t *testing.T) {
+	a, _ := load(t, saramaStubs+saramaHandler+`
+-- app/app.go --
+package app
+
+import (
+	"context"
+
+	"github.com/IBM/sarama"
+
+	"m/orders"
+)
+
+func Run(g sarama.ConsumerGroup) { _ = g.Consume(context.Background(), []string{"orders.created"}, orders.New()) }
+`)
+	before := len(a.EntryPoints())
+	p, err := a.Probe(t.Context(), a.src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := modules.NewScript(t.Context(), "mine", modules.Example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := p.Facts(js.Interests()); len(f.Facts) != 1 || f.Facts[0].Call.Args[1].Items[0].String() != "orders.created" || f.Facts[0].Call.Args[2].Methods[0] != "Cleanup" {
+		t.Errorf("%+v", f)
+	}
+	for range 2 {
+		found, unseen, err := p.Try(js)
+		if err != nil || len(found) != 1 || found[0].Symbol != "m/orders.(Handler).ConsumeClaim" || len(unseen) != 0 {
+			t.Errorf("%+v, %+v, %v", found, unseen, err)
+		}
+	}
+	if len(a.EntryPoints()) != before {
+		t.Error("the analysis has changed")
 	}
 }

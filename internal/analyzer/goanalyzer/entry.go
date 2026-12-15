@@ -37,7 +37,7 @@ type registrar struct {
 
 // detectEntries finds registered entry points. It must run before the graph is
 // built, because function literals it registers become symbols of their own.
-func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []analyzer.Entry) {
+func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []analyzer.Entry, failed map[analyzer.EntryKind]string) {
 	a.regs = map[string][]registration{}
 	c := a.collect(loads, a.Modules)
 	type foundBy struct {
@@ -51,6 +51,10 @@ func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []a
 		}
 		list, err := m.Detect(entries.Facts{Version: entries.Version, Facts: c.facts[i]})
 		if err != nil {
+			if failed == nil {
+				failed = map[analyzer.EntryKind]string{}
+			}
+			failed[analyzer.EntryKind(m.Info().ID)] = err.Error()
 			continue
 		}
 		for _, f := range list {
@@ -63,7 +67,15 @@ func (a *Analyzer) detectEntries(loads [][]*packages.Package) (found, unseen []a
 	for _, f := range all {
 		r.register(f.Found, a.Modules[f.module].Info(), c.wants[f.module].Handler)
 	}
-	return r.out, r.unseen
+	// A module of the user for a wrapper finds the handlers that the module for the
+	// library behind it cannot see: then nothing is left to tell.
+	for _, m := range a.Modules {
+		info := m.Info()
+		if _, own := m.(interface{ Hash() string }); own && slices.ContainsFunc(r.out, func(e analyzer.Entry) bool { return e.Kind == analyzer.EntryKind(info.ID) }) {
+			r.unseen = slices.DeleteFunc(r.unseen, func(e analyzer.Entry) bool { return e.Tag == info.Tag })
+		}
+	}
+	return r.out, r.unseen, failed
 }
 
 // register adds an entry for everything that a found entry point runs. Modules
@@ -223,8 +235,8 @@ func (d *handlerFinder) methodOf(t types.Type, name string) *decl {
 }
 
 // methods finds a method of the value of e. If only an interface is known, as
-// with dependency injection, these are the methods of everything in the
-// repository that implements it. known is false if the handler may be anything;
+// with dependency injection, it is the method of what implements it in the
+// repository, if that is one type. known is false if it is not certain what runs;
 // one of another module is known, but of no interest.
 func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known bool) {
 	t := d.info.TypeOf(e)
@@ -264,7 +276,10 @@ func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known b
 	if len(out) == 0 {
 		out = stubs
 	}
-	return out, len(out) > 0
+	if len(out) > 1 {
+		return nil, false // a guess, as in a wrapper of a library
+	}
+	return out, len(out) == 1
 }
 
 // literal registers a function literal as a handler symbol.

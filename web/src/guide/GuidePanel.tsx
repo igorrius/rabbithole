@@ -12,7 +12,7 @@ import type { CodeLinks, Near } from "./names";
 import { Short } from "./Rendered";
 import { TaskSection } from "./TaskSection";
 import { ThreadCard } from "./ThreadCard";
-import { asked, explained, question, splitThreads, type Thread } from "./threads";
+import { asked, explained, moduleThread, question, splitThreads, type Thread } from "./threads";
 import { madeWith } from "./answer";
 import { useAnswer } from "./useAnswer";
 import { useThreads } from "./useThreads";
@@ -20,6 +20,8 @@ import { useThreads } from "./useThreads";
 export interface GuideCommands {
   explain: () => void;
   ask: () => void;
+  /** Lets the guide write an entry point module, or change one. */
+  writeModule: (text: string, title: string, module?: string) => void;
   /** Starts a thread about a piece of code. */
   askAbout: (text: string, f: Fragment, path: string, within: CodeSymbol | null) => void;
 }
@@ -38,6 +40,8 @@ interface Props {
   links: CodeLinks;
   showOverview: boolean;
   onShowOverview: (on: boolean) => void;
+  /** An answer about a module has come: there may be a draft. */
+  onModuleAnswer: () => void;
   /** Reports whether the guide is set up to answer. */
   onUsable: (on: boolean) => void;
   /** Reports the hints that come with the overview. */
@@ -50,7 +54,7 @@ interface Props {
 const change: Near = {};
 
 /** The right panel: the change as a whole, conversations, the archive of read ones. */
-export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onUsable, onHints, hints, commands }: Props) {
+export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onModuleAnswer, onUsable, onHints, hints, commands }: Props) {
   const overview = useAnswer(api);
   const { threads, live, save, ask, stop, remove } = useThreads(api);
   const [settings, setSettings] = useState(false);
@@ -73,6 +77,13 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
 
   const usable = !["not-set-up", "no-model", "not-installed"].includes(overview.answer.problem);
   useEffect(() => onUsable(usable), [usable, onUsable]);
+
+  const writing = threads.filter((t) => t.kind === "module" && live[t.id]?.state === "running").length;
+  const before = useRef(0);
+  useEffect(() => {
+    if (writing < before.current) onModuleAnswer();
+    before.current = writing;
+  }, [writing, onModuleAnswer]);
 
   // A thread that was just started or asked for comes into view.
   const [wanted, setWanted] = useState<{ id: string } | null>(null);
@@ -107,6 +118,12 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
     ask: () => {
       setSettings(false);
       setTimeout(() => input.current?.focus()); // after the field is back
+    },
+    writeModule: (text, title, module) => {
+      setSettings(false);
+      const t = moduleThread({ ...begin(), text, title, module });
+      void ask(t);
+      setWanted({ id: t.id });
     },
     askAbout: (text, f, path, within) => {
       setSettings(false);

@@ -27,6 +27,7 @@ import { PickBar, type Picked } from "./pick/PickBar";
 import type { OnPick } from "./pick/fragment";
 import { PickPopup } from "./nav/PickPopup";
 import { ModulesWindow } from "./modules/ModulesWindow";
+import { Composer } from "./guide/Composer";
 import { NewsBar } from "./live/NewsBar";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
@@ -71,6 +72,11 @@ export function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const [modules, setModules] = useState<{ at?: string } | null>(null);
+  const [drafts, setDrafts] = useState(0);
+  const countDrafts = useCallback(() => void api.drafts().then((l) => setDrafts(l.length), () => {}), []);
+  useEffect(countDrafts, [countDrafts]);
+  /** What to ask the guide for when it is about a module. */
+  const [wish, setWish] = useState<{ title: string; module?: string } | null>(null);
   const editorCommands = useRef<((id: CommandId) => void) | null>(null);
   const underMouse = useRef<((what: "definition" | "usages" | "ask") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
@@ -523,7 +529,7 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  const popup = quickOpen || help || usages !== null || choice !== null || modules !== null;
+  const popup = quickOpen || help || usages !== null || choice !== null || modules !== null || wish !== null;
   useGlobalKeys(run, back, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
@@ -585,6 +591,15 @@ export function App() {
             reviewed={reviewed}
             hints={hints}
             onModules={(at) => setModules({ at })}
+            drafts={drafts}
+            onFind={
+              usable
+                ? () => {
+                    const tags = [...new Set(analysis.unseen.map((u) => u.tag))].join(", ");
+                    guideCommands.current?.writeModule(`Find the handlers that are not visible where ${tags} is used. They are probably passed through a wrapper: write a module for it.`, `Module for hidden ${tags} handlers`);
+                  }
+                : undefined
+            }
             onDive={openRoute}
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
@@ -655,7 +670,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} commands={guideCommands} />}
+        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} onModuleAnswer={countDrafts} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">
@@ -698,6 +713,15 @@ export function App() {
             setModules(null);
             dive({ path, line, label, range: { from: line - 5, to: line + 5 } });
           }}
+          onDrafts={countDrafts}
+          onWrite={
+            usable
+              ? (m) => {
+                  setModules(null);
+                  setWish(m ? { title: `Change ${m.name}`, module: m.id } : { title: "New module" });
+                }
+              : undefined
+          }
           onUpdate={async () => {
             if (!(await leave())) return "Save or close the open comment first";
             await api.reopen();
@@ -705,6 +729,23 @@ export function App() {
             return "";
           }}
         />
+      )}
+      {wish && (
+        <div className="qo-backdrop" onMouseDown={() => setWish(null)}>
+          <div className="qo wish" role="dialog" aria-label={wish.title} onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setWish(null))}>
+            <b>{wish.title}</b>
+            <div className="ctx-dim">{wish.module ? "What should be different?" : "Which library, wrapper or framework starts your code? The guide looks at how it is used here and writes a module."}</div>
+            <Composer
+              ref={(e) => e?.focus()}
+              rows={3}
+              placeholder={wish.module ? "Also show the consumer group in the label" : "Cron jobs added with scheduler.Every(…)"}
+              onSend={(text) => {
+                guideCommands.current?.writeModule(text, wish.module ? wish.title : text.split("\n")[0], wish.module);
+                setWish(null);
+              }}
+            />
+          </div>
+        </div>
       )}
       {help && <KeyHelp onClose={() => setHelp(false)} />}
       {quickOpen && (

@@ -36,6 +36,7 @@ const (
 	KindExplain  Kind = "explain"  // one declaration
 	KindChat     Kind = "chat"     // anything, in a conversation
 	KindTask     Kind = "task"     // whether the change does what the task asks for
+	KindModule   Kind = "module"   // write an entry point module, in a conversation
 )
 
 var (
@@ -66,6 +67,7 @@ type Question struct {
 	// Fragment is the piece of code the question is about, at Path and Line.
 	Fragment *Fragment `json:"fragment"`
 	Messages []Message `json:"messages"` // the conversation, the new question last
+	Module   string    `json:"module"`   // the entry point module to change, or ""
 	Again    bool      `json:"again"`    // ignore the cached answer
 }
 
@@ -84,7 +86,7 @@ type Settings struct {
 
 // modelFor picks the model for a question.
 func (set Settings) modelFor(k Kind) string {
-	if k == KindOverview || k == KindTask {
+	if k == KindOverview || k == KindTask || k == KindModule {
 		return set.Model
 	}
 	if set.FastModel == SameModel {
@@ -105,7 +107,11 @@ type Deps struct {
 	// Task returns what the change was supposed to do, or "".
 	Task func(ctx context.Context) string
 	// Grant opens the tools to a provider for one question; nil means no tools.
-	Grant func() (*guide.ToolServer, func())
+	// Questions about modules get the tools for writing them.
+	Grant func(Kind) (*guide.ToolServer, func())
+	// Modules tells what a writer of modules has to know: how they work, and the
+	// code of the one to change, if it is given.
+	Modules func(ctx context.Context, id string) string
 }
 
 // Service answers questions about one review.
@@ -184,7 +190,7 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 	if set.modelFor(q.Kind) == "" {
 		return "", ErrNoModel
 	}
-	if q.Kind == KindChat {
+	if q.Kind == KindChat || q.Kind == KindModule {
 		t := &ticket{urgent: true, watched: func() bool { return true }}
 		if err := s.queue.enter(ctx, t); err != nil {
 			return "", err
@@ -297,7 +303,7 @@ func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached,
 	if err != nil {
 		return Cached{}, err
 	}
-	if q.Kind == KindChat {
+	if q.Kind == KindChat || q.Kind == KindModule {
 		return Cached{}, store.ErrNotFound
 	}
 	was, err := s.latest(ctx, q, set)
@@ -353,9 +359,9 @@ func (s *Service) answer(ctx context.Context, q Question, set Settings, on func(
 }
 
 func (s *Service) ask(ctx context.Context, q Question, set Settings, prompt string, on func(guide.Event)) (string, error) {
-	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview && q.Kind != KindTask}
+	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.modelFor(q.Kind), Quick: q.Kind == KindExplain || q.Kind == KindChat}
 	if s.d.Grant != nil {
-		tools, release := s.d.Grant()
+		tools, release := s.d.Grant(q.Kind)
 		defer release()
 		r.Tools = tools
 	}
@@ -391,7 +397,7 @@ func (q Question) Validate() error {
 		if q.Symbol == "" {
 			return fmt.Errorf("%w: nothing to explain", ErrInvalid)
 		}
-	case KindChat:
+	case KindChat, KindModule:
 		size := 0
 		if q.Fragment != nil {
 			size = len(q.Fragment.Text)

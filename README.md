@@ -97,9 +97,11 @@ Answers use your Claude subscription or account. Claude Code runs in an empty di
 
 ### Routes
 
-The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and shows the place. The path you took stays above the editor.
+The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor.
 
 Entry points are found by modules, one for each kind. **Modules** above the routes, or a click on a tag such as `grpc`, opens the list: what each one has found in this review, what it looks for, and a switch. Choices apply to all reviews.
+
+If a library is unknown, or your team hides it behind a wrapper, **Ask the guide** to write a module. It looks at how handlers are registered in your code, tries the module on it, and shows what it finds. You turn it on, change it, or go back to the version before. Modules are JavaScript in a WebAssembly sandbox without files or network; they are kept for you in the application directory, never in the repository, and work in later reviews without the guide.
 
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
 
@@ -136,7 +138,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: modules for other kinds of entry points, written by the guide for the libraries you use. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: the flow of a call as a picture, and existing code that does the same. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 
