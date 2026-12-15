@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/guide/cli"
 )
 
 // Ways to sign in.
@@ -123,7 +124,7 @@ func (c *Claude) command(ctx context.Context, a guide.Access, dir string, args .
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second // a child of the CLI may keep the pipes open
 	// Our tools are on this computer: a proxy must not see them or their token.
-	cmd.Env = append(os.Environ(), "NO_PROXY="+noProxy(os.Getenv("NO_PROXY")), "no_proxy="+noProxy(os.Getenv("no_proxy")))
+	cmd.Env = append(os.Environ(), "NO_PROXY="+cli.NoProxy(os.Getenv("NO_PROXY")), "no_proxy="+cli.NoProxy(os.Getenv("no_proxy")))
 	if a.Method == MethodToken {
 		kept := cmd.Env[:0]
 		for _, v := range cmd.Env {
@@ -140,8 +141,6 @@ func (c *Claude) command(ctx context.Context, a guide.Access, dir string, args .
 	}
 	return cmd
 }
-
-func noProxy(v string) string { return strings.TrimPrefix(v+",127.0.0.1,localhost", ",") }
 
 // Login implements guide.Provider.
 func (c *Claude) Login(ctx context.Context, a guide.Access, lio guide.LoginIO) (string, error) {

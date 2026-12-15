@@ -48,6 +48,7 @@ func usage() {
        rabbithole init gitlab <url>  let rabbithole read merge requests
        rabbithole init github        let rabbithole read pull requests
        rabbithole update [--check]   install the latest release
+       rabbithole probe grok         test Grok Build, a provider to come
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
 a single commit <sha>, or nothing (HEAD against the default remote branch).
@@ -66,6 +67,8 @@ func run() error {
 			return runUpdate(os.Args[2:])
 		case "init":
 			return runInit(os.Args[2:])
+		case "probe":
+			return runProbe(os.Args[2:])
 		}
 	}
 	noOpen := flag.Bool("no-open", false, "do not open the browser")

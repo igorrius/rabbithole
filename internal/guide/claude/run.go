@@ -2,7 +2,6 @@ package claude
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/guide/cli"
 )
 
 const (
@@ -94,9 +94,9 @@ func (c *Claude) Run(ctx context.Context, a guide.Access, r guide.Request, on fu
 	}
 
 	cmd := c.command(ctx, a, dir, args...)
-	killGroup(cmd)
+	cli.KillGroup(cmd)
 	cmd.Stdin = strings.NewReader(r.Prompt)
-	stderr := &tailBuffer{max: 2000}
+	stderr := &cli.TailBuffer{Max: 2000}
 	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -195,18 +195,4 @@ func writeMCPConfig(file string, t guide.ToolServer) error {
 		return err
 	}
 	return os.WriteFile(file, b, 0o600)
-}
-
-// tailBuffer keeps the end of what is written to it.
-type tailBuffer struct {
-	bytes.Buffer
-	max int
-}
-
-func (b *tailBuffer) Write(p []byte) (int, error) {
-	n, err := b.Buffer.Write(p)
-	if extra := b.Len() - b.max; extra > 0 {
-		b.Next(extra)
-	}
-	return n, err
 }
