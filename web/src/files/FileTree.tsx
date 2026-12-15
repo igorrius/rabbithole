@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { hintsByPath } from "../guide/hints";
 import type { FileSummary, Hint } from "../types";
 import { keysOf } from "../keys";
-import { buildTree, type TreeNode } from "./buildTree";
+import { above, buildTree, type TreeNode } from "./buildTree";
 import { fileMark } from "./reviewed";
 
 const STATUS_LETTER: Record<string, string> = {
@@ -11,6 +11,10 @@ const STATUS_LETTER: Record<string, string> = {
 
 interface Props {
   files: FileSummary[];
+  /** Every file of the project, once it is known. */
+  all: string[] | null;
+  mode: "changed" | "all";
+  onMode: (mode: "changed" | "all") => void;
   active: string | null;
   reviewed: Record<string, boolean>;
   hints: Hint[];
@@ -18,34 +22,64 @@ interface Props {
   onToggleReviewed: (f: FileSummary) => void;
 }
 
-export function FileTree({ files, active, reviewed, hints, onOpen, onToggleReviewed }: Props) {
-  const tree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
+/** The changed files, or the whole project with the changed ones marked. */
+export function FileTree({ files, all, mode, onMode, active, reviewed, hints, onOpen, onToggleReviewed }: Props) {
+  const changedTree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
+  // Deleted files are not in the commit, but the reviewer looks for them too.
+  const allTree = useMemo(() => all && buildTree([...new Set([...all, ...files.map((f) => f.path)])]), [all, files]);
+  const changedDirs = useMemo(() => new Set(files.flatMap((f) => above(f.path))), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const hinted = useMemo(() => hintsByPath(hints), [hints]);
+  // The few changed files are shown open, the many of the project closed.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const isOpen = (p: string) => (mode === "all" ? expanded.has(p) : !collapsed.has(p));
   const toggle = (p: string) =>
-    setCollapsed((s) => {
+    (mode === "all" ? setExpanded : setCollapsed)((s) => {
       const n = new Set(s);
-      n.has(p) ? n.delete(p) : n.add(p);
+      if (!n.delete(p)) n.add(p);
       return n;
     });
+
+  // The file on screen is always to be found in the tree.
+  const box = useRef<HTMLDivElement>(null);
+  const reveal = useRef(false);
+  useEffect(() => {
+    if (!active) return;
+    const dirs = above(active);
+    setExpanded((s) => (dirs.every((d) => s.has(d)) ? s : new Set([...s, ...dirs])));
+    reveal.current = true;
+  }, [active, mode]);
+  useEffect(() => {
+    const row = reveal.current && box.current?.querySelector(".tree-file.active");
+    if (!row) return;
+    reveal.current = false;
+    row.scrollIntoView({ block: "nearest" });
+  });
 
   const render = (nodes: TreeNode[], depth: number): React.ReactNode =>
     nodes.map((n) => {
       const pad = { paddingLeft: 8 + depth * 12 };
       if (n.kind === "dir") {
-        const open = !collapsed.has(n.path);
+        const open = isOpen(n.path);
         return (
           <div key={"d:" + n.path}>
             <div className="tree-row tree-dir" style={pad} onClick={() => toggle(n.path)}>
-              <span className="caret">{open ? "▾" : "▸"}</span> {n.name}
+              <span className="caret">{open ? "▾" : "▸"}</span> <span className="dir-name">{n.name}</span>
+              {mode === "all" && changedDirs.has(n.path) && <span className="dir-changed" title="Has changed files" />}
             </div>
             {open && render(n.children, depth + 1)}
           </div>
         );
       }
-      const f = byPath.get(n.path)!;
+      const f = byPath.get(n.path);
+      if (!f)
+        return (
+          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${active === n.path ? " active" : ""}`} style={pad} onClick={() => onOpen(n.path)} title={n.path}>
+            <span className="st" />
+            <span className="fname">{n.name}</span>
+          </div>
+        );
       const mark = fileMark(f.hunks, reviewed);
       return (
         <div
@@ -82,9 +116,18 @@ export function FileTree({ files, active, reviewed, hints, onOpen, onToggleRevie
     });
 
   return (
-    <div className="file-tree">
-      <div className="panel-title">Changed files ({files.length})</div>
-      {render(tree, 0)}
+    <div className="file-tree" ref={box}>
+      <div className="panel-title files-title">
+        <span className="segments" role="tablist" aria-label="Which files to show">
+          <button role="tab" aria-selected={mode === "changed"} onClick={() => onMode("changed")}>
+            Changed ({files.length})
+          </button>
+          <button role="tab" aria-selected={mode === "all"} onClick={() => onMode("all")} title="The whole project at the commit under review, read-only">
+            All files
+          </button>
+        </span>
+      </div>
+      {mode === "changed" ? render(changedTree, 0) : allTree ? render(allTree, 0) : <div className="empty">Loading files…</div>}
     </div>
   );
 }

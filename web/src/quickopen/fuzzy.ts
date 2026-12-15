@@ -27,12 +27,15 @@ function scoreFrom(q: string, p: string, from: number, baseStart: number): numbe
   return score - p.length * 0.01; // shorter paths win ties
 }
 
-/** Paths matching query, best first. Empty query keeps the original order. */
-export function rank(query: string, paths: string[]): string[] {
-  if (!query) return paths;
+const CHANGED_BONUS = 4; // decides between similar matches only
+
+/** Paths matching query, best first, changed files before similar ones. Without a query the changed files come first. */
+export function rank(query: string, paths: string[], changed: Set<string> = new Set()): string[] {
+  if (!query) return changed.size ? [...paths.filter((p) => changed.has(p)), ...paths.filter((p) => !changed.has(p))] : paths;
   return paths
     .map((p) => ({ p, s: fuzzyScore(query, p) }))
     .filter((x): x is { p: string; s: number } => x.s !== null)
+    .map((x) => (changed.has(x.p) ? { ...x, s: x.s + CHANGED_BONUS } : x))
     .sort((a, b) => b.s - a.s)
     .map((x) => x.p);
 }

@@ -11,6 +11,8 @@ export interface Place {
   /** Keys of opened context blocks. */
   blocks: string[];
   bottom: "comments" | "report" | "flow";
+  /** Which files the sidebar lists. */
+  filesMode?: "changed" | "all";
   /** IDs of hints the reviewer has dealt with. */
   dismissed?: string[];
   /** The overview of the guide is collapsed. */

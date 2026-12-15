@@ -25,4 +25,12 @@ describe("rank", () => {
   it("returns everything in original order for an empty query", () => {
     expect(rank("", ["b", "a"])).toEqual(["b", "a"]);
   });
+  it("puts changed files before others that match as well, but not before better matches", () => {
+    const all = ["x/order.go", "y/order.go", "border/z.go"];
+    expect(rank("order", all, new Set(["y/order.go"]))).toEqual(["y/order.go", "x/order.go", "border/z.go"]);
+    expect(rank("order.go", all, new Set(["border/z.go"]))[0]).toBe("x/order.go");
+  });
+  it("starts with the changed files", () => {
+    expect(rank("", ["a.go", "b.go", "c.go"], new Set(["c.go"]))).toEqual(["c.go", "a.go", "b.go"]);
+  });
 });

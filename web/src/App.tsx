@@ -73,6 +73,12 @@ export function App() {
   const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [filesMode, setFilesMode] = useState<"changed" | "all">("changed");
+  const [allFiles, setAllFiles] = useState<string[] | null>(null);
+  const wantAll = quickOpen || filesMode === "all";
+  useEffect(() => {
+    if (wantAll && !allFiles) api.files().then(setAllFiles).catch(() => setAllFiles([])); // the changed ones are still there
+  }, [wantAll, allFiles]);
   const [help, setHelp] = useState(false);
   const [modules, setModules] = useState<{ at?: string } | null>(takeModule); // after an update of the routes: what it has brought
   const [drafts, setDrafts] = useState(0);
@@ -213,7 +219,7 @@ export function App() {
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs, stack, future, bottom, dismissed: [...dismissed], overviewClosed };
+  here.current = review && { head: review.head, tabs, stack, future, bottom, filesMode, dismissed: [...dismissed], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -235,7 +241,7 @@ export function App() {
     if (p && restored.current) await api.setPlace({ ...p, v: 1, stack: navReducer(p, { type: "cursor", ...cursor.current }).stack, blocks: [...openBlocks.current] }).catch(() => {});
     return true;
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, dismissed, overviewClosed]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, dismissed, overviewClosed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -250,6 +256,7 @@ export function App() {
         openBlocks.current = new Set(p.blocks);
         setTabs(p.tabs);
         setBottom(p.bottom);
+        if (p.filesMode === "all") setFilesMode("all");
         setOverviewClosed(p.overviewClosed === true);
         setDismissed(new Set(p.dismissed ?? []));
         navigate({ type: "restore", nav: p });
@@ -526,6 +533,8 @@ export function App() {
   );
 
   const activeFile = review?.files.find((f) => f.path === active);
+  const changedPaths = useMemo(() => new Set(review?.files.map((f) => f.path)), [review]);
+  const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
   const run = (id: CommandId) => {
     if (id === "files") setQuickOpen(true);
     else if (id === "help") setHelp(true);
@@ -619,7 +628,7 @@ export function App() {
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
         }
-        files={<FileTree files={review.files} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => open(p)} onToggleReviewed={markFile} />}
+        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => open(p)} onToggleReviewed={markFile} />}
         center={
           <>
             <div className="tabs">
@@ -659,6 +668,8 @@ export function App() {
                 Large diff collapsed. <button onClick={() => ensure(active, { full: true })}>Load anyway</button>
               </div>
             )}
+            {active && empty === "binary" && <div className="empty">A binary file, there is nothing to read.</div>}
+            {active && empty === "too-large" && <div className="empty">This file is too large to show here.</div>}
             {fd && empty === "no-text" && <div className="empty">No textual changes ({fd.status}).</div>}
             {active && doc && (
               <DiffView
@@ -771,7 +782,8 @@ export function App() {
       {help && <KeyHelp onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen
-          paths={review.files.map((f) => f.path)}
+          paths={paths}
+          changed={changedPaths}
           onPick={(p) => {
             setQuickOpen(false);
             open(p);

@@ -56,7 +56,9 @@ export function createApi(token: string) {
   return {
     review: () => call<Review>("GET", "/api/review"),
     diff: (path: string, full = false) => call<FileDiff>("GET", `/api/diff/${enc(path)}${full ? "?full=1" : ""}`),
-    content: (path: string, side: Side) => call<{ text: string }>("GET", `/api/content/${enc(path)}?side=${side}`),
+    content: (path: string, side: Side) => call<{ text: string; skipped?: "binary" | "large" }>("GET", `/api/content/${enc(path)}?side=${side}`),
+    /** Every file of the commit under review. */
+    files: () => call<string[]>("GET", "/api/files"),
     comments: () => call<Comment[]>("GET", "/api/comments"),
     addComment: (c: NewComment) => call<Comment>("POST", "/api/comments", c),
     updateComment: (id: number, kind: CommentKind, body: string) =>

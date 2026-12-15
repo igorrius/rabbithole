@@ -107,6 +107,8 @@ If a library is unknown, or your team hides it behind a wrapper, choose **Write 
 
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
 
+**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P` finds any file too, the changed ones first.
+
 Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
 
 The analysis runs in the background; the diff is usable right away. It takes a few seconds, also on the first run: 7–8 s on services of 130–190 thousand lines. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded first, with your own Go settings, as `go build` would do.

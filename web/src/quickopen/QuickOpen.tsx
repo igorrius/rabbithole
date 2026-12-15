@@ -3,16 +3,17 @@ import { rank } from "./fuzzy";
 
 interface Props {
   paths: string[];
+  changed: Set<string>;
   onPick: (path: string) => void;
   onClose: () => void;
 }
 
-/** Palette over changed files. */
-export function QuickOpen({ paths, onPick, onClose }: Props) {
+/** Palette over the files of the project. */
+export function QuickOpen({ paths, changed, onPick, onClose }: Props) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => rank(q, paths).slice(0, 50), [q, paths]);
+  const results = useMemo(() => rank(q, paths, changed).slice(0, 50), [q, paths, changed]);
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setSel(0), [q]);
 
@@ -22,7 +23,7 @@ export function QuickOpen({ paths, onPick, onClose }: Props) {
         <input
           ref={input}
           value={q}
-          placeholder="Go to changed file…"
+          placeholder="Go to file…"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
@@ -43,6 +44,7 @@ export function QuickOpen({ paths, onPick, onClose }: Props) {
           {results.map((p, i) => (
             <div key={p} className={`qo-row${i === sel ? " sel" : ""}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(p)}>
               <span className="qo-base">{p.split("/").pop()}</span> <span className="qo-dir">{p}</span>
+              {changed.has(p) && <span className="qo-changed">changed</span>}
             </div>
           ))}
           {results.length === 0 && <div className="empty">No matches</div>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, type TreeNode } from "./buildTree";
+import { above, buildTree, type TreeNode } from "./buildTree";
 
 const names = (nodes: TreeNode[]) => nodes.map((n) => n.name);
 
@@ -21,5 +21,12 @@ describe("buildTree", () => {
 
   it("sorts files alphabetically within a folder", () => {
     expect(names(buildTree(["b.go", "a.go"]))).toEqual(["a.go", "b.go"]);
+  });
+});
+
+describe("above", () => {
+  it("lists every folder a file is in, as the tree names them", () => {
+    expect(above("a/b/c.go")).toEqual(["a", "a/b"]);
+    expect(above("x.go")).toEqual([]);
   });
 });
