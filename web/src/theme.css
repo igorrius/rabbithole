@@ -277,7 +277,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .guide-answer p { margin: 0 0 8px; }
 .guide-answer ul { margin: 0 0 8px; padding-left: 18px; }
 .guide-answer li { margin-bottom: 4px; }
-.guide-answer code { font: 12px var(--mono); background: var(--bg3); border-radius: 3px; padding: 0 3px; }
+.guide-answer code, .hint-card code, .guide-hints code { font: 12px var(--mono); background: var(--bg3); border-radius: 3px; padding: 0 3px; }
 .guide-answer pre { margin: 0 0 8px; padding: 6px 8px; overflow: auto; font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; tab-size: 4; }
 .guide-link { display: inline; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; color: var(--accent); cursor: pointer; font: 12px var(--mono); }
 .guide-link:hover { text-decoration: underline; }

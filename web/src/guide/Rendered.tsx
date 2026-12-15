@@ -25,6 +25,11 @@ function Line({ text, onOpen }: Props) {
   });
 }
 
+/** One line of the guide without links, for places that are links themselves. */
+export function Short({ text }: { text: string }) {
+  return inline(text).map((t, i) => (t.kind === "bold" ? <b key={i}>{t.text}</b> : t.kind === "text" ? t.text : <code key={i}>{t.text}</code>));
+}
+
 /** An answer of the guide. Text only: nothing in it can become markup. */
 export const Rendered = memo(function Rendered({ text, onOpen }: Props) {
   return parse(text).map((b, i) => {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { CommentKind, Hint } from "../types";
+import { Short } from "../guide/Rendered";
 import { CommentBox } from "./CommentBox";
 
 interface Props {
@@ -18,7 +19,9 @@ export function HintCard({ hint, onComment, onDismiss }: Props) {
       <span className="hint-mark" title="Suggested by the guide, not part of the report">
         {hint.kind === "question" ? "?" : "⚠"} Guide
       </span>
-      <span className="comment-body">{hint.text}</span>
+      <span className="comment-body">
+        <Short text={hint.text} />
+      </span>
       <span className="hint-tools">
         <button onClick={() => setEditing(true)} title="Edit it and keep it as your comment">
           Comment

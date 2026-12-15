@@ -5,7 +5,7 @@ import { baseName, symbolLabel } from "../nav/symbols";
 import { SettingsPanel } from "../settings/SettingsPanel";
 import type { CodeSymbol, GuideMessage, Hint } from "../types";
 import { advice, lookingUp, type Answer } from "./answer";
-import { Rendered } from "./Rendered";
+import { Rendered, Short } from "./Rendered";
 import { useAnswer } from "./useAnswer";
 
 export interface GuideCommands {
@@ -152,7 +152,7 @@ export function GuidePanel({ api, ready, symbol, trail, place, onOpen, onHints, 
               <b>Look here</b>
               {hints.map((h) => (
                 <button key={h.id} onClick={() => onOpen(h.path, h.line)} title={`${h.path}:${h.line}`}>
-                  <span className="hint-mark">{h.kind === "question" ? "?" : "⚠"}</span> <span className="guide-place">{`${baseName(h.path)}:${h.line}`}</span> {h.text}
+                  <span className="hint-mark">{h.kind === "question" ? "?" : "⚠"}</span> <span className="guide-place">{`${baseName(h.path)}:${h.line}`}</span> <Short text={h.text} />
                 </button>
               ))}
             </div>
