@@ -1,16 +1,20 @@
-// Package store persists review comments and reviewed marks locally.
+// Package store persists reviews locally: comments, reviewed marks, the place
+// where the reviewer stopped and the settings of a review.
 //
-// M0 uses a single JSON file written atomically (temp file + rename). The API is
-// storage-agnostic so it can move to SQLite later without touching callers.
+// It is a SQLite database per repository, so several rabbithole windows can work
+// on the same repository at once.
 package store
 
 import (
-	"encoding/json"
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
-	"sync"
+
+	_ "modernc.org/sqlite" // the "sqlite" driver
 )
 
 var (
@@ -24,81 +28,56 @@ type ReviewKey struct {
 	HeadRef string `json:"headRef"`
 }
 
-func (k ReviewKey) id() string { return k.BaseRef + "\x00" + k.HeadRef }
-
-const schemaVersion = 1
-
-type data struct {
-	Version  int                        `json:"version"`
-	NextID   int64                      `json:"nextId"`
-	Comments []Comment                  `json:"comments"`
-	Reviewed map[string]map[string]bool `json:"reviewed"`         // key.id() -> hunkID -> true
-	Places   map[string]json.RawMessage `json:"places,omitempty"` // key.id() -> see SetPlace
-}
-
-// Store is safe for concurrent use.
+// Store is safe for concurrent use, also by several processes.
 type Store struct {
-	mu   sync.Mutex
-	path string
-	d    data
+	db *sql.DB
 }
 
-// Open loads (or creates) the store at path, creating parent directories.
-func Open(path string) (*Store, error) {
+// Open opens or creates the database at path. A new database takes over the
+// reviews of legacyJSON, the file used up to version 0.6, and leaves the file in
+// place. Warnings tell about reviews that could not be taken over.
+func Open(path, legacyJSON string) (*Store, []string, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open reviews: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create store dir: %w", err)
+		return nil, nil, fmt.Errorf("open reviews: %w", err)
 	}
-	s := &Store{path: path, d: data{Version: schemaVersion, NextID: 1, Reviewed: map[string]map[string]bool{}, Places: map[string]json.RawMessage{}}}
-	raw, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return s, nil
-	case err != nil:
-		return nil, fmt.Errorf("read store: %w", err)
+	name := filepath.ToSlash(path)
+	if name[0] != '/' {
+		name = "/" + name // C:/… on Windows
 	}
-	if err := json.Unmarshal(raw, &s.d); err != nil {
-		return nil, fmt.Errorf("parse store %s: %w", path, err)
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: url.Values{
+		"_pragma": {"busy_timeout(5000)", "journal_mode(wal)", "synchronous(normal)"},
+		"_txlock": {"immediate"}, // take the write lock first instead of failing on upgrade
+	}.Encode()}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, nil, fmt.Errorf("open reviews: %w", err)
 	}
-	if s.d.Version > schemaVersion {
-		return nil, fmt.Errorf("store %s has newer schema %d", path, s.d.Version)
+	db.SetMaxOpenConns(1) // one writer at a time anyway
+	s := &Store{db: db}
+	warnings, err := s.migrate(context.Background(), legacyJSON)
+	if err != nil {
+		_ = db.Close() // the first error is what matters
+		return nil, nil, fmt.Errorf("open reviews %s: %w", path, err)
 	}
-	if s.d.Reviewed == nil {
-		s.d.Reviewed = map[string]map[string]bool{}
-	}
-	if s.d.Places == nil {
-		s.d.Places = map[string]json.RawMessage{}
-	}
-	if s.d.NextID < 1 {
-		s.d.NextID = 1
-	}
-	return s, nil
+	return s, warnings, nil
 }
 
-// Close is a no-op kept for API stability; every mutation is flushed immediately.
-func (s *Store) Close() error { return nil }
+// Close releases the database.
+func (s *Store) Close() error { return s.db.Close() }
 
-// save writes the data atomically. Caller holds mu.
-func (s *Store) save() error {
-	raw, err := json.MarshalIndent(s.d, "", " ")
+// inTx runs f in a transaction.
+func (s *Store) inTx(ctx context.Context, f func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".review-*.json")
-	if err != nil {
-		return fmt.Errorf("write store: %w", err)
+	if err := f(tx); err != nil {
+		_ = tx.Rollback() // the first error is what matters
+		return err
 	}
-	if _, err := tmp.Write(raw); err != nil {
-		_ = tmp.Close() // the write error is what matters
-		os.Remove(tmp.Name())
-		return fmt.Errorf("write store: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return fmt.Errorf("write store: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
-		os.Remove(tmp.Name())
-		return fmt.Errorf("write store: %w", err)
-	}
-	return nil
+	return tx.Commit()
 }

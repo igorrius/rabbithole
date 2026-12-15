@@ -1,45 +1,36 @@
 package store
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // SetReviewed marks or unmarks a hunk as reviewed. Idempotent.
-func (s *Store) SetReviewed(_ context.Context, key ReviewKey, hunkID string, reviewed bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	m := s.d.Reviewed[key.id()]
+func (s *Store) SetReviewed(ctx context.Context, key ReviewKey, hunkID string, reviewed bool) error {
+	query := `DELETE FROM reviewed WHERE base_ref = ? AND head_ref = ? AND hunk_id = ?`
 	if reviewed {
-		if m == nil {
-			m = map[string]bool{}
-			s.d.Reviewed[key.id()] = m
-		}
-		if m[hunkID] {
-			return nil
-		}
-		m[hunkID] = true
-		if err := s.save(); err != nil {
-			delete(m, hunkID)
-			return err
-		}
-		return nil
+		query = `INSERT OR IGNORE INTO reviewed (base_ref, head_ref, hunk_id) VALUES (?, ?, ?)`
 	}
-	if !m[hunkID] {
-		return nil
-	}
-	delete(m, hunkID)
-	if err := s.save(); err != nil {
-		m[hunkID] = true
-		return err
+	if _, err := s.db.ExecContext(ctx, query, key.BaseRef, key.HeadRef, hunkID); err != nil {
+		return fmt.Errorf("save reviewed mark: %w", err)
 	}
 	return nil
 }
 
 // Reviewed returns the set of reviewed hunk IDs for key.
-func (s *Store) Reviewed(_ context.Context, key ReviewKey) (map[string]bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := map[string]bool{}
-	for k := range s.d.Reviewed[key.id()] {
-		out[k] = true
+func (s *Store) Reviewed(ctx context.Context, key ReviewKey) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT hunk_id FROM reviewed WHERE base_ref = ? AND head_ref = ?`, key.BaseRef, key.HeadRef)
+	if err != nil {
+		return nil, fmt.Errorf("list reviewed marks: %w", err)
 	}
-	return out, nil
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list reviewed marks: %w", err)
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }

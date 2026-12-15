@@ -16,7 +16,7 @@ var (
 func open(t *testing.T) (*Store, string) {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "nested", "review.db")
-	s, err := Open(p)
+	s, _, err := Open(p, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestReopenPersists(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s2, err := Open(p)
+	s2, _, err := Open(p, "")
 	if err != nil {
 		t.Fatal(err)
 	}

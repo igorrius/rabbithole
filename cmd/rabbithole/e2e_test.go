@@ -66,7 +66,7 @@ func start(t *testing.T, repo string) *app {
 	sh(t, ".", "go", "build", "-o", bin, ".")
 	a := &app{cache: t.TempDir(), stderr: &bytes.Buffer{}}
 	a.cmd = exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
-	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache)
+	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache, "RABBITHOLE_HOME="+filepath.Join(a.cache, "home"))
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

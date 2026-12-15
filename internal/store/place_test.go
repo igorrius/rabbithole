@@ -14,7 +14,7 @@ func TestPlaceSurvivesReopen(t *testing.T) {
 	if err := s.SetPlace(ctx, key1, json.RawMessage(`{"tabs": ["a.go"]}`)); err != nil {
 		t.Fatal(err)
 	}
-	again, err := Open(path)
+	again, _, err := Open(path, "")
 	if err != nil {
 		t.Fatal(err)
 	}
