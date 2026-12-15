@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ApiError, createApi, takeToken } from "./api";
-import type { CodeSymbol, Comment, Review, Usages } from "./types";
+import type { CodeSymbol, Comment, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
@@ -8,6 +8,7 @@ import { navReducer, type Frame } from "./nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { UsagesPopup } from "./nav/UsagesPopup";
+import { RouteTree } from "./routes/RouteTree";
 import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
 import { useEditorComments, type CommentHandlers } from "./comments/editorComments";
@@ -32,6 +33,7 @@ export function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [tree, setTree] = useState<Tree | null>(null);
   const cursor = useRef(0);
 
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
@@ -47,6 +49,11 @@ export function App() {
     api.reviewed().then(setReviewed).catch(() => {});
     reloadComments().catch(() => {});
   }, [reloadComments, fail]);
+
+  const ready = analysis.state === "ready";
+  useEffect(() => {
+    if (ready) api.routes().then(setTree).catch(fail);
+  }, [ready, fail]);
 
   useEffect(() => {
     if (!notice) return;
@@ -74,6 +81,15 @@ export function App() {
       const frame: Frame = { path, line, label: baseName(path), ...(line ? { range: { from: line - 3, to: line + 3 } } : {}) };
       navigate({ type: "reset", frames: [frame] });
       show(frame, r);
+    },
+    [show],
+  );
+
+  /** Opens a node of the route tree with the whole path to it. */
+  const openRoute = useCallback(
+    (frames: Frame[]) => {
+      navigate({ type: "reset", frames });
+      show(frames[frames.length - 1]);
     },
     [show],
   );
@@ -237,7 +253,19 @@ export function App() {
             )}
           </>
         }
-        left={<FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} />}
+        left={
+          <>
+            <RouteTree
+              analysis={analysis}
+              tree={tree}
+              hasGoFiles={review.files.some((f) => f.path.endsWith(".go"))}
+              reviewed={reviewed}
+              onDive={openRoute}
+              onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
+            />
+            <FileTree files={review.files} active={active} reviewed={reviewed} onOpen={(p) => open(p)} />
+          </>
+        }
         center={
           <>
             <div className="tabs">

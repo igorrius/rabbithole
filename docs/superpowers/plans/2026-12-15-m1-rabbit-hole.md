@@ -329,9 +329,9 @@ Behaviour:
 
 Behaviour: the left panel has Routes above Changed files (§5). `●`/`✓` as in the file tree; a repeated node shows `↑` and jumps to its first occurrence. Clicking a node sets the dive stack to the full path from the entry point. Arrow keys and Enter work. Tests and Deleted are collapsed groups. `partial`/`ast` shows a banner with the problem list, `HiddenEntries` shows "N more entry points".
 
-- [ ] **Step 1: Failing tests** `routeState.test.ts`: the three functions, incl. distinct messages for running, failed, no Go files in the change, and no changed declarations.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(web): route tree panel`
+- [x] **Step 1: Failing tests** `routeState.test.ts`: the three functions, incl. distinct messages for running, failed, no Go files in the change, and no changed declarations.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(web): route tree panel`
 
 ---
 

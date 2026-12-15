@@ -1,0 +1,96 @@
+import type { Frame } from "../nav/nav";
+import { symbolFrame, symbolLabel } from "../nav/symbols";
+import type { Analysis, Route, RouteNode, RouteTree } from "../types";
+
+// A row key is the place in the tree: "r0.2.1" is route 0, third child, second child. Tests use "t".
+
+const OPEN_ROUTES = 5;
+
+export type NodeStatus = "none" | "changed" | "reviewed";
+
+export function nodeStatus(n: RouteNode, reviewed: Record<string, boolean>): NodeStatus {
+  if (!n.change) return "none";
+  return n.hunkIds?.length && n.hunkIds.every((h) => reviewed[h]) ? "reviewed" : "changed";
+}
+
+/** Rows open at start: down to the first change on every path of the nearest routes. */
+export function initialExpanded(t: RouteTree): Set<string> {
+  const out = new Set<string>();
+  const walk = (n: RouteNode, key: string) => {
+    if (n.change || !n.children?.length) return;
+    out.add(key);
+    n.children.forEach((c, i) => walk(c, `${key}.${i}`));
+  };
+  t.routes.slice(0, OPEN_ROUTES).forEach((r, i) => walk(r.root, `r${i}`));
+  return out;
+}
+
+export interface Row {
+  key: string;
+  depth: number;
+  label: string;
+  node: RouteNode;
+  route: Route;
+  /** Child indexes from the route's root. */
+  path: number[];
+}
+
+export function visibleRows(routes: Route[], prefix: string, expanded: Set<string>): Row[] {
+  const rows: Row[] = [];
+  const walk = (route: Route, node: RouteNode, key: string, path: number[]) => {
+    rows.push({ key, depth: path.length, label: path.length === 0 ? route.entry.label : symbolLabel(node.symbol), node, route, path });
+    if (expanded.has(key)) node.children?.forEach((c, i) => walk(route, c, `${key}.${i}`, [...path, i]));
+  };
+  routes.forEach((r, i) => walk(r, r.root, `${prefix}${i}`, []));
+  return rows;
+}
+
+/** The dive stack from the entry point to a node. "Back" lands on the call that led down. */
+export function framesTo(route: Route, path: number[]): Frame[] {
+  const nodes = [route.root];
+  for (const i of path) nodes.push(nodes[nodes.length - 1].children![i]);
+  return nodes.map((n, i) => {
+    const f = symbolFrame(n.symbol);
+    const site = nodes[i + 1]?.site;
+    return { ...f, label: i === 0 ? route.entry.label : f.label, line: site && site.path === f.path ? site.line : f.line };
+  });
+}
+
+/** Key of the node where a repeated symbol is expanded. */
+export function firstOccurrence(route: Route, symbolId: string, key: string): string | null {
+  const queue: [RouteNode, string][] = [[route.root, key]];
+  for (let item = queue.shift(); item; item = queue.shift()) {
+    const [n, k] = item;
+    if (n.symbol.id === symbolId && !n.repeat) return k;
+    n.children?.forEach((c, i) => queue.push([c, `${k}.${i}`]));
+  }
+  return null;
+}
+
+export function withAncestors(expanded: Set<string>, key: string): Set<string> {
+  const out = new Set(expanded);
+  for (let i = key.lastIndexOf("."); i > 0; i = key.lastIndexOf(".", i - 1)) out.add(key.slice(0, i));
+  return out;
+}
+
+const STAGES: Record<string, string> = {
+  export: "Reading the commit…",
+  load: "Loading packages (the first run may download modules and take longer)…",
+  graph: "Building the call graph…",
+};
+
+/** Why the panel is empty, or null when there is something to show. */
+export function panelMessage(a: Analysis, t: RouteTree | null, hasGoFiles: boolean): string | null {
+  if (!hasGoFiles) return "No Go files in this change, so there are no routes.";
+  switch (a.state) {
+    case "running":
+      return STAGES[a.stage] ?? "Analyzing code…";
+    case "failed":
+      return `Code analysis failed: ${a.error}`;
+    case "off":
+      return "Code analysis is turned off.";
+  }
+  if (!t) return "Loading routes…";
+  if (t.routes.length + t.tests.length + t.deleted.length === 0) return "The change touches no declarations (imports or comments only).";
+  return null;
+}
