@@ -9,9 +9,11 @@ export interface Answer {
   problem: string;
   detail: string;
   hints: Hint[];
+  /** See GuideEvent. */
+  outdated: string[];
 }
 
-export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "", hints: [] };
+export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "", hints: [], outdated: [] };
 
 export function apply(a: Answer, e: GuideEvent): Answer {
   switch (e.kind) {
@@ -20,7 +22,7 @@ export function apply(a: Answer, e: GuideEvent): Answer {
     case "tool":
       return { ...a, tool: e.tool ?? "" };
     case "done":
-      return { ...idle, state: "done", text: e.text ?? "", hints: e.hints ?? [] };
+      return { ...idle, state: "done", text: e.text ?? "", hints: e.hints ?? [], outdated: e.outdated ?? [] };
     case "none":
       return idle;
     case "error":
@@ -39,6 +41,14 @@ const LOOKUPS: Record<string, string> = {
   routes_to: "Looking for entry points…",
   find: "Looking for similar code…",
 };
+
+const CAUSES: Record<string, string> = { instruction: "an earlier review instruction", model: "another model", language: "another language", analysis: "no code analysis" };
+
+/** Tells that a new answer may be worth asking for, or "". */
+export function madeWith(outdated: string[]): string {
+  const causes = outdated.map((o) => CAUSES[o]).filter(Boolean);
+  return causes.length ? `Made with ${causes.join(" and ")}. The code is the same.` : "";
+}
 
 export const lookingUp = (tool: string | null) => (tool === null ? "Thinking…" : (LOOKUPS[tool] ?? "Reading the code…"));
 

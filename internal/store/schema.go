@@ -79,6 +79,26 @@ CREATE TABLE threads (
 	thread   TEXT NOT NULL,
 	PRIMARY KEY (base_ref, head_ref, id)
 );
+`, `
+CREATE TABLE results (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	base_ref   TEXT NOT NULL,
+	head_ref   TEXT NOT NULL,
+	base_sha   TEXT NOT NULL,
+	head_sha   TEXT NOT NULL,
+	kind       TEXT NOT NULL,
+	symbol     TEXT NOT NULL,
+	provider   TEXT NOT NULL,
+	model      TEXT NOT NULL,
+	language   TEXT NOT NULL,
+	prompt     INTEGER NOT NULL,
+	analyzed   INTEGER NOT NULL,
+	built_on   TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	text       TEXT NOT NULL
+);
+CREATE INDEX results_question ON results (base_sha, head_sha, kind, symbol, id);
+CREATE INDEX results_review ON results (base_ref, head_ref, kind, id);
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

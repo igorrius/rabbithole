@@ -1,4 +1,5 @@
 import { baseName } from "../nav/symbols";
+import { quote } from "../pick/fragment";
 import { idle, type Answer } from "./answer";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
@@ -29,6 +30,7 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
   const near: Near = { symbol: t.symbol, path: t.path, line: t.line };
   const busy = live?.state === "running";
   const { path, line = 0 } = t;
+  const code = t.fragment && quote(t.fragment.text);
   // The title already says what a one-line first question does.
   const messages = t.messages[0]?.role === "user" && t.messages[0].text.trim() === t.title.trim() ? t.messages.slice(1) : t.messages;
   return (
@@ -63,6 +65,12 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
               </button>
             )}
           </div>
+          {code && (
+            <pre className="thread-fragment">
+              {code.text}
+              {code.more > 0 && <span className="ctx-dim">{`\n… ${code.more} more lines`}</span>}
+            </pre>
+          )}
           {messages.map((m, i) =>
             m.role === "user" ? (
               <div key={i} className="guide-question">

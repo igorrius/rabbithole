@@ -11,8 +11,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/codetools"
 )
 
-// promptVersion is part of the cache key: raise it for the kinds of questions
-// whose prompts change, so that the other answers are not paid for again.
+// promptVersion is kept with every answer: raise it for the kinds of questions
+// whose prompts change. Reviewers are then offered a new answer; it is never made
+// by itself.
 var promptVersion = map[Kind]int{KindOverview: 3, KindExplain: 4}
 
 // maxGiven limits the code put into a question up front. It saves the model the
@@ -134,11 +135,18 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		if len(q.Trail) > 0 {
 			fmt.Fprintf(&b, "They came here this way: %s\n", strings.Join(q.Trail, " › "))
 		}
-		if q.Path != "" {
+		if f := q.Fragment; f != nil {
+			fmt.Fprintf(&b, "They have picked this piece of code at %s:%d and ask about exactly it; everything else here is context:\n```go\n%s\n```\n\n", q.Path, q.Line, f.Text)
+			if f.Symbol != "" && f.Symbol != q.Symbol {
+				b.WriteString("What the name in it stands for:\n")
+				give("symbol", codetools.Input{Symbol: f.Symbol})
+				give("source", codetools.Input{Symbol: f.Symbol})
+			}
+		} else if q.Path != "" {
 			fmt.Fprintf(&b, "The cursor is at %s:%d\n", q.Path, q.Line)
 		}
 		if q.Symbol != "" {
-			fmt.Fprintf(&b, "They are looking at `%s`.\n\n", q.Symbol)
+			fmt.Fprintf(&b, "This is inside `%s`:\n\n", q.Symbol)
 			give("symbol", codetools.Input{Symbol: q.Symbol})
 			give("source", codetools.Input{Symbol: q.Symbol})
 		}

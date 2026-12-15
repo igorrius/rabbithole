@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Hover } from "../nav/hover";
 import type { Explained } from "../nav/SymbolHint";
 import type { ContextHandlers } from "./editorContext";
+import { blockSurface, selectionIn } from "../pick/blockSurface";
 import { pieces } from "./pieces";
 
 interface Props {
@@ -26,8 +27,13 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
     const r = elementOf(i)?.getBoundingClientRect();
     if (word) h()[what]({ path, line: word.line, col: word.col, x: r?.left ?? 0, y: r?.bottom ?? 0 }, from);
   };
-  const live = useRef({ go, parts });
-  live.current = { go, parts };
+  const surface = () => blockSurface(pre.current!, text, path, firstLine, from);
+  const live = useRef({ go, parts, surface });
+  live.current = { go, parts, surface };
+  const pick = () => {
+    const at = pre.current && selectionIn(pre.current, text, firstLine);
+    if (at) h().onPick(surface(), ...at);
+  };
 
   const [hover] = useState(
     () =>
@@ -49,8 +55,14 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       }),
   );
 
-  const run = useRef((what: "definition" | "usages") => {
-    if (hover.word === null || !live.current.parts[hover.word].word) return false;
+  const run = useRef((what: "definition" | "usages" | "ask") => {
+    const word = hover.word === null ? undefined : live.current.parts[hover.word].word;
+    if (hover.word === null || !word) return false;
+    if (what === "ask") {
+      const at = { line: word.line, col: word.col };
+      h().onPick(live.current.surface(), at, at, true);
+      return true;
+    }
     live.current.go(what, hover.word);
     return true;
   });
@@ -93,6 +105,7 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       onMouseDown={(e) => {
         const i = wordAt(e);
         hover.over(null, false);
+        if (e.button === 0 && !e.ctrlKey && !e.metaKey) window.addEventListener("mouseup", () => setTimeout(pick), { once: true });
         if (i === null || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
         go("definition", i);

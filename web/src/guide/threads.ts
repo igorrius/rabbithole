@@ -14,6 +14,8 @@ export interface Thread {
   path?: string;
   line?: number;
   trail?: string[];
+  /** The piece of code it is about, at path and line. */
+  fragment?: { text: string; symbol?: string };
   messages: GuideMessage[];
   /** Read ones are in the archive. */
   read: boolean;
@@ -35,9 +37,9 @@ export function explained({ id, head, now, symbol }: Start & { symbol: CodeSymbo
   };
 }
 
-export function question({ id, head, now, text, symbol, trail, place }: Start & { text: string; symbol: CodeSymbol | null; trail: string[]; place: { path: string; line: number } | null }): Thread {
+export function question({ id, head, now, text, symbol, trail, place, fragment }: Start & { text: string; fragment?: Thread["fragment"]; symbol: CodeSymbol | null; trail: string[]; place: { path: string; line: number } | null }): Thread {
   return {
-    v: 1, id, head, kind: "question", title: text.split("\n")[0], symbol: symbol?.id, path: place?.path, line: place?.line, trail,
+    v: 1, id, head, kind: "question", title: text.split("\n")[0], symbol: symbol?.id, path: place?.path, line: place?.line, trail, ...(fragment ? { fragment } : {}),
     messages: [{ role: "user", text }], read: false, closed: false, updatedAt: now,
   };
 }
@@ -51,7 +53,7 @@ export const pending = (t: Thread) => t.messages[t.messages.length - 1]?.role !=
 /** What to ask the guide to get the next answer. */
 export function questionOf(t: Thread): GuideQuestion {
   if (t.messages.length === 0) return { kind: "explain", symbol: t.symbol };
-  return { kind: "chat", symbol: t.symbol, trail: t.trail, path: t.path, line: t.line, messages: t.messages };
+  return { kind: "chat", symbol: t.symbol, trail: t.trail, path: t.path, line: t.line, ...(t.fragment ? { fragment: t.fragment } : {}), messages: t.messages };
 }
 
 export const sorted = (all: Thread[]) => [...all].sort((a, b) => b.updatedAt - a.updatedAt);

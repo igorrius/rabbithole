@@ -23,6 +23,8 @@ import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
 import { KeyHelp } from "./KeyHelp";
 import { createNames, type CodeLinks } from "./guide/names";
+import { PickBar, type Picked } from "./pick/PickBar";
+import type { OnPick } from "./pick/fragment";
 import { PickPopup } from "./nav/PickPopup";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
@@ -55,7 +57,7 @@ export function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const editorCommands = useRef<((id: CommandId) => void) | null>(null);
-  const underMouse = useRef<((what: "definition" | "usages") => boolean) | null>(null);
+  const underMouse = useRef<((what: "definition" | "usages" | "ask") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
   const [hint, setHint] = useState<(Explained & { at: HintAt; held: boolean }) | null>(null);
   const openBlocks = useRef(new Set<string>());
@@ -122,6 +124,34 @@ export function App() {
 
   // The guide follows the cursor once it rests.
   const guideCommands = useRef<GuideCommands | null>(null);
+
+  // The piece of code picked with a click, a selection or a key.
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [usable, setUsable] = useState(true);
+  const picking = useRef(0);
+  const unpick = useCallback(() => {
+    picking.current++;
+    setPicked(null);
+  }, []);
+  const onPick = useCallback<OnPick>(
+    async (surface, from, to, ask = false) => {
+      const asked = ++picking.current;
+      const info = from && to ? await api.fragment(surface.path, from, to).catch(() => null) : null;
+      if (asked !== picking.current) return;
+      if (info?.levels.length) setPicked({ ...info, surface, level: 0, asking: ask && usable });
+      else setPicked(null);
+      if (ask && !(usable && info?.levels.length)) guideCommands.current?.ask(); // about the code at the cursor in general
+    },
+    [usable],
+  );
+  const pickedCode = picked?.levels[picked.level];
+  const pickedOn = picked?.surface;
+  useEffect(() => {
+    if (!pickedOn || !pickedCode) return;
+    pickedOn.mark(pickedCode);
+    return () => pickedOn.mark(null);
+  }, [pickedOn, pickedCode]);
+  useEffect(unpick, [unpick, active]);
   const [spot, setSpot] = useState<{ path: string; line: number } | null>(null);
   const [atCursor, setAtCursor] = useState<CodeSymbol | null>(null);
   const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -434,8 +464,9 @@ export function App() {
       explain,
       onHint,
       underMouse,
+      onPick,
     }),
-    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint],
+    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick],
   );
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
   const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
@@ -455,7 +486,14 @@ export function App() {
     else if (id === "help") setHelp(true);
     else if (id === "back") back();
     else if (id === "forward") forward();
-    else if (id === "explain" || id === "ask") guideCommands.current?.[id]();
+    else if (id === "explain") guideCommands.current?.explain();
+    else if (id === "ask" && picked && usable) setPicked({ ...picked, asking: true });
+    else if (id === "ask") {
+      if (underMouse.current?.("ask")) return;
+      if (editorCommands.current) editorCommands.current(id);
+      else guideCommands.current?.ask();
+    }
+    else if ((id === "wider" || id === "narrower") && picked) setPicked({ ...picked, level: Math.max(0, Math.min(picked.levels.length - 1, picked.level + (id === "wider" ? 1 : -1))) });
     else if (id === "fileReviewed") activeFile?.hunks.length && markFile(activeFile);
     else if (id === "comment" || id === "reviewed") editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
@@ -578,7 +616,9 @@ export function App() {
                 commands={editorCommands}
                 explain={explain}
                 onHint={onHint}
+                onPick={onPick}
                 onCursor={(line, col) => {
+                  unpick();
                   cursor.current = { line, col };
                   savePlace();
                   follow();
@@ -587,7 +627,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} commands={guideCommands} />}
+        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">
@@ -636,6 +676,27 @@ export function App() {
             links.open(choice.name, [choice.symbols[i]], { x: window.innerWidth / 2, y: 120 });
           }}
           onClose={() => setChoice(null)}
+        />
+      )}
+      {picked && pickedCode && (
+        <PickBar
+          picked={picked}
+          canAsk={usable}
+          onAsking={() => setPicked({ ...picked, asking: true })}
+          onAsk={(text) => {
+            guideCommands.current?.askAbout(text, pickedCode, picked.surface.path, picked.within);
+            unpick();
+          }}
+          onDefinition={(f, at) => {
+            unpick();
+            void onDefinition({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
+          }}
+          onUsages={(f, at) => {
+            unpick();
+            void onUsages({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
+          }}
+          onLevel={(level) => setPicked({ ...picked, level })}
+          onClose={unpick}
         />
       )}
       {hint && <SymbolHint {...hint} loadBlock={loadBlock} />}

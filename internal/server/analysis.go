@@ -187,6 +187,7 @@ func (s *Server) analysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/definition", s.whenReady(s.handleDefinition))
 	mux.HandleFunc("GET /api/at", s.whenReady(s.handleAt))
 	mux.HandleFunc("POST /api/names", s.whenReady(s.handleNames))
+	mux.HandleFunc("GET /api/fragment", s.handleFragment)
 	mux.HandleFunc("GET /api/references", s.whenReady(s.handleReferences))
 }
 

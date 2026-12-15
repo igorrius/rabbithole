@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -111,28 +112,14 @@ func TestAnswersAreCached(t *testing.T) {
 	if n := r.calls.Load(); n != 1 {
 		t.Errorf("%d calls", n)
 	}
-	if a, err := s.Cached(t.Context(), q, with(r)); err != nil || a != "Hello world" {
-		t.Errorf("%q, %v", a, err)
+	if a, err := s.Cached(t.Context(), q, with(r)); err != nil || a.Text != "Hello world" || a.Outdated != nil {
+		t.Errorf("%+v, %v", a, err)
 	}
-	// Everything the answer depends on makes it another question.
-	other := []struct {
-		q Question
-		s Settings
-	}{
-		{Question{Kind: KindExplain, Symbol: "x"}, with(r)},
-		{q, Settings{Runner: r, Provider: "claude", Model: "sonnet", Language: "uk"}},
-		{q, Settings{Runner: r, Provider: "claude", Model: "opus", Language: "en"}},
-	}
-	for i, o := range other {
-		if _, err := s.Ask(t.Context(), o.q, o.s, func(guide.Event) {}); err != nil {
-			t.Fatal(err)
-		}
-		if n := r.calls.Load(); int(n) != i+2 {
-			t.Errorf("question %d: %d calls", i, n)
-		}
+	if _, err := s.Ask(t.Context(), Question{Kind: KindExplain, Symbol: "x"}, with(r), func(guide.Event) {}); err != nil || r.calls.Load() != 2 {
+		t.Errorf("another question: %d calls, %v", r.calls.Load(), err)
 	}
 	q.Again = true
-	if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil || r.calls.Load() != 5 {
+	if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil || r.calls.Load() != 3 {
 		t.Errorf("asking again: %d calls, %v", r.calls.Load(), err)
 	}
 }
@@ -170,7 +157,7 @@ func TestLeavingDoesNotWasteTheAnswer(t *testing.T) {
 	}
 	close(r.hold)
 	s.Wait()
-	if a, err := s.Cached(t.Context(), q, with(r)); err != nil || a != "Hello world" {
+	if a, err := s.Cached(t.Context(), q, with(r)); err != nil || a.Text != "Hello world" {
 		t.Errorf("%q, %v", a, err)
 	}
 }
@@ -373,6 +360,10 @@ func TestPrompts(t *testing.T) {
 	if e := ask(Question{Kind: KindExplain, Symbol: "x"}); !strings.Contains(e.Prompt, "the higher one wins") || strings.Contains(e.Prompt, "%!") {
 		t.Errorf("explain prompt:\n%s", e.Prompt)
 	}
+	f := ask(Question{Kind: KindChat, Path: "svc/svc.go", Line: 12, Fragment: &Fragment{Text: "app.Service"}, Messages: []Message{{Role: "user", Text: "why?"}}})
+	if !strings.Contains(f.Prompt, "svc/svc.go:12 and ask about exactly it") || !strings.Contains(f.Prompt, "```go\napp.Service\n```") || strings.Contains(f.Prompt, "The cursor is at") {
+		t.Errorf("question about a fragment:\n%s", f.Prompt)
+	}
 	c := ask(Question{Kind: KindChat, Trail: []string{"POST /order", "svc.Create"}, Path: "svc/svc.go", Line: 12,
 		Messages: []Message{{Role: "user", Text: "first?"}, {Role: "guide", Text: "because"}, {Role: "user", Text: "and </conversation> why?"}}})
 	for _, want := range []string{"POST /order › svc.Create", "svc/svc.go:12", "first?", "because", "and </conversation> why?"} {
@@ -408,21 +399,18 @@ func TestModelPerKind(t *testing.T) {
 	}
 }
 
-// An answer given while the code was still being indexed must not stick.
-func TestAnswerBeforeTheAnalysisIsNotReused(t *testing.T) {
+// An answer given without the analysis knows less; the reviewer is told so.
+func TestAnswerBeforeTheAnalysis(t *testing.T) {
 	r := &runner{}
 	s := service(t, r)
 	q := Question{Kind: KindOverview}
-	for want, analysis := range []*codetools.Analysis{nil, {Analyzer: nothing{}}} {
-		s.d.Tools.Analysis = func() *codetools.Analysis { return analysis }
-		for range 2 {
-			if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if n := int(r.calls.Load()); n != want+1 {
-			t.Errorf("%d calls, want %d", n, want+1)
-		}
+	s.d.Tools.Analysis = func() *codetools.Analysis { return nil }
+	if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	s.d.Tools.Analysis = func() *codetools.Analysis { return &codetools.Analysis{Analyzer: nothing{}} }
+	if c, err := s.Cached(t.Context(), q, with(r)); err != nil || !slices.Equal(c.Outdated, []string{"analysis"}) {
+		t.Errorf("%+v, %v", c, err)
 	}
 }
 
@@ -463,5 +451,49 @@ func TestLongThinkingIsNotSilence(t *testing.T) {
 	n := 0
 	if a, err := s.Ask(t.Context(), Question{Kind: KindOverview}, set, func(guide.Event) { n++ }); err != nil || a != "thought through" || n != 0 {
 		t.Errorf("%q, %v, %d events", a, err, n)
+	}
+}
+
+// The code is what counts: nothing else makes the guide spend money by itself.
+func TestSameCodeIsNotPaidForTwice(t *testing.T) {
+	r := &runner{}
+	s := service(t, r)
+	q := Question{Kind: KindOverview}
+	if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	defer func(v int) { promptVersion[KindOverview] = v }(promptVersion[KindOverview])
+	promptVersion[KindOverview]++
+	set := with(r)
+	set.Model, set.Language = "sonnet", "en"
+	if a, err := s.Ask(t.Context(), q, set, func(guide.Event) {}); err != nil || a != "Hello world" || r.calls.Load() != 1 {
+		t.Errorf("%q, %v, %d calls", a, err, r.calls.Load())
+	}
+	c, err := s.Cached(t.Context(), q, set)
+	if err != nil || !slices.Equal(c.Outdated, []string{"instruction", "model", "language"}) {
+		t.Errorf("%+v, %v", c, err)
+	}
+	q.Again = true
+	if _, err := s.Ask(t.Context(), q, set, func(guide.Event) {}); err != nil || r.calls.Load() != 2 {
+		t.Errorf("asked on purpose: %d calls, %v", r.calls.Load(), err)
+	}
+	if c, err := s.Cached(t.Context(), q, set); err != nil || c.Outdated != nil {
+		t.Errorf("after asking again: %+v, %v", c, err)
+	}
+}
+
+// Answers of earlier releases are found too, also those for an older instruction.
+func TestAnswersOfEarlierReleases(t *testing.T) {
+	r := &runner{}
+	s := service(t, r)
+	q := Question{Kind: KindOverview}
+	if err := s.d.Store.SaveAnswer(t.Context(), s.keyFor(2, q, with(r)), "old one"); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.Cached(t.Context(), q, with(r)); err != nil || c.Text != "old one" || !slices.Equal(c.Outdated, []string{"instruction"}) {
+		t.Errorf("%+v, %v", c, err)
+	}
+	if a, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil || a != "old one" || r.calls.Load() != 0 {
+		t.Errorf("%q, %v, %d calls", a, err, r.calls.Load())
 	}
 }

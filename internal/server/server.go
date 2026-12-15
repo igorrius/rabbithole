@@ -50,6 +50,9 @@ type Server struct {
 	byPath map[string]int
 	key    store.ReviewKey
 
+	filesMu  sync.Mutex
+	allFiles []string // see headFiles
+
 	an        *analysis
 	analyzing sync.WaitGroup
 

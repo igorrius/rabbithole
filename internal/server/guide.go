@@ -35,6 +35,8 @@ type guideEvent struct {
 	Problem string `json:"problem,omitempty"` // see guideProblem
 	// Hints come with the overview.
 	Hints []guidance.Hint `json:"hints,omitempty"`
+	// Outdated says what has changed since an earlier answer was made, except the code.
+	Outdated []string `json:"outdated,omitempty"`
 }
 
 // StartGuide makes the guide available. url is where this server is reached: the
@@ -42,7 +44,7 @@ type guideEvent struct {
 func (s *Server) StartGuide(ctx context.Context, url string) {
 	s.guideDone = ctx.Done()
 	s.guide = guidance.New(ctx, guidance.Deps{
-		Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
+		Review: s.key, Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
 		Grant: func() (*guide.ToolServer, func()) {
 			token, release := s.mcp.Grant()
 			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames()}, release
@@ -104,8 +106,8 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		_ = rc.Flush() // a reader who left is noticed through the context
 	}
 
-	done := func(answer string) {
-		e := guideEvent{Kind: "done", Text: answer}
+	done := func(answer string, outdated []string) {
+		e := guideEvent{Kind: "done", Text: answer, Outdated: outdated}
 		if in.Kind == guidance.KindOverview {
 			e.Text, e.Hints = guidance.SplitHints(answer, s.files)
 		}
@@ -124,7 +126,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 			send(guideEvent{Kind: "none"})
 			return
 		}
-		done(answer)
+		done(answer.Text, answer.Outdated)
 		return
 	}
 	answer, err := s.guide.Ask(ctx, in.Question, set, func(e guide.Event) {
@@ -140,7 +142,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: err.Error()})
 		return
 	}
-	done(answer)
+	done(answer, nil)
 }
 
 var errNotSetUp = errors.New("the guide is not set up; run `rabbithole init`")
@@ -189,7 +191,7 @@ func guideProblem(err error) string {
 // commit: models like to shorten them. Null means there is no such file, or
 // several.
 func (s *Server) handleGuideFile(w http.ResponseWriter, r *http.Request) {
-	all, err := s.d.Git.AllFiles(r.Context(), s.d.Res.HeadSHA)
+	all, err := s.headFiles(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
