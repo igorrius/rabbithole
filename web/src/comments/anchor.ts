@@ -28,3 +28,12 @@ export function metaIndexFor(meta: LineMeta[], side: Side, line: number): number
     return a !== null && a.side === side && a.line === line;
   });
 }
+
+/** 0-based document line of the change a line belongs to, else of the nearest one; -1 without changes. */
+export function changeAt(meta: LineMeta[], index: number): number {
+  for (let d = 0; d < meta.length; d++) {
+    if (meta[index + d]?.hunkId) return index + d;
+    if (meta[index - d]?.hunkId) return index - d;
+  }
+  return -1;
+}

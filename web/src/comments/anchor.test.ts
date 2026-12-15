@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorFor, metaIndexFor } from "./anchor";
+import { anchorFor, changeAt, metaIndexFor } from "./anchor";
 import type { LineMeta } from "../diff/diffDoc";
 
 describe("anchorFor", () => {
@@ -33,5 +33,25 @@ describe("metaIndexFor", () => {
   });
   it("returns -1 when the line is not in the diff", () => {
     expect(metaIndexFor(meta, "new", 99)).toBe(-1);
+  });
+});
+
+describe("changeAt", () => {
+  const line = (hunkId: string): LineMeta => ({ kind: hunkId ? "add" : "grey", oldNo: 1, newNo: 1, hunkId });
+  const meta = ["", "", "a", "", "", "", "b", ""].map(line);
+  it("is the change of the line", () => {
+    expect(changeAt(meta, 2)).toBe(2);
+  });
+  it("is the nearest change for an unchanged line", () => {
+    expect(changeAt(meta, 0)).toBe(2);
+    expect(changeAt(meta, 3)).toBe(2);
+    expect(changeAt(meta, 5)).toBe(6);
+    expect(changeAt(meta, 7)).toBe(6);
+  });
+  it("prefers the one below", () => {
+    expect(changeAt(meta, 4)).toBe(6);
+  });
+  it("is -1 in a file without changes", () => {
+    expect(changeAt([line(""), line("")], 1)).toBe(-1);
   });
 });
