@@ -19,6 +19,7 @@ type module struct{ dir, path string }
 type decl struct {
 	sym        analyzer.Symbol
 	start, end int
+	features   featureSet // of functions, see similar.go
 }
 
 type fileIndex struct {
@@ -180,10 +181,12 @@ func (b *declBuilder) add(d ast.Decl) {
 		if d.Recv != nil && len(d.Recv.List) > 0 {
 			if recv := recvName(d.Recv.List[0].Type); recv != "" {
 				b.emit(d.Name, analyzer.KindMethod, "("+recv+")."+d.Name.Name, recv+"."+d.Name.Name, sig, d.Doc, d)
+				b.out[len(b.out)-1].features = features(d)
 				return
 			}
 		}
 		b.emit(d.Name, analyzer.KindFunc, d.Name.Name, d.Name.Name, sig, d.Doc, d)
+		b.out[len(b.out)-1].features = features(d)
 	case *ast.GenDecl:
 		for _, s := range d.Specs {
 			var node ast.Node = s

@@ -427,7 +427,7 @@ func TestLongResultsAreCutHonestly(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := r.requests[0].Prompt
-	if !strings.Contains(p, "some/long/directory/name/0/") || !strings.Contains(p, "cut here") || len(p) > maxGiven+4000 {
+	if !strings.Contains(p, "some/long/directory/name/0/") || !strings.Contains(p, "cut here") || len(p) > len(overviewPrompt)+maxGiven+500 {
 		t.Errorf("%d bytes, cut: %v", len(p), strings.Contains(p, "cut here"))
 	}
 }

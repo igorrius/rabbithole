@@ -54,6 +54,9 @@ type Analyzer struct {
 	regs     map[string][]registration // by file
 	nav      *navIndex
 
+	likeOnce sync.Once
+	like     *likeness // see likeness
+
 	namesOnce sync.Once
 	names     map[string][]analyzer.SymbolID // see byName
 }

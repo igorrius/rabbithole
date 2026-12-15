@@ -57,6 +57,23 @@ function Callers({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from
   );
 }
 
+/** Points to code that may do the same already. */
+function Alike({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from: number }) {
+  return (
+    <div className="ctx-callers" title="Found by structure, literals and names. Compare them before you decide.">
+      ≈ looks like{" "}
+      {(a.similar ?? []).map(({ symbol, score }, i) => (
+        <span key={symbol.id}>
+          {i > 0 && " · "}
+          <a onClick={() => h().dive(symbolFrame(symbol), from)}>
+            {symbolLabel(symbol)} <span className="ctx-dim">{`${baseName(symbol.loc.path)}:${symbol.loc.line} · ${Math.round(score * 100)}%`}</span>
+          </a>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 interface BlockProps {
   /** Identifies the block among all blocks of the review. */
   id: string;
@@ -148,6 +165,7 @@ function contextField(getDoc: () => DiffDoc, live: () => Live, measure: () => vo
       const widget = (id: string, render: () => React.ReactNode, side: number) =>
         out.push(Decoration.widget({ block: true, side, widget: new ReactWidget(id, render, "cm-context-widget") }).range(pos));
       if (a.kind === "callers") widget(`callers:${a.symbol.id}:${a.total}`, () => <Callers a={a} h={h} from={from} />, 1);
+      else if (a.kind === "similar") widget(`similar:${a.symbol.id}`, () => <Alike a={a} h={h} from={from} />, 1.5);
       else a.items.forEach((c, i) => widget(`block:${a.index}:${c.symbol.id}`, () => <Block id={`${a.symbol.id}>${c.symbol.id}`} symbol={c.symbol} h={h} from={from} onResize={measure} />, 1 + i / 100));
     }
     return Decoration.set(out, true);

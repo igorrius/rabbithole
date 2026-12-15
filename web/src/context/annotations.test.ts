@@ -24,7 +24,7 @@ const link = (name: string, line: number, more: Partial<LinkedSymbol> = {}): Lin
   from: "", to: "", kind: "call", site: { path: "a.go", line, col: 1 }, symbol: sym(name), ...more,
 });
 const ctx = (calls: LinkedSymbol[], callers: LinkedSymbol[] = []): FileContext => ({
-  symbols: [{ symbol: sym("A", 1, 40), change: "modified", callers, callersTotal: callers.length, calls }],
+  symbols: [{ symbol: sym("A", 1, 40), change: "modified", callers, callersTotal: callers.length, calls, similar: [] }],
 });
 const whole = expandDoc(fd, text, [{ from: 1, to: 40 }]);
 const summary = (c: FileContext, doc = whole) => annotationsFor(c, doc).map((a) => `${a.kind}@${doc.lineMeta[a.index].newNo} ${a.items.map((i) => i.symbol.name).join(",")}`);
@@ -73,5 +73,10 @@ describe("foldsFor", () => {
   });
   it("never folds a file shown without a diff", () => {
     expect(lines([], [], expandDoc(null, text, []))).toEqual([]);
+  });
+  it("points to code that a new function looks like, under its signature", () => {
+    const like = [{ symbol: sym("Old", 90, 95), score: 0.8 }];
+    const a = annotationsFor({ symbols: [{ symbol: sym("A", 1, 40), change: "added", callers: [], callersTotal: 0, calls: [], similar: like }] }, whole);
+    expect(a.map((x) => [x.kind, x.similar])).toEqual([["similar", like]]);
   });
 });

@@ -90,6 +90,12 @@ type Edge struct {
 	When string `json:"when,omitempty"`
 }
 
+// Similar is a declaration that looks like another one.
+type Similar struct {
+	Symbol Symbol  `json:"symbol"`
+	Score  float64 `json:"score"` // 1: the same but for names
+}
+
 // EntryKind of an entry point: the ID of the module that has found it, or one of these.
 type EntryKind string
 
@@ -213,6 +219,9 @@ type Analyzer interface {
 	TypeUses(id SymbolID) []Edge
 	// Definition resolves the identifier at a position of the head commit.
 	Definition(path string, line, col int) (Symbol, bool)
+	// Similar returns up to limit functions that look like they do the same as id,
+	// the most alike first. They are candidates: the code has to be compared.
+	Similar(id SymbolID, limit int) []Similar
 	// References returns up to limit uses of a symbol and their total number.
 	References(id SymbolID, limit int) (locs []Location, total int)
 }
