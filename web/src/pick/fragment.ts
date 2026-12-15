@@ -18,6 +18,8 @@ export interface Fragment {
   text: string;
   /** What the name stands for, if the analysis knows. */
   symbol?: string;
+  /** The name is declared on this very line: there is no definition to go to. */
+  declared?: boolean;
 }
 
 export interface FragmentInfo {

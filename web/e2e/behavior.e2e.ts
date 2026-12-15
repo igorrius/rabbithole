@@ -208,6 +208,25 @@ test("one click moves the highlight, a click beside the code removes it", async 
   await expect(marked).toHaveCount(0);
 });
 
+test("a name in its own declaration has no Definition button", async ({ review: page, app }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 }); // a file just opened goes back to its place when scrolled
+  await open(page, CHECKOUT);
+  const button = (name: string) => page.locator(".pick-bar").getByRole("button", { name, exact: true });
+  await word(page, "const Limit = 20", "Limit").click();
+  await expect(page.locator(".cm-picked").first()).toContainText("Limit");
+  await expect(button("Definition")).toHaveCount(0);
+  await word(page, "return quantity * price(ctx)", "price").click();
+  await expect(button("Definition")).toBeVisible();
+  await word(page, "const Limit = 20", "Limit").click();
+  await expect(page.locator(".cm-picked").first()).toContainText("Limit");
+  await expect(button("Definition")).toHaveCount(0);
+  await button("Usages").click();
+  await expect(page.getByText(/^Usages of .*Limit/)).toBeVisible();
+
+  const type = await app.api("GET", "/api/fragment?path=internal/domain/orders/model.go&line=4&col=7&toLine=4&toCol=7"); // type Order struct
+  expect((await type.json()).levels[0]).toMatchObject({ text: "Order", declared: true });
+});
+
 test.describe("the question never covers the highlighted code", () => {
   /** Highlights more and more code; what covers it at each step. */
   const widen = async (page: Page) => {

@@ -90,7 +90,8 @@ func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, boo
 	if path == "alias.go" {
 		return analyzer.Symbol{ID: "m.T", Kind: analyzer.KindType, AliasOf: "m.A"}, true
 	}
-	return symA, path == "a.go" && line == 3 && col == 6
+	used := line == 1 && col == 2
+	return symA, path == "a.go" && (line == 3 && col == 6 || used)
 }
 func (stubAnalyzer) At(path string, line int) (analyzer.Symbol, bool) {
 	return symA, path == "a.go" && line == 3
@@ -342,6 +343,14 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	f.get(t, "/api/fragment?path=a.go&line=3&col=6&toLine=3&toCol=6", &fr)
 	if len(fr.Levels) != 1 || fr.Levels[0].Text != "A" || fr.Levels[0].Symbol != "m.A" || fr.Within == nil || fr.Within.ID != "m.A" {
 		t.Errorf("fragment = %+v", fr)
+	}
+	if !fr.Levels[0].Declared {
+		t.Error("the name in its own declaration is not marked as declared")
+	}
+	fr = fragmentResp{}
+	f.get(t, "/api/fragment?path=a.go&line=1&col=2&toLine=1&toCol=2", &fr)
+	if len(fr.Levels) != 1 || fr.Levels[0].Symbol != "m.A" || fr.Levels[0].Declared {
+		t.Errorf("fragment of a use = %+v", fr)
 	}
 	fr = fragmentResp{}
 	if f.get(t, "/api/fragment?path=big.txt&line=1&col=1&toLine=1&toCol=1", &fr); fr.Levels == nil || len(fr.Levels) != 0 {
