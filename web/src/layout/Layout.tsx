@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DEFAULTS, MIN_WIDTH, bottomHeight, panelWidth, parseSizes, routesShare, sizesCookie, type Sizes } from "./sizes";
+import { FullRow } from "./FullRow";
 import { Splitter } from "./Splitter";
 
 interface Props {
@@ -53,6 +54,7 @@ export function Layout({ header, routes, files, center, right, bottom }: Props) 
         />
         {files}
       </aside>
+      <FullRow panel={sidebar} />
       <main className="ide-center">{center}</main>
       <aside className="ide-right">{right}</aside>
       <section className="ide-bottom">{bottom}</section>
