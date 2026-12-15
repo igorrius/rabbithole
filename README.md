@@ -78,7 +78,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 The right panel explains the change in your language. Set it up once with `rabbithole init`: sign in with a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or use the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
 
-- **This change** is prepared when you open a review for the first time. As long as the code stays the same it is never made again by itself, also after an update of rabbithole or a change of the model; a button offers a new one.
+- **This change** is prepared when you open a review for the first time. As long as the code stays the same it is never made again by itself, also after an update of rabbithole or a change of the model; a button offers a new one. After new commits the guide brings it up to date: it reads only what is new, drops the notes that are settled, and keeps the others at their lines.
 - **Names are links.** Functions, types, flags and errors marked as code in an answer lead to their declarations. The code analysis resolves them, not the model, starting from the code the answer is about.
 - **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
@@ -128,7 +128,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: after new commits a review of only what has changed, and explanations prepared ahead. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: following the branch while you review, and explanations prepared ahead. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 
