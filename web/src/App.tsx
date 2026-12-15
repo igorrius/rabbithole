@@ -687,8 +687,14 @@ export function App() {
             guideCommands.current?.askAbout(text, pickedCode, picked.surface.path, picked.within);
             unpick();
           }}
-          onDefinition={(f, at) => onDefinition({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from)}
-          onUsages={(f, at) => onUsages({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from)}
+          onDefinition={(f, at) => {
+            unpick();
+            void onDefinition({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
+          }}
+          onUsages={(f, at) => {
+            unpick();
+            void onUsages({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
+          }}
           onLevel={(level) => setPicked({ ...picked, level })}
           onClose={unpick}
         />

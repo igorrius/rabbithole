@@ -210,7 +210,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
           </button>
         </div>
       )}
-      <Composer ref={input} rows={2} onSend={(text) => askNew(text)} placeholder={symbol ? `Ask about ${symbolLabel(symbol)} (${keysOf("ask")})` : `Ask about the change (${keysOf("ask")})`} />
+      <Composer ref={input} rows={2} onSend={(text) => askNew(text)} placeholder={symbol ? `Ask about ${symbolLabel(symbol)}` : `Ask about the change`} />
     </div>
   );
 }

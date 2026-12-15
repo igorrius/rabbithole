@@ -78,11 +78,12 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 The right panel explains the change in your language. Set it up once with `rabbithole init`: sign in with a separate token for your Claude subscription, kept in `credentials.json` and readable only by you, or use the account Claude Code is signed in to. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. You need [Claude Code](https://code.claude.com) installed.
 
-- **This change** is prepared when you open a review.
+- **This change** is prepared when you open a review for the first time. As long as the code stays the same it is never made again by itself, also after an update of rabbithole or a change of the model; a button offers a new one.
 - **Names are links.** Functions, types, flags and errors marked as code in an answer lead to their declarations. The code analysis resolves them, not the model, starting from the code the answer is about.
 - **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
-- **Your questions** go into the field below (`A`). The guide knows where you are and how you got there.
+- **Ask where the code is.** Click a name: rabbithole highlights the whole piece of code it belongs to, such as `app.Service`, with **Ask**, **Definition** and **Usages** beside it. `Alt+↑` takes in more: the call, the statement, the function. A selection grows to whole pieces too, so the guide always knows exactly what you mean. `A` asks about the code at the cursor. It also works in blocks opened inside the diff.
+- **Questions about the change** go into the field at the bottom of the panel. The guide knows where you are and how you got there.
 - **Threads.** Every explanation and every question is a thread of its own, and you can reply in it. Collapse it, or mark it as read: it moves to the archive at the bottom, from where you can open it again or return it. Threads are kept with the review.
 
 Answers use your Claude subscription or account. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers, and reads the code only through rabbithole, which gives it nothing but read access. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
