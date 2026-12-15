@@ -8,13 +8,14 @@ export interface FileView {
   fd?: FileDiff;
   doc: DiffDoc | null;
   /** Why there is no document, if it is not just loading. */
-  empty?: "large" | "no-text";
+  empty?: "large" | "no-text" | "binary" | "too-large";
 }
 
 /** Loads diffs and file contents on demand and builds the document of the active file. */
 export function useFiles(api: Api, review: Review | null, active: string | null, onError: (e: unknown) => void) {
   const [diffs, setDiffs] = useState<Record<string, FileDiff>>({});
   const [contents, setContents] = useState<Record<string, string>>({});
+  const [skipped, setSkipped] = useState<Record<string, "binary" | "large">>({});
   const [ranges, setRanges] = useState<Record<string, LineRange[]>>({});
   const requested = useRef(new Set<string>());
 
@@ -33,7 +34,7 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
   const changed = useMemo(() => new Map(review?.files.map((f) => [f.path, f])), [review]);
 
   const loadContent = useCallback(
-    (path: string) => once(`content:${path}`, () => api.content(path, "new").then(({ text }) => setContents((c) => ({ ...c, [path]: text })))),
+    (path: string) => once(`content:${path}`, () => api.content(path, "new").then(({ text, skipped }) => (skipped ? setSkipped((s) => ({ ...s, [path]: skipped })) : setContents((c) => ({ ...c, [path]: text }))))),
     [api, once],
   );
 
@@ -63,7 +64,9 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
   const visible = active ? ranges[active] : undefined;
   const isChanged = active ? changed.has(active) : false;
 
+  const why = active ? skipped[active] : undefined;
   const view = useMemo<FileView>(() => {
+    if (why && (!isChanged || fd?.hunks.length === 0)) return { fd, doc: null, empty: why === "binary" ? "binary" : "too-large" };
     if (!isChanged) return { doc: content === undefined ? null : expandDoc(null, content, []) };
     if (!fd) return { doc: null };
     if (fd.large) return { fd, doc: null, empty: "large" };
@@ -72,7 +75,7 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
       return { fd, doc: null, ...(fd.status === "renamed" || fd.status === "mode" ? {} : { empty: "no-text" as const }) };
     }
     return { fd, doc: visible && content !== undefined ? expandDoc(fd, content, visible) : diffDoc(fd) };
-  }, [isChanged, fd, content, visible]);
+  }, [why, isChanged, fd, content, visible]);
 
   return { view, ensure };
 }

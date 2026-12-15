@@ -120,6 +120,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/review", s.handleReview)
 	api.HandleFunc("GET /api/diff/{path...}", s.handleDiff)
 	api.HandleFunc("GET /api/content/{path...}", s.handleContent)
+	api.HandleFunc("GET /api/files", s.handleFiles)
 	api.HandleFunc("GET /api/comments", s.handleListComments)
 	api.HandleFunc("POST /api/comments", s.handleAddComment)
 	api.HandleFunc("PATCH /api/comments/{id}", s.handleUpdateComment)

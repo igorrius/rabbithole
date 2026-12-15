@@ -114,6 +114,12 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tree-row.row-full { position: fixed; z-index: 10; width: max-content; pointer-events: none; background: var(--bg3); border-radius: 0 4px 4px 0; box-shadow: 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-row.row-full.active { box-shadow: inset 2px 0 var(--accent), 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-dir { color: var(--fg2); }
+.dir-name { overflow: hidden; text-overflow: ellipsis; }
+.dir-changed { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.unchanged .fname { color: var(--fg2); }
+.unchanged.active .fname { color: var(--fg); }
+.files-title { position: sticky; top: 0; z-index: 1; background: var(--bg2); text-transform: none; letter-spacing: 0; }
+.qo-changed { margin-left: 8px; font: 11px var(--sans); color: var(--accent); }
 .caret { width: 10px; display: inline-block; }
 .fname { flex: 1; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
 .st { font-family: var(--mono); width: 12px; text-align: center; font-weight: 600; }
