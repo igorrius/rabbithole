@@ -28,6 +28,7 @@ import type { OnPick } from "./pick/fragment";
 import { PickPopup } from "./nav/PickPopup";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
+import { FlowPanel } from "./flow/FlowPanel";
 import { NewsBar } from "./live/NewsBar";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
@@ -67,7 +68,7 @@ export function App() {
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
   const [overviewClosed, setOverviewClosed] = useState(false);
-  const [bottom, setBottom] = useState<"comments" | "report">("comments");
+  const [bottom, setBottom] = useState<Place["bottom"]>("comments");
   const [asWritten, setAsWritten] = useState(false); // the report, instead of its translation
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -693,9 +694,14 @@ export function App() {
               <div className={`tab${bottom === "report" ? " active" : ""}`} onClick={() => setBottom("report")}>
                 Report
               </div>
+              <div className={`tab${bottom === "flow" ? " active" : ""}`} onClick={() => setBottom("flow")} title="The current route as a picture">
+                Flow
+              </div>
             </div>
             <div className="bottom-body">
-              {bottom === "comments" ? (
+              {bottom === "flow" ? (
+                <FlowPanel tree={tree} current={atCursor?.id ?? null} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} />
+              ) : bottom === "comments" ? (
                 <CommentsPanel
                   comments={comments}
                   head={review.head}

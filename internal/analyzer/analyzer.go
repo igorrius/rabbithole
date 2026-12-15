@@ -86,6 +86,8 @@ type Edge struct {
 	To   SymbolID `json:"to"`
 	Kind EdgeKind `json:"kind"`
 	Site Location `json:"site"`
+	// When says under which conditions the place runs, such as "if err != nil".
+	When string `json:"when,omitempty"`
 }
 
 // EntryKind of an entry point: the ID of the module that has found it, or one of these.

@@ -277,7 +277,11 @@ func edges(an *Analysis, list []analyzer.Edge, from bool) string {
 		if s, ok := an.Analyzer.Symbol(far); ok && s.Test {
 			test = " [test]"
 		}
-		fmt.Fprintf(&b, "%s (%s) %s:%d%s\n", far, e.Kind, e.Site.Path, e.Site.Line, test)
+		when := ""
+		if e.When != "" {
+			when = ", " + e.When
+		}
+		fmt.Fprintf(&b, "%s (%s%s) %s:%d%s\n", far, e.Kind, when, e.Site.Path, e.Site.Line, test)
 	}
 	return b.String()
 }

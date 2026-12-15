@@ -50,7 +50,7 @@ type declSnapshot struct {
 
 const (
 	identWidth = 4 // lines since the previous one, column, length*2 + (1 if a use), target
-	edgeWidth  = 6 // from, to, kind, path, line, column
+	edgeWidth  = 7 // from, to, kind, path, line, column, when
 )
 
 // encode packs the results of Load.
@@ -74,7 +74,7 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 		var out []int
 		for _, from := range slices.Sorted(maps.Keys(byFrom)) {
 			for _, e := range byFrom[from] {
-				out = append(out, num(string(e.From)), num(string(e.To)), num(string(e.Kind)), num(e.Site.Path), e.Site.Line, e.Site.Col)
+				out = append(out, num(string(e.From)), num(string(e.To)), num(string(e.Kind)), num(e.Site.Path), e.Site.Line, e.Site.Col, num(e.When))
 			}
 		}
 		return out
@@ -171,7 +171,7 @@ func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
 		out := make([]analyzer.Edge, 0, len(v)/edgeWidth)
 		for e := range slices.Chunk(v, edgeWidth) {
 			out = append(out, analyzer.Edge{From: analyzer.SymbolID(str(e[0])), To: analyzer.SymbolID(str(e[1])), Kind: analyzer.EdgeKind(str(e[2])),
-				Site: analyzer.Location{Path: str(e[3]), Line: e[4], Col: e[5]}})
+				Site: analyzer.Location{Path: str(e[3]), Line: e[4], Col: e[5]}, When: str(e[6])})
 		}
 		return out
 	}
