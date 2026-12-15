@@ -156,3 +156,7 @@ func TestBrokenConfigIsExplained(t *testing.T) {
 		t.Errorf("review = %d", code)
 	}
 }
+
+func (stubProvider) Run(context.Context, guide.Access, guide.Request, func(guide.Event)) (guide.Answer, error) {
+	return guide.Answer{}, nil
+}

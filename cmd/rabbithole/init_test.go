@@ -177,3 +177,7 @@ func TestInitRefreshConflictsWithAuth(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func (p *fakeProvider) Run(context.Context, guide.Access, guide.Request, func(guide.Event)) (guide.Answer, error) {
+	return guide.Answer{}, nil
+}

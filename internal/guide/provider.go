@@ -62,6 +62,7 @@ var ErrCancelled = errors.New("cancelled")
 
 // Provider is a source of AI answers.
 type Provider interface {
+	Runner
 	ID() string
 	Name() string
 	Models() []Model

@@ -24,6 +24,7 @@ const (
 type Claude struct {
 	binary  string
 	timeout time.Duration // for status commands
+	workDir string        // only for tests
 }
 
 var _ guide.Provider = (*Claude)(nil)
