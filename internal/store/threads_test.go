@@ -20,7 +20,7 @@ func TestThreads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer again.Close()
+	defer func() { _ = again.Close() }()
 	l, err := again.Threads(ctx, key1)
 	if err != nil || len(l) != 2 || string(l[0]) != `{"n":2}` || string(l[1]) != `{"n":3}` {
 		t.Fatalf("%s, %v", l, err)

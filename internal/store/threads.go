@@ -23,7 +23,7 @@ func (s *Store) Threads(ctx context.Context, key ReviewKey) ([]json.RawMessage, 
 	if err != nil {
 		return nil, fmt.Errorf("read threads: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []json.RawMessage{}
 	for rows.Next() {
 		var t string
