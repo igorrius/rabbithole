@@ -105,7 +105,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
           widget: new ReactWidget(key, () => (
-            <CommentCard c={c} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} />
+            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} />
           )),
         }));
       }

@@ -4,6 +4,7 @@ import { Linked } from "../guide/Rendered";
 import type { CodeLinks } from "../guide/names";
 import { PathText } from "../nav/PathText";
 import type { Comment } from "../types";
+import { CommentText } from "./CommentBox";
 import { byState, STATUS, unchecked } from "./checks";
 
 interface Props {
@@ -45,7 +46,9 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
           {c.side === "old" ? "−" : ""}
           {c.line}
         </span>
-        <span className="cp-body">{c.body.split("\n")[0]}</span>
+        <span className="cp-body" onClick={(e) => e.target instanceof Element && e.target.closest(".guide-link") && e.stopPropagation()}>
+          <CommentText c={c} text={c.body.split("\n")[0]} links={links} onOpen={onOpen} />
+        </span>
         {(c.headSha !== head || c.settled) && (
           <span className="cp-tools" onClick={(e) => e.stopPropagation()}>
             {c.settled ? (

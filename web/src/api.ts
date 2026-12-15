@@ -112,7 +112,6 @@ export function createApi(token: string) {
     threads: () => call<unknown>("GET", "/api/threads"),
     setThread: (t: Thread) => call<void>("PUT", `/api/threads/${encodeURIComponent(t.id)}`, t),
     deleteThread: (id: string) => call<void>("DELETE", `/api/threads/${encodeURIComponent(id)}`),
-    /** The file the guide means by a path, or null. */
     /** The files a path in an answer may stand for. */
     guideFiles: (path: string) => call<string[]>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
     /** Asks the guide; events arrive while it answers. */

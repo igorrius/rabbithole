@@ -95,6 +95,35 @@ test("links of the guide open files that are not changed", async ({ app, review:
   await app.api("DELETE", "/api/threads/links");
 });
 
+test("links in hints and comments open files that are not changed", async ({ app, review: page }) => {
+  const checkout = "internal/application/checkout/checkout.go";
+  const runner = "internal/interface/kafka/consumergroup/runner.go:16";
+  const saved = (await (await app.api("POST", "/api/comments", { path: checkout, side: "new", line: 12, hunkId: "h", kind: "remark", body: `Compare ${runner}\nand \`Limit\`` })).json()) as { id: number };
+  const hint = { id: "h1", path: checkout, line: 13, hunkId: "h", kind: "risk", text: `Not the way of \`${runner}\`` };
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints: [hint] })}\n\n` }));
+  await page.route("**/api/comments", async (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    const list = (await (await r.fetch()).json()) as { id: number }[];
+    await r.fulfill({ json: list.map((c) => (c.id === saved.id ? { ...c, headSha: "before", check: { status: "fixed", by: "guide", reason: `See ${runner}` } } : c)) });
+  });
+  await page.reload();
+  const opens = async (where: string) => {
+    await page.locator(`.tree-file[title="${checkout}"]`).click();
+    await expect(page.locator(".crumb-path")).toContainText("checkout.go");
+    await page.locator(`${where} .guide-link`, { hasText: "runner.go:16" }).click();
+    await expect(page.locator(".crumb-path"), where).toContainText("consumergroup/runner.go");
+    await expect(page.locator(".cm-activeLine"), where).toContainText("r.Group.Consume");
+  };
+  await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+  for (const where of [".hint-card", ".comment-card", ".cp-check", ".cp-body"]) await opens(where);
+
+  // The rest of a row still leads to the comment.
+  await page.locator(".cp-line").first().click();
+  await expect(page.locator(".crumb-path")).toContainText("checkout.go");
+  await expect(page.locator(".comment-card .guide-name")).toHaveText("Limit");
+  await app.api("DELETE", `/api/comments/${saved.id}`);
+});
+
 test("routes are marked in the code", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("main.go");

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import type { CodeLinks } from "../guide/names";
+import { Linked } from "../guide/Rendered";
 import { STATUS } from "./checks";
 import { COMMENT_KINDS, type Comment, type CommentKind } from "../types";
 
@@ -62,14 +64,22 @@ export function CommentBox({ initialKind = "remark", initialBody = "", onSave, o
   );
 }
 
+/** What the reviewer wrote, with links to the places it mentions. Text with a block of code stays as it is. */
+export function CommentText({ c, text = c.body, links, onOpen }: { c: Comment; text?: string; links: CodeLinks; onOpen: (path: string, line: number) => void }) {
+  if (text.includes("```")) return text;
+  return <Linked text={text} links={links} onOpen={onOpen} near={{ path: c.path, line: c.side === "new" ? c.line : 0 }} />;
+}
+
 interface CardProps {
   c: Comment;
+  links: CodeLinks;
+  onOpen: (path: string, line: number) => void;
   onUpdate: (kind: CommentKind, body: string) => Promise<void>;
   onDelete: () => Promise<void>;
 }
 
 /** A saved comment shown inline under its line. */
-export function CommentCard({ c, onUpdate, onDelete }: CardProps) {
+export function CommentCard({ c, links, onOpen, onUpdate, onDelete }: CardProps) {
   const [editing, setEditing] = useState(false);
   if (editing)
     return (
@@ -93,7 +103,9 @@ export function CommentCard({ c, onUpdate, onDelete }: CardProps) {
       ) : (
         c.outdated && <span className="outdated-badge">the line has changed</span>
       )}
-      <span className="comment-body">{c.body}</span>
+      <span className="comment-body">
+        <CommentText c={c} links={links} onOpen={onOpen} />
+      </span>
       <span className="comment-tools">
         <button onClick={() => setEditing(true)}>Edit</button>
         <button onClick={() => onDelete()}>Delete</button>

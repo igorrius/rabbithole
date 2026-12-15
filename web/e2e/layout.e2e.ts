@@ -3,7 +3,7 @@ import { expect, test, type App } from "./app";
 import { expectTidy } from "./tidy";
 
 const CHECKOUT = "internal/application/checkout/checkout.go";
-const LONG = "Why does a negative quantity end as zero here? The caller cannot tell it from an empty order, so the customer sees a free delivery.";
+const LONG = "Why does a negative quantity end as zero here? See internal/interface/http/handlers/handlers.go:11, the caller cannot tell it from an empty order, so the customer sees a free delivery.";
 
 const SIZES = [
   { width: 1600, height: 950 },
