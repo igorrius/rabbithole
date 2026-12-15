@@ -1,4 +1,4 @@
-import type { CodeSymbol, Comment, CommentKind, FileContext, FileDiff, NewComment, Review, RouteTree, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, NewComment, Review, RouteTree, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -66,7 +66,7 @@ export function createApi(token: string) {
     context: (path: string) => call<FileContext>("GET", `/api/context/${enc(path)}`),
     block: (symbol: string) => call<{ symbol: CodeSymbol; text: string }>("GET", `/api/block?symbol=${encodeURIComponent(symbol)}`),
     definition: (path: string, line: number, col: number) =>
-      call<CodeSymbol>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
+      call<Definition>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
     reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
   };

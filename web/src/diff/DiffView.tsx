@@ -11,7 +11,9 @@ import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
 import type { DiffDoc } from "./diffDoc";
 import { docEdits, lineKey } from "./expand";
+import { qualifierOf } from "./identifier";
 import { linkHover } from "./linkHover";
+import type { Explained, HintAt } from "../nav/SymbolHint";
 import { holdScroll, releaseScroll } from "./steady";
 
 class NumMarker extends GutterMarker {
@@ -87,6 +89,7 @@ export function jumpHunk(view: EditorView, doc: DiffDoc, dir: 1 | -1): boolean {
 }
 
 export interface CursorTarget {
+  path: string;
   /** New-side line, or 0 on a deleted line. */
   line: number;
   /** 1-based byte column. */
@@ -116,16 +119,17 @@ export interface DiffViewProps {
   onUsages: (t: CursorTarget) => void;
   onBack: () => void;
   onForward: () => void;
-  /** Whether "go to definition" at this new-side place (0 = deleted line) would show anything. */
-  leads: (line: number, col: number) => Promise<boolean>;
+  /** Explains the name at a new-side place (line 0 = deleted line); qualifier is the column of the name before its dot. */
+  explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
+  onHint: (e: Explained | null, at?: HintAt) => void;
   /** New-side place of the cursor (or the closest line above it). */
   onCursor: (line: number, col: number) => void;
 }
 
-function targetAt(view: EditorView, doc: DiffDoc, pos: number): CursorTarget {
+function targetAt(view: EditorView, path: string, doc: DiffDoc, pos: number): CursorTarget {
   const line = view.state.doc.lineAt(pos);
   const c = view.coordsAtPos(pos);
-  return { line: doc.lineMeta[line.number - 1]?.newNo ?? 0, col: byteCol(line.text, pos - line.from), x: c?.left ?? 0, y: c?.bottom ?? 0 };
+  return { path, line: doc.lineMeta[line.number - 1]?.newNo ?? 0, col: byteCol(line.text, pos - line.from), x: c?.left ?? 0, y: c?.bottom ?? 0 };
 }
 
 function cursorPlace(state: EditorState, doc: DiffDoc): [line: number, col: number] {
@@ -176,15 +180,20 @@ export function DiffView(props: DiffViewProps) {
           keymap.of([
             { key: "F7", run: (v) => jumpHunk(v, getDoc(), 1), preventDefault: true },
             { key: "Shift-F7", run: (v) => jumpHunk(v, getDoc(), -1), preventDefault: true },
-            { key: "F12", run: (v) => (live.current.onDefinition(targetAt(v, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
-            { key: "Shift-F12", run: (v) => (live.current.onUsages(targetAt(v, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
+            { key: "F12", run: (v) => (live.current.onDefinition(targetAt(v, path, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
+            { key: "Shift-F12", run: (v) => (live.current.onUsages(targetAt(v, path, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
             { key: "Alt-ArrowLeft", run: () => (live.current.onBack(), true), preventDefault: true },
             { key: "Alt-ArrowRight", run: () => (live.current.onForward(), true), preventDefault: true },
           ]),
           keymap.of(standardKeymap),
-          linkHover((v, pos) => {
-            const t = targetAt(v, getDoc(), pos);
-            return live.current.leads(t.line, t.col);
+          linkHover({
+            explain: (v, pos) => {
+              const at = v.state.doc.lineAt(pos);
+              const q = qualifierOf(at.text, pos - at.from);
+              const line = getDoc().lineMeta[at.number - 1]?.newNo ?? 0;
+              return live.current.explain({ path, line, col: byteCol(at.text, pos - at.from) }, q ? byteCol(at.text, q.from) : undefined);
+            },
+            onHint: (e, at) => live.current.onHint(e, at),
           }),
           EditorView.domEventHandlers({
             mousedown(e, v) {
@@ -192,7 +201,7 @@ export function DiffView(props: DiffViewProps) {
               const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
               if (pos === null) return false;
               v.dispatch({ selection: { anchor: pos } });
-              live.current.onDefinition(targetAt(v, getDoc(), pos));
+              live.current.onDefinition(targetAt(v, path, getDoc(), pos));
               return true;
             },
           }),

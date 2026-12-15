@@ -89,7 +89,7 @@ export interface Location {
   external?: boolean;
 }
 
-export type SymbolKind = "func" | "method" | "type" | "var" | "const" | "handler" | "field" | "local";
+export type SymbolKind = "func" | "method" | "type" | "var" | "const" | "handler" | "field" | "local" | "package";
 
 export interface CodeSymbol {
   id: string;
@@ -99,6 +99,11 @@ export interface CodeSymbol {
   kind: SymbolKind;
   loc: Location;
   test?: boolean;
+}
+
+export interface Definition extends CodeSymbol {
+  /** The type behind a type alias. */
+  alias?: CodeSymbol;
 }
 
 export type Change = "added" | "modified" | "deleted";

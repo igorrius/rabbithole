@@ -259,6 +259,12 @@ func (s *Server) headLines(ctx context.Context, path string) ([]string, error) {
 	return lines, nil
 }
 
+type definitionResp struct {
+	analyzer.Symbol
+	// Alias is the type behind a type alias.
+	Alias *analyzer.Symbol `json:"alias,omitempty"`
+}
+
 func (s *Server) handleDefinition(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	line, err1 := strconv.Atoi(q.Get("line"))
@@ -272,7 +278,11 @@ func (s *Server) handleDefinition(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	writeJSON(w, http.StatusOK, sym)
+	resp := definitionResp{Symbol: sym}
+	if real, ok := s.d.Analyzer.Symbol(sym.AliasOf); ok && sym.AliasOf != "" {
+		resp.Alias = &real
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 type reference struct {

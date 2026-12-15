@@ -3,7 +3,7 @@ import type { Frame } from "./nav";
 
 /** "svc.Create" for package-level symbols, the bare name for handlers, fields and locals. */
 export function symbolLabel(s: CodeSymbol): string {
-  if (s.kind === "handler" || s.kind === "field" || s.kind === "local" || !s.pkg) return s.name;
+  if (s.kind === "handler" || s.kind === "field" || s.kind === "local" || s.kind === "package" || !s.pkg) return s.name;
   return `${s.pkg.split("/").pop()}.${s.name}`;
 }
 
