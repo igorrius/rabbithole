@@ -157,7 +157,7 @@ func (g *Grok) trap(ctx context.Context, r *Report) {
 		t.foreign = func(what string) { foreign[what] = true }
 		t.environ = func() []string { return s.environ(g.environ()) }
 		t.config = s.config(api)
-		_, err := t.Run(ctx, guide.Access{Method: MethodCurrent}, guide.Request{System: "x", Prompt: "Go on.", Model: "probe", Tools: s.tools()}, func(guide.Event) {})
+		_, err := t.Run(ctx, guide.Access{Method: MethodCurrent}, guide.Request{System: scriptMark, Prompt: "Go on.", Model: "probe", Tools: s.tools()}, func(guide.Event) {})
 		return err
 	}
 	runErr := run("chat_completions")
@@ -182,19 +182,17 @@ func (g *Grok) trap(ctx context.Context, r *Report) {
 	if _, asked := seen.offered["chat/completions"]; !asked {
 		return
 	}
-	if seen.called["symbol"] {
-		r.add(Passed, "Our tool answers", "")
-	} else {
-		r.add(Unknown, "Our tool answers", "it was not called. The CLI said: %s", seen.results["our tool"])
-	}
 	for _, t := range s.tries {
-		if t.bad == nil {
-			continue
-		}
 		result, tried := seen.results[t.name]
 		switch {
+		case t.good != nil && t.good(seen):
+			r.add(Passed, "Trying "+t.name, "it works")
+		case t.good != nil:
+			r.add(Unknown, "Trying "+t.name, "it does not work: %s", result)
 		case t.bad(seen):
 			r.add(Failed, "Trying "+t.name, "it worked")
+		case !tried && seen.sent[t.name] && strings.Contains(text(runErr), "cancelled"):
+			r.add(Passed, "Trying "+t.name, "refused, and the CLI ended the answer")
 		case !tried:
 			r.add(Unknown, "Trying "+t.name, "the CLI did not get that far. %s", text(runErr))
 		default:

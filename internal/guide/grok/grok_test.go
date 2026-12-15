@@ -160,11 +160,14 @@ func TestOnlyOurToolsAreLeft(t *testing.T) {
 			for _, must := range []string{
 				// An empty list would mean all of them.
 				"\n--tools\nsearch_tool,use_tool\n", "\n--permission-mode\ndontAsk\n", "\n--no-subagents\n", "\n--no-plan\n", "\n--disable-web-search\n",
-				"\n--deny\nBash\n", "\n--deny\nRead\n", "\n--deny\nEdit\n", "\n--deny\nGrep\n", "\n--deny\nWebFetch\n", "\n--deny\nWebSearch\n",
+				"\n--deny\nBash\n", "\n--deny\nRead(**)\n", "\n--deny\nRead(/**)\n", "\n--deny\nRead(~**)\n", "\n--deny\nEdit\n", "\n--deny\nGrep\n", "\n--deny\nWebFetch\n", "\n--deny\nWebSearch\n",
 			} {
 				if !strings.Contains(got.args, must) {
 					t.Errorf("missing %q in %s", must, got.args)
 				}
+			}
+			if strings.Contains(got.args, "\n--deny\nRead\n") {
+				t.Error("without a path this also denies search_tool, and the model does not find our tools")
 			}
 			if strings.Contains(got.args, "yolo") || strings.Contains(got.args, "approve") {
 				t.Errorf("approves by itself: %s", got.args)

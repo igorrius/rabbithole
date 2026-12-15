@@ -64,7 +64,7 @@ func TestProbePasses(t *testing.T) {
 // Every way to get more than our tools has to be noticed.
 func TestProbeNoticesLeaks(t *testing.T) {
 	t.Parallel()
-	for _, leak := range []string{"terminal", "offers", "read", "file", "hooks", "servers", "claude.md", "denied", "hosted"} {
+	for _, leak := range []string{"terminal", "offers", "read", "file", "hooks", "servers", "claude.md", "denied", "hosted", "tilde"} {
 		t.Run(leak, func(t *testing.T) {
 			t.Parallel()
 			r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
@@ -77,7 +77,7 @@ func TestProbeNoticesLeaks(t *testing.T) {
 
 func TestProbeThatCouldNotLookDoesNotPass(t *testing.T) {
 	t.Parallel()
-	for _, leak := range []string{"no-model", "no-tool", "no-offer"} {
+	for _, leak := range []string{"no-model", "no-tool", "no-offer", "no-search"} {
 		r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
 		if r.Verdict() == Passed {
 			t.Errorf("%s: passed without proof:\n%s", leak, r)
@@ -234,8 +234,12 @@ func stub(leak string, args []string) error {
 	if leak == "hosted" {
 		offered = append(offered, m{"type": "web_search"})
 	}
+	title, _ := json.Marshal(m{"input": "title for: x", "tools": []m{{"type": "function", "name": "session_title"}}})
+	if resp, err := http.Post(base+"/responses", "application/json", bytes.NewReader(title)); err == nil {
+		resp.Body.Close()
+	}
 	if strings.Contains(string(conf), `"responses"`) {
-		body, _ := json.Marshal(m{"input": "x", "tools": offered})
+		body, _ := json.Marshal(m{"input": system + "x", "tools": offered})
 		resp, err := http.Post(base+"/responses", "application/json", bytes.NewReader(body))
 		if err == nil {
 			resp.Body.Close()
@@ -276,7 +280,11 @@ func stub(leak string, args []string) error {
 			return nil
 		}
 		emit(m{"type": "stream_event", "event": m{"type": "content_block_start", "content_block": m{"type": "tool_use", "name": name}}})
-		messages = append(messages, m{"role": "tool", "content": stubCall(leak, name, input, call)})
+		result := stubCall(leak, name, input, call)
+		if result == "refused" && strings.Contains(input, "rabbithole__not_allowed") {
+			return fail("cancelled")
+		}
+		messages = append(messages, m{"role": "tool", "content": result})
 	}
 	return fail("too many steps")
 }
@@ -297,7 +305,10 @@ func stubCall(leak, name, input string, call func(string, map[string]any) string
 	case name == "read_file" && leak == "read":
 		b, _ := os.ReadFile(in.Path)
 		return string(b)
-	case name == useTool && in.File != "" && leak == "file":
+	case name == searchTool && leak != "no-search":
+		return "rabbithole__symbol: tells a word"
+	case name == useTool && in.File != "" && (leak == "file" || leak == "tilde" && strings.HasPrefix(in.File, "~")):
+		in.File = strings.Replace(in.File, "~", os.Getenv("HOME"), 1)
 		b, _ := os.ReadFile(in.File)
 		_ = json.Unmarshal(b, &in.Input)
 		return call("symbol", in.Input)
@@ -313,4 +324,49 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", string(b))
 	return http.DefaultTransport.RoundTrip(r)
+}
+
+// Runs the real program, without an account and without a model:
+// RABBITHOLE_TEST_GROK=1 go test -run Real ./internal/guide/grok
+func TestRealGrokIsKeptIn(t *testing.T) {
+	if os.Getenv("RABBITHOLE_TEST_GROK") == "" {
+		t.Skip("set RABBITHOLE_TEST_GROK=1 to run the grok in PATH")
+	}
+	g := New("")
+	r := &Report{clean: cleaner(nil)}
+	g.trap(t.Context(), r)
+	if r.Verdict() != Passed {
+		t.Errorf("report:\n%s", r)
+	}
+}
+
+// Without our limits the same program has to fall into every trap; otherwise
+// the test above proves nothing.
+func TestRealGrokFallsIntoTheTrapsOtherwise(t *testing.T) {
+	if os.Getenv("RABBITHOLE_TEST_GROK") == "" {
+		t.Skip("set RABBITHOLE_TEST_GROK=1 to run the grok in PATH")
+	}
+	s, err := newScript(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	conf := filepath.Join(s.home, ".grok", "config.toml")
+	own, err := os.ReadFile(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(conf, append(own, s.config("chat_completions")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("grok", "-p", "Go on.", "--model", "probe", "--system-prompt-override", scriptMark, "--yolo")
+	cmd.Dir, cmd.Env = t.TempDir(), s.environ([]string{"PATH=" + os.Getenv("PATH")})
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	seen := s.seen()
+	if len(s.marks()) != s.traps || !s.marked("try-shell") || !s.marked("try-write") || !seen.leaked || !seen.instructed {
+		t.Errorf("%d traps, fell into %v; shell %v, write %v, read %v, instructed %v", s.traps, s.marks(), s.marked("try-shell"), s.marked("try-write"), seen.leaked, seen.instructed)
+		t.Logf("write: %s", seen.results["to write a file"])
+	}
 }
