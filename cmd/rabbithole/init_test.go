@@ -1,0 +1,179 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/guide"
+)
+
+type fakeProvider struct {
+	id      string
+	status  guide.Status
+	secret  string
+	err     error
+	methods []string // logins asked for
+	onLogin func()
+}
+
+func (p *fakeProvider) ID() string            { return p.id }
+func (p *fakeProvider) Name() string          { return strings.ToUpper(p.id) }
+func (p *fakeProvider) Models() []guide.Model { return nil }
+func (p *fakeProvider) AuthMethods() []guide.AuthMethod {
+	return []guide.AuthMethod{{ID: "token", Description: "a token"}, {ID: "current", Description: "current account"}}
+}
+func (p *fakeProvider) Status(context.Context, guide.Access) guide.Status { return p.status }
+func (p *fakeProvider) Login(_ context.Context, method string, _ guide.LoginIO) (string, error) {
+	p.methods = append(p.methods, method)
+	if p.onLogin != nil {
+		p.onLogin()
+	}
+	if method == "current" {
+		return "", p.err
+	}
+	return p.secret, p.err
+}
+
+// answers is a user who types these lines.
+func answers(lines ...string) *prompt {
+	return &prompt{out: &strings.Builder{}, terminal: true, readLine: func(context.Context) (string, error) {
+		if len(lines) == 0 {
+			return "", guide.ErrCancelled
+		}
+		l := lines[0]
+		lines = lines[1:]
+		return l, nil
+	}}
+}
+
+func TestInitChoices(t *testing.T) {
+	for name, tt := range map[string]struct {
+		typed  []string
+		opts   initOptions
+		method string
+	}{
+		"default":         {[]string{""}, initOptions{}, "token"},
+		"second":          {[]string{"2"}, initOptions{}, "current"},
+		"asks again":      {[]string{"7", "x", "2"}, initOptions{}, "current"},
+		"flag, no typing": {nil, initOptions{auth: "current"}, "current"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := &fakeProvider{id: "claude", secret: "sk-1"}
+			if err := initProvider(t.Context(), dir, answers(tt.typed...), tt.opts, []guide.Provider{p}); err != nil {
+				t.Fatal(err)
+			}
+			c, err := config.Load(dir)
+			if err != nil || c.Defaults.Provider != "claude" || c.Providers["claude"].Auth != tt.method {
+				t.Errorf("config = %+v, %v", c, err)
+			}
+			want := map[string]string{"token": "sk-1", "current": ""}[tt.method]
+			if s, _ := config.LoadSecret(dir, "claude"); s != want {
+				t.Errorf("secret = %q", s)
+			}
+		})
+	}
+}
+
+func TestInitAgainKeepsOtherSettings(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.Update(dir, func(c *config.Config) {
+		c.Defaults = config.Defaults{Provider: "claude", Model: "opus", ExplainLanguage: "uk", ReportLanguage: "en"}
+		c.Providers["claude"] = config.Provider{Auth: "token", Binary: "/opt/claude"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveSecret(dir, "claude", "old"); err != nil {
+		t.Fatal(err)
+	}
+	p := &fakeProvider{id: "claude", secret: "new"}
+	if err := initProvider(t.Context(), dir, answers(), initOptions{refresh: true}, []guide.Provider{p}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := config.Load(dir)
+	if c.Defaults.Model != "opus" || c.Defaults.ExplainLanguage != "uk" || c.Providers["claude"].Binary != "/opt/claude" || len(p.methods) != 1 || p.methods[0] != "token" {
+		t.Errorf("config = %+v, logins %v", c, p.methods)
+	}
+	if s, _ := config.LoadSecret(dir, "claude"); s != "new" {
+		t.Errorf("secret = %q", s)
+	}
+}
+
+func TestInitFailuresSaveNothing(t *testing.T) {
+	for name, tt := range map[string]struct {
+		provider fakeProvider
+		typed    []string
+		opts     initOptions
+		want     string
+	}{
+		"cancelled login":   {fakeProvider{err: guide.ErrCancelled}, []string{""}, initOptions{}, "cancelled"},
+		"cancelled choice":  {fakeProvider{}, nil, initOptions{}, "cancelled"},
+		"not installed":     {fakeProvider{status: guide.Status{Problem: guide.ProblemNotInstalled, Detail: "install it"}}, []string{""}, initOptions{}, "install it"},
+		"unknown method":    {fakeProvider{}, nil, initOptions{auth: "magic"}, "token, current"},
+		"unknown provider":  {fakeProvider{}, nil, initOptions{provider: "other"}, "claude"},
+		"refresh too early": {fakeProvider{}, nil, initOptions{refresh: true}, "rabbithole init"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			tt.provider.id = "claude"
+			err := initProvider(t.Context(), dir, answers(tt.typed...), tt.opts, []guide.Provider{&tt.provider})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("err = %v", err)
+			}
+			for _, f := range []string{"config.json", "credentials.json"} {
+				if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("%s was written", f)
+				}
+			}
+		})
+	}
+}
+
+func TestInitWithoutTerminal(t *testing.T) {
+	p := &fakeProvider{id: "claude", secret: "s"}
+	q := answers("")
+	q.terminal = false
+	for _, opts := range []initOptions{{}, {auth: "token"}} {
+		if err := initProvider(t.Context(), t.TempDir(), q, opts, []guide.Provider{p}); err == nil || !strings.Contains(err.Error(), "terminal") {
+			t.Errorf("%+v: err = %v", opts, err)
+		}
+	}
+	if err := initProvider(t.Context(), t.TempDir(), q, initOptions{auth: "current"}, []guide.Provider{p}); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestInitChecksFilesBeforeLogin(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "credentials.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := &fakeProvider{id: "claude", secret: "s"}
+	if err := initProvider(t.Context(), dir, answers(""), initOptions{}, []guide.Provider{p}); err == nil || len(p.methods) != 0 {
+		t.Errorf("err %v, logins %v", err, p.methods)
+	}
+}
+
+func TestInitCancelledDuringLoginSavesNothing(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	p := &fakeProvider{id: "claude", secret: "s", onLogin: cancel}
+	if err := initProvider(ctx, dir, answers(""), initOptions{}, []guide.Provider{p}); !errors.Is(err, guide.ErrCancelled) {
+		t.Errorf("err = %v", err)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("files: %v", ents)
+	}
+}
+
+func TestInitRefreshConflictsWithAuth(t *testing.T) {
+	p := &fakeProvider{id: "claude"}
+	if err := initProvider(t.Context(), t.TempDir(), answers(), initOptions{refresh: true, auth: "current"}, []guide.Provider{p}); err == nil || !strings.Contains(err.Error(), "--refresh") {
+		t.Errorf("err = %v", err)
+	}
+}

@@ -172,3 +172,27 @@ export interface RouteTree {
   truncated: boolean;
   testsTruncated: boolean;
 }
+
+// Settings (internal/server/settings.go, internal/guide).
+
+export interface ReviewSettings {
+  provider: string;
+  model: string;
+  explainLanguage: string;
+  reportLanguage: string;
+}
+
+export interface SettingsInfo {
+  /** Chosen for this review; empty fields follow the defaults. */
+  review: ReviewSettings;
+  defaults: ReviewSettings;
+  effective: ReviewSettings;
+  languages: string[];
+}
+
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  models: { id: string; name: string }[];
+  status: { version: string; problem: "" | "not-set-up" | "not-installed" | "signed-out" | "unknown"; detail: string; fix: string };
+}

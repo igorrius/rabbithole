@@ -1,0 +1,135 @@
+// Package config reads and writes rabbithole's settings: config.json, which is
+// safe to show to anyone, and credentials.json, which is not.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+const (
+	version    = 1
+	configFile = "config.json"
+)
+
+// ErrInvalid marks settings that cannot be accepted.
+var ErrInvalid = errors.New("invalid settings")
+
+// Defaults apply to every review that does not choose for itself.
+type Defaults struct {
+	Provider        string `json:"provider"`
+	Model           string `json:"model"` // empty: not chosen yet
+	ExplainLanguage string `json:"explainLanguage"`
+	ReportLanguage  string `json:"reportLanguage"`
+}
+
+// Provider holds what is not secret about the access to a provider.
+type Provider struct {
+	Auth   string `json:"auth"`             // how to sign in, see guide.AuthMethod
+	Binary string `json:"binary,omitempty"` // executable to use instead of the one in PATH
+}
+
+// Config is the content of config.json.
+type Config struct {
+	Version   int                 `json:"version"`
+	Defaults  Defaults            `json:"defaults"`
+	Providers map[string]Provider `json:"providers"`
+}
+
+// Load reads config.json from dir; without the file it returns the built-in defaults.
+func Load(dir string) (Config, error) {
+	lang := localeLanguage()
+	c := Config{Version: version, Defaults: Defaults{ExplainLanguage: lang, ReportLanguage: lang}}
+	if err := readJSON(filepath.Join(dir, configFile), &c, &c.Version); err != nil {
+		return Config{}, err
+	}
+	if c.Providers == nil {
+		c.Providers = map[string]Provider{}
+	}
+	return c, nil
+}
+
+// Update changes config.json; other processes see either the old or the new file.
+func Update(dir string, change func(*Config)) error {
+	return locked(dir, func() error {
+		c, err := Load(dir)
+		if err != nil {
+			return err
+		}
+		change(&c)
+		return writeJSON(filepath.Join(dir, configFile), c, 0o644)
+	})
+}
+
+// Validate checks languages; an empty one means "not set".
+func (d Defaults) Validate() error {
+	for _, tag := range []string{d.ExplainLanguage, d.ReportLanguage} {
+		if tag != "" && !ValidLanguage(tag) {
+			return fmt.Errorf("%w: %q is not a language tag such as uk or pt-BR", ErrInvalid, tag)
+		}
+	}
+	return nil
+}
+
+var languageTag = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`)
+
+// ValidLanguage reports whether tag looks like a BCP 47 language tag.
+func ValidLanguage(tag string) bool { return len(tag) <= 35 && languageTag.MatchString(tag) }
+
+// localeLanguage is the language of the user's locale, or English.
+func localeLanguage() string {
+	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(name); v != "" {
+			lang, _, _ := strings.Cut(strings.FieldsFunc(v+".", func(r rune) bool { return r == '.' || r == '@' })[0], "_")
+			if len(lang) == 2 && ValidLanguage(lang) {
+				return strings.ToLower(lang)
+			}
+			return "en"
+		}
+	}
+	return "en"
+}
+
+// readJSON fills v from a file if it exists. Errors never quote the content.
+func readJSON(path string, v any, fileVersion *int) error {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read settings: %w", err)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("%s is not valid JSON; fix or delete it", path)
+	}
+	if *fileVersion > version {
+		return fmt.Errorf("%s was written by a newer rabbithole; run `rabbithole update`", path)
+	}
+	*fileVersion = version
+	return nil
+}
+
+func writeJSON(path string, v any, mode os.FileMode) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return fmt.Errorf("write settings: %w", err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*") // private from the start
+	if err != nil {
+		return fmt.Errorf("write settings: %w", err)
+	}
+	defer os.Remove(tmp.Name()) // gone already after a successful rename
+	_, err = tmp.Write(append(raw, '\n'))
+	if err := errors.Join(err, tmp.Chmod(mode), tmp.Sync(), tmp.Close()); err != nil {
+		return fmt.Errorf("write settings: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return fmt.Errorf("write settings: %w", err)
+	}
+	return nil
+}

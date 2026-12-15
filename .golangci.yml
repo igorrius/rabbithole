@@ -8,6 +8,7 @@ linters:
         - os.Remove
         - os.RemoveAll
         - fmt.Fprint
+        - fmt.Fprintf
         - fmt.Fprintln
         - (io.Closer).Close
         - (net/http.ResponseWriter).Write

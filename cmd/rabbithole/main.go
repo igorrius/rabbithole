@@ -3,8 +3,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +19,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
+	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/server"
@@ -39,6 +38,7 @@ func main() {
 
 func usage() {
 	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range>]
+       rabbithole init               set up the AI guide
        rabbithole update [--check]   install the latest release
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
@@ -51,8 +51,13 @@ Flags:
 }
 
 func run() error {
-	if len(os.Args) > 1 && os.Args[1] == "update" {
-		return runUpdate(os.Args[2:])
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "update":
+			return runUpdate(os.Args[2:])
+		case "init":
+			return runInit(os.Args[2:])
+		}
 	}
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
 	noFetch := flag.Bool("no-fetch", false, "do not fetch remotes referenced by the range")
@@ -94,19 +99,30 @@ func run() error {
 		con.Print("warning: %s", w)
 	}
 
-	sp, err := storePath(g.Root)
+	cache, err := appdir.CacheDir(g.Root)
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(sp)
+	reviews, err := appdir.ReviewDir(g.Root)
 	if err != nil {
 		return err
+	}
+	st, warnings, err := store.Open(filepath.Join(reviews, "review.db"), filepath.Join(cache, "review.json"))
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		con.Print("warning: %s", w)
 	}
 	defer func() { _ = st.Close() }() // every change is already on disk
 
-	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets()}
+	home, err := appdir.Dir()
+	if err != nil {
+		return err
+	}
+	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers}
 	if !*noAnalysis {
-		deps.Analyzer, deps.Source = goanalyzer.New(filepath.Dir(sp)), gitSource{g, res}
+		deps.Analyzer, deps.Source = goanalyzer.New(cache), gitSource{g, res}
 	}
 	srv, err := server.New(deps)
 	if err != nil {
@@ -214,20 +230,6 @@ func (s gitSource) BaseFiles(ctx context.Context, dir string) (map[string][]byte
 		}
 	}
 	return files, nil
-}
-
-// storePath is $XDG_CACHE_HOME/rabbithole/<repoID>/review.json (fallback os.UserCacheDir).
-func storePath(repoRoot string) (string, error) {
-	base := os.Getenv("XDG_CACHE_HOME")
-	if base == "" {
-		d, err := os.UserCacheDir()
-		if err != nil {
-			return "", fmt.Errorf("cache dir: %w", err)
-		}
-		base = d
-	}
-	sum := sha256.Sum256([]byte(repoRoot))
-	return filepath.Join(base, "rabbithole", hex.EncodeToString(sum[:])[:12], "review.json"), nil
 }
 
 func openBrowser(url string) error {

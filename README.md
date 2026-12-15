@@ -46,6 +46,7 @@ rabbithole                          # HEAD vs the default remote branch (origin/
 rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole 1a2b3c4                  # a single commit
+rabbithole init                     # set up access for the AI guide (coming next)
 rabbithole update                   # install the latest release
 ```
 
@@ -102,13 +103,13 @@ rabbithole update --check   # only report whether there is one
 
 rabbithole looks for updates only when you run `update`.
 
-To uninstall, delete `~/.local/bin/rabbithole`. Comments and reviewed marks are kept in `~/.cache/rabbithole` on Linux and `~/Library/Caches/rabbithole` on macOS (or under `$XDG_CACHE_HOME` if it is set); delete that folder too if you do not need them.
+To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in `~/.config/rabbithole` on Linux and `~/Library/Application Support/rabbithole` on macOS (or in `$RABBITHOLE_HOME` if it is set); delete that folder too if you do not need them. Versions up to 0.6 kept reviews in `~/.cache/rabbithole` or `~/Library/Caches/rabbithole`; they are taken over on the first run and the old files stay.
 
 ## Status and plans
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next comes an AI guide that explains what a piece of code does, what it depends on, why it is there and what looks wrong. It will run through your own Claude Code and read the repository only through rabbithole. The diff and navigation will keep working without it. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next comes an AI guide that explains what a piece of code does, what it depends on, why it is there and what looks wrong. It will run through your own Claude Code and read the repository only through rabbithole. You can set up access and choose the model now: `rabbithole init` asks how to sign in, either with a separate token for your Claude subscription or with the account Claude Code already uses. The token is saved in `credentials.json`, readable only by you. The diff and navigation will keep working without it. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

@@ -18,6 +18,9 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - `internal/...` — Go packages (one responsibility per package)
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
   - `routes` — route tree; depends on the interface only
+  - `guide` — `Provider` interface; `guide/claude` — Claude through the Claude Code CLI, never run inside a repository
+  - `appdir`, `config` — application directory, `config.json`, `credentials.json` (secrets never leave it)
+  - `store` — reviews in SQLite; released migrations never change
 - `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`
 
 ## Commands

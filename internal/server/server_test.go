@@ -76,7 +76,7 @@ func newFixture(t *testing.T, assets fstest.MapFS) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(filepath.Join(t.TempDir(), "review.json"))
+	st, _, err := store.Open(filepath.Join(t.TempDir(), "review.db"), "")
 	if err != nil {
 		t.Fatal(err)
 	}

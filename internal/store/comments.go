@@ -2,8 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 )
@@ -50,7 +51,7 @@ func validate(kind, body string) error {
 }
 
 // AddComment validates and stores c, returning it with ID and timestamps set.
-func (s *Store) AddComment(_ context.Context, c Comment) (Comment, error) {
+func (s *Store) AddComment(ctx context.Context, c Comment) (Comment, error) {
 	if err := validate(c.Kind, c.Body); err != nil {
 		return Comment{}, err
 	}
@@ -60,79 +61,92 @@ func (s *Store) AddComment(_ context.Context, c Comment) (Comment, error) {
 	if c.Path == "" || c.Line < 1 {
 		return Comment{}, fmt.Errorf("%w: path and line are required", ErrInvalid)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now().UTC()
-	c.ID, c.CreatedAt, c.UpdatedAt, c.Outdated = s.d.NextID, now, now, false
-	s.d.NextID++
-	s.d.Comments = append(s.d.Comments, c)
-	if err := s.save(); err != nil {
-		s.d.Comments = s.d.Comments[:len(s.d.Comments)-1]
+	c.CreatedAt, c.UpdatedAt, c.Outdated = now, now, false
+	id, err := insertComment(ctx, s.db, c, nil)
+	if err != nil {
+		return Comment{}, fmt.Errorf("save comment: %w", err)
+	}
+	c.ID = id
+	return c, nil
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// insertComment stores c under the given ID; nil lets the database choose one.
+func insertComment(ctx context.Context, db execer, c Comment, id any) (int64, error) {
+	res, err := db.ExecContext(ctx, `INSERT INTO comments
+		(id, base_ref, head_ref, head_sha, path, side, line, hunk_id, kind, body, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, c.Key.BaseRef, c.Key.HeadRef, c.HeadSHA, c.Path, c.Side, c.Line, c.HunkID, c.Kind, c.Body,
+		c.CreatedAt.Format(time.RFC3339Nano), c.UpdatedAt.Format(time.RFC3339Nano))
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+const commentColumns = `id, base_ref, head_ref, head_sha, path, side, line, hunk_id, kind, body, created_at, updated_at`
+
+func scanComment(row interface{ Scan(...any) error }) (Comment, error) {
+	var c Comment
+	var created, updated string
+	err := row.Scan(&c.ID, &c.Key.BaseRef, &c.Key.HeadRef, &c.HeadSHA, &c.Path, &c.Side, &c.Line, &c.HunkID, &c.Kind, &c.Body, &created, &updated)
+	if err != nil {
+		return c, err
+	}
+	var err1, err2 error
+	c.CreatedAt, err1 = time.Parse(time.RFC3339Nano, created)
+	c.UpdatedAt, err2 = time.Parse(time.RFC3339Nano, updated)
+	return c, errors.Join(err1, err2)
+}
+
+// UpdateComment changes kind and body of an existing comment.
+func (s *Store) UpdateComment(ctx context.Context, id int64, kind, body string) (Comment, error) {
+	if err := validate(kind, body); err != nil {
 		return Comment{}, err
+	}
+	c, err := scanComment(s.db.QueryRowContext(ctx, `UPDATE comments SET kind = ?, body = ?, updated_at = ? WHERE id = ? RETURNING `+commentColumns,
+		kind, body, time.Now().UTC().Format(time.RFC3339Nano), id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Comment{}, fmt.Errorf("comment %d: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return Comment{}, fmt.Errorf("save comment: %w", err)
 	}
 	return c, nil
 }
 
-// UpdateComment changes kind and body of an existing comment.
-func (s *Store) UpdateComment(_ context.Context, id int64, kind, body string) (Comment, error) {
-	if err := validate(kind, body); err != nil {
-		return Comment{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.d.Comments {
-		if s.d.Comments[i].ID == id {
-			prev := s.d.Comments[i]
-			s.d.Comments[i].Kind, s.d.Comments[i].Body, s.d.Comments[i].UpdatedAt = kind, body, time.Now().UTC()
-			if err := s.save(); err != nil {
-				s.d.Comments[i] = prev
-				return Comment{}, err
-			}
-			return s.d.Comments[i], nil
-		}
-	}
-	return Comment{}, fmt.Errorf("comment %d: %w", id, ErrNotFound)
-}
-
 // DeleteComment removes a comment.
-func (s *Store) DeleteComment(_ context.Context, id int64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.d.Comments {
-		if s.d.Comments[i].ID == id {
-			prev := append([]Comment(nil), s.d.Comments...)
-			s.d.Comments = append(s.d.Comments[:i], s.d.Comments[i+1:]...)
-			if err := s.save(); err != nil {
-				s.d.Comments = prev
-				return err
-			}
-			return nil
-		}
+func (s *Store) DeleteComment(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM comments WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete comment: %w", err)
 	}
-	return fmt.Errorf("comment %d: %w", id, ErrNotFound)
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("comment %d: %w", id, ErrNotFound)
+	}
+	return nil
 }
 
 // ListComments returns comments of key ordered by path, line, id; Outdated is set
 // for comments made on a head other than currentHead.
-func (s *Store) ListComments(_ context.Context, key ReviewKey, currentHead string) ([]Comment, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := []Comment{}
-	for _, c := range s.d.Comments {
-		if c.Key == key {
-			c.Outdated = c.HeadSHA != currentHead
-			out = append(out, c)
-		}
+func (s *Store) ListComments(ctx context.Context, key ReviewKey, currentHead string) ([]Comment, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+commentColumns+` FROM comments WHERE base_ref = ? AND head_ref = ? ORDER BY path, line, id`, key.BaseRef, key.HeadRef)
+	if err != nil {
+		return nil, fmt.Errorf("list comments: %w", err)
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if a.Path != b.Path {
-			return a.Path < b.Path
+	defer func() { _ = rows.Close() }()
+	out := []Comment{}
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list comments: %w", err)
 		}
-		if a.Line != b.Line {
-			return a.Line < b.Line
-		}
-		return a.ID < b.ID
-	})
-	return out, nil
+		c.Outdated = c.HeadSHA != currentHead
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
