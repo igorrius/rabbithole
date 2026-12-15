@@ -60,7 +60,7 @@ func (s *Service) lookPrompt(ctx context.Context, q Question) string {
 			fmt.Fprintf(&b, "- %s:%d %s\n", n.Path, n.Line, n.Text)
 		}
 	}
-	return b.String() + "\n"
+	return b.String() + "\n" + s.dismissedNotes(ctx)
 }
 
 // knownNotes are those of the overview and of the other looks at this code.

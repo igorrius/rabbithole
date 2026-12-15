@@ -567,3 +567,8 @@ button.primary:disabled { opacity: 0.5; }
 .look-run { flex: none; padding: 1px 8px; font-size: 12px; }
 .look-answer { margin: 2px 0 8px; padding-left: 12px; border-left: 2px solid var(--border); }
 .look-name { width: 100%; padding: 5px 7px; font: inherit; }
+
+.tab-news { color: var(--warn); }
+.dismissed { margin: 8px 0; }
+.dismissed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.dismissed-row .guide-hints { opacity: 0.7; }

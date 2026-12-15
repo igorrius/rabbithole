@@ -1,9 +1,10 @@
+import type { Done } from "./guide/finished";
 import type { Found, Near } from "./guide/names";
 import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Look, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -110,6 +111,8 @@ export function createApi(token: string) {
     /** What the change was supposed to do, as the reviewer pasted it. */
     task: () => call<{ text: string }>("GET", "/api/task"),
     setTask: (text: string) => call<void>("PUT", "/api/task", { text }),
+    /** Remembers how the reviewer has dealt with a note of the guide; "" brings it back. */
+    finishHint: (hint: Hint, done: Done) => call<void>("PUT", "/api/hints/done", { hint, done }),
     looks: () => call<Look[]>("GET", "/api/looks"),
     /** Adds a look of the user, or changes the one with its id. */
     saveLook: (l: Omit<Look, "own">) => call<Look[]>("PUT", "/api/looks", l),

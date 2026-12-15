@@ -26,6 +26,8 @@ type Hint struct {
 	HunkID string `json:"hunkId"`
 	Kind   string `json:"kind"` // "security" | "risk" | "question"
 	Text   string `json:"text"`
+	// Done says how the reviewer has dealt with it, see Service.Finished.
+	Done string `json:"done,omitempty"`
 }
 
 // rawHints separates an overview into its text and its notes as they were
@@ -69,15 +71,13 @@ func hintID(h Hint) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// SplitHints separates an overview into its text and its hints. Hints that do
-// not point to a line of the diff are dropped: a wrong place misleads.
-func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
-	text, raw := rawHints(answer)
-	hints := []Hint{}
-	type place struct {
-		path string
-		line int
-	}
+type place struct {
+	path string
+	line int
+}
+
+// hunksOf finds the hunk of every line of the new version the diff shows.
+func hunksOf(files []diffparse.FileDiff) map[place]string {
 	hunks := map[place]string{}
 	for _, f := range files {
 		for _, h := range f.Hunks {
@@ -88,6 +88,15 @@ func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
 			}
 		}
 	}
+	return hunks
+}
+
+// SplitHints separates an overview into its text and its hints. Hints that do
+// not point to a line of the diff are dropped: a wrong place misleads.
+func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
+	text, raw := rawHints(answer)
+	hints := []Hint{}
+	hunks := hunksOf(files)
 	seen := map[string]bool{}
 	for _, h := range raw {
 		id, ok := hunks[place{h.Path, h.Line}]

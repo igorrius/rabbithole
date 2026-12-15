@@ -17,7 +17,8 @@ export interface CommentHandlers {
   update: (id: number, kind: CommentKind, body: string) => Promise<void>;
   remove: (id: number) => Promise<void>;
   toggleReviewed: (hunkId: string) => void;
-  dismissHint: (id: string) => void;
+  finishHint: (h: Hint, done: "dismissed" | "commented") => void;
+  settle: (c: Comment, settled: boolean) => void;
   links: CodeLinks;
   openPlace: (path: string, line: number) => void;
 }
@@ -96,9 +97,9 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
               onOpen={(path, line) => live().h.openPlace(path, line)}
               onComment={async (k, body) => {
                 await live().h.add({ side: "new", line: x.line, hunkId: x.hunkId }, k, body);
-                live().h.dismissHint(x.id);
+                live().h.finishHint(x, "commented");
               }}
-              onDismiss={() => live().h.dismissHint(x.id)}
+              onDismiss={() => live().h.finishHint(x, "dismissed")}
             />
           )),
         }));
@@ -107,7 +108,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
           widget: new ReactWidget(key, () => (
-            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} />
+            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} onSettle={(settled) => live().h.settle(c, settled)} />
           )),
         }));
       }

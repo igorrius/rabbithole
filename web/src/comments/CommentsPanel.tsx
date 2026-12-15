@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { advice } from "../guide/answer";
 import { Linked } from "../guide/Rendered";
 import type { CodeLinks } from "../guide/names";
 import { PathText } from "../nav/PathText";
 import type { Comment } from "../types";
 import { CommentText } from "./CommentBox";
-import { byState, STATUS, unchecked } from "./checks";
+import { byState, STATUS, toConfirm, unchecked } from "./checks";
+import type { CommentsCheck } from "./useCheck";
 
 interface Props {
   comments: Comment[];
@@ -16,30 +16,21 @@ interface Props {
   links: CodeLinks;
   onOpen: (path: string, line: number) => void;
   onJump: (c: Comment) => void;
-  /** Asks the guide which ones are settled; resolves with the problem, if there is one. */
-  onCheck: () => Promise<{ problem?: string; detail?: string }>;
+  /** Asks the guide which ones are settled. */
+  check: CommentsCheck;
   onSettle: (c: Comment, settled: boolean) => void;
 }
 
 /** All comments of the review by file; after new commits, what is left of them. */
-export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump, onCheck, onSettle }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump, check, onSettle }: Props) {
   const [showSettled, setShowSettled] = useState(false);
   if (comments.length === 0) return <div className="empty">No comments yet. Click “+” in the gutter or press C on a line.</div>;
 
   const { proposed, current, changed, settled } = byState(comments);
   const left = unchecked(comments, head).length;
-  const check = async () => {
-    setBusy(true);
-    const r = await onCheck().catch((e) => ({ problem: "failed", detail: String((e as Error).message ?? e) }));
-    const help = r.problem ? advice(r.problem, r.detail ?? "") : null;
-    setProblem(help ? [help.text, help.command].filter(Boolean).join(" ") : "");
-    setBusy(false);
-  };
 
   const row = (c: Comment) => (
-    <div key={c.id} className={`cp-item${c.check && c.check.status !== "open" && !c.settled ? " to-confirm" : ""}`}>
+    <div key={c.id} className={`cp-item${toConfirm(c) ? " to-confirm" : ""}`}>
       <div className="cp-row" onClick={() => onJump(c)}>
         <span className={`kind-badge kind-${c.kind}`}>{c.kind}</span>
         <span className="cp-line">
@@ -58,7 +49,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
                 <button onClick={() => onSettle(c, true)} title="Nothing is left to do: fold it and leave it out of the report">
                   Settle
                 </button>
-                {c.check && c.check.status !== "open" && (
+                {toConfirm(c) && (
                   <button onClick={() => onSettle(c, false)} title="The guide is wrong: the comment stays open">
                     Still open
                   </button>
@@ -98,11 +89,11 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
 
   return (
     <div className="comments-panel">
-      {((left > 0 && canCheck) || problem) && (
+      {((left > 0 && canCheck) || check.problem) && (
         <div className="cp-news" role="status">
-          <span>{problem || `The code has changed since ${left === 1 ? "1 comment was" : `${left} comments were`} written.`}</span>
-          <button onClick={() => void check()} disabled={busy}>
-            {busy ? "Checking…" : "Check what is fixed"}
+          <span>{check.problem || `The code has changed since ${left === 1 ? "1 comment was" : `${left} comments were`} written.`}</span>
+          <button onClick={check.run} disabled={check.busy}>
+            {check.busy ? "Checking…" : "Check what is fixed"}
           </button>
         </div>
       )}

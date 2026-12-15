@@ -668,3 +668,54 @@ test("a closer look is taken only on request and marks its notes", async ({ app,
   await expect(page.locator(".look")).toHaveCount(5);
   expect(await (await app.api("GET", "/api/looks")).json()).toHaveLength(5);
 });
+
+test("a dismissed note goes into a list and can be brought back", async ({ app, review: page }) => {
+  const hint = { id: "d1", path: CHECKOUT, line: 13, hunkId: "h", kind: "security", text: "Anyone can ask for a negative quantity." };
+  let done: string | undefined;
+  await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints: [{ ...hint, done }] })}\n\n` }));
+  await page.reload();
+  await open(page, CHECKOUT);
+  const saved = page.waitForResponse("**/api/hints/done");
+  await page.locator(".hint-card").getByRole("button", { name: "Dismiss" }).click();
+  expect((await saved).status()).toBe(204);
+  await expect(page.locator(".hint-card")).toHaveCount(0);
+  done = "dismissed"; // as the server says it from now on
+  await page.reload();
+  const list = page.locator(".dismissed");
+  await list.getByRole("button", { name: "Dismissed (1)" }).click();
+  await expect(page.locator(".hint-card")).toHaveCount(0);
+  await list.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.locator(".hint-card")).toHaveCount(1);
+  await expect(list).toHaveCount(0);
+  expect((await app.api("PUT", "/api/hints/done", { hint, done: "" })).status).toBe(204);
+});
+
+test("after new commits the guide checks open comments by itself, once", async ({ app, review: page }) => {
+  const saved = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 13, hunkId: "h", kind: "blocker", body: "Negative orders pass." })).json()) as { id: number };
+  let asked = 0;
+  let check: object | null = null;
+  const old = async () => ((await (await app.api("GET", "/api/comments")).json()) as { id: number; settled: boolean }[]).map((c) => (c.id === saved.id ? { ...c, headSha: "earlier", check: c.settled ? null : check } : c));
+  await page.route("**/api/comments", async (r) => r.fulfill({ json: await old() }));
+  await page.route("**/api/comments/check", async (r) => {
+    asked++;
+    check = { status: "fixed", reason: `${CHECKOUT}:14 refuses them`, by: "guide" };
+    await r.fulfill({ json: { comments: await old() } });
+  });
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` }));
+  await page.reload();
+  const tab = page.locator(".bottom-tabs .tab", { hasText: "Comments" });
+  await expect(tab).toContainText("1 to confirm");
+  await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+  await expect(page.locator(".report-note", { hasText: "dealt with" })).toBeVisible();
+  await page.getByRole("button", { name: "Look and settle" }).click();
+  await expect(page.locator(".to-confirm")).toContainText("Fixed");
+  // It can be settled where the code is, too.
+  await open(page, CHECKOUT);
+  const card = page.locator(".comment-card", { hasText: "Negative orders pass." });
+  await card.hover();
+  await card.getByRole("button", { name: "Settle" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(tab).not.toContainText("to confirm");
+  expect(asked).toBe(1);
+  await app.api("DELETE", `/api/comments/${saved.id}`);
+});

@@ -361,6 +361,8 @@ export interface Hint {
   text: string;
   /** The name of the look that has found it; absent for the overview. */
   look?: string;
+  /** How the reviewer has dealt with it, also with one that said the same before. */
+  done?: "dismissed" | "commented";
 }
 
 /** A subject the guide can look at more closely. */
