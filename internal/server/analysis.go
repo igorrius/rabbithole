@@ -46,8 +46,9 @@ type analysis struct {
 	changed chan struct{} // closed and replaced on every state change
 	done    <-chan struct{}
 
-	tree   routes.Tree
-	byFile map[string][]analyzer.ChangedSymbol
+	symbols []analyzer.ChangedSymbol
+	tree    routes.Tree
+	byFile  map[string][]analyzer.ChangedSymbol
 }
 
 func newAnalysis() *analysis {
@@ -156,6 +157,7 @@ func (s *Server) analyze(ctx context.Context, started time.Time) (st analyzer.St
 	if err != nil {
 		return st, fmt.Errorf("changed symbols: %w", err)
 	}
+	s.an.symbols = changed
 	s.an.tree = routes.Build(s.d.Analyzer, changed)
 	s.an.byFile = map[string][]analyzer.ChangedSymbol{}
 	for _, c := range changed {

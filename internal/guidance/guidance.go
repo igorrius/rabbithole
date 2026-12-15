@@ -131,7 +131,7 @@ func (f *flight) follow(ctx context.Context, on func(guide.Event)) (string, erro
 // Ask answers a question. Events arrive on the caller's goroutine. Overviews and
 // explanations are finished and cached even if the caller leaves; a chat stops.
 func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
-	if err := validate(q); err != nil {
+	if err := q.Validate(); err != nil {
 		return "", err
 	}
 	if set.Model == "" {
@@ -169,7 +169,7 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 
 // Cached returns an earlier answer, or store.ErrNotFound. It never asks the model.
 func (s *Service) Cached(ctx context.Context, q Question, set Settings) (string, error) {
-	if err := validate(q); err != nil {
+	if err := q.Validate(); err != nil {
 		return "", err
 	}
 	if q.Kind == KindChat {
@@ -195,7 +195,8 @@ func (s *Service) run(ctx context.Context, q Question, set Settings, on func(gui
 	return a.Text, err
 }
 
-func validate(q Question) error {
+// Validate checks what does not depend on the review.
+func (q Question) Validate() error {
 	switch q.Kind {
 	case KindOverview:
 	case KindExplain:

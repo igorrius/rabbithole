@@ -1,0 +1,182 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/guide"
+)
+
+// answering is a provider that checks that the tools are reachable while it runs.
+type answering struct {
+	stubProvider
+	err   error
+	hold  bool
+	tools *int // status code of the MCP server for the given token
+}
+
+func (p answering) Run(ctx context.Context, a guide.Access, r guide.Request, on func(guide.Event)) (guide.Answer, error) {
+	if p.err != nil {
+		return guide.Answer{}, p.err
+	}
+	on(guide.Event{Kind: guide.EventTool, Tool: "change"})
+	on(guide.Event{Kind: guide.EventText, Text: "Це "})
+	if p.hold {
+		<-ctx.Done()
+		return guide.Answer{}, ctx.Err()
+	}
+	req, _ := http.NewRequest("POST", r.Tools.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Header.Set("Authorization", "Bearer "+r.Tools.Token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if res, err := http.DefaultClient.Do(req); err == nil {
+		*p.tools = res.StatusCode
+		_ = res.Body.Close()
+	}
+	on(guide.Event{Kind: guide.EventText, Text: "зміна"})
+	return guide.Answer{Text: "Це зміна"}, nil
+}
+
+func guideFixture(t *testing.T, p answering, model string) (*fixture, *httptest.Server, *int) {
+	t.Helper()
+	f, dir, seen := settingsFixture(t)
+	if err := config.Update(dir, func(c *config.Config) { c.Defaults.Model = model }); err != nil {
+		t.Fatal(err)
+	}
+	code := 0
+	p.stubProvider, p.tools = stubProvider{seen}, &code
+	f.srv.d.Providers = func(config.Config) []guide.Provider { return []guide.Provider{p} }
+	ts := httptest.NewServer(f.h)
+	t.Cleanup(ts.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	f.srv.StartGuide(ctx, ts.URL)
+	t.Cleanup(func() { cancel(); f.srv.WaitGuide() })
+	return f, ts, &code
+}
+
+// ask returns the events of an answer.
+func ask(t *testing.T, f *fixture, ts *httptest.Server, body string) (int, []guideEvent) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", ts.URL+"/api/guide/ask", strings.NewReader(body))
+	req.Header.Set("X-Rabbithole-Token", f.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var out []guideEvent
+	buf := new(strings.Builder)
+	if _, err := copyAll(buf, res); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(buf.String(), "\n") {
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			var e guideEvent
+			if err := json.Unmarshal([]byte(data), &e); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, e)
+		}
+	}
+	return res.StatusCode, out
+}
+
+func TestGuideStreamsAnAnswer(t *testing.T) {
+	f, ts, tools := guideFixture(t, answering{}, "opus")
+	code, ev := ask(t, f, ts, `{"kind": "overview"}`)
+	if code != 200 || len(ev) != 4 || ev[0].Kind != "tool" || ev[1].Text != "Це " || ev[3].Kind != "done" || ev[3].Text != "Це зміна" {
+		t.Errorf("%d %+v", code, ev)
+	}
+	if *tools != 200 {
+		t.Errorf("the tools answered %d", *tools)
+	}
+	if _, ev := ask(t, f, ts, `{"kind": "overview", "cachedOnly": true}`); len(ev) != 1 || ev[0].Kind != "done" || ev[0].Text != "Це зміна" {
+		t.Errorf("cached: %+v", ev)
+	}
+	if _, ev := ask(t, f, ts, `{"kind": "explain", "symbol": "x", "cachedOnly": true}`); len(ev) != 1 || ev[0].Kind != "none" {
+		t.Errorf("not cached: %+v", ev)
+	}
+}
+
+func TestGuideProblems(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err   error
+		model string
+		want  string
+	}{
+		"signed out":    {guide.ErrSignedOut, "opus", "signed-out"},
+		"limit":         {guide.ErrRateLimited, "opus", "rate-limited"},
+		"unknown model": {guide.ErrUnknownModel, "opus", "unknown-model"},
+		"not installed": {guide.ErrNotInstalled, "opus", "not-installed"},
+		"other":         {context.DeadlineExceeded, "opus", "failed"},
+		"no model":      {nil, "", "no-model"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ts, _ := guideFixture(t, answering{err: tt.err}, tt.model)
+			code, ev := ask(t, f, ts, `{"kind": "overview"}`)
+			if code != 200 || len(ev) != 1 || ev[0].Kind != "error" || ev[0].Problem != tt.want || ev[0].Text == "" {
+				t.Errorf("%d %+v", code, ev)
+			}
+		})
+	}
+	t.Run("not set up", func(t *testing.T) {
+		f, ts, _ := guideFixture(t, answering{}, "opus")
+		f.srv.d.ConfigDir = t.TempDir()
+		if _, ev := ask(t, f, ts, `{"kind": "overview"}`); len(ev) != 1 || ev[0].Problem != "not-set-up" {
+			t.Errorf("%+v", ev)
+		}
+	})
+	t.Run("bad question", func(t *testing.T) {
+		f, ts, _ := guideFixture(t, answering{}, "opus")
+		for _, body := range []string{`{`, `{"kind": "poem"}`, `{"kind": "chat", "messages": [{"role": "user", "text": "` + strings.Repeat("a", 2<<20) + `"}]}`} {
+			if code, _ := ask(t, f, ts, body); code != 400 {
+				t.Errorf("%.30s = %d", body, code)
+			}
+		}
+	})
+}
+
+func TestGuideStopsWithTheReader(t *testing.T) {
+	f, ts, _ := guideFixture(t, answering{hold: true}, "opus")
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "POST", ts.URL+"/api/guide/ask", strings.NewReader(`{"kind": "chat", "messages": [{"role": "user", "text": "hi"}]}`))
+	req.Header.Set("X-Rabbithole-Token", f.token)
+	if res, err := http.DefaultClient.Do(req); err == nil {
+		_, _ = copyAll(new(strings.Builder), res)
+		_ = res.Body.Close()
+	}
+	done := make(chan struct{})
+	go func() { f.srv.WaitGuide(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Error("the chat still runs")
+	}
+}
+
+func TestToolsNeedTheirOwnToken(t *testing.T) {
+	f, ts, _ := guideFixture(t, answering{}, "opus")
+	for _, token := range []string{"", f.token} {
+		req, _ := http.NewRequest("POST", ts.URL+"/mcp", strings.NewReader(`{}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Rabbithole-Token", f.token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != 401 {
+			t.Errorf("token %.5q = %d", token, res.StatusCode)
+		}
+	}
+}
+
+func copyAll(w *strings.Builder, res *http.Response) (int64, error) { return io.Copy(w, res.Body) }

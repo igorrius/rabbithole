@@ -15,10 +15,13 @@ import (
 	"sync"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codetools"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/gitx"
+	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/mcpserver"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -49,6 +52,11 @@ type Server struct {
 
 	an        *analysis
 	analyzing sync.WaitGroup
+
+	tools     *codetools.Tools
+	mcp       *mcpserver.Server
+	guide     *guidance.Service // nil until StartGuide
+	guideDone <-chan struct{}
 }
 
 // New computes the diff once and prepares the server.
@@ -72,6 +80,7 @@ func New(d Deps) (*Server, error) {
 	for i, f := range files {
 		s.byPath[f.Path()] = i
 	}
+	s.initTools()
 	return s, nil
 }
 
@@ -96,9 +105,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/report.md", s.handleReport)
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)
+	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", s.requireToken(api))
+	mux.Handle("/mcp", s.mcp.Handler()) // has its own tokens
 	mux.Handle("/", s.static())
 	return securityHeaders(mux)
 }
