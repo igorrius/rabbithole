@@ -44,7 +44,7 @@ func (s *Server) StartGuide(ctx context.Context, url string) {
 	s.guideDone = ctx.Done()
 	s.guide = guidance.New(ctx, guidance.Deps{
 		Review: s.key, Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
-		Delta: s.since,
+		Delta: s.since, Task: s.task,
 		Grant: func() (*guide.ToolServer, func()) {
 			token, release := s.mcp.Grant()
 			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames()}, release

@@ -127,6 +127,7 @@ func (s *Server) Handler() http.Handler {
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)
 	s.threadRoutes(api)
+	s.taskRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/file", s.handleGuideFile)
 

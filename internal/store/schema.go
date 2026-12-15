@@ -109,6 +109,13 @@ CREATE TABLE checks (
 	by         TEXT NOT NULL,
 	PRIMARY KEY (comment_id, head_sha)
 ) WITHOUT ROWID;
+`, `
+CREATE TABLE tasks (
+	base_ref TEXT NOT NULL,
+	head_ref TEXT NOT NULL,
+	text     TEXT NOT NULL,
+	PRIMARY KEY (base_ref, head_ref)
+) WITHOUT ROWID;
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.
