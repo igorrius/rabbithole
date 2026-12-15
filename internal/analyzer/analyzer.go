@@ -87,12 +87,10 @@ type Edge struct {
 	Site Location `json:"site"`
 }
 
-// EntryKind of an entry point.
+// EntryKind of an entry point: the ID of the module that has found it, or one of these.
 type EntryKind string
 
 const (
-	EntryHTTP      EntryKind = "http"
-	EntryCmd       EntryKind = "cmd"
 	EntryMain      EntryKind = "main"
 	EntryExported  EntryKind = "exported"
 	EntryTest      EntryKind = "test"
@@ -103,6 +101,7 @@ const (
 type Entry struct {
 	Symbol SymbolID  `json:"symbol"`
 	Kind   EntryKind `json:"kind"`
+	Tag    string    `json:"tag"` // the kind in a word, for people
 	Label  string    `json:"label"`
 	Site   Location  `json:"site"`
 }

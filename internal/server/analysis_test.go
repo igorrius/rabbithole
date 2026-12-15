@@ -55,7 +55,7 @@ func (stubAnalyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 	return analyzer.Symbol{}, false
 }
 func (stubAnalyzer) EntryPoints() []analyzer.Entry {
-	return []analyzer.Entry{{Symbol: "m.Caller0", Kind: analyzer.EntryHTTP, Label: "GET /"}}
+	return []analyzer.Entry{{Symbol: "m.Caller0", Kind: "http", Label: "GET /"}}
 }
 func (stubAnalyzer) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
 	if id != "m.A" {

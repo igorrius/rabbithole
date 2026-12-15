@@ -16,8 +16,6 @@ interface Props {
   onDeleted: (path: string, oldLine: number) => void;
 }
 
-const KIND_TAG: Record<string, string> = { http: "http", cmd: "cmd", main: "main", exported: "api", test: "test", unreached: "no route" };
-
 /** Routes from entry points to the changed code, like a call hierarchy. */
 export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -104,7 +102,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onDive,
           {r.label}
           {r.depth === 0 && r.node.symbol.kind !== "handler" && r.label !== symbolLabel(r.node.symbol) && <span className="route-symbol"> {symbolLabel(r.node.symbol)}</span>}
         </span>
-        {r.depth === 0 && <span className="route-kind">{KIND_TAG[r.route.entry.kind]}</span>}
+        {r.depth === 0 && <span className="route-kind">{r.route.entry.tag}</span>}
         {hintsOn(r.node, hints, expanded.has(r.key)).length > 0 && (
           <span className="hinted" title="The guide suggests to look here">
             ⚠

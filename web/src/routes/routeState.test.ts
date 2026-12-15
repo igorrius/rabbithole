@@ -9,7 +9,7 @@ const node = (name: string, opts: Partial<RouteNode> = {}, ...children: RouteNod
   ...opts,
   ...(children.length ? { children } : {}),
 });
-const route = (label: string, root: RouteNode): Route => ({ entry: { symbol: root.symbol.id, kind: "http", label, site: root.symbol.loc }, root });
+const route = (label: string, root: RouteNode): Route => ({ entry: { symbol: root.symbol.id, kind: "http", tag: "http", label, site: root.symbol.loc }, root });
 const tree = (routes: Route[], tests: Route[] = []): RouteTree => ({ routes, tests, deleted: [], hiddenEntries: 0, hiddenTests: 0, truncated: false, testsTruncated: false });
 const mod = { change: "modified" as const, hunkIds: ["h1", "h2"] };
 

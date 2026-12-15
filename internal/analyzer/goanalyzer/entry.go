@@ -3,7 +3,6 @@ package goanalyzer
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"path"
@@ -15,49 +14,10 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/entries"
+	"github.com/igorrius/rabbithole/internal/entries/cobramod"
+	"github.com/igorrius/rabbithole/internal/entries/httpmod"
 )
-
-// routePattern describes a call that registers an HTTP handler. Supporting
-// another router means adding rows to routePatterns.
-type routePattern struct {
-	method     string // fixed HTTP method, "" if it comes from methodArg or the path
-	methodArg  int    // -1 if none
-	pathArg    int
-	handlerArg int
-}
-
-// funcKey names a function: receiver is "" for package functions.
-type funcKey struct{ pkg, recv, name string }
-
-// cobraPkg and cobraRuns describe command literals: cobra.Command{Use: …, RunE: …}.
-const cobraPkg = "github.com/spf13/cobra"
-
-var cobraRuns = map[string]bool{"Run": true, "RunE": true}
-
-var routePatterns, prefixPatterns = func() (map[funcKey]routePattern, map[funcKey]bool) {
-	routes := map[funcKey]routePattern{}
-	for _, recv := range []string{"", "ServeMux"} {
-		for _, name := range []string{"Handle", "HandleFunc"} {
-			routes[funcKey{"net/http", recv, name}] = routePattern{methodArg: -1, pathArg: 0, handlerArg: 1}
-		}
-	}
-	prefixes := map[funcKey]bool{}
-	for _, pkg := range []string{"github.com/go-chi/chi", "github.com/go-chi/chi/v5"} {
-		for _, recv := range []string{"Router", "Mux"} {
-			for _, verb := range []string{"Get", "Post", "Put", "Patch", "Delete", "Head", "Options"} {
-				routes[funcKey{pkg, recv, verb}] = routePattern{method: strings.ToUpper(verb), methodArg: -1, pathArg: 0, handlerArg: 1}
-			}
-			for _, name := range []string{"Handle", "HandleFunc"} {
-				routes[funcKey{pkg, recv, name}] = routePattern{methodArg: -1, pathArg: 0, handlerArg: 1}
-			}
-			for _, name := range []string{"Method", "MethodFunc"} {
-				routes[funcKey{pkg, recv, name}] = routePattern{methodArg: 0, pathArg: 1, handlerArg: 2}
-			}
-			prefixes[funcKey{pkg, recv, "Route"}] = true // Route(pattern, func(r Router))
-		}
-	}
-	return routes, prefixes
-}()
 
 // registration is the byte span of a handler expression: what it mentions is
 // registered there, not called.
@@ -66,194 +26,82 @@ type registration struct {
 	target   analyzer.SymbolID
 }
 
-// entryDetector finds registered entry points. It must run before the graph is
-// built, because function literals it registers become symbols of their own.
-type entryDetector struct {
-	a    *Analyzer
+// builtinModules lists the modules that come with rabbithole.
+func builtinModules() []entries.Module { return []entries.Module{httpmod.Module{}, cobramod.Module{}} }
+
+// registrar turns what modules have found into entry points.
+type registrar struct {
+	*Analyzer
+	c    *collector
 	out  []analyzer.Entry
 	seen map[analyzer.Entry]bool
 }
 
+// detectEntries finds registered entry points. It must run before the graph is
+// built, because function literals it registers become symbols of their own.
 func (a *Analyzer) detectEntries(loads [][]*packages.Package) []analyzer.Entry {
 	a.regs = map[string][]registration{}
-	d := &entryDetector{a: a, seen: map[analyzer.Entry]bool{}}
-	for _, pkgs := range loads {
-		for _, p := range pkgs {
-			for _, f := range p.Syntax {
-				file, _ := a.position(p.Fset, f.Package)
-				if file == "" || strings.HasSuffix(file, "_test.go") || a.ix.files[file] == nil || p.TypesInfo == nil {
-					continue
-				}
-				(&fileDetector{entryDetector: d, info: p.TypesInfo, fset: p.Fset, file: file}).walk(f, "")
-			}
+	c := a.collect(loads, a.modules)
+	type found struct {
+		entries.Found
+		module int
+	}
+	var all []found
+	for i, m := range a.modules {
+		if len(c.facts[i]) == 0 {
+			continue
+		}
+		list, err := m.Detect(entries.Facts{Version: entries.Version, Facts: c.facts[i]})
+		if err != nil {
+			continue
+		}
+		for _, f := range list {
+			all = append(all, found{f, i})
 		}
 	}
-	return d.out
+	// In the order of the code, whichever module it was: numbers of literals depend on it.
+	sort.SliceStable(all, func(i, j int) bool { return c.order[all[i].Fact] < c.order[all[j].Fact] })
+	r := &registrar{Analyzer: a, c: c, seen: map[analyzer.Entry]bool{}}
+	for _, f := range all {
+		r.register(f.Found, a.modules[f.module].Info(), c.wants[f.module].Handler)
+	}
+	return r.out
 }
 
-type fileDetector struct {
-	*entryDetector
-	info *types.Info
-	fset *token.FileSet
-	file string
-}
-
-// walk visits n; prefix is the path of the enclosing router groups.
-func (d *fileDetector) walk(n ast.Node, prefix string) {
-	ast.Inspect(n, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.CallExpr:
-			key, ok := d.callee(n)
-			if !ok {
-				return true
-			}
-			if prefixPatterns[key] && len(n.Args) == 2 {
-				if lit, ok := ast.Unparen(n.Args[1]).(*ast.FuncLit); ok {
-					d.walk(n.Fun, prefix)
-					d.walk(lit.Body, prefix+d.value(n.Args[0]))
-					return false
-				}
-			}
-			if pt, ok := routePatterns[key]; ok && len(n.Args) > pt.handlerArg {
-				label := prefix + d.value(n.Args[pt.pathArg])
-				method := pt.method
-				if pt.methodArg >= 0 {
-					method = d.value(n.Args[pt.methodArg])
-				}
-				if method != "" {
-					label = method + " " + label
-				}
-				d.register(analyzer.EntryHTTP, label, label, n, n.Args[pt.handlerArg])
-			}
-		case *ast.CompositeLit:
-			d.cobraCommand(n)
-			if d.isRouteTable(d.info.TypeOf(n)) {
-				for _, e := range n.Elts {
-					if kv, ok := e.(*ast.KeyValueExpr); ok {
-						d.tableRoute(kv.Key, kv.Value)
-					}
-				}
-			}
-		case *ast.AssignStmt:
-			for i, l := range n.Lhs {
-				if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok && len(n.Rhs) == len(n.Lhs) && d.isRouteTable(d.info.TypeOf(ix.X)) {
-					d.tableRoute(ix.Index, n.Rhs[i])
-				}
-			}
-		}
-		return true
-	})
-}
-
-// isRouteTable recognizes map[string]handler, which is later registered in a loop.
-func (d *fileDetector) isRouteTable(t types.Type) bool {
-	if t == nil {
-		return false
-	}
-	m, ok := t.Underlying().(*types.Map)
-	if !ok {
-		return false
-	}
-	key, ok := m.Key().Underlying().(*types.Basic)
-	return ok && key.Info()&types.IsString != 0 && isHandlerType(m.Elem())
-}
-
-// isHandlerType accepts http.Handler and functions whose first parameters are
-// (http.ResponseWriter, *http.Request), possibly followed by others.
-func isHandlerType(t types.Type) bool {
-	if types.TypeString(t, nil) == "net/http.Handler" {
-		return true
-	}
-	sig, ok := t.Underlying().(*types.Signature)
-	return ok && sig.Params().Len() >= 2 &&
-		types.TypeString(sig.Params().At(0).Type(), nil) == "net/http.ResponseWriter" &&
-		types.TypeString(sig.Params().At(1).Type(), nil) == "*net/http.Request"
-}
-
-func (d *fileDetector) tableRoute(key, handler ast.Expr) {
-	if label := d.value(key); strings.Contains(label, "/") {
-		d.register(analyzer.EntryHTTP, label, label, key, handler)
-	}
-}
-
-func (d *fileDetector) callee(call *ast.CallExpr) (funcKey, bool) {
-	id := calledIdent(call.Fun)
-	if id == nil {
-		return funcKey{}, false
-	}
-	f, ok := d.info.Uses[id].(*types.Func)
-	if !ok || f.Pkg() == nil {
-		return funcKey{}, false
-	}
-	key := funcKey{pkg: f.Pkg().Path(), name: f.Name()}
-	if recv := f.Signature().Recv(); recv != nil {
-		t := recv.Type()
-		if p, ok := t.(*types.Pointer); ok {
-			t = p.Elem()
-		}
-		if n, ok := t.(*types.Named); ok {
-			key.recv = n.Obj().Name()
-		}
-	}
-	return key, true
-}
-
-func (d *fileDetector) cobraCommand(lit *ast.CompositeLit) {
-	n, ok := d.info.TypeOf(lit).(*types.Named)
-	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != cobraPkg || n.Obj().Name() != "Command" {
+// register adds an entry for everything that a found entry point runs. Modules
+// may be wrong about IDs, so they are not trusted.
+func (r *registrar) register(f entries.Found, info entries.Info, h *entries.Handler) {
+	at, ok := r.c.code[f.Fact]
+	value, known := r.c.code[f.Run.Value]
+	expr, isExpr := value.node.(ast.Expr)
+	if !ok || !known || !isExpr {
 		return
 	}
-	name := "?"
-	var run ast.Expr
-	for _, e := range lit.Elts {
-		kv, ok := e.(*ast.KeyValueExpr)
-		if !ok {
-			continue
-		}
-		key, ok := kv.Key.(*ast.Ident)
-		if !ok {
-			continue
-		}
-		if key.Name == "Use" {
-			if f := strings.Fields(d.value(kv.Value)); len(f) > 0 {
-				name = f[0]
-			}
-		} else if cobraRuns[key.Name] {
-			run = kv.Value
-		}
-	}
-	if run != nil {
-		d.register(analyzer.EntryCmd, name, name, lit, run)
-	}
-}
-
-// value is the constant string value of e, or its source text.
-func (d *fileDetector) value(e ast.Expr) string {
-	if tv, ok := d.info.Types[e]; ok && tv.Value != nil && tv.Value.Kind() == constant.String {
-		return constant.StringVal(tv.Value)
-	}
-	return strings.ReplaceAll(types.ExprString(e), " + ", "+")
-}
-
-// register adds an entry for every handler found in expr.
-func (d *fileDetector) register(kind analyzer.EntryKind, label, litName string, site ast.Node, expr ast.Expr) {
-	p := d.fset.PositionFor(site.Pos(), false)
-	for _, target := range d.handlers(litName, expr) {
-		d.a.regs[d.file] = append(d.a.regs[d.file], registration{
-			from: d.fset.PositionFor(expr.Pos(), false).Offset, to: d.fset.PositionFor(expr.End(), false).Offset, target: target.sym.ID,
+	p := at.fset.PositionFor(at.node.Pos(), false)
+	d := &handlerFinder{Analyzer: r.Analyzer, source: value.source, handler: h}
+	for _, target := range d.handlers(f.Label, expr) {
+		r.regs[value.file] = append(r.regs[value.file], registration{
+			from: value.fset.PositionFor(expr.Pos(), false).Offset, to: value.fset.PositionFor(expr.End(), false).Offset, target: target.sym.ID,
 		})
-		e := analyzer.Entry{Symbol: target.sym.ID, Kind: kind, Label: label, Site: analyzer.Location{Path: d.file, Line: p.Line, Col: p.Column}}
-		if !d.seen[e] { // test variants repeat the same file
-			d.seen[e] = true
-			d.out = append(d.out, e)
+		e := analyzer.Entry{Symbol: target.sym.ID, Kind: analyzer.EntryKind(info.ID), Tag: info.Tag, Label: f.Label, Site: analyzer.Location{Path: at.file, Line: p.Line, Col: p.Column}}
+		if !r.seen[e] {
+			r.seen[e] = true
+			r.out = append(r.out, e)
 		}
 	}
+}
+
+// handlerFinder finds out which declarations a handler expression stands for.
+type handlerFinder struct {
+	*Analyzer
+	*source
+	handler *entries.Handler // what a handler looks like, or nil
 }
 
 // handlers finds what runs when the handler expression is invoked: function
-// values mentioned in it, else ServeHTTP of a value in it, else the innermost
+// values mentioned in it, else the handler method of a value in it, else the innermost
 // called constructor. Only declarations of the repository count.
-func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
+func (d *handlerFinder) handlers(name string, expr ast.Expr) []*decl {
 	var values, serve, constructors []*decl
 	variable := false // the handler is a variable: what it holds is unknown here
 	called := map[*ast.Ident]bool{}
@@ -275,7 +123,7 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 		found := false
 		ast.Inspect(root, func(n ast.Node) bool {
 			if e, ok := n.(ast.Expr); ok && !receiver {
-				add(&serve, d.serveHTTP(e))
+				add(&serve, d.method(e))
 			}
 			switch n := n.(type) {
 			case *ast.FuncLit:
@@ -295,7 +143,7 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 				for _, arg := range n.Args {
 					inner = inspect(arg, false) || inner
 				}
-				if target := d.a.declOf(d.fset, f.Origin()); target != nil {
+				if target := d.declOf(d.fset, f.Origin()); target != nil {
 					if !inner {
 						add(&constructors, target)
 					}
@@ -304,11 +152,11 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 				found = found || inner
 				return false
 			case *ast.Ident:
-				if v, ok := d.info.Uses[n].(*types.Var); ok && !called[n] && !receiver && isHandlerType(v.Type()) {
+				if v, ok := d.info.Uses[n].(*types.Var); ok && !called[n] && !receiver && d.handler != nil && isHandler(v.Type(), *d.handler) {
 					variable = true
 				}
 				if f, ok := d.info.Uses[n].(*types.Func); ok && !called[n] {
-					if target := d.a.declOf(d.fset, f.Origin()); target != nil && target.sym.Kind != analyzer.KindType {
+					if target := d.declOf(d.fset, f.Origin()); target != nil && target.sym.Kind != analyzer.KindType {
 						add(&values, target)
 					}
 				}
@@ -330,34 +178,37 @@ func (d *fileDetector) handlers(name string, expr ast.Expr) []*decl {
 	}
 }
 
-// serveHTTP returns the repository's ServeHTTP method of e's type.
-func (d *fileDetector) serveHTTP(e ast.Expr) *decl {
+// method returns the repository's handler method of e's type.
+func (d *handlerFinder) method(e ast.Expr) *decl {
+	if d.handler == nil {
+		return nil
+	}
 	tv, ok := d.info.Types[e]
 	if !ok || !tv.IsValue() || types.IsInterface(tv.Type) {
 		return nil
 	}
-	obj, _, _ := types.LookupFieldOrMethod(tv.Type, true, nil, "ServeHTTP")
+	obj, _, _ := types.LookupFieldOrMethod(tv.Type, true, nil, d.handler.Method)
 	if f, ok := obj.(*types.Func); ok {
-		return d.a.declOf(d.fset, f.Origin())
+		return d.declOf(d.fset, f.Origin())
 	}
 	return nil
 }
 
 // literal registers a function literal as a handler symbol.
-func (d *fileDetector) literal(name string, lit *ast.FuncLit) *decl {
+func (d *handlerFinder) literal(name string, lit *ast.FuncLit) *decl {
 	start, end := d.fset.PositionFor(lit.Pos(), false), d.fset.PositionFor(lit.End(), false)
-	f := d.a.ix.files[d.file]
+	f := d.ix.files[d.file]
 	for _, x := range f.decls {
 		if x.sym.Kind == analyzer.KindHandler && x.start == start.Offset {
 			return x
 		}
 	}
-	parent := d.a.ix.enclosing(d.file, start.Offset)
+	parent := d.ix.enclosing(d.file, start.Offset)
 	if parent == nil {
 		return nil
 	}
 	id := parent.sym.ID + analyzer.SymbolID("$"+name)
-	for n := 2; d.a.ix.syms[id] != nil; n++ {
+	for n := 2; d.ix.syms[id] != nil; n++ {
 		id = parent.sym.ID + analyzer.SymbolID(fmt.Sprintf("$%s#%d", name, n))
 	}
 	x := &decl{start: start.Offset, end: end.Offset, sym: analyzer.Symbol{
@@ -365,9 +216,12 @@ func (d *fileDetector) literal(name string, lit *ast.FuncLit) *decl {
 		Loc: analyzer.Location{Path: d.file, Line: start.Line, Col: start.Column, StartLine: start.Line, EndLine: end.Line},
 	}}
 	f.decls = append(f.decls, x)
-	d.a.ix.syms[id] = x
+	d.ix.syms[id] = x
 	return x
 }
+
+// coreTags name the entry points that no module finds.
+var coreTags = map[analyzer.EntryKind]string{analyzer.EntryMain: "main", analyzer.EntryExported: "api", analyzer.EntryTest: "test"}
 
 // declaredEntries finds entry points that need no registration: main functions,
 // tests and, when there is a graph to tell, exported functions nobody calls.
@@ -383,7 +237,7 @@ func (a *Analyzer) declaredEntries(registered []analyzer.Entry, haveGraph bool) 
 		}
 		s := d.sym
 		add := func(kind analyzer.EntryKind, label string) {
-			out = append(out, analyzer.Entry{Symbol: id, Kind: kind, Label: label, Site: analyzer.Location{Path: s.Loc.Path, Line: s.Loc.Line, Col: s.Loc.Col}})
+			out = append(out, analyzer.Entry{Symbol: id, Kind: kind, Tag: coreTags[kind], Label: label, Site: analyzer.Location{Path: s.Loc.Path, Line: s.Loc.Line, Col: s.Loc.Col}})
 		}
 		switch {
 		case s.Kind != analyzer.KindFunc && s.Kind != analyzer.KindMethod:
