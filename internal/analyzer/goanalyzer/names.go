@@ -105,9 +105,7 @@ func (a *Analyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbo
 		all = a.qualified(all, quals, imports)
 	} else {
 		all = slices.DeleteFunc(all, func(s analyzer.Symbol) bool {
-			// Alone, a private name is meant only within its package, and a field
-			// only where it is used.
-			return s.Kind == analyzer.KindField || (known && !token.IsExported(last) && s.Pkg != here.Pkg)
+			return s.Kind == analyzer.KindField // alone, it is meant only where it is used
 		})
 	}
 	rank := func(s analyzer.Symbol) int {

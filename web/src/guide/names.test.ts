@@ -1,12 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Definition } from "../types";
-import { codeNames, createNames } from "./names";
+import { codeNames, createNames, nearLine } from "./names";
 
 const sym = (id: string) => ({ id, name: id, loc: { path: "a.go", line: 1, col: 1 } }) as Definition;
 
 describe("codeNames", () => {
   it("takes what is marked as code, once each, but not places or blocks", () => {
     expect(codeNames("Uses `A`, **`B.C`** and `A`; see `x/a.go:5`.\n\n- `D()`\n\n```go\n`E`\n```")).toEqual(["A", "B.C", "D()"]);
+  });
+});
+
+describe("nearLine", () => {
+  it("takes the place a line mentions, unless the context is known", () => {
+    expect(nearLine("x/run.go:57: `Run` and y.go:2", {})).toEqual({ path: "x/run.go", line: 57 });
+    expect(nearLine("x/run.go:57", { symbol: "s" })).toEqual({ symbol: "s" });
+    expect(nearLine("`Run`", {})).toEqual({});
   });
 });
 

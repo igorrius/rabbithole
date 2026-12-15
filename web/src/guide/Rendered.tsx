@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { symbolPlace } from "../nav/symbols";
 import type { Definition } from "../types";
 import { inline, parse } from "./markdown";
-import { codeNames, type CodeLinks, type Found, type Near } from "./names";
+import { codeNames, nearLine, type CodeLinks, type Found, type Near } from "./names";
 
 interface Props {
   text: string;
@@ -61,13 +61,12 @@ export function Short({ text }: { text: string }) {
 
 /** One line of the guide with links. */
 export function Linked({ text, onOpen, links, near }: Props) {
-  return <Line text={text} found={useFound(text, links, near)} links={links} onOpen={onOpen} />;
+  return <Line text={text} found={useFound(text, links, nearLine(text, near))} links={links} onOpen={onOpen} />;
 }
 
 /** An answer of the guide. Text only: nothing in it can become markup. */
 export const Rendered = memo(function Rendered({ text, onOpen, links, near }: Props) {
-  const found = useFound(text, links, near);
-  const line = (s: string) => <Line text={s} found={found} links={links} onOpen={onOpen} />;
+  const line = (s: string) => <Linked text={s} links={links} near={near} onOpen={onOpen} />;
   return parse(text).map((b, i) => {
     if (b.kind === "list")
       return (

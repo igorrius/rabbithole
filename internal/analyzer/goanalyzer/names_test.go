@@ -116,6 +116,8 @@ func TestResolve(t *testing.T) {
 		{run, "helper", "m/app.helper"},
 		{run, "Service.Close", "m/app.(Service).Close"},
 		{run, "Client.Close", "m/store.(Client).Close"},
+		// A private name of another package, when there is nothing closer.
+		{"m/store.Client", "other", "m/app.other"},
 		// Several equally good ones are all offered, production code first.
 		{"", "New", "m/flags.New m/store.New"},
 		{"", "Client", "m/flags.Client m/store.Client"},

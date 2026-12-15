@@ -25,6 +25,13 @@ export function codeNames(text: string): string[] {
   return [...out];
 }
 
+/** A line about the whole change is about the first place it mentions. */
+export function nearLine(text: string, near: Near): Near {
+  if (near.symbol || near.path) return near;
+  const t = inline(text).find((t) => t.kind === "link");
+  return t?.kind === "link" ? { path: t.path, line: t.line } : near;
+}
+
 /** Asks about every name once per context; failures are not remembered. */
 export function createNames(ask: (names: string[], near: Near) => Promise<Found>): CodeLinks["resolve"] {
   const known = new Map<string, Promise<Definition[]>>();
