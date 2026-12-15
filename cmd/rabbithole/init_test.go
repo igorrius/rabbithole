@@ -310,6 +310,32 @@ func TestInitAddressFlag(t *testing.T) {
 	}
 }
 
+// Commands written down when there was one provider still work.
+func TestInitFindsTheProviderByTheWayToSignIn(t *testing.T) {
+	q := answers()
+	q.terminal = false
+	dir := t.TempDir()
+	if _, _, err := setUp(t, dir, q, initOptions{auth: "current"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := config.Load(dir); c.Defaults.Provider != "claude" {
+		t.Errorf("config = %+v", c)
+	}
+}
+
+func TestInitKeepsTheChoiceOfRetention(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.Update(dir, func(c *config.Config) { c.Providers["fake"] = config.Provider{AllowRetention: true} }); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := setUp(t, dir, answers(), initOptions{provider: "fake", auth: "none", url: guidetest.FakeURL}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := config.Load(dir); !c.Providers["fake"].AllowRetention {
+		t.Errorf("config = %+v", c)
+	}
+}
+
 func TestInitHelpListsProviders(t *testing.T) {
 	provider, auth := initChoices([]guide.Provider{&fakeProvider{id: "claude"}, &guidetest.Fake{}})
 	if provider != "claude or fake" || auth != "for claude: token or current; for fake: key or none" {

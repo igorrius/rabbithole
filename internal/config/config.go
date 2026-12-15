@@ -37,6 +37,8 @@ type Provider struct {
 	Binary string `json:"binary,omitempty"` // executable to use instead of the one in PATH
 	// URL is the address of the API. Its key is saved for this address only, see SecretName.
 	URL string `json:"url,omitempty"`
+	// AllowRetention lets questions go to services that keep data, see guide.RetentionChoice.
+	AllowRetention bool `json:"allowRetention,omitempty"`
 }
 
 // Config is the content of config.json.

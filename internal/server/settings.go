@@ -34,14 +34,17 @@ type providerResp struct {
 	Name   string        `json:"name"`
 	Models []guide.Model `json:"models"`
 	// ModelsError says why Models is empty or old.
-	ModelsError string       `json:"modelsError,omitempty"`
-	Status      guide.Status `json:"status"`
+	ModelsError string `json:"modelsError,omitempty"`
+	// AllowRetention is missing if the provider has no such choice, see guide.RetentionChoice.
+	AllowRetention *bool        `json:"allowRetention,omitempty"`
+	Status         guide.Status `json:"status"`
 }
 
 func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", s.handleSettings)
 	mux.HandleFunc("PUT /api/settings", s.handleSetSettings)
 	mux.HandleFunc("GET /api/providers", s.handleProviders)
+	mux.HandleFunc("PUT /api/providers/{id}", s.handleSetProvider)
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +146,10 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	for i, p := range all {
 		wg.Go(func() {
 			out[i] = providerResp{ID: p.ID(), Name: p.Name(), Models: []guide.Model{}}
+			if _, ok := p.(guide.RetentionChoice); ok {
+				allow := c.Providers[p.ID()].AllowRetention
+				out[i].AllowRetention = &allow
+			}
 			access, err := s.access(c, p.ID())
 			switch {
 			case err != nil:
@@ -166,6 +173,39 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// handleSetProvider changes whether services may keep the data, for every review.
+func (s *Server) handleSetProvider(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AllowRetention *bool `json:"allowRetention"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil || in.AllowRetention == nil {
+		http.Error(w, "allowRetention is missing", http.StatusBadRequest)
+		return
+	}
+	c, err := config.Load(s.d.ConfigDir)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	id := r.PathValue("id")
+	if !slices.ContainsFunc(s.d.Providers(c), func(p guide.Provider) bool {
+		_, ok := p.(guide.RetentionChoice)
+		return ok && p.ID() == id
+	}) {
+		http.Error(w, fmt.Sprintf("%.60q has no such choice", id), http.StatusBadRequest)
+		return
+	}
+	if err := config.Update(s.d.ConfigDir, func(c *config.Config) {
+		p := c.Providers[id]
+		p.AllowRetention = *in.AllowRetention
+		c.Providers[id] = p
+	}); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // access returns what `rabbithole init` saved for a provider.
 func (s *Server) access(c config.Config, provider string) (guide.Access, error) {
 	p := c.Providers[provider]
@@ -180,5 +220,5 @@ func (s *Server) access(c config.Config, provider string) (guide.Access, error) 
 	if err != nil {
 		return guide.Access{}, err
 	}
-	return guide.Access{Method: p.Auth, URL: p.URL, Secret: secret}, nil
+	return guide.Access{Method: p.Auth, URL: p.URL, Secret: secret, AllowRetention: p.AllowRetention}, nil
 }

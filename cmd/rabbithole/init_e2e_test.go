@@ -40,7 +40,7 @@ func TestE2EInit(t *testing.T) {
 	seen := make(chan struct{})
 	go func() { // answer each question when it appears
 		defer close(seen)
-		answers := map[string]string{"Choose 1-2 [1]: ": "\n", "code? ": "abc\r"}
+		answers := map[string]string{"guide use?": "\n", "sign in to Claude?": "\n", "code? ": "abc\r"}
 		buf := make([]byte, 1024)
 		for {
 			n, err := tty.Read(buf)
