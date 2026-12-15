@@ -84,6 +84,16 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".breadcrumb", "path of a route");
     });
 
+    test("a file squeezed to one name", async ({ review: page }) => {
+      await page.locator('.tree-file[title="internal/domain/stock/stock.go"]').click();
+      await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).click();
+      await page.locator(".cm-same").first().waitFor();
+      await page.keyboard.down("h");
+      await page.locator(".only-same-count").waitFor();
+      await look(page, ".ide-center", "one name only");
+      await page.keyboard.up("h");
+    });
+
     test("code of a library", async ({ review: page }) => {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".cm-line", { hasText: "func ValidateAndCalculateTotals" }).locator("span", { hasText: /^Context$/ }).first().click({ modifiers: ["ControlOrMeta"] });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMANDS, commandFor, keyLabel } from "./keys";
+import { COMMANDS, commandFor, holds, keyLabel } from "./keys";
 
 const press = (key: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}, code = "") => ({
   key, code, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods,
@@ -44,6 +44,15 @@ describe("commandFor", () => {
     expect(commandFor(press("?", { shiftKey: true }))?.plain).toBe(true);
     expect(commandFor(press("F12"))?.plain).toBe(false);
     expect(commandFor(press("p", { ctrlKey: true }))?.plain).toBe(false);
+  });
+});
+
+describe("holds", () => {
+  it("knows the key that is released, also when Shift came in between", () => {
+    expect(holds("only", press("h"))).toBe(true);
+    expect(holds("only", press("H", { shiftKey: true }))).toBe(true);
+    expect(holds("only", press("р", {}, "KeyH"))).toBe(true);
+    expect(holds("only", press("n"))).toBe(false);
   });
 });
 
