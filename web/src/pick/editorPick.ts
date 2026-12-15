@@ -47,8 +47,17 @@ export function editorSurface(view: EditorView, path: string, getDoc: () => Diff
     rect: (f) => {
       const [first] = ranges(view.state, getDoc(), f);
       const c = first && view.dom.isConnected ? view.coordsAtPos(first.from, 1) : null;
+      const end = first && c ? view.coordsAtPos(view.state.doc.lineAt(first.from).to, -1) : null;
       const box = view.scrollDOM.getBoundingClientRect();
-      return c && c.bottom > box.top && c.top < box.bottom ? { x: c.left, top: c.top, bottom: c.bottom } : null;
+      if (!c || !end || c.bottom <= box.top || c.top >= box.bottom) return null;
+      const right = box.left + view.scrollDOM.clientWidth;
+      return { x: c.left, top: c.top, bottom: c.bottom, end: end.top >= c.bottom ? right : end.right, right }; // a wrapped line has no free end
+    },
+    holds: (e, f) => {
+      const line = e.target instanceof Element ? e.target.closest(".cm-line") : null;
+      if (!line || !view.contentDOM.contains(line)) return false;
+      const pos = view.state.doc.lineAt(view.posAtDOM(line));
+      return ranges(view.state, getDoc(), f).some((r) => r.from >= pos.from && r.from <= pos.to);
     },
   };
 }
@@ -60,14 +69,30 @@ export function pickHere(view: EditorView, path: string, getDoc: () => DiffDoc, 
   onPick(editorSurface(view, path, getDoc), spot(from), spot(to), ask);
 }
 
-/** A click picks the piece of code under it, a selection the smallest whole piece around it. */
+/** Whether the mouse is on the text of a line and not in the space around it. */
+function onText(view: EditorView, e: MouseEvent): boolean {
+  const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+  if (pos === null) return false;
+  const line = view.state.doc.lineAt(pos);
+  const indent = line.text.length - line.text.trimStart().length;
+  const [a, b] = [view.coordsAtPos(line.from + indent, 1), view.coordsAtPos(line.to, -1)];
+  if (!a || !b || !line.text.trim()) return false;
+  return b.top >= a.bottom || (e.clientX >= a.left - 2 && e.clientX <= b.right + 2);
+}
+
+/** A click on code picks the piece under it, a selection the smallest whole piece around it. */
 export function editorPick(path: string, getDoc: () => DiffDoc, onPick: OnPick): Extension {
   return [
     field,
     EditorView.domEventHandlers({
       mousedown(e, view) {
         if (e.button !== 0 || e.ctrlKey || e.metaKey || !path.endsWith(".go")) return false;
-        const up = () => setTimeout(() => view.dom.isConnected && pickHere(view, path, getDoc, onPick, false)); // after the editor has its selection
+        const text = onText(view, e);
+        const up = () =>
+          setTimeout(() => {
+            // after the editor has its selection
+            if (view.dom.isConnected && (text || !view.state.selection.main.empty)) pickHere(view, path, getDoc, onPick, false);
+          });
         window.addEventListener("mouseup", up, { once: true });
         return false;
       },

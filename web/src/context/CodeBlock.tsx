@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Hover } from "../nav/hover";
 import type { Explained } from "../nav/SymbolHint";
 import type { ContextHandlers } from "./editorContext";
-import { blockSurface, selectionIn } from "../pick/blockSurface";
+import { blockSurface, onText, selectionIn } from "../pick/blockSurface";
 import { pieces } from "./pieces";
 
 interface Props {
@@ -30,9 +30,9 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
   const surface = () => blockSurface(pre.current!, text, path, firstLine, from);
   const live = useRef({ go, parts, surface });
   live.current = { go, parts, surface };
-  const pick = () => {
+  const pick = (hit: boolean) => {
     const at = pre.current && selectionIn(pre.current, text, firstLine);
-    if (at) h().onPick(surface(), ...at);
+    if (at && (hit || !window.getSelection()?.isCollapsed)) h().onPick(surface(), ...at);
   };
 
   const [hover] = useState(
@@ -105,7 +105,10 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       onMouseDown={(e) => {
         const i = wordAt(e);
         hover.over(null, false);
-        if (e.button === 0 && !e.ctrlKey && !e.metaKey) window.addEventListener("mouseup", () => setTimeout(pick), { once: true });
+        if (e.button === 0 && !e.ctrlKey && !e.metaKey) {
+          const hit = onText(e.currentTarget, e);
+          window.addEventListener("mouseup", () => setTimeout(() => pick(hit)), { once: true });
+        }
         if (i === null || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
         go("definition", i);
