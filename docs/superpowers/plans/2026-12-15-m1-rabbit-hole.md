@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> Status: **draft, waiting for approval.** No M1 code is written before that.
+> Status: **approved** (15.12.2026), inline execution.
 
 **Goal:** The reviewer sees from which entry points execution reaches the changed code, dives along those routes, jumps to definitions and usages, reads the surrounding unchanged code in place, and always knows the way back.
 
 **Architecture:** `gitx` exports the head commit into a temporary directory; `goanalyzer` loads it once (`go/packages` → SSA → VTA) into an in-memory symbol graph, then the directory is deleted. `routes` turns graph + changed symbols into a pruned tree, using only the `Analyzer` interface. The server analyzes in the background and reports progress over SSE; the M0 UI works from the first second, and routes, annotations and navigation appear when ready.
 
-**Tech Stack:** Go 1.26, `golang.org/x/tools` v0.54 (`go/packages`, `go/ssa`, `go/callgraph/vta`); existing React 19 + CodeMirror 6, vitest. No new frontend dependencies.
+**Tech Stack:** Go 1.27, `golang.org/x/tools` v0.54 (`go/packages`, `go/ssa`, `go/callgraph/vta`); existing React 19 + CodeMirror 6, vitest. No new frontend dependencies.
 
 **Spec:** `docs/superpowers/specs/2026-12-15-rabbithole-design.md` (§3, §4, §5, §6.2, §6.6, §8 M1, §9)
 
@@ -28,7 +28,7 @@ A throwaway prototype was run before writing this plan (8 cores, Go 1.27).
 
 1. **Temporary export instead of `git worktree --detach`** (§6.1, marked as a proposal). `git worktree add` writes to the user's `.git/worktrees` and runs their `post-checkout` hook, which contradicts "never modifies the user's repo". `read-tree` + `checkout-index` with a private `GIT_INDEX_FILE` leaves no trace.
 2. **The base commit is parsed, not analyzed.** It is needed only to name deleted and modified declarations, so AST is enough and analysis costs half as much.
-3. **`go 1.24` → `go 1.26`** in `go.mod`: required by `x/tools` v0.54. Older `x/tools` cannot be relied on to read export data from newer Go releases.
+3. **`go 1.24` → `go 1.27`** in `go.mod` (Igor: use the latest). `x/tools` v0.54 needs at least 1.26. Older `x/tools` cannot be relied on to read export data from newer Go releases.
 4. **`Similar` is left out of `Analyzer`** until M3, where it gets its first caller.
 
 ## Out of scope for M1

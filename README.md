@@ -20,7 +20,7 @@ Design doc (Ukrainian): [`docs/superpowers/specs/2026-12-15-rabbithole-design.md
 
 ## Build
 
-Requires Go 1.24+, Node 20+ and `git`.
+Requires Go 1.27+, Node 20+ and `git`.
 
 ```
 make build          # builds web/dist and bin/rabbithole (single binary, UI embedded)
