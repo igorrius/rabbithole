@@ -89,6 +89,9 @@ export function createApi(token: string) {
       call<FragmentInfo>("GET", `/api/fragment?path=${encodeURIComponent(path)}&line=${from.line}&col=${from.col}&toLine=${to.line}&toCol=${to.col}`),
     /** What names in a text stand for; unknown ones are left out. */
     names: (names: string[], near: Near) => call<Found>("POST", "/api/names", { names, near }),
+    /** What the change was supposed to do, as the reviewer pasted it. */
+    task: () => call<{ text: string }>("GET", "/api/task"),
+    setTask: (text: string) => call<void>("PUT", "/api/task", { text }),
     /** Conversations with the guide; see guide/threads.ts. */
     threads: () => call<unknown>("GET", "/api/threads"),
     setThread: (t: Thread) => call<void>("PUT", `/api/threads/${encodeURIComponent(t.id)}`, t),

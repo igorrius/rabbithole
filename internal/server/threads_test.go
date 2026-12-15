@@ -21,3 +21,19 @@ func TestThreads(t *testing.T) {
 		t.Errorf("delete: %d, left %s", rec.Code, list())
 	}
 }
+
+func TestTaskIsKeptAndGivenToTheGuide(t *testing.T) {
+	f, ts, _ := guideFixture(t, answering{}, "opus")
+	if _, ev := ask(t, f, ts, `{"kind":"task"}`); ev[len(ev)-1].Kind != "error" {
+		t.Errorf("without a task: %+v", ev)
+	}
+	if rec := f.do(t, "PUT", "/api/task", taskBody{"Sort orders"}); rec.Code != 204 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got := decode[taskBody](t, f.do(t, "GET", "/api/task", nil)); got.Text != "Sort orders" {
+		t.Errorf("%+v", got)
+	}
+	if _, ev := ask(t, f, ts, `{"kind":"task"}`); ev[len(ev)-1].Kind != "done" {
+		t.Errorf("%+v", ev)
+	}
+}

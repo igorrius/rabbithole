@@ -35,6 +35,7 @@ const (
 	KindOverview Kind = "overview" // what the change does and why
 	KindExplain  Kind = "explain"  // one declaration
 	KindChat     Kind = "chat"     // anything, in a conversation
+	KindTask     Kind = "task"     // whether the change does what the task asks for
 )
 
 var (
@@ -83,7 +84,7 @@ type Settings struct {
 
 // modelFor picks the model for a question.
 func (set Settings) modelFor(k Kind) string {
-	if k == KindOverview {
+	if k == KindOverview || k == KindTask {
 		return set.Model
 	}
 	if set.FastModel == SameModel {
@@ -101,6 +102,8 @@ type Deps struct {
 	// Delta returns what has changed from an earlier head commit to this one; nil
 	// means that every commit is explained anew.
 	Delta func(ctx context.Context, from string) ([]diffparse.FileDiff, error)
+	// Task returns what the change was supposed to do, or "".
+	Task func(ctx context.Context) string
 	// Grant opens the tools to a provider for one question; nil means no tools.
 	Grant func() (*guide.ToolServer, func())
 }
@@ -174,7 +177,8 @@ func (f *flight) follow(ctx context.Context, on func(guide.Event)) (string, erro
 // Ask answers a question. Events arrive on the caller's goroutine. Overviews and
 // explanations are finished and cached even if the caller leaves; a chat stops.
 func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
-	if err := q.Validate(); err != nil {
+	q, err := s.resolve(ctx, q)
+	if err != nil {
 		return "", err
 	}
 	if set.modelFor(q.Kind) == "" {
@@ -257,9 +261,13 @@ func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) 
 	f.started = true
 	s.mu.Unlock()
 	on := func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) }
-	if q.Kind == KindOverview && !q.Again {
+	if (q.Kind == KindOverview || q.Kind == KindTask) && !q.Again {
 		if e, ok := s.previous(ctx, q); ok && s.worthUpdating(e) {
-			answer, err := s.ask(ctx, q, set, s.updatePrompt(e)+s.prompt(ctx, Question{}, set.Language), on)
+			if q.Kind == KindTask {
+				answer, err = s.ask(ctx, q, set, s.taskUpdatePrompt(e)+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
+				return answer, e.Head, err
+			}
+			answer, err := s.ask(ctx, q, set, s.updatePrompt(e)+s.taskContext(ctx)+s.prompt(ctx, Question{}, set.Language), on)
 			return merge(answer, e), e.Head, err
 		}
 	}
@@ -285,7 +293,8 @@ type Cached struct {
 // Cached returns the latest answer for the same code, or store.ErrNotFound. It
 // never asks the model.
 func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached, error) {
-	if err := q.Validate(); err != nil {
+	q, err := s.resolve(ctx, q)
+	if err != nil {
 		return Cached{}, err
 	}
 	if q.Kind == KindChat {
@@ -344,7 +353,7 @@ func (s *Service) answer(ctx context.Context, q Question, set Settings, on func(
 }
 
 func (s *Service) ask(ctx context.Context, q Question, set Settings, prompt string, on func(guide.Event)) (string, error) {
-	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview}
+	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview && q.Kind != KindTask}
 	if s.d.Grant != nil {
 		tools, release := s.d.Grant()
 		defer release()
@@ -377,7 +386,7 @@ func (s *Service) run(ctx context.Context, set Settings, r guide.Request, on fun
 // Validate checks what does not depend on the review.
 func (q Question) Validate() error {
 	switch q.Kind {
-	case KindOverview:
+	case KindOverview, KindTask:
 	case KindExplain:
 		if q.Symbol == "" {
 			return fmt.Errorf("%w: nothing to explain", ErrInvalid)

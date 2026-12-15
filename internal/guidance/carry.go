@@ -62,6 +62,10 @@ func (s *Service) carry(ctx context.Context, q Question) (store.Result, bool) {
 	}
 	r := e.Result
 	switch q.Kind {
+	case KindTask:
+		if len(e.ours) > 0 {
+			return store.Result{}, false
+		}
 	case KindOverview:
 		if len(e.ours) > 0 {
 			return store.Result{}, false

@@ -87,6 +87,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Ask where the code is.** Click a name: rabbithole highlights the whole piece of code it belongs to, such as `app.Service`, with **Ask**, **Definition** and **Usages** beside it. `Alt+↑` takes in more: the call, the statement, the function. A selection grows to whole pieces too, so the guide always knows exactly what you mean. `A` asks about the code at the cursor. It also works in blocks opened inside the diff.
+- **The task.** Paste what the change was supposed to do, for example from Jira. The guide then knows the purpose, and **Compare with the change** goes through the requirements one by one: done, partly, missing, with the places, and what the change does beyond the task.
 - **What is fixed.** After new commits your comments move with their lines, and **Check what is fixed** asks the thorough model to compare them with the new code. It proposes fixed, partly fixed, not fixed, or that the code is gone, and says where it has seen that. You confirm: settled comments are folded and stay out of the report.
 - **The report in another language.** The report is shown as you wrote it. Open the tab with the language from the settings, and the fast model translates the comments, leaving code as it is. Translations are kept; only new or edited comments are translated again, when you ask.
 - **Questions about the change** go into the field at the bottom of the panel. The guide knows where you are and how you got there.
@@ -133,7 +134,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: explanations prepared ahead, and the task behind the change as context for the guide. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: modules for more kinds of entry points, such as gRPC and Kafka consumers. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

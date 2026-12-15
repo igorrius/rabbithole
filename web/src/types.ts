@@ -228,7 +228,7 @@ export interface GuideMessage {
 }
 
 export interface GuideQuestion {
-  kind: "overview" | "explain" | "chat";
+  kind: "overview" | "explain" | "chat" | "task";
   symbol?: string;
   /** How the reviewer got here, from the entry point. */
   trail?: string[];

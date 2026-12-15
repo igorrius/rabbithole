@@ -10,6 +10,7 @@ import { Composer } from "./Composer";
 import { hintMark } from "./hints";
 import type { CodeLinks, Near } from "./names";
 import { Short } from "./Rendered";
+import { TaskSection } from "./TaskSection";
 import { ThreadCard } from "./ThreadCard";
 import { asked, explained, question, splitThreads, type Thread } from "./threads";
 import { madeWith } from "./answer";
@@ -190,6 +191,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
             </div>
           )}
         </section>
+        <TaskSection api={api} ready={ready} links={links} onOpen={onOpen} onSettings={openSettings} />
         {open.map(card)}
         {archive.length > 0 && (
           <section className="archive">
