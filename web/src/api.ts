@@ -1,0 +1,65 @@
+import type { Comment, CommentKind, FileDiff, NewComment, Review, Side } from "./types";
+
+/** Reads the one-time token from ?t= and removes it from the address bar. */
+export function takeToken(): string {
+  const url = new URL(window.location.href);
+  const t = url.searchParams.get("t") ?? sessionStorageGet() ?? "";
+  if (url.searchParams.has("t")) {
+    url.searchParams.delete("t");
+    window.history.replaceState(null, "", url.toString());
+    sessionStorageSet(t);
+  }
+  return t;
+}
+
+// sessionStorage keeps the token across a reload of the same tab only.
+function sessionStorageGet(): string | null {
+  try {
+    return window.sessionStorage.getItem("rabbithole.token");
+  } catch {
+    return null;
+  }
+}
+function sessionStorageSet(t: string) {
+  try {
+    window.sessionStorage.setItem("rabbithole.token", t);
+  } catch {
+    /* storage unavailable: token lives in memory only */
+  }
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export type Api = ReturnType<typeof createApi>;
+
+export function createApi(token: string) {
+  async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
+    const res = await fetch(path, {
+      method,
+      headers: { "X-Rabbithole-Token": token, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) throw new ApiError(res.status, (await res.text()).trim() || res.statusText);
+    if (res.status === 204) return undefined as T;
+    return (raw ? await res.text() : await res.json()) as T;
+  }
+  const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
+  return {
+    review: () => call<Review>("GET", "/api/review"),
+    diff: (path: string, full = false) => call<FileDiff>("GET", `/api/diff/${enc(path)}${full ? "?full=1" : ""}`),
+    content: (path: string, side: Side) => call<{ text: string }>("GET", `/api/content/${enc(path)}?side=${side}`),
+    comments: () => call<Comment[]>("GET", "/api/comments"),
+    addComment: (c: NewComment) => call<Comment>("POST", "/api/comments", c),
+    updateComment: (id: number, kind: CommentKind, body: string) =>
+      call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
+    deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
+    reviewed: () => call<Record<string, boolean>>("GET", "/api/reviewed"),
+    setReviewed: (hunkId: string, on: boolean) =>
+      call<void>(on ? "PUT" : "DELETE", `/api/reviewed/${encodeURIComponent(hunkId)}`),
+    reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
+  };
+}

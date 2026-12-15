@@ -13,7 +13,35 @@ $ rabbithole origin/main..origin/feature/ORD-123
 
 ## Status
 
-🚧 Design stage. See the design doc: [`docs/superpowers/specs/2026-12-15-rabbithole-design.md`](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (Ukrainian).
+M0 (IDE shell) is implemented: diff review with comments, reviewed marks and a Markdown report. No code analysis or AI yet — those are M1/M2.
+Design doc (Ukrainian): [`docs/superpowers/specs/2026-12-15-rabbithole-design.md`](docs/superpowers/specs/2026-12-15-rabbithole-design.md).
+
+![M0 screenshot](docs/screenshot-m0.png)
+
+## Build
+
+Requires Go 1.24+, Node 20+ and `git`.
+
+```
+make build          # builds web/dist and bin/rabbithole (single binary, UI embedded)
+make test           # Go + frontend tests
+go test -tags e2e ./cmd/...   # end-to-end: builds the binary and drives it over HTTP
+```
+
+## Usage
+
+```
+rabbithole                          # HEAD vs the default remote branch (origin/HEAD)
+rabbithole main..feature/x          # MR semantics: changes on feature/x since the merge-base
+rabbithole origin/main..origin/x    # remote branches; fetched first
+rabbithole 1a2b3c4                  # a single commit
+```
+
+Flags: `--no-open`, `--no-fetch`, `--port N`, `--repo PATH`, `--version`.
+
+Keys: `Ctrl/Cmd+P` go to file · `F7` / `Shift+F7` next/previous change · `C` comment on the current line (or click `+` in the gutter) · `Ctrl/Cmd+Enter` save · `Esc` cancel · `R` mark hunk reviewed.
+
+Comments and reviewed marks are stored locally in `$XDG_CACHE_HOME/rabbithole/<repo-id>/review.json`. rabbithole never modifies your repository.
 
 ## Planned features
 

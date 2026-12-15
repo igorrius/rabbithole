@@ -1,0 +1,114 @@
+package gitx
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+func TestParseRange(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    Range
+		wantErr bool
+	}{
+		{"", Range{}, false},
+		{"main..feat", Range{"main", "feat"}, false},
+		{"main...feat", Range{"main", "feat"}, false},
+		{"abc123", Range{"abc123^", "abc123"}, false},
+		{"..feat", Range{}, true},
+		{"main..", Range{}, true},
+	}
+	for _, c := range cases {
+		got, err := ParseRange(c.in)
+		if (err != nil) != c.wantErr {
+			t.Fatalf("ParseRange(%q) err=%v wantErr=%v", c.in, err, c.wantErr)
+		}
+		if err == nil && got != c.want {
+			t.Errorf("ParseRange(%q)=%+v want %+v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestOpenOutsideRepo(t *testing.T) {
+	_, err := Open(context.Background(), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("want not a git repository error, got %v", err)
+	}
+}
+
+func TestResolveUsesMergeBase(t *testing.T) {
+	ctx := context.Background()
+	tr := newTestRepo(t)
+	a := tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	tr.branch("feat")
+	tr.commit(map[string]string{"b.txt": "b\n"}, "B")
+	tr.checkout("feat")
+	c := tr.commit(map[string]string{"c.txt": "c\n"}, "C")
+	tr.checkout("main")
+	tr.commit(map[string]string{"d.txt": "d\n"}, "D")
+
+	r, err := Open(ctx, tr.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Resolve(ctx, r, Range{"main", "feat"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.MergeBaseSHA != a || res.HeadSHA != c {
+		t.Fatalf("mergebase=%s head=%s want %s %s", res.MergeBaseSHA, res.HeadSHA, a, c)
+	}
+	diff, err := r.Diff(ctx, res.MergeBaseSHA, res.HeadSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(diff), "c.txt") || strings.Contains(string(diff), "d.txt") || strings.Contains(string(diff), "b.txt") {
+		t.Fatalf("unexpected diff:\n%s", diff)
+	}
+}
+
+func TestResolveDefaultBase(t *testing.T) {
+	ctx := context.Background()
+	tr := newTestRepo(t)
+	sha := tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	tr.git("update-ref", "refs/remotes/origin/main", sha)
+	tr.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+	r, err := Open(ctx, tr.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Resolve(ctx, r, Range{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.BaseRef != "origin/main" || res.HeadRef != "HEAD" {
+		t.Fatalf("got base=%q head=%q", res.BaseRef, res.HeadRef)
+	}
+}
+
+func TestFetchFailureFallsBack(t *testing.T) {
+	ctx := context.Background()
+	tr := newTestRepo(t)
+	sha := tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	tr.git("remote", "add", "origin", "/nonexistent/path/repo.git")
+	tr.git("update-ref", "refs/remotes/origin/main", sha)
+	tr.commit(map[string]string{"b.txt": "b\n"}, "B")
+
+	r, err := Open(ctx, tr.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Resolve(ctx, r, Range{"origin/main", "HEAD"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "fetch failed") {
+		t.Fatalf("warnings=%v", res.Warnings)
+	}
+	_, err = Resolve(ctx, r, Range{"origin/nope", "HEAD"}, true)
+	if err == nil || !strings.Contains(err.Error(), "origin/nope") {
+		t.Fatalf("want error naming origin/nope, got %v", err)
+	}
+}

@@ -1,0 +1,15 @@
+diff --git a/m.go b/m.go
+index e4ef20aec936c7269e61a9a301359563bebf33df..7ba6767a4af93092a82f9b67a6c8d8ebb1579be9 100644
+--- a/m.go
++++ b/m.go
+@@ -1,7 +1,9 @@
+ package a
+ 
+ func A() int {
+-	return 1
++	return 2
+ }
+ 
+ func B() {}
++
++func C() {}
