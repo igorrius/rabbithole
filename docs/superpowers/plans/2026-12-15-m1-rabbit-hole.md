@@ -149,7 +149,7 @@ Rules:
 - Added lines map to head declarations, deleted lines to base declarations; context lines count for nothing. Symbols present on both sides are `modified`, so a function moved between files of a package is `modified`, not deleted + added.
 - Changes outside declarations (imports, package clause) give no symbol.
 
-- [ ] **Step 1: Failing tests**, table-driven over old/new sources in memory, with diffs parsed by `diffparse.Parse`:
+- [x] **Step 1: Failing tests**, table-driven over old/new sources in memory, with diffs parsed by `diffparse.Parse`:
   - `TestChangedBody`, `TestChangedDocCommentOnly` → `modified`, with the right `HunkIDs`.
   - `TestAddedAndDeletedFunc`: one of each, deleted symbol has the base location.
   - `TestDeletedLineInsideFunc`: hunk with only `-` lines → that function is `modified`.
@@ -158,8 +158,8 @@ Rules:
   - `TestNeighbourNotTouched`: function that appears only in context lines is absent.
   - `TestGenericMethodID`: `func (s *Set[T]) Add(v T)` → `….(Set).Add`.
   - `TestImportsOnly` → empty. `TestUnparsableFile` → declarations the parser recovered, no error.
-- [ ] **Step 2: Run** `go test ./internal/analyzer/...` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(analyzer): interface, declaration index and changed symbols`
+- [x] **Step 2: Run** `go test ./internal/analyzer/...` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(analyzer): interface, declaration index and changed symbols`
 
 ---
 
