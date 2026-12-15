@@ -61,6 +61,7 @@ describe("aboutModel", () => {
     expect(aboutModel([claude, router], { provider: "router", id: "b/tiny" })).toBe("Router · free · 131K context");
     expect(aboutModel([claude, router], { provider: "claude", id: "opus" })).toBe("Claude · subscription");
     expect(aboutModel([claude, router], { provider: "claude", id: "unknown" })).toBe("Claude");
+    expect(aboutModel([claude, { ...router, experimental: true }], { provider: "router", id: "b/tiny" })).toBe("Router · experimental · free · 131K context");
     expect(aboutModel([], { provider: "gone", id: "x" })).toBe("gone");
   });
 });

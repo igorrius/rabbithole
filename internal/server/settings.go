@@ -39,7 +39,8 @@ type providerResp struct {
 	Name   string        `json:"name"`
 	Models []guide.Model `json:"models"`
 	// ModelsError says why Models is empty or old.
-	ModelsError string `json:"modelsError,omitempty"`
+	ModelsError  string `json:"modelsError,omitempty"`
+	Experimental bool   `json:"experimental,omitempty"` // see guide.Experimental
 	// AllowRetention is missing if the provider has no such choice, see guide.RetentionChoice.
 	AllowRetention *bool `json:"allowRetention,omitempty"`
 	// TriesTools means that a check shows whether a model can use tools, see guide.ToolTrier.
@@ -179,7 +180,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	var wg sync.WaitGroup
 	for i, p := range all {
 		wg.Go(func() {
-			out[i] = providerResp{ID: p.ID(), Name: p.Name(), Models: []guide.Model{}}
+			out[i] = providerResp{ID: p.ID(), Name: p.Name(), Models: []guide.Model{}, Experimental: guide.Experimental(p)}
 			if _, ok := p.(guide.RetentionChoice); ok {
 				allow := c.Providers[p.ID()].AllowRetention
 				out[i].AllowRetention = &allow

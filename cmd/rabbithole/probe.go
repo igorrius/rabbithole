@@ -14,8 +14,8 @@ import (
 	"github.com/igorrius/rabbithole/internal/guide/grok"
 )
 
-// runProbe implements "rabbithole probe": a person who has a program that the
-// author has not finds out whether it may become a provider.
+// runProbe implements "rabbithole probe": it finds out whether the Grok Build of
+// a person keeps to the limits, which a later version may change.
 func runProbe(args []string) error {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	model := fs.String("model", "", "model to ask (default: the one grok uses by itself)")
@@ -40,7 +40,7 @@ func runProbe(args []string) error {
 	defer stop()
 
 	p := grok.New("")
-	access := guide.Access{Method: grok.MethodCurrent}
+	access := guide.Access{Method: grok.MethodAccount}
 	if *key {
 		access.Method = grok.MethodKey
 		ask := newPrompt(os.Stdin, os.Stdout)

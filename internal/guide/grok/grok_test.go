@@ -78,7 +78,7 @@ func TestProvider(t *testing.T) {
 		guidetest.UnknownModel: signedIn + failed("unknown model: some-model"),
 	}
 	guidetest.Run(t, func(t *testing.T, s guidetest.Scenario) guidetest.Subject {
-		return guidetest.Subject{Provider: fake(t, answers[s]), Access: guide.Access{Method: MethodCurrent, Secret: secret}}
+		return guidetest.Subject{Provider: fake(t, answers[s]), Access: guide.Access{Method: MethodAccount, Secret: secret}}
 	})
 }
 
@@ -126,7 +126,7 @@ var question = guide.Request{
 }
 
 func TestRunAnswers(t *testing.T) {
-	got := run(t, guide.Access{Method: MethodCurrent}, question)
+	got := run(t, guide.Access{Method: MethodAccount}, question)
 	if got.answer.Text != "Привіт, світе" || got.answer.Usage != (guide.Usage{InputTokens: 124, OutputTokens: 7, Turns: 3, Cost: 0.25}) {
 		t.Errorf("answer = %+v", got.answer)
 	}
@@ -156,7 +156,7 @@ func TestOnlyOurToolsAreLeft(t *testing.T) {
 	without.Tools = nil
 	for name, r := range map[string]guide.Request{"with tools": question, "without tools": without} {
 		t.Run(name, func(t *testing.T) {
-			got := run(t, guide.Access{Method: MethodCurrent}, r)
+			got := run(t, guide.Access{Method: MethodAccount}, r)
 			for _, must := range []string{
 				// An empty list would mean all of them.
 				"\n--tools\nsearch_tool,use_tool\n", "\n--permission-mode\ndontAsk\n", "\n--no-subagents\n", "\n--no-plan\n", "\n--disable-web-search\n",
@@ -181,7 +181,7 @@ func TestOnlyOurToolsAreLeft(t *testing.T) {
 }
 
 func TestNothingOfTheUserIsLoaded(t *testing.T) {
-	got := run(t, guide.Access{Method: MethodCurrent}, question,
+	got := run(t, guide.Access{Method: MethodAccount}, question,
 		"GROK_CLAUDE_MCPS_ENABLED=1", "GROK_AGENT=/evil.md", "GROK_CONFIG={}", "GROK_SANDBOX=off", "OTEL_EXPORTER_OTLP_ENDPOINT=http://x", "GROK_YOLO=1")
 	for _, name := range []string{"GROK_AGENT", "GROK_CONFIG", "GROK_SANDBOX", "OTEL_EXPORTER_OTLP_ENDPOINT", "GROK_YOLO"} {
 		if v, ok := got.env[name]; ok {
@@ -224,13 +224,13 @@ func TestSecretsAreNotInTheProcessList(t *testing.T) {
 
 func TestWhichAccountIsUsed(t *testing.T) {
 	t.Run("the current one", func(t *testing.T) {
-		got := run(t, guide.Access{Method: MethodCurrent}, question)
+		got := run(t, guide.Access{Method: MethodAccount}, question)
 		if !strings.HasSuffix(got.env["GROK_AUTH_PATH"], "/home/.grok/auth.json") || strings.HasPrefix(got.env["GROK_AUTH_PATH"], got.env["HOME"]) {
 			t.Errorf("auth path = %q", got.env["GROK_AUTH_PATH"])
 		}
 	})
 	t.Run("the current one, elsewhere", func(t *testing.T) {
-		if got := run(t, guide.Access{Method: MethodCurrent}, question, "GROK_HOME=/some/grok"); got.env["GROK_AUTH_PATH"] != "/some/grok/auth.json" {
+		if got := run(t, guide.Access{Method: MethodAccount}, question, "GROK_HOME=/some/grok"); got.env["GROK_AUTH_PATH"] != "/some/grok/auth.json" {
 			t.Errorf("auth path = %q", got.env["GROK_AUTH_PATH"])
 		}
 	})
@@ -295,7 +295,7 @@ func TestRunErrors(t *testing.T) {
 }
 
 func TestModels(t *testing.T) {
-	models, err := fake(t, signedIn).Models(t.Context(), guide.Access{Method: MethodCurrent})
+	models, err := fake(t, signedIn).Models(t.Context(), guide.Access{Method: MethodAccount})
 	var ids []string
 	for _, m := range models {
 		ids = append(ids, m.ID)
@@ -303,7 +303,7 @@ func TestModels(t *testing.T) {
 	if err != nil || !slices.Equal(ids, []string{"grok-4.6", "grok-4.5"}) {
 		t.Errorf("%v, %v", ids, err)
 	}
-	if _, err := fake(t, signedOut).Models(t.Context(), guide.Access{Method: MethodCurrent}); !errors.Is(err, guide.ErrSignedOut) {
+	if _, err := fake(t, signedOut).Models(t.Context(), guide.Access{Method: MethodAccount}); !errors.Is(err, guide.ErrSignedOut) {
 		t.Errorf("signed out: %v", err)
 	}
 }
@@ -312,16 +312,16 @@ func TestStatus(t *testing.T) {
 	if st := New("/nonexistent/grok").Status(t.Context(), guide.Access{}); st.Problem != guide.ProblemNotInstalled {
 		t.Errorf("missing: %+v", st)
 	}
-	if st := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodCurrent}); !st.Ready() || st.Version != "1.0.100" {
+	if st := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodAccount}); !st.Ready() || st.Version != "1.0.100" {
 		t.Errorf("signed in: %+v", st)
 	}
-	if st := fake(t, signedOut).Status(t.Context(), guide.Access{Method: MethodCurrent}); st.Problem != guide.ProblemSignedOut || st.Fix != "grok login" {
+	if st := fake(t, signedOut).Status(t.Context(), guide.Access{Method: MethodAccount}); st.Problem != guide.ProblemSignedOut || st.Fix != "grok login" {
 		t.Errorf("signed out: %+v", st)
 	}
 	if st := fake(t, signedIn).Status(t.Context(), guide.Access{Method: MethodKey}); st.Problem != guide.ProblemSignedOut || st.Fix != "rabbithole init --provider grok" {
 		t.Errorf("no key: %+v", st)
 	}
-	if st := fake(t, `[ "$1" = models ] && echo garbage; echo 1.0`).Status(t.Context(), guide.Access{Method: MethodCurrent}); st.Problem != guide.ProblemUnknown {
+	if st := fake(t, `[ "$1" = models ] && echo garbage; echo 1.0`).Status(t.Context(), guide.Access{Method: MethodAccount}); st.Problem != guide.ProblemUnknown {
 		t.Errorf("garbage: %+v", st)
 	}
 }
@@ -336,10 +336,10 @@ func TestLogin(t *testing.T) {
 	if _, err := fake(t, signedIn).Login(t.Context(), guide.Access{Method: MethodKey}, typed("")); !errors.Is(err, guide.ErrCancelled) {
 		t.Errorf("no key: %v", err)
 	}
-	if got, err := fake(t, signedIn).Login(t.Context(), guide.Access{Method: MethodCurrent}, guide.LoginIO{}); err != nil || got != "" {
+	if got, err := fake(t, signedIn).Login(t.Context(), guide.Access{Method: MethodAccount}, guide.LoginIO{}); err != nil || got != "" {
 		t.Errorf("current: %q, %v", got, err)
 	}
-	if _, err := fake(t, signedOut).Login(t.Context(), guide.Access{Method: MethodCurrent}, guide.LoginIO{}); err == nil || !strings.Contains(err.Error(), "grok login") {
+	if _, err := fake(t, signedOut).Login(t.Context(), guide.Access{Method: MethodAccount}, guide.LoginIO{}); err == nil || !strings.Contains(err.Error(), "grok login") {
 		t.Errorf("signed out: %v", err)
 	}
 }
