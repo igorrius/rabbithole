@@ -103,6 +103,8 @@ Entry points are found by modules, one for each kind. **Modules** above the rout
 
 If a library is unknown, or your team hides it behind a wrapper, **Ask the guide** to write a module. It looks at how handlers are registered in your code, tries the module on it, and shows what it finds. You turn it on, change it, or go back to the version before. Modules are JavaScript in a WebAssembly sandbox without files or network; they are kept for you in the application directory, never in the repository, and work in later reviews without the guide.
 
+**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code.
+
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for. Hold `Ctrl/Cmd` over it to see its comment and code as well; click to go there.
 
 **All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P` finds any file too, the changed ones first.
@@ -140,7 +142,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: the flow of a call as a picture, and existing code that does the same. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: existing code that does the same, and review strategies of your own. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

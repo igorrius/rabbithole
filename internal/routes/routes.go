@@ -26,6 +26,7 @@ type Node struct {
 	HunkIDs  []string          `json:"hunkIds,omitempty"`
 	Site     analyzer.Location `json:"site"` // call site in the parent
 	Via      analyzer.EdgeKind `json:"via,omitempty"`
+	When     string            `json:"when,omitempty"`   // conditions of the call
 	Repeat   bool              `json:"repeat,omitempty"` // expanded elsewhere in this route
 	Children []Node            `json:"children,omitempty"`
 }
@@ -225,7 +226,7 @@ func (b *builder) unreached(entries []analyzer.Entry, r reach, live []id) []anal
 	}
 	var out []analyzer.Entry
 	for _, s := range left {
-		if seen[s] {
+		if seen[s] || b.changed[s].Name == "_" { // var _ = …: nothing runs it, and there is no name to show
 			continue
 		}
 		b.covered(s, r, seen)
@@ -364,7 +365,7 @@ func (b *builder) expand(start id, r reach, must map[link]bool, budget int) (Nod
 				spare--
 			}
 			n := b.node(e.To)
-			n.Site, n.Via = e.Site, e.Kind
+			n.Site, n.Via, n.When = e.Site, e.Kind, e.When
 			n.Repeat = expanded[e.To]
 			w.node.Children = append(w.node.Children, n)
 			created++

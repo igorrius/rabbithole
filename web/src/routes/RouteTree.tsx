@@ -92,7 +92,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, onModul
         key={r.key}
         className={`tree-row route-row${r.key === selected ? " active" : ""}${r.node.change ? " changed" : ""}${r.depth === 0 ? " entry" : ""}`}
         style={{ paddingLeft: 6 + r.depth * 12 }}
-        title={`${r.node.symbol.signature}\n${r.node.symbol.loc.path}:${r.node.symbol.loc.line}${r.node.via === "dynamic" ? "\ncalled through an interface or function value" : ""}`}
+        title={`${r.node.symbol.signature}\n${r.node.symbol.loc.path}:${r.node.symbol.loc.line}${r.node.via === "dynamic" ? "\ncalled through an interface or function value" : ""}${r.node.when ? `\ncalled ${r.node.when}` : ""}`}
         onClick={() => activate(r)}
       >
         <span

@@ -10,7 +10,7 @@ export interface Place {
   future: Frame[];
   /** Keys of opened context blocks. */
   blocks: string[];
-  bottom: "comments" | "report";
+  bottom: "comments" | "report" | "flow";
   /** Which files the sidebar lists. */
   filesMode?: "changed" | "all";
   /** IDs of hints the reviewer has dealt with. */

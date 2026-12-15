@@ -445,3 +445,23 @@ button.danger { color: var(--del-fg); }
 .wish { padding: 14px 16px; }
 .wish .guide-ask { padding: 10px 0 0; border: 0; }
 .route-banner button { margin-top: 4px; }
+
+.flow { display: flex; flex-direction: column; height: 100%; }
+.flow-head { display: flex; gap: 12px; align-items: center; padding: 6px 10px 2px; font-family: var(--mono); }
+.flow-box { flex: 1; min-height: 0; overflow: auto; }
+.flow text { font: 12px var(--mono); fill: var(--fg); }
+.flow-node { cursor: pointer; }
+.flow-node rect { fill: var(--bg3); stroke: var(--border); }
+.flow-node.changed rect { stroke: var(--accent); }
+.flow-node.reviewed rect { stroke: var(--add-fg); }
+.flow-node.current rect { stroke-width: 2.5; fill: color-mix(in srgb, var(--accent) 22%, var(--bg3)); }
+.flow-node:hover rect { stroke: var(--fg); }
+.flow .flow-mark { fill: var(--fg2); font-size: 10px; }
+.flow .flow-hint { fill: var(--warn); font-size: 11px; }
+.flow-edge { cursor: pointer; }
+.flow-line { fill: none; stroke: var(--fg2); }
+.flow-edge.loose .flow-line { stroke-dasharray: 4 3; }
+.flow-hit { fill: none; stroke: transparent; stroke-width: 10; }
+.flow-tip { fill: var(--fg2); }
+.flow-edge text { font-size: 10.5px; fill: var(--warn); paint-order: stroke; stroke: var(--bg2); stroke-width: 4px; }
+.flow-edge:hover .flow-line { stroke: var(--accent); }

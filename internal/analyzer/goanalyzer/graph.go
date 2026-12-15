@@ -30,6 +30,7 @@ type graphBuilder struct {
 	resolved map[siteKey]bool
 	problems []analyzer.Problem
 	impls    map[*types.Func][]*decl // implementations of interface methods, per load
+	conds    map[string][]condition  // by file
 }
 
 type siteKey struct {
@@ -38,11 +39,18 @@ type siteKey struct {
 }
 
 func newGraphBuilder(a *Analyzer) *graphBuilder {
-	return &graphBuilder{a: a, edges: map[analyzer.Edge]struct{}{}, typeUses: map[analyzer.Edge]struct{}{}, resolved: map[siteKey]bool{}}
+	return &graphBuilder{a: a, edges: map[analyzer.Edge]struct{}{}, typeUses: map[analyzer.Edge]struct{}{}, resolved: map[siteKey]bool{}, conds: map[string][]condition{}}
 }
 
 func (g *graphBuilder) add(pkgs []*packages.Package) {
 	g.impls = map[*types.Func][]*decl{}
+	for _, p := range pkgs {
+		for _, f := range p.Syntax {
+			if path, _ := g.a.position(p.Fset, f.Package); path != "" && g.conds[path] == nil {
+				g.conds[path] = conditions(p.Fset, f)
+			}
+		}
+	}
 	if err := g.addVTA(pkgs); err != nil {
 		g.problems = append(g.problems, analyzer.Problem{Package: "call graph", Message: err.Error()})
 	}
@@ -78,7 +86,7 @@ func (g *graphBuilder) link(from, to *decl, kind analyzer.EdgeKind, path string,
 		}
 	}
 	g.edges[analyzer.Edge{From: from.sym.ID, To: to.sym.ID, Kind: kind,
-		Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}}] = struct{}{}
+		Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}, When: when(g.conds[path], from, pos.Offset)}] = struct{}{}
 }
 
 // addVTA resolves dynamic calls. The SSA builder may panic on unusual code; that
