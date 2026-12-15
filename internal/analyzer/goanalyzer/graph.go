@@ -1,11 +1,13 @@
 package goanalyzer
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
-	"sort"
+	"maps"
+	"slices"
 
 	"golang.org/x/tools/go/callgraph"
 	"golang.org/x/tools/go/callgraph/vta"
@@ -287,36 +289,21 @@ func calledIdent(fun ast.Expr) *ast.Ident {
 }
 
 func (g *graphBuilder) finish() (callees, callers, typeUses map[analyzer.SymbolID][]analyzer.Edge) {
-	callees, callers, typeUses = map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}
-	for _, e := range inSourceOrder(g.edges) {
-		callees[e.From] = append(callees[e.From], e)
-		callers[e.To] = append(callers[e.To], e)
-	}
-	for _, e := range inSourceOrder(g.typeUses) {
-		typeUses[e.From] = append(typeUses[e.From], e)
-	}
+	callees, callers = byEnds(slices.Collect(maps.Keys(g.edges)))
+	typeUses, _ = byEnds(slices.Collect(maps.Keys(g.typeUses)))
 	return callees, callers, typeUses
 }
 
-func inSourceOrder(edges map[analyzer.Edge]struct{}) []analyzer.Edge {
-	all := make([]analyzer.Edge, 0, len(edges))
-	for e := range edges {
-		all = append(all, e)
-	}
-	sort.Slice(all, func(i, j int) bool {
-		a, b := all[i], all[j]
-		switch {
-		case a.Site.Path != b.Site.Path:
-			return a.Site.Path < b.Site.Path
-		case a.Site.Line != b.Site.Line:
-			return a.Site.Line < b.Site.Line
-		case a.Site.Col != b.Site.Col:
-			return a.Site.Col < b.Site.Col
-		case a.To != b.To:
-			return a.To < b.To
-		default:
-			return a.Kind < b.Kind
-		}
+// byEnds groups edges by where they start and by where they lead, both in source order.
+func byEnds(edges []analyzer.Edge) (from, to map[analyzer.SymbolID][]analyzer.Edge) {
+	slices.SortFunc(edges, func(a, b analyzer.Edge) int {
+		return cmp.Or(cmp.Compare(a.Site.Path, b.Site.Path), cmp.Compare(a.Site.Line, b.Site.Line), cmp.Compare(a.Site.Col, b.Site.Col),
+			cmp.Compare(a.To, b.To), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.From, b.From))
 	})
-	return all
+	from, to = map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}
+	for _, e := range edges {
+		from[e.From] = append(from[e.From], e)
+		to[e.To] = append(to[e.To], e)
+	}
+	return from, to
 }

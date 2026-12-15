@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -33,10 +35,15 @@ func (r *Runner) Run(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 func (r *Runner) runEnv(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	return r.runInput(ctx, env, nil, args...)
+}
+
+func (r *Runner) runInput(ctx context.Context, env []string, stdin io.Reader, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Root}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
 	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
+	cmd.Stdin = stdin
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
@@ -99,4 +106,44 @@ func (r *Runner) Diff(ctx context.Context, baseSHA, headSHA string) ([]byte, err
 // Show returns the content of path at sha.
 func (r *Runner) Show(ctx context.Context, sha, path string) ([]byte, error) {
 	return r.Run(ctx, "show", sha+":"+path)
+}
+
+// ShowAll returns the contents of files at sha, by path, with a single git process.
+func (r *Runner) ShowAll(ctx context.Context, sha string, paths []string) (map[string][]byte, error) {
+	files := make(map[string][]byte, len(paths))
+	var names bytes.Buffer
+	var asked []string
+	for _, p := range paths {
+		if strings.Contains(p, "\n") { // git reads one name per line
+			b, err := r.Show(ctx, sha, p)
+			if err != nil {
+				return nil, err
+			}
+			files[p] = b
+			continue
+		}
+		asked = append(asked, p)
+		fmt.Fprintf(&names, "%s:%s\n", sha, p)
+	}
+	if len(asked) == 0 {
+		return files, nil
+	}
+	out, err := r.runInput(ctx, nil, &names, "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range asked {
+		// "<object> <type> <size>\n<content>\n", or "<name> missing\n"
+		head, rest, _ := bytes.Cut(out, []byte("\n"))
+		f := strings.Fields(string(head))
+		if len(f) != 3 || f[1] != "blob" {
+			return nil, fmt.Errorf("read %s at %s: git says %q", p, sha, head)
+		}
+		size, err := strconv.Atoi(f[2])
+		if err != nil || size < 0 || size >= len(rest) {
+			return nil, fmt.Errorf("read %s at %s: unexpected answer of git", p, sha)
+		}
+		files[p], out = rest[:size:size], rest[size+1:]
+	}
+	return files, nil
 }

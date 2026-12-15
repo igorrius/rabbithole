@@ -40,6 +40,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **Progress.** Mark hunks as reviewed and see what is left. After a restart the review opens where you stopped.
 - **An AI guide, if you want one.** What the change does, what the code at the cursor is for, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
 - **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown.
+- **Quick to reopen.** The code index is saved, so the next launch on the same code is ready almost at once.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
 ## Usage
@@ -53,7 +54,7 @@ rabbithole init                     # set up the AI guide
 rabbithole update                   # install the latest release
 ```
 
-Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `--version`.
+Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--reindex`, `--port N`, `--repo PATH`, `--version`.
 
 ### Keys
 

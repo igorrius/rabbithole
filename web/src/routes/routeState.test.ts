@@ -70,7 +70,7 @@ describe("repeated nodes", () => {
 });
 
 describe("panelMessage", () => {
-  const a = (state: Analysis["state"], more: Partial<Analysis> = {}): Analysis => ({ state, stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, mode: "full", problems: [], error: "", ...more });
+  const a = (state: Analysis["state"], more: Partial<Analysis> = {}): Analysis => ({ state, stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, cached: false, mode: "full", problems: [], error: "", ...more });
   const full = tree([route("r", node("a", mod))]);
   it("explains every reason for an empty panel differently", () => {
     const messages = [

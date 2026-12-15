@@ -34,6 +34,7 @@ type AnalysisState struct {
 	// StartedAt is in Unix milliseconds; TookMS is set once the analysis has ended.
 	StartedAt int64              `json:"startedAt"`
 	TookMS    int64              `json:"tookMs"`
+	Cached    bool               `json:"cached"` // taken from an earlier launch
 	Mode      analyzer.Mode      `json:"mode"`
 	Problems  []analyzer.Problem `json:"problems"`
 	Error     string             `json:"error"`
@@ -91,8 +92,12 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 			s.an.set(end)
 			return
 		}
-		end.State, end.Mode, end.Problems = "ready", st.Mode, st.Problems
+		end.State, end.Mode, end.Problems, end.Cached = "ready", st.Mode, st.Problems, st.Cached
 		s.an.set(end)
+		if k, ok := s.d.Analyzer.(analyzer.Keeper); ok {
+			// Nobody waits for this, but stopping right after the analysis must not lose it.
+			k.Keep(context.WithoutCancel(ctx))
+		}
 	}()
 }
 

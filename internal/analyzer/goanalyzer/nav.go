@@ -17,6 +17,7 @@ import (
 // ident is a resolved identifier; columns are 1-based bytes, end is exclusive.
 type ident struct {
 	line, col, end int
+	use            bool // not the declaration itself
 	target         analyzer.SymbolID
 }
 
@@ -67,7 +68,7 @@ func (a *Analyzer) indexNames(pkgs []*packages.Package) {
 					}
 				}
 				pos := p.Fset.PositionFor(id.Pos(), false)
-				list = append(list, ident{line: pos.Line, col: pos.Column, end: pos.Column + len(id.Name), target: target})
+				list = append(list, ident{line: pos.Line, col: pos.Column, end: pos.Column + len(id.Name), use: use, target: target})
 				if use {
 					a.nav.refs[target] = append(a.nav.refs[target], analyzer.Location{Path: file, Line: pos.Line, Col: pos.Column})
 				}

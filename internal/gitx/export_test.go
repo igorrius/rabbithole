@@ -114,3 +114,32 @@ func TestListFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestShowAll(t *testing.T) {
+	ctx := context.Background()
+	repo := newTestRepo(t)
+	files := map[string]string{"a.go": "one\ntwo", "empty.go": "", "d/з пробілом.go": "\n\nx\n", "new\nline.go": "n", "bin": "\x00\n\xff"}
+	sha := repo.commit(files, "A")
+	r := &Runner{Root: repo.dir}
+	var paths []string
+	for p := range files {
+		paths = append(paths, p)
+	}
+	got, err := r.ShowAll(ctx, sha, paths)
+	if err != nil || len(got) != len(files) {
+		t.Fatalf("%q, %v", got, err)
+	}
+	for p, want := range files {
+		if string(got[p]) != want {
+			t.Errorf("%q = %q, want %q", p, got[p], want)
+		}
+	}
+	if got, err := r.ShowAll(ctx, sha, nil); err != nil || len(got) != 0 {
+		t.Errorf("no paths: %q, %v", got, err)
+	}
+	for _, p := range []string{"missing file.go", "d"} {
+		if _, err := r.ShowAll(ctx, sha, []string{"a.go", p}); err == nil {
+			t.Errorf("%s: no error", p)
+		}
+	}
+}

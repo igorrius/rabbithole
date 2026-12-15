@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -64,6 +65,7 @@ func run() error {
 	port := flag.Int("port", 0, "port to listen on (0 = random)")
 	repo := flag.String("repo", ".", "path inside the repository to review")
 	noAnalysis := flag.Bool("no-analysis", false, "skip Go code analysis (no routes and navigation)")
+	reindex := flag.Bool("reindex", false, "analyze the code again instead of using the saved index")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = usage
 	flag.Parse()
@@ -122,7 +124,9 @@ func run() error {
 	}
 	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers}
 	if !*noAnalysis {
-		deps.Analyzer, deps.Source = goanalyzer.New(cache), gitSource{g, res}
+		an := goanalyzer.New(cache)
+		an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex, Warn: func(err error) { con.Print("warning: %v", err) }}
+		deps.Analyzer, deps.Source = an, gitSource{g, res}
 	}
 	srv, err := server.New(deps)
 	if err != nil {
@@ -188,12 +192,18 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 			step.Fail("Indexing stopped")
 		case st.State == "failed":
 			step.Fail("The code could not be indexed, only the diff is available: %s", st.Error)
+		case st.State == "ready" && st.Cached && st.Mode == analyzer.ModeFull:
+			step.Done("The code is already indexed, loaded in %.1f s: routes and navigation are ready", took)
+		case st.State == "ready" && st.Cached:
+			step.Done("The code is already indexed, loaded in %.1f s, but some of it does not compile: routes may be incomplete", took)
 		case st.State == "ready" && st.Mode == analyzer.ModeFull:
 			step.Done("Indexed the code in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready":
 			step.Done("Indexed the code in %.1f s, but some of it does not compile: routes may be incomplete", took)
 		case st.Total > 0:
 			step.Progress("checking packages, %d of %d", st.Done, st.Total)
+		case st.Stage == analyzer.StageCache:
+			step.Progress("looking for a saved index")
 		case st.Stage == analyzer.StageExport:
 			step.Progress("reading the commit")
 		case st.Stage == analyzer.StageLoad:
@@ -217,20 +227,19 @@ func (s gitSource) Export(ctx context.Context, dir string) error {
 	return s.g.Export(ctx, s.res.HeadSHA, dir)
 }
 
+// Tree is the hash of all files in the head commit.
+func (s gitSource) Tree(ctx context.Context) (string, error) {
+	out, err := s.g.Run(ctx, "rev-parse", "--verify", s.res.HeadSHA+"^{tree}")
+	return strings.TrimSpace(string(out)), err
+}
+
 func (s gitSource) BaseFiles(ctx context.Context, dir string) (map[string][]byte, error) {
 	paths, err := s.g.ListFiles(ctx, s.res.MergeBaseSHA, dir)
 	if err != nil {
 		return nil, err
 	}
-	files := map[string][]byte{}
-	for _, p := range paths {
-		if strings.HasSuffix(p, ".go") {
-			if files[p], err = s.g.Show(ctx, s.res.MergeBaseSHA, p); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return files, nil
+	paths = slices.DeleteFunc(paths, func(p string) bool { return !strings.HasSuffix(p, ".go") })
+	return s.g.ShowAll(ctx, s.res.MergeBaseSHA, paths)
 }
 
 func openBrowser(url string) error {

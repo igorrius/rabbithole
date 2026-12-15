@@ -126,10 +126,12 @@ type Problem struct {
 type Status struct {
 	Mode     Mode      `json:"mode"`
 	Problems []Problem `json:"problems"`
+	Cached   bool      `json:"cached,omitempty"` // taken from an earlier run
 }
 
-// Stages of Load, in order. With several modules Load and Check alternate.
+// Stages of Load, in order. StageCache may be missing, or the only one. With several modules Load and Check alternate.
 const (
+	StageCache  = "cache"  // looking for the result of an earlier run
 	StageExport = "export" // reading the head commit
 	StageLoad   = "load"   // listing packages, downloading missing modules
 	StageCheck  = "check"  // type-checking packages; the only one that counts
@@ -148,6 +150,19 @@ type Source interface {
 	Export(ctx context.Context, dir string) error
 	// BaseFiles returns .go files located directly in dir of the base commit, by repo-relative path.
 	BaseFiles(ctx context.Context, dir string) (map[string][]byte, error)
+}
+
+// TreeSource is a Source that can tell what the head commit contains.
+type TreeSource interface {
+	Source
+	// Tree returns the same string only for the same files.
+	Tree(ctx context.Context) (string, error)
+}
+
+// Keeper is an Analyzer that can keep its results for later runs. Keep is called
+// once Load has succeeded; it may run next to the other methods.
+type Keeper interface {
+	Keep(ctx context.Context)
 }
 
 // Analyzer answers questions about the head commit. Load must succeed first;

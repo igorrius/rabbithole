@@ -341,3 +341,35 @@ func TestFollowAnalysis(t *testing.T) {
 		t.Errorf("last = %+v", last)
 	}
 }
+
+// keepingAnalyzer found a saved result and is asked to keep it.
+type keepingAnalyzer struct {
+	stubAnalyzer
+	kept chan error
+}
+
+func (keepingAnalyzer) Load(context.Context, analyzer.Source, func(analyzer.Progress)) (analyzer.Status, error) {
+	return analyzer.Status{Mode: analyzer.ModeFull, Cached: true}, nil
+}
+func (k keepingAnalyzer) Keep(ctx context.Context) {
+	time.Sleep(50 * time.Millisecond)
+	k.kept <- ctx.Err()
+}
+
+func TestAnalysisIsKeptEvenWhenStopped(t *testing.T) {
+	k := keepingAnalyzer{kept: make(chan error, 1)}
+	f, cancel := analyzing(t, k)
+	if st := f.waitState(t, "ready"); !st.Cached {
+		t.Errorf("state %+v", st)
+	}
+	cancel()
+	f.srv.WaitAnalysis()
+	select {
+	case err := <-k.kept:
+		if err != nil {
+			t.Errorf("kept with a stopped context: %v", err)
+		}
+	default:
+		t.Error("stopped without keeping the result")
+	}
+}
