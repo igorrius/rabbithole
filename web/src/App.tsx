@@ -420,7 +420,10 @@ export function App() {
       <Layout
         header={
           <>
-            <span className="brand">rabbithole</span>
+            <span className="brand">
+              <img src="/icon.svg" alt="" />
+              rabbithole
+            </span>
             <span className="range">{title}</span>
             <span className="shas">
               {review.mergeBase.slice(0, 7)}..{review.head.slice(0, 7)}
