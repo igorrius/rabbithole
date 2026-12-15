@@ -27,6 +27,7 @@ const (
 	KindHandler Kind = "handler" // function literal registered as an entry point
 	KindField   Kind = "field"
 	KindLocal   Kind = "local"
+	KindPackage Kind = "package" // an imported package; Pkg is its path, Name is how the file calls it
 )
 
 // Location is a place in the head commit. Path is repo-relative with "/"; lines
@@ -49,6 +50,7 @@ type Symbol struct {
 	Kind      Kind     `json:"kind"`
 	Loc       Location `json:"loc"`
 	Test      bool     `json:"test,omitempty"`
+	AliasOf   SymbolID `json:"aliasOf,omitempty"` // the type a type alias stands for
 }
 
 // Change of a symbol between base and head.

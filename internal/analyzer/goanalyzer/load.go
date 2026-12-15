@@ -135,10 +135,11 @@ func (a *Analyzer) ChangedSymbols(ctx context.Context, files []diffparse.FileDif
 
 // Symbol returns a declaration by ID.
 func (a *Analyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
-	if d, ok := a.ix.syms[id]; ok {
-		return d.sym, true
-	}
 	s, ok := a.nav.extra[id]
+	if d := a.ix.syms[id]; d != nil {
+		s, ok = d.sym, true
+	}
+	s.AliasOf = a.nav.aliases[id]
 	return s, ok
 }
 

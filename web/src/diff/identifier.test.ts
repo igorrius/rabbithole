@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { identifierAt } from "./identifier";
+import { identifierAt, identifiers, qualifierOf } from "./identifier";
 
 describe("identifierAt", () => {
   const line = "x := svc.Create2(ctx, 10)";
@@ -22,5 +22,26 @@ describe("identifierAt", () => {
   });
   it("knows Go's letters go beyond ASCII", () => {
     expect(word("a.їжак_1()", 4)).toBe("їжак_1");
+  });
+});
+
+describe("identifiers", () => {
+  it("lists every identifier of a text", () => {
+    expect(identifiers("a.B(1x, c)").map((r) => "a.B(1x, c)".slice(r.from, r.to))).toEqual(["a", "B", "c"]);
+  });
+});
+
+describe("qualifierOf", () => {
+  const of = (text: string, name: string) => {
+    const r = qualifierOf(text, text.indexOf(name));
+    return r && text.slice(r.from, r.to);
+  };
+  it("finds the name before the dot", () => {
+    expect(of("MustInvoke[app.Service](i)", "Service")).toBe("app");
+  });
+  it("ignores names that are not first in the chain, and plain names", () => {
+    expect(of("a.b.Service", "Service")).toBeNull();
+    expect(of("f().Service", "Service")).toBeNull();
+    expect(of("x Service", "Service")).toBeNull();
   });
 });

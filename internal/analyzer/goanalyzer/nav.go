@@ -22,10 +22,13 @@ type navIndex struct {
 	idents map[string][]ident                        // by file, in source order
 	extra  map[analyzer.SymbolID]analyzer.Symbol     // locals, fields, interface methods, external symbols
 	refs   map[analyzer.SymbolID][]analyzer.Location // uses, declarations excluded
+	// aliases leads from a type alias to the type at the end of the chain.
+	aliases map[analyzer.SymbolID]analyzer.SymbolID
 }
 
 func newNavIndex() *navIndex {
-	return &navIndex{idents: map[string][]ident{}, extra: map[analyzer.SymbolID]analyzer.Symbol{}, refs: map[analyzer.SymbolID][]analyzer.Location{}}
+	return &navIndex{idents: map[string][]ident{}, extra: map[analyzer.SymbolID]analyzer.Symbol{}, refs: map[analyzer.SymbolID][]analyzer.Location{},
+		aliases: map[analyzer.SymbolID]analyzer.SymbolID{}}
 }
 
 func (a *Analyzer) indexNames(pkgs []*packages.Package) {
@@ -55,6 +58,11 @@ func (a *Analyzer) indexNames(pkgs []*packages.Package) {
 					return true
 				}
 				target := a.target(p, obj)
+				if real := aliased(obj); real != nil {
+					if to := a.target(p, real); to != target {
+						a.nav.aliases[target] = to
+					}
+				}
 				pos := p.Fset.PositionFor(id.Pos(), false)
 				list = append(list, ident{line: pos.Line, col: pos.Column, end: pos.Column + len(id.Name), target: target})
 				if use {
@@ -115,9 +123,30 @@ func (a *Analyzer) target(p *packages.Package, obj types.Object) analyzer.Symbol
 		if f := a.ix.files[file]; f != nil {
 			s.Pkg = f.pkgPath
 		}
+		if o, ok := obj.(*types.PkgName); ok {
+			s.Pkg, s.Signature = o.Imported().Path(), fmt.Sprintf("import %q", o.Imported().Path())
+			if o.Name() != o.Imported().Name() {
+				s.Signature = fmt.Sprintf("import %s %q", o.Name(), o.Imported().Path())
+			}
+		}
 		a.nav.extra[id] = s
 	}
 	return id
+}
+
+// aliased returns the named type behind a type alias, or nil.
+func aliased(obj types.Object) types.Object {
+	tn, ok := obj.(*types.TypeName)
+	if !ok || !tn.IsAlias() {
+		return nil
+	}
+	switch t := types.Unalias(tn.Type()).(type) {
+	case *types.Named:
+		return t.Origin().Obj()
+	case *types.Basic:
+		return types.Universe.Lookup(t.Name()) // nil for unsafe.Pointer
+	}
+	return nil
 }
 
 // named returns the declaration whose name is at the given position.
@@ -139,6 +168,8 @@ func (ix *index) named(file string, line, col int) *decl {
 func kindOf(obj types.Object) analyzer.Kind {
 	global := obj.Pkg() == nil || obj.Parent() == obj.Pkg().Scope()
 	switch o := obj.(type) {
+	case *types.PkgName:
+		return analyzer.KindPackage
 	case *types.Func:
 		if o.Signature().Recv() != nil {
 			return analyzer.KindMethod

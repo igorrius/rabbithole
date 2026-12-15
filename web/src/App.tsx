@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { CodeSymbol, Comment, FileContext, Review, RouteTree as Tree, Usages } from "./types";
+import type { CodeSymbol, Comment, Definition, FileContext, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
+import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
 import { RouteTree } from "./routes/RouteTree";
 import { useAnalysis } from "./nav/useAnalysis";
@@ -33,7 +34,9 @@ export function App() {
   const [bottom, setBottom] = useState<"comments" | "report">("comments");
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
-  const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages } | null>(null);
+  const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
+  const [hint, setHint] = useState<(Explained & { at: HintAt }) | null>(null);
+  const blocks = useRef<ContextHandlers["blocks"]>(new Map());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [contexts, setContexts] = useState<Record<string, FileContext>>({});
@@ -87,6 +90,7 @@ export function App() {
       setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line, col: f.col } : null));
       setUsages(null);
       setNotice(null);
+      setHint(null);
     },
     [ensure],
   );
@@ -111,9 +115,10 @@ export function App() {
     [show],
   );
 
-  /** Goes one level deeper, remembering where the cursor was. */
+  /** Goes one level deeper, remembering where the cursor was, or the line the way down started from. */
   const dive = useCallback(
-    (frame: Frame) => {
+    (frame: Frame, from?: number) => {
+      if (from) cursor.current = { line: from, col: 1 };
       navigate({ type: "cursor", ...cursor.current });
       navigate({ type: "push", frame });
       show(frame);
@@ -147,13 +152,13 @@ export function App() {
   };
 
   const showUsages = useCallback(
-    async (symbol: CodeSymbol, at: { x: number; y: number }) => {
+    async (symbol: CodeSymbol, at: { x: number; y: number }, from?: number) => {
       const asked = visit.current;
       try {
         const u = await api.references(symbol.id);
         if (asked !== visit.current) return;
         if (u.locations.length === 0) setNotice({ text: `No usages of ${symbolLabel(symbol)} in this repository`, ...at });
-        else setUsages({ symbol, usages: u });
+        else setUsages({ symbol, usages: u, from });
       } catch (e) {
         fail(e);
       }
@@ -163,9 +168,8 @@ export function App() {
 
   /** Resolves the symbol under the cursor, or explains why it cannot. */
   const resolve = useCallback(
-    async (t: CursorTarget): Promise<CodeSymbol | null> => {
+    async (t: CursorTarget): Promise<Definition | null> => {
       const say = (text: string) => setNotice({ text, x: t.x, y: t.y });
-      if (!active) return null;
       if (analysis.state !== "ready") {
         say(analysis.state === "running" ? "Code analysis is still running" : "No code analysis for this review");
         return null;
@@ -176,7 +180,7 @@ export function App() {
       }
       const asked = visit.current;
       try {
-        const s = await api.definition(active, t.line, t.col);
+        const s = await api.definition(t.path, t.line, t.col);
         return asked === visit.current ? s : null;
       } catch (e) {
         if (asked !== visit.current) return null;
@@ -185,43 +189,55 @@ export function App() {
         return null;
       }
     },
-    [active, analysis.state, fail],
+    [analysis.state, fail],
   );
 
-  /** Whether Ctrl+click on a place would show anything; asked once per place. */
-  const definable = useRef(new Map<string, Promise<boolean>>());
-  const leads = useCallback(
-    (line: number, col: number): Promise<boolean> => {
-      if (!ready || !active?.endsWith(".go") || line === 0) return Promise.resolve(false);
-      const key = `${active}:${line}:${col}`;
-      let known = definable.current.get(key);
-      if (!known) {
-        known = api.definition(active, line, col).then(
-          () => true,
-          () => false,
-        );
-        definable.current.set(key, known);
-      }
-      return known;
+  /** What a name in the code means; every place is asked about once. */
+  const known = useRef(new Map<string, Promise<Definition | null>>());
+  const explain = useCallback(
+    async ({ path, line, col }: { path: string; line: number; col: number }, qualifier?: number): Promise<Explained | null> => {
+      if (!ready || !path.endsWith(".go") || line === 0) return null;
+      const lookUp = (c: number) => {
+        const key = `${path}:${line}:${c}`;
+        let found = known.current.get(key);
+        if (!found) known.current.set(key, (found = api.definition(path, line, c).catch(() => null)));
+        return found;
+      };
+      const [symbol, pkg] = await Promise.all([lookUp(col), qualifier ? lookUp(qualifier) : null]);
+      if (!symbol) return null;
+      const renamed = pkg?.kind === "package" && pkg.signature.startsWith(`import ${pkg.name} `);
+      return { symbol, ...(renamed ? { renamed: pkg } : {}) };
     },
-    [ready, active],
+    [ready],
   );
+  const onHint = useCallback((e: Explained | null, at?: HintAt) => setHint(e && at ? { ...e, at } : null), []);
+  useEffect(() => {
+    if (!hint) return;
+    const hide = () => setHint(null);
+    const onKey = (e: KeyboardEvent) => e.key !== "Control" && e.key !== "Meta" && hide();
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [hint]);
 
   const onDefinition = useCallback(
-    async (t: CursorTarget) => {
+    async (t: CursorTarget, from?: number) => {
       const s = await resolve(t);
       if (!s) return;
       if (s.loc.external) setNotice({ text: s.signature, x: t.x, y: t.y });
-      else if (s.loc.path === active && s.loc.line === t.line) showUsages(s, t); // already at the declaration
-      else dive(symbolFrame(s));
+      else if (s.loc.path === t.path && s.loc.line === t.line) showUsages(s, t, from); // already at the declaration
+      else dive(symbolFrame(s.alias && !s.alias.loc.external ? s.alias : s), from); // an alias itself says little
     },
-    [active, dive, resolve, showUsages],
+    [dive, resolve, showUsages],
   );
 
   const onUsages = useCallback(
-    async (t: CursorTarget) => {
+    async (t: CursorTarget, from?: number) => {
       const s = await resolve(t);
-      if (s) showUsages(s, t);
+      if (s) showUsages(s, t, from);
     },
     [resolve, showUsages],
   );
@@ -262,10 +278,15 @@ export function App() {
   const contextHandlers = useMemo<ContextHandlers>(
     () => ({
       loadBlock: (id) => api.block(id).then((b) => b.text),
+      blocks: blocks.current,
       dive,
-      showUsages: (s) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }),
+      showUsages: (s, from) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }, from),
+      definition: onDefinition,
+      usages: onUsages,
+      explain,
+      onHint,
     }),
-    [dive, showUsages],
+    [dive, showUsages, onDefinition, onUsages, explain, onHint],
   );
   const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
   const extensions = useMemo(() => [around.extensions, editor.extensions], [around.extensions, editor.extensions]);
@@ -382,7 +403,8 @@ export function App() {
                 onUsages={onUsages}
                 onBack={back}
                 onForward={forward}
-                leads={leads}
+                explain={explain}
+                onHint={onHint}
                 onCursor={(line, col) => (cursor.current = { line, col })}
               />
             )}
@@ -423,10 +445,11 @@ export function App() {
         <UsagesPopup
           symbol={usages.symbol}
           usages={usages.usages}
-          onPick={(u) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } })}
+          onPick={(u) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } }, usages.from)}
           onClose={() => setUsages(null)}
         />
       )}
+      {hint && <SymbolHint {...hint} />}
       {notice && (
         <div className="notice" style={{ left: Math.min(notice.x, window.innerWidth - 420), top: notice.y + 4 }} onClick={() => setNotice(null)}>
           {notice.text}

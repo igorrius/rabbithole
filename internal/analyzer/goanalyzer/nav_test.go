@@ -83,7 +83,7 @@ func TestDefinition(t *testing.T) {
 		{"call across packages", "a/a.go", 12, "Add", 0, "func m/b.Add b/b.go:9"},
 		{"last byte", "a/a.go", 12, "Add", 2, "func m/b.Add b/b.go:9"},
 		{"just after", "a/a.go", 12, "Add", 3, "func m/b.Add b/b.go:9"},
-		{"package qualifier", "a/a.go", 12, "b.Add", 0, "local a/a.go:6:b a/a.go:6"},
+		{"package qualifier", "a/a.go", 12, "b.Add", 0, "package a/a.go:6:b a/a.go:6"},
 		{"interface method", "a/a.go", 13, "Save", 0, "method a/a.go:9:Save a/a.go:9"},
 		{"struct field", "a/a.go", 12, "Max", 0, "field b/b.go:4:Max b/b.go:4"},
 		{"local variable", "a/a.go", 13, "total", 0, "local a/a.go:12:total a/a.go:12"},
@@ -162,5 +162,82 @@ func TestReferences(t *testing.T) {
 	}
 	if s, ok := a.Symbol("b/b.go:4:Max"); !ok || s.Kind != analyzer.KindField || s.Name != "Max" {
 		t.Errorf("field symbol = %+v, %v", s, ok)
+	}
+}
+
+const aliasFixture = `
+-- go.mod --
+module m
+
+go 1.24
+-- guardrail/service.go --
+package guardrail
+
+type Service struct{}
+
+type List[T any] struct{}
+-- app/app.go --
+package app
+
+import (
+	"strings"
+
+	"m/guardrail"
+)
+
+type Service = guardrail.Service
+
+type Same = Service
+
+type Names = guardrail.List[string]
+
+type Builder = strings.Builder
+
+type ID = string
+
+type Own struct{}
+-- use/use.go --
+package use
+
+import (
+	core "m/app"
+	"m/guardrail"
+)
+
+func Run(a core.Service, b core.Same, c core.Names, d core.Builder, e core.ID, f core.Own, g guardrail.Service) {}
+`
+
+func TestDefinitionOfAlias(t *testing.T) {
+	a, _ := load(t, aliasFixture)
+	for needle, want := range map[string]string{
+		"Service,": "m/app.Service -> m/guardrail.Service",
+		"Same":     "m/app.Same -> m/guardrail.Service", // to the end of the chain
+		"Names":    "m/app.Names -> m/guardrail.List",
+		"Builder":  "m/app.Builder -> strings.Builder",
+		"ID":       "m/app.ID -> string",
+		"Own":      "m/app.Own -> ",
+	} {
+		s, ok := a.Definition("use/use.go", 8, at(t, aliasFixture, "use/use.go", 8, needle))
+		if got := fmt.Sprintf("%s -> %s", s.ID, s.AliasOf); !ok || got != want {
+			t.Errorf("%s: got %q (%v), want %q", needle, got, ok, want)
+		}
+		if s.AliasOf != "" {
+			if _, ok := a.Symbol(s.AliasOf); !ok {
+				t.Errorf("%s: no symbol for %s", needle, s.AliasOf)
+			}
+		}
+	}
+}
+
+func TestDefinitionOfPackageName(t *testing.T) {
+	a, _ := load(t, aliasFixture)
+	for needle, want := range map[string]string{
+		"core":      `package core m/app: import core "m/app"`,
+		"guardrail": `package guardrail m/guardrail: import "m/guardrail"`,
+	} {
+		s, ok := a.Definition("use/use.go", 8, at(t, aliasFixture, "use/use.go", 8, needle))
+		if got := fmt.Sprintf("%s %s %s: %s", s.Kind, s.Name, s.Pkg, s.Signature); !ok || got != want {
+			t.Errorf("%s: got %q (%v), want %q", needle, got, ok, want)
+		}
 	}
 }

@@ -1,40 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
-import { goLanguage } from "@codemirror/lang-go";
-import { highlightCode } from "@lezer/highlight";
 import { ReactWidget } from "../comments/editorComments";
 import type { DiffDoc } from "../diff/diffDoc";
-import { openLine, refresh } from "../diff/DiffView";
+import { openLine, refresh, type CursorTarget } from "../diff/DiffView";
 import { holdScroll } from "../diff/steady";
-import { ideHighlight } from "../diff/highlight";
 import type { Frame } from "../nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
+import type { Explained, HintAt } from "../nav/SymbolHint";
 import type { CodeSymbol, FileContext } from "../types";
 import { annotationsFor, foldsFor, type Annotation } from "./annotations";
+import { CodeBlock } from "./CodeBlock";
 
 const SHOWN_CALLERS = 3;
 
 export interface ContextHandlers {
   loadBlock: (symbolId: string) => Promise<string>;
-  dive: (frame: Frame) => void;
-  showUsages: (symbol: CodeSymbol) => void;
+  /** Blocks by key: kept here so that they are still open after coming back to the file. */
+  blocks: Map<string, { open: boolean; text: string | null }>;
+  /** In all of these "from" is the new-side line of the diff to come back to. */
+  dive: (frame: Frame, from: number) => void;
+  showUsages: (symbol: CodeSymbol, from: number) => void;
+  definition: (t: CursorTarget, from: number) => void;
+  usages: (t: CursorTarget, from: number) => void;
+  explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
+  onHint: (e: Explained | null, at?: HintAt) => void;
 }
 
-/** Go source as highlighted spans, with the same colors as the editor. */
-function Code({ text }: { text: string }) {
-  const out: React.ReactNode[] = [];
-  highlightCode(
-    text,
-    goLanguage.parser.parse(text),
-    ideHighlight,
-    (code, classes) => out.push(classes ? <span key={out.length} className={classes}>{code}</span> : code),
-    () => out.push("\n"),
-  );
-  return <pre className="ctx-code">{out}</pre>;
-}
-
-function Callers({ a, h }: { a: Annotation; h: ContextHandlers }) {
+function Callers({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from: number }) {
   return (
     <div className="ctx-callers">
       ↳ {a.symbol.kind === "func" || a.symbol.kind === "method" ? "called from" : "used in"}{" "}
@@ -43,7 +36,7 @@ function Callers({ a, h }: { a: Annotation; h: ContextHandlers }) {
           {i > 0 && " · "}
           <a
             title={c.kind === "dynamic" ? "through an interface or function value" : undefined}
-            onClick={() => h.dive({ ...symbolFrame(c.symbol), path: c.site.path, line: c.site.line, col: c.site.col })}
+            onClick={() => h().dive({ ...symbolFrame(c.symbol), path: c.site.path, line: c.site.line, col: c.site.col }, from)}
           >
             {symbolLabel(c.symbol)} <span className="ctx-dim">{`${baseName(c.site.path)}:${c.site.line}`}</span>
           </a>
@@ -52,24 +45,37 @@ function Callers({ a, h }: { a: Annotation; h: ContextHandlers }) {
       {a.total > SHOWN_CALLERS && (
         <>
           {" · "}
-          <a onClick={() => h.showUsages(a.symbol)}>+{a.total - SHOWN_CALLERS}</a>
+          <a onClick={() => h().showUsages(a.symbol, from)}>+{a.total - SHOWN_CALLERS}</a>
         </>
       )}
     </div>
   );
 }
 
-function Block({ symbol, h, onResize }: { symbol: CodeSymbol; h: ContextHandlers; onResize: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState<string | null>(null);
+interface BlockProps {
+  /** Identifies the block among all blocks of the review. */
+  id: string;
+  symbol: CodeSymbol;
+  h: () => ContextHandlers;
+  from: number;
+  onResize: () => void;
+}
+
+function Block({ id, symbol, h, from, onResize }: BlockProps) {
+  const [open, setOpen] = useState(() => h().blocks.get(id)?.open ?? false);
+  const [text, setText] = useState<string | null>(() => h().blocks.get(id)?.text ?? null);
   const [error, setError] = useState<string | null>(null);
   useEffect(onResize); // the widget's height changed: let the editor measure again
+
+  useEffect(() => {
+    h().blocks.set(id, { open, text });
+  }, [h, id, open, text]);
 
   const toggle = () => {
     setOpen(!open);
     if (!open && text === null) {
       setError(null);
-      h.loadBlock(symbol.id).then(setText, (e) => setError(String((e as Error).message ?? e)));
+      h().loadBlock(symbol.id).then(setText, (e) => setError(String((e as Error).message ?? e)));
     }
   };
   const lines = (symbol.loc.endLine ?? symbol.loc.line) - (symbol.loc.startLine ?? symbol.loc.line) + 1;
@@ -79,7 +85,7 @@ function Block({ symbol, h, onResize }: { symbol: CodeSymbol; h: ContextHandlers
         <button className="ctx-toggle" onClick={toggle} aria-expanded={open} title={open ? "Collapse" : "Show here"}>
           ┊ {open ? "▾" : "▸"}
         </button>
-        <a onClick={() => h.dive(symbolFrame(symbol))} title={`Open ${symbol.loc.path}:${symbol.loc.line}`}>
+        <a onClick={() => h().dive(symbolFrame(symbol), from)} title={`Open ${symbol.loc.path}:${symbol.loc.line}`}>
           {symbolLabel(symbol)}
         </a>
         <span className="ctx-dim" onClick={toggle}>
@@ -87,7 +93,7 @@ function Block({ symbol, h, onResize }: { symbol: CodeSymbol; h: ContextHandlers
         </span>
       </div>
       {open && error && <div className="comment-err">{error}</div>}
-      {open && !error && (text === null ? <div className="ctx-dim">Loading…</div> : <Code text={text} />)}
+      {open && !error && (text === null ? <div className="ctx-dim">Loading…</div> : <CodeBlock text={text} path={symbol.loc.path} firstLine={symbol.loc.startLine ?? symbol.loc.line} h={h} from={from} />)}
     </div>
   );
 }
@@ -107,7 +113,8 @@ interface FieldState {
 function contextField(getDoc: () => DiffDoc, live: () => Live, measure: () => void): Extension {
   const build = (state: EditorState, opened: Set<number>): DecorationSet => {
     const doc = getDoc();
-    const { context, commented, h } = live();
+    const { context, commented } = live();
+    const h = () => live().h;
     const out: Range<Decoration>[] = [];
     const keep = new Set(commented);
     for (const s of context?.symbols ?? []) keep.add(s.symbol.loc.line);
@@ -131,10 +138,11 @@ function contextField(getDoc: () => DiffDoc, live: () => Live, measure: () => vo
     }
     for (const a of context ? annotationsFor(context, doc) : []) {
       const pos = state.doc.line(a.index + 1).to;
+      const from = doc.lineMeta[a.index].newNo;
       const widget = (id: string, render: () => React.ReactNode, side: number) =>
         out.push(Decoration.widget({ block: true, side, widget: new ReactWidget(id, render, "cm-context-widget") }).range(pos));
-      if (a.kind === "callers") widget(`callers:${a.symbol.id}:${a.total}`, () => <Callers a={a} h={live().h} />, 1);
-      else a.items.forEach((c, i) => widget(`block:${a.index}:${c.symbol.id}`, () => <Block symbol={c.symbol} h={h} onResize={measure} />, 1 + i / 100));
+      if (a.kind === "callers") widget(`callers:${a.symbol.id}:${a.total}`, () => <Callers a={a} h={h} from={from} />, 1);
+      else a.items.forEach((c, i) => widget(`block:${a.index}:${c.symbol.id}`, () => <Block id={`${a.symbol.id}>${c.symbol.id}`} symbol={c.symbol} h={h} from={from} onResize={measure} />, 1 + i / 100));
     }
     return Decoration.set(out, true);
   };

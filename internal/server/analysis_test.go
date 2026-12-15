@@ -74,6 +74,9 @@ func (s stubAnalyzer) Callees(id analyzer.SymbolID) []analyzer.Edge {
 	return nil
 }
 func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
+	if path == "alias.go" {
+		return analyzer.Symbol{ID: "m.T", Kind: analyzer.KindType, AliasOf: "m.A"}, true
+	}
 	return symA, path == "a.go" && line == 3 && col == 6
 }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
@@ -267,6 +270,12 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	var d analyzer.Symbol
 	if f.get(t, "/api/definition?path=a.go&line=3&col=6", &d); d.ID != "m.A" {
 		t.Errorf("definition = %+v", d)
+	}
+	var plain, aliased definitionResp
+	f.get(t, "/api/definition?path=a.go&line=3&col=6", &plain)
+	f.get(t, "/api/definition?path=alias.go&line=1&col=1", &aliased)
+	if plain.Alias != nil || aliased.ID != "m.T" || aliased.Alias == nil || aliased.Alias.ID != "m.A" {
+		t.Errorf("alias: plain %+v, aliased %+v", plain, aliased)
 	}
 	var r referencesResp
 	f.get(t, "/api/references?symbol=m.A", &r)
