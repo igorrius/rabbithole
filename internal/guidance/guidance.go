@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/codetools"
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -97,6 +98,9 @@ type Deps struct {
 	Base, Head string // commits of the review
 	Store      *store.Store
 	Tools      *codetools.Tools
+	// Delta returns what has changed from an earlier head commit to this one; nil
+	// means that every commit is explained anew.
+	Delta func(ctx context.Context, from string) ([]diffparse.FileDiff, error)
 	// Grant opens the tools to a provider for one question; nil means no tools.
 	Grant func() (*guide.ToolServer, func())
 }
@@ -229,9 +233,11 @@ func (s *Service) launch(key string, q Question, set Settings) *flight {
 	s.flights[key] = f
 	s.wg.Go(func() {
 		defer cancel()
-		answer, err := s.fly(ctx, f, q, set)
+		answer, builtOn, err := s.fly(ctx, f, q, set)
 		if err == nil {
-			_ = s.d.Store.SaveResult(s.ctx, s.result(q, set, answer)) // without it the model is only asked again
+			r := s.result(q, set, answer)
+			r.BuiltOn = builtOn
+			_ = s.d.Store.SaveResult(s.ctx, r) // without it the model is only asked again
 		}
 		s.mu.Lock()
 		s.forget(key, f)
@@ -241,16 +247,24 @@ func (s *Service) launch(key string, q Question, set Settings) *flight {
 	return f
 }
 
-func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) (string, error) {
+func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) (answer, builtOn string, err error) {
 	t := &ticket{watched: func() bool { return f.followers.Load() > 0 }}
 	if err := s.queue.enter(ctx, t); err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer s.queue.leave(t)
 	s.mu.Lock()
 	f.started = true
 	s.mu.Unlock()
-	return s.answer(ctx, q, set, func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) })
+	on := func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) }
+	if q.Kind == KindOverview && !q.Again {
+		if e, ok := s.previous(ctx, q); ok && s.worthUpdating(e) {
+			answer, err := s.ask(ctx, q, set, s.updatePrompt(e)+s.prompt(ctx, Question{}, set.Language), on)
+			return merge(answer, e), e.Head, err
+		}
+	}
+	answer, err = s.answer(ctx, q, set, on)
+	return answer, "", err
 }
 
 // forget removes a flight unless a newer one took its place. Caller holds mu.
@@ -310,6 +324,9 @@ func (s *Service) latest(ctx context.Context, q Question, set Settings) (store.R
 	if !errors.Is(err, store.ErrNotFound) {
 		return r, err
 	}
+	if r, ok := s.carry(ctx, q); ok {
+		return r, nil
+	}
 	// Up to v0.12 answers were kept by a hash of what they depended on.
 	for v := promptVersion[q.Kind]; v > 0; v-- {
 		if text, err := s.d.Store.Answer(ctx, s.keyFor(v, q, set)); err == nil {
@@ -323,7 +340,11 @@ func (s *Service) latest(ctx context.Context, q Question, set Settings) (store.R
 
 // answer asks the provider a question about the code.
 func (s *Service) answer(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
-	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview}
+	return s.ask(ctx, q, set, s.prompt(ctx, q, set.Language), on)
+}
+
+func (s *Service) ask(ctx context.Context, q Question, set Settings, prompt string, on func(guide.Event)) (string, error) {
+	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview}
 	if s.d.Grant != nil {
 		tools, release := s.d.Grant()
 		defer release()

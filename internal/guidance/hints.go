@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -27,20 +28,52 @@ type Hint struct {
 	Text   string `json:"text"`
 }
 
-// SplitHints separates an overview into its text and its hints. Hints that do
-// not point to a line of the diff are dropped: a wrong place misleads.
-func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
+// rawHints separates an overview into its text and its notes as they were
+// written. Every note has an ID, which it keeps when its line moves.
+func rawHints(answer string) (string, []Hint) {
 	text, data, _ := strings.Cut(answer, hintsMark)
 	text = strings.TrimSpace(text)
-	hints := []Hint{}
 	from, to := strings.IndexByte(data, '['), strings.LastIndexByte(data, ']')
 	if from < 0 || to < from {
-		return text, hints
+		return text, nil
 	}
 	var raw []Hint
 	if json.Unmarshal([]byte(data[from:to+1]), &raw) != nil {
-		return text, hints
+		return text, nil
 	}
+	for i := range raw {
+		h := &raw[i]
+		h.Path, h.Text = path.Clean(h.Path), strings.TrimSpace(h.Text)
+		if !knownID.MatchString(h.ID) {
+			h.ID = hintID(*h)
+		}
+	}
+	return text, raw
+}
+
+func joinHints(text string, hints []Hint) string {
+	if hints == nil {
+		hints = []Hint{}
+	}
+	b, err := json.Marshal(hints)
+	if err != nil {
+		panic(err) // strings and numbers always marshal
+	}
+	return text + "\n\n" + hintsMark + "\n" + string(b)
+}
+
+var knownID = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+func hintID(h Hint) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%s", path.Clean(h.Path), h.Line, strings.TrimSpace(h.Text)))
+	return hex.EncodeToString(sum[:8])
+}
+
+// SplitHints separates an overview into its text and its hints. Hints that do
+// not point to a line of the diff are dropped: a wrong place misleads.
+func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
+	text, raw := rawHints(answer)
+	hints := []Hint{}
 	type place struct {
 		path string
 		line int
@@ -57,7 +90,6 @@ func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
 	}
 	seen := map[string]bool{}
 	for _, h := range raw {
-		h.Path, h.Text = path.Clean(h.Path), strings.TrimSpace(h.Text)
 		id, ok := hunks[place{h.Path, h.Line}]
 		if !ok || h.Text == "" || len(hints) == maxHints {
 			continue
@@ -65,8 +97,7 @@ func SplitHints(answer string, files []diffparse.FileDiff) (string, []Hint) {
 		if h.Kind != "risk" && h.Kind != "security" {
 			h.Kind = "question"
 		}
-		sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%s", h.Path, h.Line, h.Text))
-		h.HunkID, h.ID = id, hex.EncodeToString(sum[:8])
+		h.HunkID = id
 		if !seen[h.ID] {
 			seen[h.ID] = true
 			hints = append(hints, h)
