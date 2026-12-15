@@ -42,6 +42,19 @@ func (s *Service) Run(name string) error {
 
 func (s *Service) Close() {}
 func helper()             {}
+-- app/other.go --
+package app
+
+import (
+	fl "m/flags"
+	"m/wire/v2"
+)
+
+func other() int { return fl.Max + wire.Size }
+-- wire/v2/wire.go --
+package wire
+
+const Size = 1
 -- store/store.go --
 package store
 
@@ -85,6 +98,11 @@ func TestResolve(t *testing.T) {
 		{run, "s.store.Save(total)", "m/store.(Client).Save"},
 		{run, "strings.ToUpper", "strings.ToUpper"},
 		{run, "Run", run},
+		// An import may have a name of its own.
+		{"m/app.other", "fl.Max", "m/flags.Max"},
+		{"m/app.other", "wire.Size", "m/wire/v2.Size"},
+		{"", "wire.Size", "m/wire/v2.Size"},
+		{"", "flags", ""},
 		// The forms people and models write.
 		{"", "app.Service.Run", run},
 		{"", "Service.Run()", run},

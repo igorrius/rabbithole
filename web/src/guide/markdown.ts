@@ -29,7 +29,13 @@ export function inline(text: string): Inline[] {
       const inside = places(m[1], "code");
       // Code that only mentions a path stays code.
       out.push(...(inside.length === 1 ? inside : [{ kind: "code" as const, text: m[1] }]));
-    } else out.push(...places(m[2].replaceAll("`", ""), "bold"));
+    } else {
+      // Every odd piece was between backticks.
+      const pieces = m[2].split("`");
+      const paired = pieces.length % 2 === 1;
+      if (!paired) out.push(...places(m[2].replaceAll("`", ""), "bold"));
+      else pieces.forEach((p, i) => p && out.push(...(i % 2 ? inline("`" + p + "`") : places(p, "bold"))));
+    }
     at = m.index + m[0].length;
   }
   if (at < text.length) out.push(...places(text.slice(at), "text"));

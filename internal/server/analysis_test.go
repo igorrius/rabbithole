@@ -303,6 +303,18 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	if code := f.get(t, "/api/at?path=a.go&line=1", &at); code != 200 || at != nil {
 		t.Errorf("nothing there: %d %+v", code, at)
 	}
+	for _, near := range []map[string]any{{"symbol": "m.A"}, {"path": "a.go", "line": 3}} {
+		got := decode[map[string][]definitionResp](t, f.do(t, "POST", "/api/names", map[string]any{"names": []string{"A", "A", "nope"}, "near": near}))
+		if len(got) != 1 || len(got["A"]) != 1 || got["A"][0].ID != "m.A" {
+			t.Errorf("names near %v = %+v", near, got)
+		}
+	}
+	if got := decode[map[string][]definitionResp](t, f.do(t, "POST", "/api/names", map[string]any{"names": []string{"A"}})); len(got) != 0 {
+		t.Errorf("without a context: %+v", got)
+	}
+	if rec := f.do(t, "POST", "/api/names", "x"); rec.Code != 400 {
+		t.Errorf("bad request: %d", rec.Code)
+	}
 	var r referencesResp
 	f.get(t, "/api/references?symbol=m.A", &r)
 	if r.Total != 500 || len(r.Locations) != 2 || r.Locations[0].Text != "func A() int { return 2 }" || r.Locations[1].Text != "package b" {

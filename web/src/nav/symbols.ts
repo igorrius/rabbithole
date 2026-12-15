@@ -14,4 +14,7 @@ export function symbolFrame(s: CodeSymbol): Frame {
   };
 }
 
+/** Where a symbol is declared, for people. */
+export const symbolPlace = (s: CodeSymbol) => (s.loc.external ? s.pkg || "built in" : `${s.loc.path}:${s.loc.line}`);
+
 export const baseName = (path: string) => path.split("/").pop() ?? path;

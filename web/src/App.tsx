@@ -8,7 +8,7 @@ import { useFiles } from "./files/useFiles";
 import { DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
 import { restorePlace, type Place } from "./nav/place";
-import { baseName, symbolFrame, symbolLabel } from "./nav/symbols";
+import { baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
@@ -22,11 +22,14 @@ import { CommentsPanel } from "./comments/CommentsPanel";
 import { ReportTab } from "./report/ReportTab";
 import { QuickOpen } from "./quickopen/QuickOpen";
 import { KeyHelp } from "./KeyHelp";
+import { createNames, type CodeLinks } from "./guide/names";
+import { PickPopup } from "./nav/PickPopup";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
 import { keysOf, type CommandId } from "./keys";
 
 const api = createApi(takeToken());
+const resolveNames = createNames(api.names);
 
 function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; reviewed: Record<string, boolean>; onClick: () => void }) {
   const { state, text } = fileMark(file.hunks, reviewed);
@@ -319,6 +322,30 @@ export function App() {
     [dive, resolve, showUsages],
   );
 
+  /** Opens a place the guide mentions. */
+  const openPlace = useCallback(
+    async (written: string, line: number) => {
+      const asked = visit.current;
+      const path = await api.guideFile(written).catch(() => null);
+      if (asked !== visit.current) return;
+      if (path === null) return setNotice({ text: `${written} is not a file of this commit`, x: window.innerWidth - 440, y: 80 });
+      dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) });
+    },
+    [dive],
+  );
+
+  /** Names the guide mentions; several equally good declarations open a list. */
+  const [choice, setChoice] = useState<{ name: string; symbols: Definition[] } | null>(null);
+  const links = useMemo<CodeLinks>(() => {
+    const open: CodeLinks["open"] = (name, symbols, at) => {
+      const [s] = symbols;
+      if (symbols.length > 1) setChoice({ name, symbols });
+      else if (s.loc.external) setNotice({ text: s.signature, ...at });
+      else dive(symbolFrame(s.alias && !s.alias.loc.external ? s.alias : s));
+    };
+    return { resolve: resolveNames, open };
+  }, [dive]);
+
   const onUsages = useCallback(
     async (t: CursorTarget, from?: number) => {
       const s = await resolve(t);
@@ -363,10 +390,12 @@ export function App() {
         await api.deleteComment(id);
         await reloadComments();
       },
+      links,
+      openPlace,
       dismissHint: (id) => setDismissed((d) => new Set([...d, id])),
       toggleReviewed: (hunkId) => mark([hunkId], !marks.current[hunkId]),
     }),
-    [active, reloadComments, mark],
+    [active, reloadComments, mark, links, openPlace],
   );
 
   const fileHints = useMemo(() => hints.filter((h) => h.path === active), [hints, active]);
@@ -430,19 +459,8 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  useGlobalKeys(run, back, quickOpen || help || usages !== null);
+  useGlobalKeys(run, back, quickOpen || help || usages !== null || choice !== null);
 
-  /** Opens a place the guide mentions. */
-  const openPlace = useCallback(
-    async (written: string, line: number) => {
-      const asked = visit.current;
-      const path = await api.guideFile(written).catch(() => null);
-      if (asked !== visit.current) return;
-      if (path === null) return setNotice({ text: `${written} is not a file of this commit`, x: window.innerWidth - 440, y: 80 });
-      dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) });
-    },
-    [dive],
-  );
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
 
   const { fd, doc, empty } = files.view;
@@ -567,7 +585,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} onHints={setAllHints} hints={hints} commands={guideCommands} />}
+        right={<GuidePanel api={api} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onHints={setAllHints} hints={hints} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">
@@ -605,6 +623,17 @@ export function App() {
           usages={usages.usages}
           onPick={(u) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } }, usages.from)}
           onClose={() => setUsages(null)}
+        />
+      )}
+      {choice && (
+        <PickPopup
+          title={`Declarations of ${choice.name} (${choice.symbols.length})`}
+          rows={choice.symbols.map((s) => ({ text: s.signature, place: symbolPlace(s) }))}
+          onPick={(i) => {
+            setChoice(null);
+            links.open(choice.name, [choice.symbols[i]], { x: window.innerWidth / 2, y: 120 });
+          }}
+          onClose={() => setChoice(null)}
         />
       )}
       {hint && <SymbolHint {...hint} loadBlock={loadBlock} />}

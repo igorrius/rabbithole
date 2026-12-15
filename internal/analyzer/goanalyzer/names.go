@@ -17,7 +17,8 @@ const maxNames = 20
 
 var (
 	// written is a name as people write it: *pkg.Type, (*Type).Method, Name(args), Type{}.
-	written = regexp.MustCompile(`^(?:\[\])*[*&]*((?:\(\*?[\p{L}_][\p{L}\p{N}_.]*\)\.)?[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*)(?:\[[^\]]*\])?(?:\(.*\)|\{.*\})?$`)
+	written      = regexp.MustCompile(`^(?:\[\])*[*&]*((?:\(\*?[\p{L}_][\p{L}\p{N}_.]*\)\.)?[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*)(?:\[[^\]]*\])?(?:\(.*\)|\{.*\})?$`)
+	majorVersion = regexp.MustCompile(`^v[0-9]+$`)
 	// methodID is the ID of a method from another module: (*path/pkg.Type).Method.
 	methodID = regexp.MustCompile(`^\(\*?(?:.*/)?[^/]*\.([^.()]+)\)\.`)
 )
@@ -49,7 +50,7 @@ func (a *Analyzer) byName() map[string][]analyzer.SymbolID {
 			}
 		}
 		for id, s := range a.nav.extra {
-			if s.Kind != analyzer.KindLocal && !builtin(s) {
+			if s.Kind != analyzer.KindLocal && s.Kind != analyzer.KindPackage && !builtin(s) {
 				names[s.Name] = append(names[s.Name], id)
 			}
 		}
@@ -70,6 +71,7 @@ func (a *Analyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbo
 	last, quals := parts[len(parts)-1], parts[:len(parts)-1]
 	here, known := a.Symbol(near)
 
+	imports := a.imports(here)
 	// The code itself says what it means.
 	if known && !here.Loc.External {
 		var found []analyzer.Symbol
@@ -85,7 +87,7 @@ func (a *Analyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbo
 			}
 		}
 		// A qualifier may be a variable, so it decides only between several.
-		if fit := a.qualified(found, quals); len(fit) > 0 {
+		if fit := a.qualified(found, quals, imports); len(fit) > 0 {
 			return fit
 		}
 		if len(found) == 1 && !a.contradicts(found[0], quals) {
@@ -100,7 +102,7 @@ func (a *Analyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbo
 		}
 	}
 	if len(quals) > 0 {
-		all = a.qualified(all, quals)
+		all = a.qualified(all, quals, imports)
 	} else {
 		all = slices.DeleteFunc(all, func(s analyzer.Symbol) bool {
 			// Alone, a private name is meant only within its package, and a field
@@ -132,6 +134,25 @@ func (a *Analyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbo
 	return all[:min(len(all), maxNames)]
 }
 
+// imports lists the packages the file of a symbol imports by the name used there.
+func (a *Analyzer) imports(here analyzer.Symbol) map[string]string {
+	out := map[string]string{}
+	for _, id := range a.nav.idents[here.Loc.Path] {
+		if s, ok := a.nav.extra[id.target]; ok && s.Kind == analyzer.KindPackage {
+			out[s.Name] = s.Pkg
+		}
+	}
+	return out
+}
+
+// packageName guesses the name of a package from its path: the last element that is not a version.
+func packageName(p string) string {
+	if base := path.Base(p); !majorVersion.MatchString(base) {
+		return base
+	}
+	return path.Base(path.Dir(p))
+}
+
 // owner is the type a method or field belongs to, or "".
 func (a *Analyzer) owner(s analyzer.Symbol) string {
 	if recv, _, ok := strings.Cut(s.Name, "."); ok {
@@ -152,17 +173,17 @@ func (a *Analyzer) owner(s analyzer.Symbol) string {
 }
 
 // qualified keeps the symbols for which the qualifiers name the type or package.
-func (a *Analyzer) qualified(all []analyzer.Symbol, quals []string) []analyzer.Symbol {
+func (a *Analyzer) qualified(all []analyzer.Symbol, quals []string, imports map[string]string) []analyzer.Symbol {
 	if len(quals) == 0 {
 		return all
 	}
 	var out []analyzer.Symbol
 	for _, s := range all {
-		owner, pkg := a.owner(s), path.Base(s.Pkg)
+		owner, pkg := a.owner(s), packageName(s.Pkg)
 		q := quals[len(quals)-1]
 		switch {
-		case len(quals) == 1 && (q == owner || q == pkg):
-		case len(quals) == 2 && owner != "" && q == owner && quals[0] == pkg:
+		case len(quals) == 1 && (q == owner || q == pkg || imports[q] == s.Pkg):
+		case len(quals) == 2 && owner != "" && q == owner && (quals[0] == pkg || imports[quals[0]] == s.Pkg):
 		default:
 			continue
 		}
