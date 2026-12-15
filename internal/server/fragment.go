@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,15 +40,25 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 		}
 		at[i] = n
 	}
-	path := q.Get("path")
 	resp := fragmentResp{Levels: []fragment{}}
+	files, err := s.headFiles(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	i, ok := slices.BinarySearch(files, q.Get("path"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	path := files[i]
 	if s.d.Analyzer == nil || !strings.HasSuffix(path, ".go") {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	lines, err := s.headLines(r.Context(), path)
 	if err != nil {
-		http.NotFound(w, r)
+		writeErr(w, err)
 		return
 	}
 	st, _ := s.an.get()
@@ -65,6 +77,22 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// headFiles lists the files of the head commit, sorted. The commit never changes,
+// so git is asked once.
+func (s *Server) headFiles(ctx context.Context) ([]string, error) {
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	if s.allFiles == nil {
+		all, err := s.d.Git.AllFiles(ctx, s.d.Res.HeadSHA)
+		if err != nil {
+			return nil, err
+		}
+		slices.Sort(all)
+		s.allFiles = all
+	}
+	return s.allFiles, nil
 }
 
 func textOf(lines []string, f analyzer.Fragment) string {

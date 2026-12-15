@@ -191,7 +191,7 @@ func guideProblem(err error) string {
 // commit: models like to shorten them. Null means there is no such file, or
 // several.
 func (s *Server) handleGuideFile(w http.ResponseWriter, r *http.Request) {
-	all, err := s.d.Git.AllFiles(r.Context(), s.d.Res.HeadSHA)
+	all, err := s.headFiles(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
