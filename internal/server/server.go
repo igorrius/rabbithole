@@ -42,6 +42,8 @@ type Deps struct {
 	// ConfigDir is the application directory with the settings.
 	ConfigDir string
 	Providers func(config.Config) []guide.Provider
+	// Models is shared by the versions of a review; nil means a new one.
+	Models *guide.ModelCache
 	// Modules are the entry point modules the Analyzer works with.
 	Modules []entries.Module
 	// OwnModules are those added by the user, for all reviews.
@@ -99,6 +101,9 @@ func New(d Deps) (*Server, error) {
 		if d.Token, err = NewToken(); err != nil {
 			return nil, err
 		}
+	}
+	if d.Models == nil {
+		d.Models = &guide.ModelCache{}
 	}
 	s := &Server{
 		d: d, token: d.Token, files: files, byPath: map[string]int{}, an: newAnalysis(),

@@ -37,8 +37,12 @@ func (s *Server) providerName() string {
 	if err != nil {
 		return "the guide"
 	}
+	set, err := s.effective(context.Background())
+	if err != nil {
+		return "the guide"
+	}
 	for _, p := range s.d.Providers(c) {
-		if p.ID() == c.Defaults.Provider || c.Defaults.Provider == "" {
+		if p.ID() == set.Provider {
 			return p.Name()
 		}
 	}
