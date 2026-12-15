@@ -430,7 +430,7 @@ test("holding H squeezes the file to the highlighted name", async ({ review: pag
   await expect(page.locator(".cm-activeLine", { hasText: "quantity > Limit" })).toBeVisible();
 });
 
-test("holding the mouse button squeezes the file, a click or a selection does not", async ({ review: page }) => {
+test("only a held H squeezes the file, not a tap or the mouse", async ({ review: page }) => {
   await open(page, CHECKOUT);
   // Counts every time the file was squeezed, however short.
   await page.evaluate(() => {
@@ -439,7 +439,6 @@ test("holding the mouse button squeezes the file, a click or a selection does no
     new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => n instanceof Element && n.matches(".only-same") && w.squeezed++))).observe(document.body, { childList: true, subtree: true });
   });
   const squeezed = () => page.evaluate(() => (window as unknown as { squeezed: number }).squeezed);
-  const only = page.locator(".only-same");
   const name = word(page, "const Limit = 20", "Limit");
   await name.click();
   await expect(page.locator(".cm-same")).toHaveCount(2);
@@ -447,24 +446,11 @@ test("holding the mouse button squeezes the file, a click or a selection does no
   await page.waitForTimeout(500);
   expect(await squeezed(), "a click and a tap").toBe(0);
 
-  const box = (await name.boundingBox())!;
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.move(x, y);
+  await name.hover();
   await page.mouse.down();
-  await expect(only).toContainText("release to go back");
-  await page.mouse.move(x + 60, y + 60);
+  await page.waitForTimeout(700);
   await page.mouse.up();
-  await expect(only).toHaveCount(0);
-  await expect(page.locator(".cm-same")).toHaveCount(2); // nothing was selected meanwhile
-  expect(await squeezed()).toBe(1);
-
-  await page.waitForTimeout(600); // not a double click
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 60, y, { steps: 3 });
-  await page.waitForTimeout(600);
-  expect(await squeezed(), "while selecting").toBe(1);
-  await page.mouse.up();
+  expect(await squeezed(), "a long press of the mouse").toBe(0);
 });
 
 test("holding H finds places the diff does not show", async ({ review: page }) => {

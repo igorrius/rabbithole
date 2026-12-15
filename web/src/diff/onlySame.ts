@@ -66,16 +66,14 @@ interface Options {
   line: number;
   /** How code looks in this file. */
   look: (getDoc: () => DiffDoc) => Extension;
-  /** What a click does is said only if the mouse is free for it. */
-  byMouse: boolean;
   onGo: (p: Place) => void;
 }
 
 /**
  * Lays the file over its editor, squeezed to the places of one name, until the
- * key or the mouse button is released. Returns what ends it early.
+ * key is released. Returns what ends it early.
  */
-export function holdOnlySame({ over, doc: whole, places, line, look, byMouse, onGo }: Options): () => void {
+export function holdOnlySame({ over, doc: whole, places, line, look, onGo }: Options): () => void {
   const doc = withoutHunks(whole);
   const base = EditorState.create({ doc: doc.text, extensions: EditorState.lineSeparator.of("\n") });
   const spans = shownSpans(base, doc, places);
@@ -124,7 +122,7 @@ export function holdOnlySame({ over, doc: whole, places, line, look, byMouse, on
   });
   const count = document.createElement("div");
   count.className = "only-same-count";
-  count.textContent = `${spans.length} places in this file · ${byMouse ? "release to go back" : "click to go there"}`;
+  count.textContent = `${spans.length} places in this file · click to go there`;
   layer.append(count);
 
   const remove = () => {
@@ -134,35 +132,22 @@ export function holdOnlySame({ over, doc: whole, places, line, look, byMouse, on
   return remove;
 }
 
-/** How long to hold before the file is squeezed: a tap or a click must not make it flicker. A resting hand on the mouse needs more. */
-const DELAY = { key: 200, mouse: 400 };
-/** A mouse that moves further than this is selecting text. */
-const STILL = 4;
+/** How long to hold the key before the file is squeezed, in ms: a tap must not make it flicker. */
+const DELAY = 200;
 
-/** Runs start once the key or the mouse button has been held for a while, and its answer when it is released. */
+/** Runs start once the key has been held for a while, and its answer when it is released. */
 export class Hold {
   private end: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stop: AbortController | null = null;
 
-  press(by: "key" | { x: number; y: number }, start: () => (() => void) | null) {
+  press(start: () => (() => void) | null) {
     if (this.stop) return; // a held key repeats
     this.stop = new AbortController();
-    const on = { capture: true, signal: this.stop.signal };
-    window.addEventListener("blur", this.release, { signal: on.signal }); // it may be released in another window
-    if (by === "key") window.addEventListener("keyup", (e) => holds("only", e) && this.release(), on);
-    else {
-      window.addEventListener("mouseup", this.release, on);
-      window.addEventListener(
-        "mousemove",
-        (e) => {
-          if (this.end) e.stopPropagation(); // the editor underneath must not select
-          else if (Math.hypot(e.clientX - by.x, e.clientY - by.y) > STILL) this.release();
-        },
-        on,
-      );
-    }
-    this.timer = setTimeout(() => (this.end = start()), by === "key" ? DELAY.key : DELAY.mouse);
+    const { signal } = this.stop;
+    window.addEventListener("blur", this.release, { signal }); // it may be released in another window
+    window.addEventListener("keyup", (e) => holds("only", e) && this.release(), { capture: true, signal });
+    this.timer = setTimeout(() => (this.end = start()), DELAY);
   }
   release = () => {
     clearTimeout(this.timer);
