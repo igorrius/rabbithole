@@ -585,7 +585,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onHints={setAllHints} hints={hints} commands={guideCommands} />}
+        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onHints={setAllHints} hints={hints} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">

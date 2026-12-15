@@ -57,6 +57,8 @@ export function advice(problem: string, detail: string): { text: string; command
       return { text: `The usage limit of your subscription is reached. ${detail}` };
     case "unknown-model":
       return { text: `This model is not available. ${detail}`, settings: true };
+    case "stopped":
+      return { text: "There is no answer yet." };
     default:
       return { text: `The guide could not answer: ${detail}` };
   }

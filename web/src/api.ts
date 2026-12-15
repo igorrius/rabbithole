@@ -1,4 +1,5 @@
 import type { Found, Near } from "./guide/names";
+import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { Place } from "./nav/place";
 import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, NewComment, ProviderInfo, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
@@ -78,6 +79,10 @@ export function createApi(token: string) {
     at: (path: string, line: number) => call<CodeSymbol | null>("GET", `/api/at?path=${encodeURIComponent(path)}&line=${line}`),
     /** What names in a text stand for; unknown ones are left out. */
     names: (names: string[], near: Near) => call<Found>("POST", "/api/names", { names, near }),
+    /** Conversations with the guide; see guide/threads.ts. */
+    threads: () => call<unknown>("GET", "/api/threads"),
+    setThread: (t: Thread) => call<void>("PUT", `/api/threads/${encodeURIComponent(t.id)}`, t),
+    deleteThread: (id: string) => call<void>("DELETE", `/api/threads/${encodeURIComponent(id)}`),
     /** The file the guide means by a path, or null. */
     guideFile: (path: string) => call<string | null>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
     /** Asks the guide; events arrive while it answers. */

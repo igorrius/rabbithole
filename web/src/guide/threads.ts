@@ -1,0 +1,71 @@
+// Conversations with the guide: each explanation and each question has its own.
+import { symbolLabel } from "../nav/symbols";
+import type { CodeSymbol, GuideMessage, GuideQuestion } from "../types";
+
+export interface Thread {
+  v: 1;
+  id: string;
+  kind: "explain" | "question";
+  title: string;
+  /** The commit it was started for. */
+  head: string;
+  /** What it is about. */
+  symbol?: string;
+  path?: string;
+  line?: number;
+  trail?: string[];
+  messages: GuideMessage[];
+  /** Read ones are in the archive. */
+  read: boolean;
+  /** Collapsed to its title. */
+  closed: boolean;
+  updatedAt: number;
+}
+
+interface Start {
+  id: string;
+  head: string;
+  now: number;
+}
+
+export function explained({ id, head, now, symbol }: Start & { symbol: CodeSymbol }): Thread {
+  return {
+    v: 1, id, head, kind: "explain", title: symbolLabel(symbol), symbol: symbol.id, path: symbol.loc.path, line: symbol.loc.line,
+    messages: [], read: false, closed: false, updatedAt: now,
+  };
+}
+
+export function question({ id, head, now, text, symbol, trail, place }: Start & { text: string; symbol: CodeSymbol | null; trail: string[]; place: { path: string; line: number } | null }): Thread {
+  return {
+    v: 1, id, head, kind: "question", title: text.split("\n")[0], symbol: symbol?.id, path: place?.path, line: place?.line, trail,
+    messages: [{ role: "user", text }], read: false, closed: false, updatedAt: now,
+  };
+}
+
+export const asked = (t: Thread, text: string, now: number): Thread => ({ ...t, messages: [...t.messages, { role: "user", text }], read: false, closed: false, updatedAt: now });
+export const answered = (t: Thread, text: string, now: number): Thread => ({ ...t, messages: [...t.messages, { role: "guide", text }], updatedAt: now });
+
+/** Whether the guide has the next word. */
+export const pending = (t: Thread) => t.messages[t.messages.length - 1]?.role !== "guide";
+
+/** What to ask the guide to get the next answer. */
+export function questionOf(t: Thread): GuideQuestion {
+  if (t.messages.length === 0) return { kind: "explain", symbol: t.symbol };
+  return { kind: "chat", symbol: t.symbol, trail: t.trail, path: t.path, line: t.line, messages: t.messages };
+}
+
+export const sorted = (all: Thread[]) => [...all].sort((a, b) => b.updatedAt - a.updatedAt);
+
+export function splitThreads(all: Thread[]): { open: Thread[]; archive: Thread[] } {
+  const s = sorted(all);
+  return { open: s.filter((t) => !t.read), archive: s.filter((t) => t.read) };
+}
+
+export function restoreThreads(saved: unknown): Thread[] {
+  if (!Array.isArray(saved)) return [];
+  return saved.filter(
+    (t): t is Thread =>
+      t?.v === 1 && typeof t.id === "string" && typeof t.title === "string" && typeof t.updatedAt === "number" && Array.isArray(t.messages) &&
+      t.messages.every((m: GuideMessage) => typeof m?.text === "string" && (m.role === "user" || m.role === "guide")),
+  );
+}

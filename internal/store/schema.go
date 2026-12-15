@@ -71,6 +71,14 @@ CREATE TABLE analyses (
 	bytes   INTEGER NOT NULL,
 	data    BLOB NOT NULL
 );
+`, `
+CREATE TABLE threads (
+	base_ref TEXT NOT NULL,
+	head_ref TEXT NOT NULL,
+	id       TEXT NOT NULL,
+	thread   TEXT NOT NULL,
+	PRIMARY KEY (base_ref, head_ref, id)
+);
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.
