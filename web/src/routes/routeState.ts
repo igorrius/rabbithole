@@ -73,18 +73,12 @@ export function withAncestors(expanded: Set<string>, key: string): Set<string> {
   return out;
 }
 
-const STAGES: Record<string, string> = {
-  export: "Reading the commit…",
-  load: "Loading packages (the first run may download modules and take longer)…",
-  graph: "Building the call graph…",
-};
-
 /** Why the panel is empty, or null when there is something to show. */
 export function panelMessage(a: Analysis, t: RouteTree | null, hasGoFiles: boolean): string | null {
   if (!hasGoFiles) return "No Go files in this change, so there are no routes.";
   switch (a.state) {
     case "running":
-      return STAGES[a.stage] ?? "Analyzing code…";
+      return "Indexing the code. Routes and navigation appear when it ends; the diff is ready to read.";
     case "failed":
       return `Code analysis failed: ${a.error}`;
     case "off":

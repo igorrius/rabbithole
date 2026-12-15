@@ -54,10 +54,11 @@ func New(cacheDir string) *Analyzer {
 
 // Load exports, type-checks and indexes the head commit. Code that does not
 // build lowers the returned mode; an error means there is nothing to work with.
-func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(stage string)) (analyzer.Status, error) {
+func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(analyzer.Progress)) (analyzer.Status, error) {
 	if progress == nil {
-		progress = func(string) {}
+		progress = func(analyzer.Progress) {}
 	}
+	stage := func(name string) { progress(analyzer.Progress{Stage: name}) }
 	// Loading allocates a lot and keeps most of it until the end, so frequent
 	// collections only cost time. An explicit GOGC is left alone.
 	if old := debug.SetGCPercent(200); old != 100 {
@@ -74,7 +75,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	defer os.RemoveAll(dir)
 	a.root = dir
 
-	progress("export")
+	stage(analyzer.StageExport)
 	if err := src.Export(ctx, dir); err != nil {
 		return analyzer.Status{}, fmt.Errorf("export head commit: %w", err)
 	}
@@ -82,11 +83,14 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		return analyzer.Status{}, err
 	}
 
-	progress("load")
 	st := analyzer.Status{Mode: analyzer.ModeAST, Problems: []analyzer.Problem{}}
 	var loads [][]*packages.Package
 	checker := newChecker()
+	checker.progress = func(done, total int) {
+		progress(analyzer.Progress{Stage: analyzer.StageCheck, Done: done, Total: total})
+	}
 	for _, g := range a.loadGroups() {
+		stage(analyzer.StageLoad)
 		pkgs, err := a.loadPackages(ctx, checker, g)
 		if ctx.Err() != nil {
 			return analyzer.Status{}, ctx.Err()
@@ -101,7 +105,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	// Nothing reads the files from here on, and building the graph cannot be interrupted.
 	os.RemoveAll(dir)
 
-	progress("graph")
+	stage(analyzer.StageGraph)
 	a.ix.prefer(a.typeChecked(loads))
 	a.entries = a.detectEntries(loads)
 	gb := newGraphBuilder(a)

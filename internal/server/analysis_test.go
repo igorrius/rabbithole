@@ -21,8 +21,11 @@ type stubAnalyzer struct {
 	load func(ctx context.Context) error
 }
 
-func (s stubAnalyzer) Load(ctx context.Context, _ analyzer.Source, progress func(string)) (analyzer.Status, error) {
-	progress("load")
+func (s stubAnalyzer) Load(ctx context.Context, _ analyzer.Source, progress func(analyzer.Progress)) (analyzer.Status, error) {
+	progress(analyzer.Progress{Stage: "load"})
+	for i := range 1000 {
+		progress(analyzer.Progress{Stage: "check", Done: i + 1, Total: 1000})
+	}
 	if s.load != nil {
 		if err := s.load(ctx); err != nil {
 			return analyzer.Status{}, err
@@ -117,9 +120,9 @@ func (f *fixture) get(t *testing.T, url string, v any) int {
 	return w.Code
 }
 
-func (f *fixture) waitState(t *testing.T, want string) analysisState {
+func (f *fixture) waitState(t *testing.T, want string) AnalysisState {
 	t.Helper()
-	var st analysisState
+	var st AnalysisState
 	for range 200 {
 		f.get(t, "/api/analysis", &st)
 		if st.State == want {
@@ -172,7 +175,7 @@ func TestAnalysisFailureKeepsReviewWorking(t *testing.T) {
 func TestAnalysisOff(t *testing.T) {
 	f := newFixture(t, nil)
 	f.srv.StartAnalysis(t.Context())
-	var st analysisState
+	var st AnalysisState
 	if code := f.get(t, "/api/analysis", &st); code != 200 || st.State != "off" {
 		t.Errorf("%d %+v", code, st)
 	}
@@ -192,17 +195,17 @@ func TestEventsStream(t *testing.T) {
 		t.Errorf("content type %q", ct)
 	}
 	sc := bufio.NewScanner(res.Body)
-	next := func() analysisState {
+	next := func() AnalysisState {
 		for sc.Scan() {
 			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
-				var st analysisState
+				var st AnalysisState
 				if err := json.Unmarshal([]byte(data), &st); err != nil {
 					t.Fatal(err)
 				}
 				return st
 			}
 		}
-		return analysisState{State: "closed"}
+		return AnalysisState{State: "closed"}
 	}
 	if st := next(); st.State != "running" {
 		t.Fatalf("first event %+v", st)
@@ -300,5 +303,24 @@ func TestAnalysisRequiresToken(t *testing.T) {
 		if w.Code != 401 {
 			t.Errorf("%s = %d, want 401", url, w.Code)
 		}
+	}
+}
+
+func TestFollowAnalysis(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	f, _ := analyzing(t, stubAnalyzer{load: func(context.Context) error { close(started); <-release; return nil }})
+	<-started // the stub has reported all its progress by now
+	var seen []AnalysisState
+	f.srv.FollowAnalysis(t.Context(), func(st AnalysisState) {
+		if seen = append(seen, st); len(seen) == 1 {
+			close(release)
+		}
+	})
+	first, last := seen[0], seen[len(seen)-1]
+	if first.State != "running" || first.Stage != "check" || first.Done != 1000 || first.Total != 1000 || first.StartedAt == 0 {
+		t.Errorf("first = %+v", first)
+	}
+	if last.State != "ready" || last.StartedAt != first.StartedAt {
+		t.Errorf("last = %+v", last)
 	}
 }

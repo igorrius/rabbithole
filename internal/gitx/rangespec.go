@@ -38,8 +38,8 @@ type Resolved struct {
 }
 
 // Resolve fills defaults, optionally fetches remotes referenced by the range,
-// and computes the merge-base.
-func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool) (Resolved, error) {
+// and computes the merge-base. fetching, if set, is told about every fetch.
+func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func(remote string)) (Resolved, error) {
 	res := Resolved{BaseRef: rg.BaseRef, HeadRef: rg.HeadRef}
 	if res.HeadRef == "" {
 		res.HeadRef = "HEAD"
@@ -55,6 +55,9 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool) (Resolved, er
 		remotes, _ := r.Remotes(ctx)
 		for _, rem := range remotes {
 			if strings.HasPrefix(res.BaseRef, rem+"/") || strings.HasPrefix(res.HeadRef, rem+"/") {
+				if fetching != nil {
+					fetching(rem)
+				}
 				if err := r.Fetch(ctx, rem); err != nil {
 					res.Warnings = append(res.Warnings, fmt.Sprintf("fetch failed for %s, using local refs: %v", rem, err))
 				}

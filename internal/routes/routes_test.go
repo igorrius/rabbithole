@@ -18,7 +18,7 @@ type fake struct {
 	out, in map[analyzer.SymbolID][]analyzer.Edge // used instead of edges when set
 }
 
-func (f *fake) Load(context.Context, analyzer.Source, func(string)) (analyzer.Status, error) {
+func (f *fake) Load(context.Context, analyzer.Source, func(analyzer.Progress)) (analyzer.Status, error) {
 	return analyzer.Status{}, nil
 }
 func (f *fake) ChangedSymbols(context.Context, []diffparse.FileDiff) ([]analyzer.ChangedSymbol, error) {

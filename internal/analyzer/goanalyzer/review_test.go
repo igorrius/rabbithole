@@ -219,8 +219,8 @@ func routes() {
 func TestExportRemovedBeforeGraph(t *testing.T) {
 	cache := t.TempDir()
 	checked := false
-	_, err := New(cache).Load(t.Context(), fakeSource{head: files(serviceFixture)}, func(stage string) {
-		if stage != "graph" {
+	_, err := New(cache).Load(t.Context(), fakeSource{head: files(serviceFixture)}, func(p analyzer.Progress) {
+		if p.Stage != analyzer.StageGraph {
 			return
 		}
 		checked = true
