@@ -47,6 +47,8 @@ The left panel starts at entry points (`net/http`, chi and `map[string]handler` 
 
 The analysis runs in the background; the diff is usable right away. The first run on a repository compiles its dependencies and can take a minute, later ones take seconds. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded with your own Go settings, as `go build` would do.
 
+Code behind a custom build tag is left out, as in a plain `go build`, so its changes show up as `no route`. Pass the tag the usual way: `GOFLAGS=-tags=mytag rabbithole …`.
+
 If some packages do not compile, routes are built from what could be resolved and a banner names the packages. Calls through interfaces are resolved to the implementations that actually get there; when that cannot be determined, every implementation in the repository is offered.
 
 Comments and reviewed marks are stored locally in `$XDG_CACHE_HOME/rabbithole/<repo-id>/review.json`. rabbithole never modifies your repository.
