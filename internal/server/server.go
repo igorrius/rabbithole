@@ -44,6 +44,8 @@ type Deps struct {
 	// Modules are all entry point modules, ModulesOff those the Analyzer works without.
 	Modules    []entries.Module
 	ModulesOff []string
+	// Version of rabbithole, shown in the UI.
+	Version string
 	// Token is the secret of the API; empty means a new one.
 	Token string
 }

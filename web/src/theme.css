@@ -97,6 +97,8 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .fname.deleted { text-decoration: line-through; }
 
 .brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.version { font-weight: 400; font-size: 11px; color: var(--fg2); opacity: 0.8; text-decoration: none; }
+a.version:hover { color: var(--accent); opacity: 1; }
 .brand img { width: 20px; height: 20px; }
 .range { font-family: var(--mono); }
 .shas { font-family: var(--mono); color: var(--fg2); }

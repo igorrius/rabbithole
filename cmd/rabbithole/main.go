@@ -136,7 +136,7 @@ func run() error {
 	base := "http://" + ln.Addr().String()
 	first := true
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Modules: modules.Builtin()}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Token: token, Version: version, Modules: modules.Builtin()}
 		if !*noAnalysis {
 			c, err := config.Load(home)
 			if err != nil {

@@ -44,6 +44,18 @@ function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; review
   );
 }
 
+const RELEASES = "https://github.com/igorrius/rabbithole/releases";
+
+/** Quiet, but there when it is needed for a bug report or after an update. */
+function Version({ v }: { v: string }) {
+  if (!v.startsWith("v")) return <span className="version">{v}</span>; // built from source
+  return (
+    <a className="version" href={`${RELEASES}/tag/${v}`} target="_blank" rel="noreferrer" title="What's new in this version">
+      {v}
+    </a>
+  );
+}
+
 type Notice = { text: string; x: number; y: number };
 
 export function App() {
@@ -511,7 +523,8 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  useGlobalKeys(run, back, quickOpen || help || usages !== null || choice !== null || modules !== null);
+  const popup = quickOpen || help || usages !== null || choice !== null || modules !== null;
+  useGlobalKeys(run, back, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
 
@@ -538,6 +551,7 @@ export function App() {
             <span className="brand">
               <img src="/icon.svg" alt="" />
               rabbithole
+              <Version v={review.version} />
             </span>
             <span className="range">{title}</span>
             <span className="shas">
@@ -740,6 +754,7 @@ export function App() {
             void onUsages({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
           }}
           onLevel={(level) => setPicked({ ...picked, level })}
+          covered={popup}
           onClose={unpick}
         />
       )}
