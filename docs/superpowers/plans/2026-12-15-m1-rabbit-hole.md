@@ -96,12 +96,12 @@ web/src/context/{editorContext.tsx,annotations.ts}   inline links and grey block
 - `func (r *Runner) Export(ctx context.Context, sha, dir string) error`: creates `dir`, then runs `read-tree <sha>` and `checkout-index -a --prefix=<dir>/` with `GIT_INDEX_FILE` in a temp location removed afterwards, and `GIT_LFS_SKIP_SMUDGE=1`.
 - `func (r *Runner) ListFiles(ctx context.Context, sha, dir string) ([]string, error)`: files directly in `dir` at `sha`.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `TestExportMatchesCommit`: files incl. `a/b/c.go` at commit A, then commit B changes them; `Export(A)` gives A's content.
   - `TestExportLeavesRepoUntouched`: repo has a staged change, a dirty file, and a `post-checkout` hook that writes a marker. After `Export`: `git status --porcelain` and the bytes of `.git/index` are unchanged, `git worktree list` has one line, no marker.
   - `TestListFiles`: returns direct children only.
-- [ ] **Step 2: Run** `go test ./internal/gitx/...` → FAIL (undefined). **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(gitx): export a commit without touching the repository`
+- [x] **Step 2: Run** `go test ./internal/gitx/...` → FAIL (undefined). **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(gitx): export a commit without touching the repository`
 
 ---
 

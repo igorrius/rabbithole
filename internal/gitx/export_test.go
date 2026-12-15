@@ -1,0 +1,108 @@
+package gitx
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestExportMatchesCommit(t *testing.T) {
+	ctx := context.Background()
+	repo := newTestRepo(t)
+	a := repo.commit(map[string]string{"x.go": "one", "a/b/c.go": "deep one"}, "A")
+	repo.commit(map[string]string{"x.go": "two", "a/b/c.go": "deep two"}, "B")
+
+	r := &Runner{Root: repo.dir}
+	dir := filepath.Join(t.TempDir(), "out")
+	if err := r.Export(ctx, a, dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(dir, "x.go")); got != "one" {
+		t.Errorf("x.go = %q", got)
+	}
+	if got := readFile(t, filepath.Join(dir, "a/b/c.go")); got != "deep one" {
+		t.Errorf("a/b/c.go = %q", got)
+	}
+}
+
+func TestExportLeavesRepoUntouched(t *testing.T) {
+	ctx := context.Background()
+	repo := newTestRepo(t)
+	sha := repo.commit(map[string]string{"x.go": "one", "y.go": "one"}, "A")
+	marker := filepath.Join(t.TempDir(), "hook-ran")
+	hook := filepath.Join(repo.dir, ".git/hooks/post-checkout")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, stage := range map[string]bool{"x.go": true, "y.go": false} {
+		if err := os.WriteFile(filepath.Join(repo.dir, name), []byte("changed"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if stage {
+			repo.git("add", name)
+		}
+	}
+	status := repo.git("status", "--porcelain")
+	index, err := os.ReadFile(filepath.Join(repo.dir, ".git/index"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := &Runner{Root: repo.dir}
+	if err := r.Export(ctx, sha, filepath.Join(t.TempDir(), "out")); err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := os.ReadFile(filepath.Join(repo.dir, ".git/index"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(index, after) {
+		t.Error(".git/index changed")
+	}
+	if got := repo.git("status", "--porcelain"); got != status {
+		t.Errorf("status changed:\n%s\n→\n%s", status, got)
+	}
+	if n := len(strings.Split(repo.git("worktree", "list"), "\n")); n != 1 {
+		t.Errorf("worktrees = %d, want 1", n)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("post-checkout hook ran")
+	}
+}
+
+func TestListFiles(t *testing.T) {
+	ctx := context.Background()
+	repo := newTestRepo(t)
+	sha := repo.commit(map[string]string{"r.go": "", "a/x.go": "", "a/з пробілом.go": "", "a/b/deep.go": ""}, "A")
+	r := &Runner{Root: repo.dir}
+	for dir, want := range map[string][]string{
+		"a":       {"a/x.go", "a/з пробілом.go"},
+		".":       {"r.go"},
+		"missing": nil,
+	} {
+		got, err := r.ListFiles(ctx, sha, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ListFiles(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
