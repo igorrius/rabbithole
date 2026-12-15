@@ -21,13 +21,15 @@ import (
 	"github.com/igorrius/rabbithole/internal/github"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/claude"
+	"github.com/igorrius/rabbithole/internal/guide/codex"
 	"github.com/igorrius/rabbithole/internal/guide/compatible"
+	"github.com/igorrius/rabbithole/internal/guide/grok"
 	"github.com/igorrius/rabbithole/internal/guide/openrouter"
 )
 
 // providers lists every supported provider and the connections of the user.
 func providers(c config.Config) []guide.Provider {
-	all := []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New()}
+	all := []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New(), grok.New(c.Providers["grok"].Binary), codex.New(c.Providers["codex"].Binary)}
 	other := compatible.New()
 	for _, id := range slices.Sorted(maps.Keys(c.Providers)) {
 		if strings.HasPrefix(id, other.ID()+"-") && connectionID.MatchString(id) {
@@ -198,9 +200,12 @@ func initProvider(ctx context.Context, dir string, ask *prompt, opts initOptions
 	}
 	if kept {
 		ask.con.Print("✓ %s is set up. The models you use now stay as they are; choose others in the settings of the guide.", p.Name())
-		return nil
+	} else {
+		ask.con.Print("✓ %s is set up. Run rabbithole in a repository and choose a model there.", p.Name())
 	}
-	ask.con.Print("✓ %s is set up. Run rabbithole in a repository and choose a model there.", p.Name())
+	if guide.Experimental(p) {
+		ask.con.Print("%s is experimental: it has been tried less than Claude. Tell what does not work at https://github.com/igorrius/rabbithole/issues", p.Name())
+	}
 	return nil
 }
 
@@ -365,6 +370,9 @@ func chooseProvider(ctx context.Context, ask *prompt, id, inUse string, all []gu
 		name := p.Name()
 		if p.ID() == inUse {
 			name += " (in use)"
+		}
+		if guide.Experimental(p) {
+			name += ", experimental"
 		}
 		ids, names = append(ids, p.ID()), append(names, name)
 	}

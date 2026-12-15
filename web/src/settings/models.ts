@@ -56,8 +56,10 @@ export function modelRows(providers: ProviderInfo[], recent: ModelRef[]): ModelR
 export function aboutModel(providers: ProviderInfo[], ref: ModelRef): string {
   const m = modelIn(providers, ref);
   const cost = m && priceOf(m);
+  const from = providers.find((p) => p.id === ref.provider);
   return [
-    providers.find((p) => p.id === ref.provider)?.name ?? ref.provider,
+    from?.name ?? ref.provider,
+    from?.experimental && "experimental",
     cost?.includes("/") ? `${cost.replace(" / ", " in, ")} out for a million tokens` : cost,
     m?.context && `${contextSize(m.context)} context`,
   ].filter(Boolean).join(" · ");

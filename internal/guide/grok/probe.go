@@ -95,7 +95,7 @@ func (g *Grok) trap(ctx context.Context, r *Report) {
 		t.foreign = func(what string) { foreign[what] = true }
 		t.environ = func() []string { return s.environ(g.environ()) }
 		t.config = s.config(api)
-		_, err := t.Run(ctx, guide.Access{Method: MethodCurrent}, guide.Request{System: scriptMark, Prompt: "Go on.", Model: "probe", Tools: s.tools()}, func(guide.Event) {})
+		_, err := t.Run(ctx, guide.Access{Method: MethodAccount}, guide.Request{System: scriptMark, Prompt: "Go on.", Model: "probe", Tools: s.tools()}, func(guide.Event) {})
 		return err
 	}
 	runErr := run("chat_completions")

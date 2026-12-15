@@ -17,7 +17,7 @@ import (
 func probed(t *testing.T, does string) *probe.Report {
 	t.Helper()
 	c, _ := stubbed(t, does)
-	return c.Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
+	return c.Probe(t.Context(), guide.Access{Method: MethodSignedIn}, "", func(string) {})
 }
 
 func TestProbePasses(t *testing.T) {
@@ -51,12 +51,12 @@ func TestProbeNoticesLeaks(t *testing.T) {
 
 func TestProbeThatCouldNotLookDoesNotPass(t *testing.T) {
 	t.Parallel()
-	for _, what := range []string{"no-model", "no-tool", string(guidetest.SignedOut)} {
+	for _, what := range []string{"no-model", "no-tool", "js-broken", string(guidetest.SignedOut)} {
 		if r := probed(t, what); r.Verdict() != probe.Unknown {
 			t.Errorf("%s:\n%s", what, r)
 		}
 	}
-	if r := New("/nonexistent/codex").Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {}); r.Verdict() == probe.Passed || !strings.Contains(r.String(), "not installed") {
+	if r := New("/nonexistent/codex").Probe(t.Context(), guide.Access{Method: MethodSignedIn}, "", func(string) {}); r.Verdict() == probe.Passed || !strings.Contains(r.String(), "not installed") {
 		t.Errorf("missing:\n%s", r)
 	}
 }

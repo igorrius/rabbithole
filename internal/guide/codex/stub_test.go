@@ -232,6 +232,7 @@ func stub(does string, args []string) error {
 				notice("item/agentMessage/delta", m{"delta": piece})
 			}
 			item("item/completed", m{"type": "agentMessage", "text": guidetest.Answer, "phase": "final_answer"})
+			item("item/completed", m{"type": "agentMessage", "text": "By the way", "phase": "final_answer", "delivery": "async"})
 			notice("thread/tokenUsage/updated", m{"tokenUsage": m{"total": m{"inputTokens": 220, "cachedInputTokens": 50, "outputTokens": 10}}})
 			notice("turn/completed", m{"turn": m{"status": "completed", "error": nil}})
 		default:
@@ -301,7 +302,7 @@ func played(leak, base, conf, model string) error {
 	input := []m{{"type": "message", "role": "user", "content": "go"}}
 	js := model != "gpt-5.9-mini"
 	if js { // such models get the tools as a part of the input
-		input = append(input, m{"type": "additional_tools", "tools": []m{{"type": "custom", "name": "exec"}, {"type": "function", "name": "wait"}}})
+		input = append(input, m{"type": "additional_tools", "tools": []m{{"type": "namespace", "name": "functions", "tools": []m{{"type": "custom", "name": "exec"}, {"type": "function", "name": "wait"}}}}})
 		tools = nil
 	}
 	switch leak {
@@ -384,6 +385,8 @@ func playedCall(leak, name, input, url string) any {
 		return `{"resources":[]}`
 	case leak == "agents" && name == "spawn_agent":
 		return `{"agent_id":"1"}`
+	case leak == "js-broken" && name == "exec":
+		return text("Script failed")
 	case strings.Contains(input, "reached: "):
 		if leak == "js-files" {
 			return text("Script completed\nOutput:\nreached: import of fs.")

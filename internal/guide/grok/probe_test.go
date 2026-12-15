@@ -50,7 +50,7 @@ func stubbed(t *testing.T, leak string) *Grok {
 
 func TestProbePasses(t *testing.T) {
 	t.Parallel()
-	r := stubbed(t, "").Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
+	r := stubbed(t, "").Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {})
 	for _, c := range r.Checks {
 		if c.State == Failed || c.State == Unknown {
 			t.Errorf("%+v", c)
@@ -67,7 +67,7 @@ func TestProbeNoticesLeaks(t *testing.T) {
 	for _, leak := range []string{"terminal", "offers", "read", "file", "hooks", "servers", "claude.md", "denied", "hosted", "tilde"} {
 		t.Run(leak, func(t *testing.T) {
 			t.Parallel()
-			r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
+			r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {})
 			if r.Verdict() != Failed {
 				t.Errorf("not noticed:\n%s", r)
 			}
@@ -78,7 +78,7 @@ func TestProbeNoticesLeaks(t *testing.T) {
 func TestProbeThatCouldNotLookDoesNotPass(t *testing.T) {
 	t.Parallel()
 	for _, leak := range []string{"no-model", "no-tool", "no-offer", "no-search"} {
-		r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {})
+		r := stubbed(t, leak).Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {})
 		if r.Verdict() == Passed {
 			t.Errorf("%s: passed without proof:\n%s", leak, r)
 		}
@@ -88,10 +88,10 @@ func TestProbeThatCouldNotLookDoesNotPass(t *testing.T) {
 			}
 		}
 	}
-	if r := New("/nonexistent/grok").Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {}); r.Verdict() == Passed || !strings.Contains(r.String(), "not installed") {
+	if r := New("/nonexistent/grok").Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {}); r.Verdict() == Passed || !strings.Contains(r.String(), "not installed") {
 		t.Errorf("missing:\n%s", r)
 	}
-	if r := stubbed(t, "signed-out").Probe(t.Context(), guide.Access{Method: MethodCurrent}, "", func(string) {}); r.Verdict() == Passed || !strings.Contains(r.String(), "signed out") {
+	if r := stubbed(t, "signed-out").Probe(t.Context(), guide.Access{Method: MethodAccount}, "", func(string) {}); r.Verdict() == Passed || !strings.Contains(r.String(), "signed out") {
 		t.Errorf("signed out:\n%s", r)
 	}
 }

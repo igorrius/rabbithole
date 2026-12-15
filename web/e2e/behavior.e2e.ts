@@ -43,7 +43,7 @@ test("questions are answered by a model of another provider", async ({ review: p
     return r.fulfill({
       json: [
         { id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus", subscription: true }], status: { ...READY, program: "Claude Code", version: "2.1.0" } },
-        { id: "fake", name: "Fake AI", models: [{ id: "~fake/large", name: "Large", context: 1_000_000, price: { input: 2.5, output: 10 } }], modelsError: "the server is down", status: READY },
+        { id: "fake", name: "Fake AI", experimental: true, models: [{ id: "~fake/large", name: "Large", context: 1_000_000, price: { input: 2.5, output: 10 } }], modelsError: "the server is down", status: READY },
         { id: "third", name: "Third", models: [{ id: "x", name: "Unreachable" }], status: { ...READY, problem: "not-set-up", fix: "rabbithole init --provider third" } },
         { id: "fourth", name: "Fourth", models: [], status: { ...READY, problem: "signed-out", detail: "The key does not work any more", fix: "rabbithole init" } },
       ],
@@ -54,6 +54,8 @@ test("questions are answered by a model of another provider", async ({ review: p
   const provider = (name: string) => settings.locator(".settings-provider", { hasText: name });
   await expect(provider("Claude")).toContainText("ready");
   await expect(provider("Fake AI")).toContainText("the server is down");
+  await expect(provider("Fake AI")).toContainText("experimental");
+  await expect(provider("Claude")).not.toContainText("experimental");
   await expect(provider("Third")).toContainText("rabbithole init --provider third");
   await expect(provider("Fourth")).toContainText("signed out");
   await expect(settings).toContainText("Claude · subscription");
@@ -67,7 +69,7 @@ test("questions are answered by a model of another provider", async ({ review: p
   await expect(page.locator(".qo-row")).toContainText("$2.50 / $10 · 1M");
   await page.keyboard.press("Enter");
   await expect(fast).toHaveText("Large");
-  await expect(settings).toContainText("Fake AI · $2.50 in, $10 out for a million tokens · 1M context");
+  await expect(settings).toContainText("Fake AI · experimental · $2.50 in, $10 out for a million tokens · 1M context");
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(settings).toContainText("✓ Saved");
   expect(sent).toEqual([{ review: { provider: "", model: "", fastProvider: "fake", fastModel: "~fake/large", explainLanguage: "", reportLanguage: "" }, makeDefault: false }]);

@@ -224,7 +224,7 @@ func TestInitAnotherProvider(t *testing.T) {
 		t.Errorf("config = %+v", c)
 	}
 	last := -1
-	for _, want := range []string{"Which AI provider", "Fake AI", "How should rabbithole sign in", "Address", "https://", "Signing in", "✓ Signed in", "✓ Saved", "✓ Fake AI is set up"} {
+	for _, want := range []string{"Which AI provider", "Fake AI", "How should rabbithole sign in", "Address", "https://", "Signing in", "✓ Signed in", "✓ Saved", "✓ Fake AI is set up", "Fake AI is experimental"} {
 		i := strings.Index(out[last+1:], want)
 		if i < 0 {
 			t.Fatalf("%q is missing or too early in:\n%s", want, out)
@@ -308,7 +308,7 @@ func TestInitSwitchesTheProvider(t *testing.T) {
 				t.Errorf("defaults = %+v", c.Defaults)
 			}
 			// Enter stays with the one in use.
-			if _, out, err := setUp(t, dir, answers("", "2", ""), initOptions{}); err != nil || !strings.Contains(out, "1) Fake AI (in use)") {
+			if _, out, err := setUp(t, dir, answers("", "2", ""), initOptions{}); err != nil || !strings.Contains(out, "1) Fake AI (in use), experimental") {
 				t.Errorf("%v\n%s", err, out)
 			}
 			if c, _ := config.Load(dir); c.Defaults.Provider != "fake" {
@@ -405,7 +405,7 @@ func TestInitConnections(t *testing.T) {
 	dir := t.TempDir()
 	first, second := openAPI(t), openAPI(t)
 	// Provider, without a key, the address, the name that is offered.
-	out, err := connect(t, dir, answers("3", "2", first, ""), initOptions{})
+	out, err := connect(t, dir, answers("5", "2", first, ""), initOptions{})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -432,7 +432,7 @@ func TestInitConnections(t *testing.T) {
 	for _, p := range providers(c) {
 		names = append(names, p.ID()+"="+p.Name())
 	}
-	if got := strings.Join(names, "|"); !strings.Contains(got, "openrouter=OpenRouter|"+id+"="+host+"|api-2=Моя робота|api=") && !strings.Contains(got, "openrouter=OpenRouter|api-2=Моя робота|"+id+"="+host+"|api=") {
+	if got := strings.Join(names, "|"); !strings.Contains(got, "openrouter=OpenRouter|grok=Grok Build|codex=Codex|"+id+"="+host+"|api-2=Моя робота|api=") && !strings.Contains(got, "codex=Codex|api-2=Моя робота|"+id+"="+host+"|api=") {
 		t.Errorf("providers: %s", got)
 	}
 
@@ -487,7 +487,7 @@ func TestOnlyProperConnectionsAreProviders(t *testing.T) {
 	for _, p := range providers(c) {
 		ids = append(ids, p.ID()+"="+p.Name())
 	}
-	if got := strings.Join(ids[:len(ids)-1], "|"); got != "claude=Claude|openrouter=OpenRouter|api-ok=api-ok" {
+	if got := strings.Join(ids[:len(ids)-1], "|"); got != "claude=Claude|openrouter=OpenRouter|grok=Grok Build|codex=Codex|api-ok=api-ok" {
 		t.Errorf("%s", got)
 	}
 }

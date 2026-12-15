@@ -30,6 +30,11 @@ export function ProviderList({ providers, checking, busy, onCheck, onRetention }
               </span>
               <span title={`${p.status.program} ${p.status.version}`.trim() || undefined}>{p.name}</span>
               <span className={advice && p.status.problem !== "not-set-up" ? "settings-bad" : "ctx-dim"}>{providerState(p)}</span>
+              {p.experimental && (
+                <span className="ctx-dim" title="Tried less than Claude. Please report what does not work.">
+                  experimental
+                </span>
+              )}
             </div>
             {advice && <div className="settings-note">{advice.text}</div>}
             {advice?.command && <code className="settings-command">{advice.command}</code>}

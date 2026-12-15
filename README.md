@@ -143,13 +143,13 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the AI provider and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. They may come from different providers.
 
+**All providers except Claude are experimental**: they have tests, but few people have used them yet. Please [tell](https://github.com/igorrius/rabbithole/issues) what does not work.
+
 - **Claude** works with your subscription, through [Claude Code](https://code.claude.com), which has to be installed. Use a separate token or the account Claude Code is signed in to.
 - **[OpenRouter](https://openrouter.ai)** has models of many companies, paid for by use. Sign in through the browser, which creates a separate key for rabbithole, or paste a key you have. The list of models comes from OpenRouter; only those that can use tools are offered. Under each new answer you see what it has cost. By default your code goes only to services that keep no data; turn that off in the settings to choose from more models.
+- **[Grok Build](https://x.ai/cli)**, once Cursor, works through its `grok` command, which has to be installed. Use the account `grok` is signed in to, or a key of the xAI API. An external sign-in command from its `config.toml` is not supported. `rabbithole probe grok` checks on your computer that the model can do nothing but read code through rabbithole: a script in place of the model tries to reach the terminal, files and your MCP servers, then a model of your account gets two short questions. The report has no keys, names or code; please post it in [issue 128](https://github.com/igorrius/rabbithole/issues/128), since nobody has tried the provider with an account yet.
+- **[Codex](https://developers.openai.com/codex/cli)** works with your ChatGPT subscription or a key of the OpenAI API, through its `codex` command, which has to be installed. If Codex keeps its sign-in in the keyring of the system, rabbithole cannot use it: take a key. `rabbithole probe codex` checks it in the same way as Grok Build; its report belongs in [issue 129](https://github.com/igorrius/rabbithole/issues/129), since nobody has tried the provider with an account yet.
 - **Any API like that of OpenAI**: OpenAI itself, [Ollama](https://ollama.com), LM Studio, the gateway of your company. Give its address, such as `https://api.openai.com/v1` or `http://localhost:11434/v1`, a key if it needs one, and a name of your choice. You can have several. Only a server on this computer may be reached without `https://`. The models come from the server if it lists them; otherwise type the name. Not every model can use tools, and one that cannot sees no code, so rabbithole tries that as soon as you choose a model from the list.
-
-**Grok Build**, once Cursor, is next, and needs somebody who has it. `rabbithole probe grok` tries the `grok` command on your computer: a script in place of the model attempts to reach the terminal, files and your other MCP servers, and then a model of your account gets two short questions. It prints a report without keys, names or code; please post it in [issue 128](https://github.com/igorrius/rabbithole/issues/128). The provider is offered only after such a report shows that the model can do nothing but read code through rabbithole.
-
-**Codex** is prepared in the same way: `rabbithole probe codex` tries the `codex` command, and its report belongs in [issue 129](https://github.com/igorrius/rabbithole/issues/129).
 
 With a model on your computer the guide needs no internet, and your code goes nowhere. Such a model needs room for the code it reads: Ollama starts with as little as 4K tokens on many computers and drops what does not fit without a word, so start it with more, for example `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
 
@@ -181,7 +181,7 @@ Tokens and keys are kept in `credentials.json`, readable only by you. To add a p
 </tr>
 </table>
 
-The model reads the code only through rabbithole, which gives it nothing but read access. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers; models of OpenRouter and other APIs have no other tools at all. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
+The model reads the code only through rabbithole, which gives it nothing but read access. Claude Code runs in an empty directory, without its own tools, hooks or other MCP servers. Grok Build runs the same way, with an empty home directory, and is stopped if it offers the model anything else; it also sends the beginning of a question to xAI once more, for a title. Codex has an empty home directory too, and no environment in which it could open files or run programs. Models of OpenRouter and other APIs have no other tools at all. The code it looks at is sent to the provider. Everything else in rabbithole works without the guide, and nothing is sent until you set it up and choose a model.
 
 ## Entry point modules
 

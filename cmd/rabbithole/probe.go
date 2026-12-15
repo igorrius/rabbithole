@@ -16,7 +16,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/guide/probe"
 )
 
-// probed is a program that may become a provider.
+// probed is a program that gives the model more than our tools, if it is let.
 type probed struct {
 	guide.Provider
 	probe        func(ctx context.Context, a guide.Access, model string, progress func(string)) *probe.Report
@@ -27,13 +27,13 @@ type probed struct {
 func probes() map[string]probed {
 	g, c := grok.New(""), codex.New("")
 	return map[string]probed{
-		"grok":  {Provider: g, probe: g.Probe, current: grok.MethodCurrent, key: grok.MethodKey, issue: 128},
-		"codex": {Provider: c, probe: c.Probe, current: codex.MethodCurrent, key: codex.MethodKey, issue: 129},
+		"grok":  {Provider: g, probe: g.Probe, current: grok.MethodAccount, key: grok.MethodKey, issue: 128},
+		"codex": {Provider: c, probe: c.Probe, current: codex.MethodSignedIn, key: codex.MethodKey, issue: 129},
 	}
 }
 
-// runProbe implements "rabbithole probe": a person who has a program that the
-// author has not finds out whether it may become a provider.
+// runProbe implements "rabbithole probe": it finds out whether the program of a
+// person keeps to the limits, which a later version may change.
 func runProbe(args []string) error {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	model := fs.String("model", "", "model to ask (default: the one the program uses by itself)")
