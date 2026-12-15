@@ -7,7 +7,7 @@ import { refresh } from "../diff/DiffView";
 import type { CodeLinks } from "../guide/names";
 import { HintCard } from "./HintCard";
 import type { Comment, CommentKind, Hint } from "../types";
-import { anchorFor, metaIndexFor, type Anchor } from "./anchor";
+import { anchorFor, changeAt, metaIndexFor, type Anchor } from "./anchor";
 import { CommentBox, CommentCard } from "./CommentBox";
 
 export interface CommentHandlers {
@@ -170,8 +170,12 @@ export function useEditorComments(comments: Comment[], hints: Hint[], h: Comment
     actions.current = {
       comment: (v) => void openDraft(cursorIndex(v)),
       reviewed: (v) => {
-        const id = getDoc().lineMeta[cursorIndex(v)]?.hunkId;
-        if (id) live.current.h.toggleReviewed(id);
+        const { lineMeta } = getDoc();
+        const at = cursorIndex(v);
+        const i = changeAt(lineMeta, at); // a route or a link often leads to an unchanged line
+        if (i < 0) return;
+        live.current.h.toggleReviewed(lineMeta[i].hunkId);
+        if (i !== at) v.dispatch({ effects: EditorView.scrollIntoView(v.state.doc.line(i + 1).from, { y: "nearest", yMargin: 40 }) });
       },
     };
     return [
@@ -208,5 +212,8 @@ export function useEditorComments(comments: Comment[], hints: Hint[], h: Comment
     if (viewRef.current) actions.current?.[id](viewRef.current);
   }, []);
 
-  return { extensions, onView, run };
+  /** Gives the keys back to the code. */
+  const focus = useCallback(() => viewRef.current?.focus(), []);
+
+  return { extensions, onView, run, focus };
 }
