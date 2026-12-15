@@ -15,7 +15,6 @@ import (
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
-	"github.com/igorrius/rabbithole/internal/store"
 )
 
 const maxQuestion = 1 << 20
@@ -153,11 +152,10 @@ func (s *Server) guideSettings(ctx context.Context) (guidance.Settings, error) {
 	if err != nil {
 		return guidance.Settings{}, err
 	}
-	review, err := s.d.Store.Settings(ctx, s.key)
+	eff, err := s.effective(ctx)
 	if err != nil {
 		return guidance.Settings{}, err
 	}
-	eff := overlay(store.Settings(c.Defaults), review)
 	for _, p := range s.d.Providers(c) {
 		if p.ID() != eff.Provider {
 			continue

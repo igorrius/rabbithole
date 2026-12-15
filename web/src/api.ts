@@ -3,7 +3,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, NewComment, ProviderInfo, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, NewComment, ProviderInfo, Review, ReportTranslation, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -103,6 +103,8 @@ export function createApi(token: string) {
     settings: () => call<SettingsInfo>("GET", "/api/settings"),
     setSettings: (s: { review: ReviewSettings; makeDefault: boolean }) => call<SettingsInfo>("PUT", "/api/settings", s),
     providers: () => call<ProviderInfo[]>("GET", "/api/providers"),
+    /** The translated report; ask: the model translates what is missing, which costs tokens. */
+    reportTranslation: (ask: boolean) => call<ReportTranslation>(ask ? "POST" : "GET", "/api/report/translation"),
     reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
   };
 }

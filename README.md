@@ -39,7 +39,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **IDE navigation.** Go to definition, find usages, and step back along the path you took.
 - **Progress.** Mark hunks as reviewed and see what is left. After a restart the review opens where you stopped.
 - **An AI guide, if you want one.** What the change does, what the code at the cursor is for, and answers to your questions, with links into the code. It explains and points out; the decision stays yours.
-- **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown.
+- **Comments and a report.** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
 - **Quick to reopen.** The code index is saved, so the next launch on the same code is ready almost at once.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
@@ -83,6 +83,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **Look here.** With the overview come a few notes at the lines worth checking with your own eyes, marked ⚠ in the routes and files. Security comes first and is checked in every overview; then correctness, compatibility, and simplicity. Turn one into your comment, edited as you like, or dismiss it. Nothing of them gets into the report by itself.
 - **The code at the cursor** is explained when you ask for it with `E`. Explanations are kept, so seeing one again costs nothing.
 - **Ask where the code is.** Click a name: rabbithole highlights the whole piece of code it belongs to, such as `app.Service`, with **Ask**, **Definition** and **Usages** beside it. `Alt+↑` takes in more: the call, the statement, the function. A selection grows to whole pieces too, so the guide always knows exactly what you mean. `A` asks about the code at the cursor. It also works in blocks opened inside the diff.
+- **The report in another language.** The report is shown as you wrote it. Open the tab with the language from the settings, and the fast model translates the comments, leaving code as it is. Translations are kept; only new or edited comments are translated again, when you ask.
 - **Questions about the change** go into the field at the bottom of the panel. The guide knows where you are and how you got there.
 - **Threads.** Every explanation and every question is a thread of its own, and you can reply in it. Collapse it, or mark it as read: it moves to the archive at the bottom, from where you can open it again or return it. Threads are kept with the review.
 
@@ -127,7 +128,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
 
-Next: questions about a name right where you read it, explanations prepared ahead, the report in another language. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
+Next: after new commits a review of only what has changed, and explanations prepared ahead. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
 ## Development
 

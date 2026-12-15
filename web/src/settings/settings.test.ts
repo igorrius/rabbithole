@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
-import { SAME, changed, draftOf, languageName, payload, providerAdvice } from "./settings";
+import { SAME, changed, draftOf, languageName, payload, providerAdvice, plainLanguage } from "./settings";
 
 const defaults: ReviewSettings = { provider: "claude", model: "opus", fastModel: "", explainLanguage: "uk", reportLanguage: "en" };
 const none: ReviewSettings = { provider: "", model: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
@@ -9,6 +9,13 @@ const info = (review: Partial<ReviewSettings> = {}): SettingsInfo => {
   const effective = Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, r[k as keyof ReviewSettings] || v])) as unknown as ReviewSettings;
   return { review: r, defaults, effective, languages: ["uk", "en"] };
 };
+
+describe("plainLanguage", () => {
+  it("is a name for a tab", () => {
+    expect(plainLanguage("en")).toBe("English");
+    expect(plainLanguage("??")).toBe("??");
+  });
+});
 
 describe("draft", () => {
   it("starts from what applies now", () => {

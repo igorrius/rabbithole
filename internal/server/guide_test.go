@@ -16,6 +16,7 @@ import (
 
 // answering is a provider that checks that the tools are reachable while it runs.
 type answering struct {
+	answer string // instead of the usual one
 	stubProvider
 	err   error
 	hold  bool
@@ -26,6 +27,9 @@ type answering struct {
 func (p answering) Run(ctx context.Context, a guide.Access, r guide.Request, on func(guide.Event)) (guide.Answer, error) {
 	if p.err != nil {
 		return guide.Answer{}, p.err
+	}
+	if p.answer != "" {
+		return guide.Answer{Text: p.answer}, nil
 	}
 	on(guide.Event{Kind: guide.EventTool, Tool: "change"})
 	on(guide.Event{Kind: guide.EventText, Text: "Це "})
@@ -208,5 +212,43 @@ func TestOverviewBringsHints(t *testing.T) {
 				t.Errorf("the reviewer sees %q", e.Text)
 			}
 		}
+	}
+}
+
+func TestReportTranslation(t *testing.T) {
+	f, _, _ := guideFixture(t, answering{answer: `["Why?"]`}, "opus")
+	if err := config.Update(f.srv.d.ConfigDir, func(c *config.Config) { c.Defaults.ReportLanguage = "en" }); err != nil {
+		t.Fatal(err)
+	}
+	get := func(method string) translationResp {
+		t.Helper()
+		return decode[translationResp](t, f.do(t, method, "/api/report/translation", nil))
+	}
+	if rec := f.do(t, "POST", "/api/comments", map[string]any{"path": "a.go", "side": "new", "line": 3, "hunkId": "h", "kind": "question", "body": "Чому?"}); rec.Code >= 300 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if r := get("GET"); r.Language != "en" || r.Missing != 1 || !strings.Contains(r.Markdown, "Чому?") {
+		t.Errorf("before: %+v", r)
+	}
+	r := get("POST")
+	if r.Missing != 0 || r.Problem != "" || !strings.Contains(r.Markdown, "**a.go:3** — Why?") || len(r.Bodies) != 1 {
+		t.Errorf("translated: %+v", r)
+	}
+	if again := get("GET"); again.Markdown != r.Markdown || again.Missing != 0 {
+		t.Errorf("kept: %+v", again)
+	}
+	if md := f.do(t, "GET", "/api/report.md", nil).Body.String(); !strings.Contains(md, "Чому?") {
+		t.Errorf("the original has changed: %s", md)
+	}
+}
+
+func TestReportTranslationProblem(t *testing.T) {
+	f, _, _ := guideFixture(t, answering{err: guide.ErrSignedOut}, "opus")
+	if err := config.Update(f.srv.d.ConfigDir, func(c *config.Config) { c.Defaults.ReportLanguage = "en" }); err != nil {
+		t.Fatal(err)
+	}
+	f.do(t, "POST", "/api/comments", map[string]any{"path": "a.go", "side": "new", "line": 3, "hunkId": "h", "kind": "question", "body": "Чому?"})
+	if r := decode[translationResp](t, f.do(t, "POST", "/api/report/translation", nil)); r.Problem != "signed-out" || r.Missing != 1 {
+		t.Errorf("%+v", r)
 	}
 }

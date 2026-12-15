@@ -110,6 +110,8 @@ type Service struct {
 	// silence is silenceLimit, shorter in tests.
 	silence time.Duration
 
+	translating sync.Mutex
+
 	mu      sync.Mutex
 	flights map[string]*flight
 }
@@ -180,7 +182,7 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 			return "", err
 		}
 		defer s.queue.leave(t)
-		return s.run(ctx, q, set, on)
+		return s.answer(ctx, q, set, on)
 	}
 	key := s.key(q, set)
 	cached := func() (string, bool) {
@@ -248,7 +250,7 @@ func (s *Service) fly(ctx context.Context, f *flight, q Question, set Settings) 
 	s.mu.Lock()
 	f.started = true
 	s.mu.Unlock()
-	return s.run(ctx, q, set, func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) })
+	return s.answer(ctx, q, set, func(e guide.Event) { f.update(func() { f.events = append(f.events, e) }) })
 }
 
 // forget removes a flight unless a newer one took its place. Caller holds mu.
@@ -319,8 +321,19 @@ func (s *Service) latest(ctx context.Context, q Question, set Settings) (store.R
 	return store.Result{}, store.ErrNotFound
 }
 
+// answer asks the provider a question about the code.
+func (s *Service) answer(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
+	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview}
+	if s.d.Grant != nil {
+		tools, release := s.d.Grant()
+		defer release()
+		r.Tools = tools
+	}
+	return s.run(ctx, set, r, on)
+}
+
 // run asks the provider and gives up on one that hangs.
-func (s *Service) run(ctx context.Context, q Question, set Settings, on func(guide.Event)) (string, error) {
+func (s *Service) run(ctx context.Context, set Settings, r guide.Request, on func(guide.Event)) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	overall := time.AfterFunc(answerLimit, func() { cancel(ErrTimeout) })
@@ -328,12 +341,6 @@ func (s *Service) run(ctx context.Context, q Question, set Settings, on func(gui
 	silent := time.AfterFunc(s.silence, func() { cancel(ErrTimeout) })
 	defer silent.Stop()
 
-	r := guide.Request{System: system(set.Language), Prompt: s.prompt(ctx, q, set.Language), Model: set.modelFor(q.Kind), Quick: q.Kind != KindOverview}
-	if s.d.Grant != nil {
-		tools, release := s.d.Grant()
-		defer release()
-		r.Tools = tools
-	}
 	a, err := set.Runner.Run(ctx, set.Access, r, func(e guide.Event) {
 		silent.Reset(s.silence)
 		if e.Kind != guide.EventAlive {

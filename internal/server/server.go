@@ -105,7 +105,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/reviewed/{hunk}", s.handleSetReviewed(false))
 	api.HandleFunc("GET /api/place", s.handlePlace)
 	api.HandleFunc("PUT /api/place", s.handleSetPlace)
-	api.HandleFunc("GET /api/report.md", s.handleReport)
+	s.reportRoutes(api)
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)
 	s.threadRoutes(api)

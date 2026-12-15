@@ -225,6 +225,18 @@ export interface GuideQuestion {
   cachedOnly?: boolean;
 }
 
+/** The report in the language of the settings. */
+export interface ReportTranslation {
+  /** "" if no language is set. */
+  language: string;
+  markdown: string;
+  /** Comments by ID; those not translated yet are as written. */
+  bodies: Record<number, string>;
+  missing: number;
+  problem?: string;
+  detail?: string;
+}
+
 /** A place in the change the guide asks to look at. */
 export interface Hint {
   id: string;

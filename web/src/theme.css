@@ -330,3 +330,8 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .pick-ready { margin-top: 6px; }
 .pick-bar .guide-ask { width: 440px; max-width: 100%; padding: 6px 0 0; border: 0; }
 .thread-fragment { margin: 0 0 8px; padding: 5px 8px; overflow: auto; max-height: 180px; font: 12px/1.5 var(--mono); background: var(--bg); border-left: 2px solid var(--accent); tab-size: 4; }
+
+.report-languages { display: flex; margin-right: 8px; }
+.report-languages button { border-radius: 0; border-bottom: 2px solid transparent; }
+.report-languages button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--fg); }
+.report-note { padding: 0 10px 6px; color: var(--fg2); }
