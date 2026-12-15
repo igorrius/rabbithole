@@ -1,4 +1,5 @@
 import type { CodeSymbol } from "../types";
+import type { LineRect } from "./placeBar";
 
 /** A place in a file as the server counts: 1-based lines and byte columns. */
 export interface Spot {
@@ -33,7 +34,9 @@ export interface Surface {
   /** Highlights a piece, or nothing. */
   mark: (f: Fragment | null) => void;
   /** Where a piece starts on the screen, or null if it is not visible. */
-  rect: (f: Fragment) => { x: number; top: number; bottom: number } | null;
+  rect: (f: Fragment) => LineRect | null;
+  /** Whether a click lands on the lines of a piece; beside the text of a line counts, notes between lines do not. */
+  holds: (e: MouseEvent, f: Fragment) => boolean;
 }
 
 /** A click (both places are the same) or a selection; null means beside the code. */

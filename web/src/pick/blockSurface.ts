@@ -26,6 +26,21 @@ function rangesOf(pre: HTMLElement, text: string, firstLine: number, f: Fragment
   });
 }
 
+/** Where the text ends in the row of a rectangle. */
+function textEnd(pre: HTMLElement, row: DOMRect): number | null {
+  const all = document.createRange();
+  all.selectNodeContents(pre);
+  const ends = [...all.getClientRects()].filter((r) => r.width > 0 && r.top < row.bottom - 2 && r.bottom > row.top + 2 && r.width < pre.clientWidth - 1).map((r) => r.right);
+  return ends.length ? Math.max(...ends) : null;
+}
+
+/** Whether the mouse is on the text of a row and not in the space around it. */
+export function onText(pre: HTMLElement, e: { clientX: number; clientY: number }): boolean {
+  const all = document.createRange();
+  all.selectNodeContents(pre);
+  return [...all.getClientRects()].some((r) => r.width > 0 && r.width < pre.clientWidth - 1 && e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2);
+}
+
 /** Code shown in a <pre>. The highlight does not touch its elements, so nothing in it moves. */
 export function blockSurface(pre: HTMLElement, text: string, path: string, firstLine: number, from: number): Surface {
   return {
@@ -39,7 +54,14 @@ export function blockSurface(pre: HTMLElement, text: string, path: string, first
     rect: (f) => {
       const r = pre.isConnected ? rangesOf(pre, text, firstLine, f)[0]?.getClientRects()[0] : undefined;
       const box = pre.getBoundingClientRect();
-      return r && r.bottom > box.top && r.top < box.bottom ? { x: r.left, top: r.top, bottom: r.bottom } : null;
+      if (!r || r.bottom <= box.top || r.top >= box.bottom) return null;
+      const right = box.left + pre.clientWidth;
+      return { x: r.left, top: r.top, bottom: r.bottom, end: Math.min(right, textEnd(pre, r) ?? right), right };
+    },
+    holds: (e, f) => {
+      if (!(e.target instanceof Node) || !pre.contains(e.target)) return false;
+      const rows = rangesOf(pre, text, firstLine, f).flatMap((x) => [...x.getClientRects()]);
+      return rows.some((r) => e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2);
     },
   };
 }

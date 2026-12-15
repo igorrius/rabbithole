@@ -324,11 +324,16 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 
 .cm-picked { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; box-shadow: 0 1px 0 var(--accent); }
 ::highlight(picked) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
-.pick-bar { position: fixed; z-index: 22; max-width: 460px; padding: 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
-.pick-actions, .pick-ready { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.pick-actions button, .pick-ready button { padding: 2px 8px; font-size: 12px; }
-.pick-actions button:disabled { opacity: 0.4; cursor: default; }
-.pick-actions .ctx-dim { margin: 0 4px; font-size: 11px; }
+.pick-bar { position: fixed; z-index: 22; max-width: 460px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; }
+.pick-bar.asking { padding: 6px; border-radius: 5px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+.pick-actions, .pick-ready { display: flex; align-items: center; }
+.pick-ready { flex-wrap: wrap; gap: 4px; }
+.pick-ready button { padding: 2px 8px; font-size: 12px; }
+.pick-actions button { height: 16px; padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--fg2); background: none; border: 0; border-radius: 3px; }
+.pick-actions button:hover { color: var(--accent); background: var(--bg3); }
+.pick-about { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--fg2); }
+.pick-about span { flex: 1; }
+.pick-about button { padding: 1px 8px; font-size: 12px; color: var(--fg); }
 .pick-ready { margin-top: 6px; }
 .pick-bar .guide-ask { width: 440px; max-width: 100%; padding: 6px 0 0; border: 0; }
 .thread-fragment { margin: 0 0 8px; padding: 5px 8px; overflow: auto; max-height: 180px; font: 12px/1.5 var(--mono); background: var(--bg); border-left: 2px solid var(--accent); tab-size: 4; }
