@@ -86,7 +86,7 @@ for (const { spacing, ...size } of SIZES) {
 
     test("a file squeezed to one name", async ({ review: page }) => {
       await page.locator('.tree-file[title="internal/domain/stock/stock.go"]').click();
-      await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).click();
+      await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).first().click();
       await page.locator(".cm-same").first().waitFor();
       await page.keyboard.down("h");
       await page.locator(".only-same-count").waitFor();

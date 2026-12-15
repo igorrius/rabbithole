@@ -5,6 +5,7 @@ const MOUSE: [string, string][] = [
   [`${keyLabel("Mod")}${keyLabel("Mod") === "Ctrl" ? "+" : ""}click on a name`, "Go to definition"],
   ["Rest on a name", "What it is, where it lives"],
   [`Hold ${keyLabel("Mod")} over a name`, "Look inside"],
+  ["Hold the button on a name", "Only the lines with this name"],
   ["Middle click on a tab", "Close the file"],
   ["Double click on a tab", "Keep it open"],
   ["+ in the gutter", "Comment on the line"],

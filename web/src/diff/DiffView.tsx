@@ -195,6 +195,8 @@ export function DiffView(props: DiffViewProps) {
     ];
     const names = path.endsWith(".go") ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : null;
     const hold = new Hold();
+    const squeeze = (places: NameSpan[], line: number, byMouse: boolean) =>
+      holdOnlySame({ over: view, doc: live.current.whole() ?? getDoc(), places, line, look, byMouse, onGo: (p) => live.current.onGo(p) });
     const view = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -223,6 +225,14 @@ export function DiffView(props: DiffViewProps) {
           editorPick(path, getDoc, (...a) => live.current.onPick(...a)),
           EditorView.domEventHandlers({
             mousedown(e, v) {
+              if (e.button === 0 && e.detail === 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey)
+                hold.press({ x: e.clientX, y: e.clientY }, () => {
+                  const { line, col } = targetAt(v, path, getDoc(), v.state.selection.main.head);
+                  const places = names?.places(v.state) ?? [];
+                  // Until the answer about this name is there, the places are those of another one.
+                  const known = places.length > 1 && places.some((p) => p.line === line && p.col <= col && col <= p.end);
+                  return known ? squeeze(places, line, true) : null;
+                });
               if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;
               const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
               if (pos === null) return false;
@@ -247,10 +257,10 @@ export function DiffView(props: DiffViewProps) {
       else if (id === "definition") live.current.onDefinition(here());
       else if (id === "usages") live.current.onUsages(here());
       else if (id === "only") {
-        hold.press(() => {
+        hold.press("key", () => {
           const places = names?.places(view.state) ?? [];
           const { line, x, y } = here();
-          if (places.length > 1) return holdOnlySame({ over: view, doc: live.current.whole() ?? getDoc(), places, line, look, onGo: (p) => live.current.onGo(p) });
+          if (places.length > 1) return squeeze(places, line, false);
           live.current.onNotice(places.length ? "This is its only place in the file" : "Click a name first, then hold the key", x, y);
           return null;
         });
