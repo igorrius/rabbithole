@@ -19,7 +19,7 @@ export function shownSpans(state: EditorState, doc: DiffDoc, places: NameSpan[])
 }
 
 const setPlaces = StateEffect.define<NameSpan[]>();
-const same = Decoration.mark({ class: "cm-same" });
+export const same = Decoration.mark({ class: "cm-same" });
 
 interface Found {
   places: NameSpan[];
@@ -45,8 +45,11 @@ function found(getDoc: () => DiffDoc) {
 /** Asks for all places of a file that name the same thing as the one given. */
 export type LoadSame = (line: number, col: number) => Promise<NameSpan[]>;
 
-/** Highlights the name at the cursor wherever the file has it, with marks beside the scrollbar. */
-export function sameNames(getDoc: () => DiffDoc, load: LoadSame): Extension {
+/**
+ * Highlights the name at the cursor wherever the file has it, with marks beside the scrollbar.
+ * places are all of them, also those outside the document.
+ */
+export function sameNames(getDoc: () => DiffDoc, load: LoadSame): { extension: Extension; places: (state: EditorState) => NameSpan[] } {
   const field = found(getDoc);
   const marks = ViewPlugin.fromClass(
     class {
@@ -101,5 +104,5 @@ export function sameNames(getDoc: () => DiffDoc, load: LoadSame): Extension {
       }
     },
   );
-  return [field, marks];
+  return { extension: [field, marks], places: (state) => state.field(field).places };
 }

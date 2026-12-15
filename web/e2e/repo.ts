@@ -59,6 +59,23 @@ ${extra}	return quantity * price(ctx)
 func price(ctx context.Context) int { return 3 }
 `;
 
+/** A long file that changes only at its beginning. */
+const stock = (shelves: string) => `package stock
+
+// Shelves is how many there are.
+const Shelves = ${shelves}
+
+${Array.from({ length: 12 }, (_, i) => `func row${i}(n int) int {
+	n += ${i}
+	return n
+}
+`).join("\n")}
+// Last is the number of the last shelf.
+func Last() int {
+	return Shelves - 1
+}
+`;
+
 const BASE: Record<string, string> = {
   ...STUBS,
   "go.mod": `module example.com/shop
@@ -100,6 +117,7 @@ func TestValidateAndCalculateTotalsRejectsTooLargeOrders(t *testing.T) {
 	}
 }
 `,
+  "internal/domain/stock/stock.go": stock("8"),
   // Two files of one name, neither of them changed.
   "internal/domain/orders/model.go": "package orders\n\n// Order is what a customer buys.\ntype Order struct{ ID string }\n",
   "internal/domain/payments/model.go": "package payments\n\n// Payment pays for an order.\ntype Payment struct{ ID string }\n",
@@ -129,6 +147,7 @@ const HEAD: Record<string, string | null> = {
   "internal/application/checkout/old.go": null,
   "internal/interface/http/handlers/handlers.go": handlers("2"),
   "internal/interface/http/handlers/a_file_with_a_rather_long_name_that_does_not_fit.go": "package handlers\n\n// Version of the API.\nconst Version = 2\n",
+  "internal/domain/stock/stock.go": stock("9"),
   "README.md": "# Shop\n\nSells things.\n",
 };
 

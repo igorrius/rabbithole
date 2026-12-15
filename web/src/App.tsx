@@ -793,6 +793,12 @@ export function App() {
                 commands={editorCommands}
                 explain={explain}
                 same={same}
+                whole={files.whole}
+                onGo={({ side, line, col }) => {
+                  if (side === "new") ensure(active, { ranges: [{ from: line - 3, to: line + 3 }] });
+                  setReveal({ side, line, col });
+                }}
+                onNotice={(text, x, y) => setNotice({ text, x, y })}
                 onHint={onHint}
                 onPick={onPick}
                 onCursor={(line, col) => {

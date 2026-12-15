@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "help";
+export type CommandId = "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "help";
 
 export interface Command {
   id: CommandId;
@@ -16,6 +16,7 @@ export const COMMANDS: Command[] = [
   { id: "back", label: "Back, one level up", group: "Navigate", keys: ["Alt+ArrowLeft"] },
   { id: "forward", label: "Forward again", group: "Navigate", keys: ["Alt+ArrowRight"] },
   { id: "flow", label: "Show the code at the cursor in Flow, and back", group: "Navigate", keys: ["F"] },
+  { id: "only", label: "Hold: only the lines with the highlighted name", group: "Navigate", keys: ["H"] },
   { id: "files", label: "Go to file", group: "Navigate", keys: ["Mod+P"] },
   { id: "routes", label: "Find a route", group: "Navigate", keys: ["S"] },
   { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },
@@ -54,6 +55,11 @@ export function commandFor(e: KeyPress): { id: CommandId; plain: boolean } | nul
     }
   }
   return null;
+}
+
+/** Whether the event is about the main key of a command, whatever else is pressed by now. */
+export function holds(id: CommandId, e: KeyPress): boolean {
+  return COMMANDS.find((c) => c.id === id)!.keys.some((k) => k.split("+").pop() === nameOf(e));
 }
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);

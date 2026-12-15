@@ -205,7 +205,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .usages .qo-row { display: flex; gap: 12px; }
 .usage-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 
-.diff-host { flex: 1; min-height: 0; overflow: hidden; }
+.diff-host { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .diff-host .cm-editor { height: 100%; background: var(--bg); color: var(--fg); }
 .diff-host .cm-scroller { font-family: var(--mono); font-size: 13px; line-height: 1.5; }
 .diff-host .cm-gutters { background: var(--bg); border-right: 1px solid var(--border); color: var(--fg2); }
@@ -417,6 +417,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .guide-note { margin-bottom: 6px; color: var(--fg2); font-size: 12px; }
 
 .cm-same { background: color-mix(in srgb, var(--warn) 22%, transparent); border-radius: 2px; }
+/* The file squeezed to the places of one name, while the key is held. */
+.only-same { position: absolute; inset: 0; z-index: 5; background: var(--bg); }
+.only-same .cm-line { cursor: pointer; }
+body:has(.only-same) .pick-bar { visibility: hidden; }
+.only-same-gap { padding: 1px 6px; color: var(--fg2); background: var(--bg2); border: solid var(--border); border-width: 1px 0; font: 11px/16px var(--sans); }
+.only-same-count { position: absolute; right: 16px; bottom: 10px; padding: 3px 10px; color: var(--fg2); background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; font-size: 12px; pointer-events: none; }
 .cm-same-marks { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; z-index: 3; pointer-events: none; }
 .cm-same-marks i { position: absolute; right: 1px; width: 8px; height: 3px; border-radius: 1px; background: var(--warn); }
 .cm-picked { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; box-shadow: 0 1px 0 var(--accent); }

@@ -83,7 +83,7 @@ Unchanged functions and types a change uses can be opened in place, and everythi
 
 Types and functions of libraries are explained with their documentation, and their definition opens the source of the library, read-only and in a color of its own. Routes and Flow stay in your code.
 
-A click on a name highlights it everywhere in the file, with marks beside the scrollbar; only the same variable, constant or function counts, not the same text.
+A click on a name highlights it everywhere in the file, with marks beside the scrollbar; only the same variable, constant or function counts, not the same text. Hold `H`, or keep the mouse button down on the name, to squeeze the file to the lines that have it, also those the diff does not show, with two lines around each. Release it and the code is back as it was; with `H` you can also click a line to go there.
 
 Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed.
 
@@ -118,6 +118,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `Ctrl/Cmd+P` | Go to file |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |
+| Hold `H`, or the mouse button on a name | Show only the lines with the highlighted name; with `H` a click goes there |
 | `N` / `P` or `F7` / `Shift+F7` | Next / previous change |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |

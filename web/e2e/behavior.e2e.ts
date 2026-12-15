@@ -89,7 +89,7 @@ test("routes are found by path and by a function on the way", async ({ review: p
   await expect(page.locator(".route-row", { hasText: "checkout.ValidateAndCalculateTotals" }).first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".route-search")).toHaveValue("");
-  await expect(page.locator(".route-row.entry")).toHaveCount(9);
+  await expect(page.locator(".route-row.entry")).toHaveCount(10);
 });
 
 test("a path of the dive has every place once", async ({ review: page }) => {
@@ -208,6 +208,8 @@ test("marking a file reviewed opens the next one", async ({ app, review: page })
   await expect(current).toContainText("old.go");
   await expect(tabs.filter({ hasText: "checkout.go" })).toHaveCount(0);
   await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("stock.go");
+  await page.keyboard.press("Shift+R");
   await expect(current).toContainText("a_file_with_a_rather_long_name");
   await page.keyboard.press("Shift+R");
   await expect(current).toContainText("handlers.go");
@@ -239,6 +241,87 @@ test("a click on a name shows it everywhere in the file", async ({ review: page 
   await expect(same).toHaveText(["Limit", "Limit"]); // not the deleted line, it is other code
   await page.locator(".cm-line", { hasText: "return 0" }).first().click({ position: { x: 400, y: 5 } });
   await expect(same).toHaveCount(0);
+});
+
+test("holding H squeezes the file to the highlighted name", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const only = page.locator(".only-same");
+  const scroller = page.locator(".diff-host > .cm-editor .cm-scroller");
+  await page.keyboard.down("h");
+  await expect(page.locator(".notice")).toContainText("Click a name first");
+  await page.keyboard.up("h");
+  await word(page, "const Limit = 20", "Limit").click();
+  await expect(page.locator(".cm-same")).toHaveCount(2);
+  const before = await scroller.evaluate((e) => e.scrollTop);
+
+  await page.keyboard.down("h");
+  await page.keyboard.down("h"); // a held key repeats
+  await expect(only).toHaveCount(1);
+  await expect(only.locator(".cm-same")).toHaveText(["Limit", "Limit"]);
+  await expect(only).toContainText("2 places");
+  await expect(only).not.toContainText("func price");
+  await expect(only).not.toContainText("@@");
+  await expect(page.locator(".pick-bar")).not.toBeVisible();
+  await page.keyboard.up("h");
+  await expect(only).toHaveCount(0);
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBe(before);
+
+  await page.keyboard.down("h");
+  await only.locator(".cm-line", { hasText: "quantity > Limit" }).click();
+  await page.keyboard.down("h");
+  await expect(only).toHaveCount(0); // the click has ended it, the key is still down
+  await page.keyboard.up("h");
+  await expect(page.locator(".cm-activeLine", { hasText: "quantity > Limit" })).toBeVisible();
+});
+
+test("holding the mouse button squeezes the file, a click or a selection does not", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  // Counts every time the file was squeezed, however short.
+  await page.evaluate(() => {
+    const w = window as unknown as { squeezed: number };
+    w.squeezed = 0;
+    new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => n instanceof Element && n.matches(".only-same") && w.squeezed++))).observe(document.body, { childList: true, subtree: true });
+  });
+  const squeezed = () => page.evaluate(() => (window as unknown as { squeezed: number }).squeezed);
+  const only = page.locator(".only-same");
+  const name = word(page, "const Limit = 20", "Limit");
+  await name.click();
+  await expect(page.locator(".cm-same")).toHaveCount(2);
+  await page.keyboard.press("h");
+  await page.waitForTimeout(500);
+  expect(await squeezed(), "a click and a tap").toBe(0);
+
+  const box = (await name.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect(only).toContainText("release to go back");
+  await page.mouse.move(x + 60, y + 60);
+  await page.mouse.up();
+  await expect(only).toHaveCount(0);
+  await expect(page.locator(".cm-same")).toHaveCount(2); // nothing was selected meanwhile
+  expect(await squeezed()).toBe(1);
+
+  await page.waitForTimeout(600); // not a double click
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 3 });
+  await page.waitForTimeout(600);
+  expect(await squeezed(), "while selecting").toBe(1);
+  await page.mouse.up();
+});
+
+test("holding H finds places the diff does not show", async ({ review: page }) => {
+  const path = "internal/domain/stock/stock.go";
+  await page.locator(`.tree-file[title="${path}"]`).click();
+  await expect(page.locator(".cm-line", { hasText: "func Last" })).toHaveCount(0);
+  await word(page, "const Shelves = 9", "Shelves").click();
+  await expect(page.locator(".cm-same")).not.toHaveCount(0);
+  await page.keyboard.down("h");
+  const last = page.locator(".only-same .cm-line", { hasText: "return Shelves - 1" });
+  await last.click();
+  await page.keyboard.up("h");
+  await expect(page.locator(".diff-host > .cm-editor .cm-activeLine", { hasText: "return Shelves - 1" })).toBeVisible();
 });
 
 test("code of a library opens read-only and looks different", async ({ review: page }) => {

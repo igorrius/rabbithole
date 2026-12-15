@@ -85,5 +85,8 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
     return { fd, doc: visible && content !== undefined ? expandDoc(fd, content, visible) : diffDoc(fd) };
   }, [why, isChanged, fd, content, visible]);
 
-  return { view, ensure };
+  /** The whole file with the change in it; null while its text is not loaded. */
+  const whole = useCallback(() => (content === undefined ? null : expandDoc(fd?.hunks.length ? fd : null, content, [{ from: 1, to: Infinity }])), [fd, content]);
+
+  return { view, ensure, whole };
 }
