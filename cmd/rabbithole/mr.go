@@ -4,32 +4,117 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/forge"
+	"github.com/igorrius/rabbithole/internal/github"
 	"github.com/igorrius/rabbithole/internal/gitlab"
 	"github.com/igorrius/rabbithole/internal/gitx"
 )
 
-// mergeRequest is a merge request of GitLab in a local clone.
+// request is a merge request of GitLab or a pull request of GitHub.
+type request interface {
+	// Address of the site, Host its name, Path that of the project on it.
+	Address() string
+	Host() string
+	Path() string
+	ID() int
+	// Name is how people write it, Link where it can be seen.
+	Name() string
+	Link() string
+	// Ref is where the server keeps its commits.
+	Ref() string
+	Match(remote string) forge.Match
+}
+
+// client reads what git does not know.
+type client interface {
+	Details(ctx context.Context, project string, number int) (forge.Details, error)
+	User(ctx context.Context) (string, error)
+}
+
+// codeHost is GitLab or GitHub.
+type codeHost struct {
+	name    string
+	id      string // in commands and keys of tokens
+	request string // what it calls a request
+	client  func(site, token string) client
+	// signIn returns the token of another program that is signed in, or ""; it may be nil.
+	signIn func(ctx context.Context, site string) string
+	// token tells how to create one.
+	token func(site string) string
+}
+
+func gitLab() *codeHost {
+	return &codeHost{
+		name: "GitLab", id: "gitlab", request: "merge request",
+		client: func(site, token string) client { return gitlab.Client{Site: site, Token: token} },
+		token: func(site string) string {
+			return fmt.Sprintf("Create a token with the scope read_api only:\n\n  %s/-/user_settings/personal_access_tokens?name=rabbithole&scopes=read_api", site)
+		},
+	}
+}
+
+func gitHub() *codeHost {
+	return &codeHost{
+		name: "GitHub", id: "github", request: "pull request",
+		client: func(site, token string) client { return github.NewClient(site, token) },
+		signIn: ghToken,
+		token: func(site string) string {
+			return fmt.Sprintf("Create a token that can only read pull requests, and choose the owner and the repositories there:\n\n  %s/settings/personal-access-tokens/new?name=rabbithole&pull_requests=read", site)
+		},
+	}
+}
+
+// ghToken asks GitHub CLI for its token. Only for the public GitHub: the address of
+// another server comes from a link, and a link must not decide who gets a token.
+func ghToken(ctx context.Context, site string) string {
+	if site != github.Site {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", "github.com").Output()
+	if err != nil {
+		return "" // not installed, or not signed in
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// parseLink tells whose link it is.
+func parseLink(link string) (request, *codeHost, error) {
+	if mr, err := gitlab.ParseLink(link); err == nil {
+		return mr, gitLab(), nil
+	}
+	if pr, err := github.ParseLink(link); err == nil {
+		return pr, gitHub(), nil
+	}
+	return nil, nil, fmt.Errorf("%q is not a link to a merge request of GitLab or a pull request of GitHub; expected https://<gitlab>/<group>/<project>/-/merge_requests/<number> or %s/<owner>/<repository>/pull/<number>", forge.WithoutUser(link), github.Site)
+}
+
+// mergeRequest is a request in a local clone.
 type mergeRequest struct {
 	git    *gitx.Runner
 	remote string
-	mr     gitlab.MR
-	// task is the title and the description, if GitLab has told them.
+	mr     request
+	svc    *codeHost
+	// task is the title and the description, if the service has told them.
 	task  string
 	rg    gitx.Range
 	about gitx.About
 }
 
 func (m *mergeRequest) ref() string {
-	return fmt.Sprintf("%s%s/merge-requests/%d", gitx.OwnRefs, m.remote, m.mr.Number)
+	return gitx.OwnRefs + m.remote + "/" + strings.TrimSuffix(strings.TrimPrefix(m.mr.Ref(), "refs/"), "/head")
 }
 
 // pull gets the commits of the merge request. No branch is changed.
 func (m *mergeRequest) pull(ctx context.Context) error {
-	return m.git.FetchRef(ctx, m.remote, fmt.Sprintf("refs/merge-requests/%d/head", m.mr.Number), m.ref())
+	return m.git.FetchRef(ctx, m.remote, m.mr.Ref(), m.ref())
 }
 
 type mrOptions struct {
@@ -38,17 +123,13 @@ type mrOptions struct {
 	base      string
 	fetch     bool
 	home      string
-	client    func(site, token string) gitlab.Client
 	progress  func(format string, args ...any)
 }
 
 // openMergeRequest finds the clone of a merge request and gets its commits.
-func openMergeRequest(ctx context.Context, link string, o mrOptions) (*mergeRequest, error) {
-	mr, err := gitlab.ParseLink(link)
-	if err != nil {
-		return nil, err
-	}
-	m := &mergeRequest{mr: mr, about: gitx.About{Name: mr.Name(), Link: mr.Link()}}
+func openMergeRequest(ctx context.Context, mr request, svc *codeHost, o mrOptions) (*mergeRequest, error) {
+	var err error
+	m := &mergeRequest{mr: mr, svc: svc, about: gitx.About{Name: mr.Name(), Link: mr.Link()}}
 	if m.git, m.remote, err = findClone(ctx, mr, o); err != nil {
 		return nil, err
 	}
@@ -68,20 +149,20 @@ func openMergeRequest(ctx context.Context, link string, o mrOptions) (*mergeRequ
 	return m, nil
 }
 
-// details finds the target branch and the task. Only GitLab itself knows them.
+// details finds the target branch and the task. Only the service itself knows them.
 func (m *mergeRequest) details(ctx context.Context, o mrOptions) error {
-	var d gitlab.Details
+	var d forge.Details
 	var err error
 	if o.fetch {
-		token, lerr := config.LoadSecret(o.home, gitlabSecret(m.mr.Site))
+		token, lerr := config.LoadSecret(o.home, m.svc.secret(m.mr.Address()))
 		if lerr != nil {
 			return lerr
 		}
 		o.progress("asking %s about %s", m.mr.Host(), m.mr.Name())
-		if d, err = o.client(m.mr.Site, token).Details(ctx, m.mr); err == nil {
+		if d, err = m.ask(ctx, token); err == nil {
 			m.task = strings.TrimSpace(d.Title + "\n\n" + d.Description)
 		} else if token != "" {
-			m.about.Notes = append(m.about.Notes, fmt.Sprintf("GitLab did not tell about %s: %v", m.mr.Name(), err))
+			m.about.Notes = append(m.about.Notes, fmt.Sprintf("%s did not tell about %s: %v", m.svc.name, m.mr.Name(), err))
 		}
 	}
 	if o.base != "" {
@@ -90,13 +171,49 @@ func (m *mergeRequest) details(ctx context.Context, o mrOptions) error {
 	}
 	if d.TargetBranch != "" {
 		m.rg.BaseRef = m.remote + "/" + d.TargetBranch
+		if d.MergedInto != "" {
+			m.beforeMerge(ctx, d)
+		}
 		return nil
 	}
 	if m.rg.BaseRef, err = m.git.RemoteDefault(ctx, m.remote, o.fetch); err != nil {
 		return fmt.Errorf("%w; name the target branch with --base", err)
 	}
-	m.about.Notes = append(m.about.Notes, fmt.Sprintf("Compared with %s: git does not know the target branch. Use --base, or `rabbithole init gitlab %s`", m.rg.BaseRef, m.mr.Site))
+	m.about.Notes = append(m.about.Notes, fmt.Sprintf("Compared with %s: git does not know the target branch. Use --base, or `rabbithole init %s %s`", m.rg.BaseRef, m.svc.id, m.mr.Address()))
 	return nil
+}
+
+// ask tries the saved token, or none, then that of a program that is signed in.
+func (m *mergeRequest) ask(ctx context.Context, token string) (forge.Details, error) {
+	d, err := m.svc.client(m.mr.Address(), token).Details(ctx, m.mr.Path(), m.mr.ID())
+	if m.svc.signIn == nil || (!errors.Is(err, forge.ErrNoAccess) && !errors.Is(err, forge.ErrLimit)) {
+		return d, err
+	}
+	other := m.svc.signIn(ctx, m.mr.Address())
+	if other == "" || other == token {
+		return d, err
+	}
+	if d, oerr := m.svc.client(m.mr.Address(), other).Details(ctx, m.mr.Path(), m.mr.ID()); oerr == nil {
+		return d, nil
+	}
+	return d, err
+}
+
+// beforeMerge compares with the target branch as it was before the merge: the one of
+// now has the changes already, so nothing would be left to review.
+func (m *mergeRequest) beforeMerge(ctx context.Context, d forge.Details) {
+	// Mostly the commits of the request bring it; a server may refuse to give a single commit.
+	ref, err := m.git.RevParse(ctx, d.MergedInto)
+	if err != nil {
+		ref = m.ref() + "-base"
+		err = m.git.FetchRef(ctx, m.remote, d.MergedInto, ref)
+	}
+	if err != nil {
+		m.about.Notes = append(m.about.Notes, fmt.Sprintf("%s is merged, and %s before the merge could not be fetched: the changes may look empty", m.mr.Name(), d.TargetBranch))
+		return
+	}
+	m.rg.BaseAt = ref
+	m.about.Notes = append(m.about.Notes, fmt.Sprintf("%s is merged: compared with %s as it was before", m.mr.Name(), d.TargetBranch))
 }
 
 // branch prefers the branch of the remote to a local one, which may be old.
@@ -111,18 +228,18 @@ func (m *mergeRequest) branch(ctx context.Context, name string) string {
 }
 
 // findClone looks in the current folder, then in repositories reviewed before.
-func findClone(ctx context.Context, mr gitlab.MR, o mrOptions) (*gitx.Runner, string, error) {
+func findClone(ctx context.Context, mr request, o mrOptions) (*gitx.Runner, string, error) {
 	g, err := gitx.Open(ctx, o.repo)
 	if err != nil && o.repoGiven {
 		return nil, "", err
 	}
 	if err == nil {
 		// An alias of ssh, or a separate host for it, is fine here: the person has chosen the folder.
-		if remote := remoteOf(ctx, g, mr, gitlab.SamePath); remote != "" {
+		if remote := remoteOf(ctx, g, mr, forge.SamePath); remote != "" {
 			return g, remote, nil
 		}
 		if o.repoGiven {
-			return nil, "", fmt.Errorf("%s has no remote for %s on %s", g.Root, mr.Project, mr.Host())
+			return nil, "", fmt.Errorf("%s has no remote for %s on %s", g.Root, mr.Path(), mr.Host())
 		}
 	}
 	known, err := appdir.KnownRepos()
@@ -134,17 +251,17 @@ func findClone(ctx context.Context, mr gitlab.MR, o mrOptions) (*gitx.Runner, st
 		if err != nil {
 			continue // moved or deleted
 		}
-		if remote := remoteOf(ctx, g, mr, gitlab.SameProject); remote != "" {
+		if remote := remoteOf(ctx, g, mr, forge.SameProject); remote != "" {
 			return g, remote, nil
 		}
 	}
-	return nil, "", fmt.Errorf("no clone of %s found: run this in its folder, or pass --repo. Clones that were reviewed once are found from anywhere", mr.Project)
+	return nil, "", fmt.Errorf("no clone of %s found: run this in its folder, or pass --repo. Clones that were reviewed once are found from anywhere", mr.Path())
 }
 
 // remoteOf returns the remote that is the project of mr for sure, or else at least as likely as worst.
-func remoteOf(ctx context.Context, g *gitx.Runner, mr gitlab.MR, worst gitlab.Match) string {
+func remoteOf(ctx context.Context, g *gitx.Runner, mr request, worst forge.Match) string {
 	remotes, _ := g.Remotes(ctx)
-	best, found := gitlab.Other, ""
+	best, found := forge.Other, ""
 	for _, r := range remotes {
 		for _, url := range g.RemoteURLs(ctx, r) {
 			if m := mr.Match(url); m >= worst && m > best {
@@ -155,25 +272,23 @@ func remoteOf(ctx context.Context, g *gitx.Runner, mr gitlab.MR, worst gitlab.Ma
 	return found
 }
 
-func gitlabClient(site, token string) gitlab.Client { return gitlab.Client{Site: site, Token: token} }
+// secret is the key of a token; each site has its own.
+func (s *codeHost) secret(site string) string { return s.id + ":" + site }
 
-// gitlabSecret is the key of a token; each site has its own.
-func gitlabSecret(site string) string { return "gitlab:" + site }
-
-// initGitLab asks for a token to read merge requests and saves it if it works.
-func initGitLab(ctx context.Context, dir, address string, ask *prompt, client func(site, token string) gitlab.Client) error {
-	site, err := gitlab.ParseSite(address)
+// initService asks for a token to read requests and saves it if it works.
+func initService(ctx context.Context, dir, address string, ask *prompt, svc *codeHost) error {
+	site, err := forge.ParseSite(svc.name, address)
 	if err != nil {
 		return err
 	}
 	if !ask.terminal {
 		return errors.New("a token can be entered in a terminal only")
 	}
-	old, err := config.LoadSecret(dir, gitlabSecret(site)) // is the file usable?
+	old, err := config.LoadSecret(dir, svc.secret(site)) // is the file usable?
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(ask.out, "rabbithole reads merge requests of %s with a token: the target branch, the title and the description.\nIt never writes there. Create a token with the scope read_api only:\n\n  %s/-/user_settings/personal_access_tokens?name=rabbithole&scopes=read_api\n\n", site, site)
+	fmt.Fprintf(ask.out, "rabbithole reads %ss of %s with a token: the target branch, the title and the description.\nIt never writes there. %s\n\n", svc.request, site, svc.token(site))
 	text := "Token (hidden): "
 	if old != "" {
 		text = "New token (hidden; empty removes the saved one): "
@@ -186,17 +301,17 @@ func initGitLab(ctx context.Context, dir, address string, ask *prompt, client fu
 		if old == "" {
 			return errors.New("no token entered, nothing is saved")
 		}
-		if err := config.SaveSecret(dir, gitlabSecret(site), ""); err != nil {
+		if err := config.SaveSecret(dir, svc.secret(site), ""); err != nil {
 			return err
 		}
 		fmt.Fprintln(ask.out, "✓ Removed the token")
 		return nil
 	}
-	user, err := client(site, token).User(ctx)
+	user, err := svc.client(site, token).User(ctx)
 	if err != nil {
 		return fmt.Errorf("the token is not saved: %w", err)
 	}
-	if err := config.SaveSecret(dir, gitlabSecret(site), token); err != nil {
+	if err := config.SaveSecret(dir, svc.secret(site), token); err != nil {
 		return err
 	}
 	fmt.Fprintf(ask.out, "✓ Signed in as %s. The token is saved in %s, readable only by you\n", user, dir)

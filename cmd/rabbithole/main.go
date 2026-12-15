@@ -23,7 +23,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/console"
-	"github.com/igorrius/rabbithole/internal/gitlab"
+	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/live"
@@ -43,14 +43,15 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range> | <link to a GitLab merge request>]
+	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range> | <link to a merge or pull request>]
        rabbithole init               set up the AI guide
        rabbithole init gitlab <url>  let rabbithole read merge requests
+       rabbithole init github        let rabbithole read pull requests
        rabbithole update [--check]   install the latest release
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
 a single commit <sha>, or nothing (HEAD against the default remote branch).
-A link finds the clone here or among repositories reviewed before.
+A link (GitLab, GitHub) finds the clone here or among repositories reviewed before.
 Remote refs like origin/feature are fetched first unless --no-fetch.
 
 Flags:
@@ -71,7 +72,7 @@ func run() error {
 	noFetch := flag.Bool("no-fetch", false, "do not fetch remotes referenced by the range")
 	port := flag.Int("port", 0, "port to listen on (0 = random)")
 	repo := flag.String("repo", ".", "path inside the repository to review")
-	baseFlag := flag.String("base", "", "target branch of a merge request opened by its link")
+	baseFlag := flag.String("base", "", "target branch of a merge or pull request opened by its link")
 	noAnalysis := flag.Bool("no-analysis", false, "skip Go code analysis (no routes and navigation)")
 	reindex := flag.Bool("reindex", false, "analyze the code again instead of using the saved index")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -97,20 +98,24 @@ func run() error {
 	var g *gitx.Runner
 	var rg gitx.Range
 	mr := &mergeRequest{}
-	if gitlab.IsLink(flag.Arg(0)) {
-		step := con.Start("Opening the merge request")
+	if forge.IsLink(flag.Arg(0)) {
+		req, svc, err := parseLink(flag.Arg(0))
+		if err != nil {
+			return err
+		}
+		step := con.Start("Opening the " + svc.request)
 		given := false
 		flag.Visit(func(f *flag.Flag) { given = given || f.Name == "repo" })
-		mr, err = openMergeRequest(ctx, flag.Arg(0), mrOptions{repo: *repo, repoGiven: given, base: *baseFlag, fetch: !*noFetch, home: home, client: gitlabClient, progress: step.Progress})
+		mr, err = openMergeRequest(ctx, req, svc, mrOptions{repo: *repo, repoGiven: given, base: *baseFlag, fetch: !*noFetch, home: home, progress: step.Progress})
 		if err != nil {
-			step.Fail("Could not open the merge request")
+			step.Fail("Could not open the %s", svc.request)
 			return err
 		}
 		step.Done("Found %s in %s", mr.mr.Name(), mr.git.Root)
 		g, rg = mr.git, mr.rg
 	} else {
 		if *baseFlag != "" {
-			return errors.New("--base is for links to merge requests; write a range as <base>..<head>")
+			return errors.New("--base is for links to merge and pull requests; write a range as <base>..<head>")
 		}
 		if g, err = gitx.Open(ctx, *repo); err != nil {
 			return err

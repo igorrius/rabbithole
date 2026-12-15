@@ -202,11 +202,11 @@ func (h *Host) look() {
 	if was.HeadRef == "HEAD" && h.c.Git.Branch(h.ctx) != h.branch {
 		return // another branch was checked out: that is not this review
 	}
-	heads, err := h.c.Git.Heads(h.ctx, was.BaseRef, was.HeadRef)
+	heads, err := h.c.Git.Heads(h.ctx, was.BaseRev(), was.HeadRef)
 	if err != nil || (heads[0] == was.BaseSHA && heads[1] == was.HeadSHA) {
 		return // a missing ref may come back, for example during a rebase
 	}
-	res, err := gitx.Resolve(h.ctx, h.c.Git, gitx.Range{BaseRef: was.BaseRef, HeadRef: was.HeadRef}, false, nil)
+	res, err := gitx.Resolve(h.ctx, h.c.Git, gitx.Range{BaseRef: was.BaseRef, HeadRef: was.HeadRef, BaseAt: was.BaseAt}, false, nil)
 	if err != nil {
 		return
 	}

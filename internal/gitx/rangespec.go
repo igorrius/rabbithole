@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -10,6 +11,9 @@ import (
 // Range is the user-supplied base/head pair; empty fields mean "default".
 type Range struct {
 	BaseRef, HeadRef string
+	// BaseAt, if set, is a revision to compare with instead of BaseRef, which stays the
+	// name of the base: the branch as it was before the change was merged into it.
+	BaseAt string
 }
 
 // ParseRange parses "", "a..b", "a...b" or a single revision "sha" (= "sha^..sha").
@@ -33,7 +37,7 @@ func ParseRange(arg string) (Range, error) {
 
 // Resolved is a range resolved to commits with MR (three-dot) semantics.
 type Resolved struct {
-	BaseRef, HeadRef               string
+	BaseRef, HeadRef, BaseAt       string
 	BaseSHA, MergeBaseSHA, HeadSHA string
 	Warnings                       []string
 	// About is set by those who know more than git does; it stays with the review when new commits come.
@@ -47,6 +51,9 @@ type About struct {
 	// Notes to show next to the review.
 	Notes []string
 }
+
+// BaseRev is the revision the change is compared with.
+func (r Resolved) BaseRev() string { return cmp.Or(r.BaseAt, r.BaseRef) }
 
 // HeadName is how people call the head of the review.
 func (r Resolved) HeadName() string {
@@ -62,7 +69,7 @@ func (r Resolved) AllWarnings() []string { return slices.Concat(r.Warnings, r.Ab
 // Resolve fills defaults, optionally fetches remotes referenced by the range,
 // and computes the merge-base. fetching, if set, is told about every fetch.
 func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func(remote string)) (Resolved, error) {
-	res := Resolved{BaseRef: rg.BaseRef, HeadRef: rg.HeadRef}
+	res := Resolved{BaseRef: rg.BaseRef, HeadRef: rg.HeadRef, BaseAt: rg.BaseAt}
 	if res.HeadRef == "" {
 		res.HeadRef = "HEAD"
 	}
@@ -87,7 +94,7 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func
 		}
 	}
 	var err error
-	if res.BaseSHA, err = r.RevParse(ctx, res.BaseRef); err != nil {
+	if res.BaseSHA, err = r.RevParse(ctx, res.BaseRev()); err != nil {
 		return res, err
 	}
 	if res.HeadSHA, err = r.RevParse(ctx, res.HeadRef); err != nil {
