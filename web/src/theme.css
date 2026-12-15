@@ -495,6 +495,9 @@ button.primary:disabled { opacity: 0.5; }
 .found { padding: 5px 0; border-bottom: 1px solid var(--border); font: 12px/1.6 var(--mono); }
 .found > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
 .found.aside b { font-weight: normal; }
+.found b { min-width: 0; overflow-wrap: anywhere; }
+.module-row .route-kind { flex: none; min-width: 44px; text-align: center; } /* the names start in one column */
+.modules-list .panel-title { padding-left: 14px; }
 .found-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; }
 .found-links .found-site { color: var(--fg2); }
 .found-route { color: var(--add-fg); font: 12px var(--sans); white-space: nowrap; }
