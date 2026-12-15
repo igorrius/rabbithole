@@ -15,6 +15,8 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# setup-go saves one cache per cache-dependency-path hash and never updates it, so jobs that
+# compile different things (-race, plain, govulncheck) list different files to get separate caches.
 jobs:
   go:
     name: Go
@@ -27,7 +29,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-          cache: false
+          cache-dependency-path: go.sum
       - name: gofmt
         run: |
           out="$(gofmt -l cmd internal web/*.go)"
@@ -50,10 +52,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-          cache: false
+          cache-dependency-path: |
+            go.sum
+            web/package-lock.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - run: make build
       - run: npm test
         working-directory: web
@@ -71,7 +77,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-          cache: false
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/ci.yml
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   npm-audit:
