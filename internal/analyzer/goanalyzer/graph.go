@@ -8,7 +8,6 @@ import (
 	"sort"
 
 	"golang.org/x/tools/go/callgraph"
-	"golang.org/x/tools/go/callgraph/cha"
 	"golang.org/x/tools/go/callgraph/vta"
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
@@ -82,7 +81,7 @@ func (g *graphBuilder) addVTA(pkgs []*packages.Package) (err error) {
 	}()
 	prog, _ := ssautil.Packages(pkgs, ssa.InstantiateGenerics|ssa.BuildSerially) // skips ill-typed packages
 	prog.Build()
-	cg := vta.CallGraph(ssautil.AllFunctions(prog), cha.CallGraph(prog))
+	cg := vta.CallGraph(ssautil.AllFunctions(prog), nil) // nil: start from CHA, computed on demand
 	for _, n := range cg.Nodes {
 		for _, e := range n.Out {
 			if e.Site == nil || e.Site.Common().StaticCallee() != nil {

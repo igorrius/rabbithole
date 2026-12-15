@@ -13,8 +13,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/mod/modfile"
@@ -56,6 +58,14 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	if progress == nil {
 		progress = func(string) {}
 	}
+	// Loading allocates a lot and keeps most of it until the end, so frequent
+	// collections only cost time. An explicit GOGC is left alone.
+	if old := debug.SetGCPercent(200); old != 100 {
+		debug.SetGCPercent(old)
+	} else {
+		defer debug.SetGCPercent(old)
+	}
+
 	a.src = src
 	dir, err := a.exportDir()
 	if err != nil {
@@ -75,8 +85,9 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	progress("load")
 	st := analyzer.Status{Mode: analyzer.ModeAST, Problems: []analyzer.Problem{}}
 	var loads [][]*packages.Package
+	checker := newChecker()
 	for _, g := range a.loadGroups() {
-		pkgs, err := a.loadPackages(ctx, g)
+		pkgs, err := a.loadPackages(ctx, checker, g)
 		if ctx.Err() != nil {
 			return analyzer.Status{}, ctx.Err()
 		}
@@ -94,12 +105,20 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	a.ix.prefer(a.typeChecked(loads))
 	a.entries = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
-	for _, pkgs := range loads {
-		gb.add(pkgs)
-		a.indexNames(pkgs)
-		if ctx.Err() != nil {
-			return analyzer.Status{}, ctx.Err()
+	var names sync.WaitGroup // independent of the graph, so built next to it
+	names.Go(func() {
+		for _, pkgs := range loads {
+			a.indexNames(pkgs)
 		}
+	})
+	for _, pkgs := range loads {
+		if ctx.Err() == nil {
+			gb.add(pkgs)
+		}
+	}
+	names.Wait()
+	if ctx.Err() != nil {
+		return analyzer.Status{}, ctx.Err()
 	}
 	a.callees, a.callers = gb.finish()
 	st.Problems = append(st.Problems, gb.problems...)
@@ -237,23 +256,41 @@ func (a *Analyzer) loadGroups() []loadGroup {
 	return groups
 }
 
-func (a *Analyzer) loadPackages(ctx context.Context, g loadGroup) ([]*packages.Package, error) {
-	pkgs, err := packages.Load(&packages.Config{
+// loadPackages returns the type-checked packages of the repository reachable from a
+// group. That includes modules it imports through a replace directive.
+func (a *Analyzer) loadPackages(ctx context.Context, c *checker, g loadGroup) ([]*packages.Package, error) {
+	roots, err := packages.Load(&packages.Config{
 		Context: ctx,
 		Dir:     filepath.Join(a.root, filepath.FromSlash(g.dir)),
-		Mode:    packages.LoadSyntax | packages.NeedModule,
+		Mode:    metadataMode,
 		Tests:   true,
 		Env:     append(os.Environ(), "GOWORK="+g.gowork),
-		// Without -trimpath the build cache is keyed by the export directory and every commit is cold.
-		BuildFlags: []string{"-trimpath"},
 	}, g.patterns...)
 	if err != nil {
 		return nil, err
 	}
-	if len(pkgs) == 0 {
+	if len(roots) == 0 {
 		return nil, errors.New("no packages")
 	}
+	if err := c.check(ctx, roots, a.ownPackage); err != nil {
+		return nil, err
+	}
+	pkgs := slices.Clone(roots)
+	packages.Visit(roots, nil, func(p *packages.Package) {
+		if a.ownPackage(p) && !slices.Contains(roots, p) {
+			pkgs = append(pkgs, p)
+		}
+	})
 	return pkgs, nil
+}
+
+// ownPackage reports whether a package is code of the repository, vendored copies excluded.
+func (a *Analyzer) ownPackage(p *packages.Package) bool {
+	if len(p.GoFiles) == 0 {
+		return false
+	}
+	file := a.rel(p.GoFiles[0])
+	return file != "" && !ignoredPath(file)
 }
 
 // summarize derives the mode and the list of problems.
@@ -261,15 +298,19 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 	loaded, broken := false, len(st.Problems) > 0
 	seen := map[string]bool{}
 	for _, pkgs := range loads {
-		for _, p := range pkgs {
+		packages.Visit(pkgs, nil, func(p *packages.Package) { // dependencies first: they are the cause
+			own := a.ownPackage(p)
 			if len(p.Syntax) > 0 {
 				loaded = true
 			}
-			if p.IllTyped || len(p.Errors) > 0 {
+			if own && p.IllTyped || slices.Contains(pkgs, p) && len(p.Errors) > 0 {
 				broken = true
 			}
 			if len(p.Errors) == 0 || seen[p.PkgPath] {
-				continue // ill-typed without own errors: a dependency is the cause
+				return
+			}
+			if !slices.Contains(pkgs, p) && len(p.CompiledGoFiles) == 0 {
+				return // a missing package: reported where it is imported
 			}
 			seen[p.PkgPath] = true
 			e := p.Errors[0]
@@ -284,7 +325,7 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 				msg = e.Pos + ": " + msg
 			}
 			st.Problems = append(st.Problems, analyzer.Problem{Package: p.PkgPath, Message: a.cleanMessage(msg)})
-		}
+		})
 	}
 	var cgo []string
 	for _, f := range a.ix.files {
