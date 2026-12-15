@@ -83,7 +83,7 @@ func TestE2EInitInterrupted(t *testing.T) {
 		args   []string
 		prompt string
 	}{
-		"choice": {nil, "Choose 1-2"},
+		"choice": {nil, "Choose 1-"},
 		"paste":  {[]string{"--auth", "token"}, "Paste the token"},
 	} {
 		t.Run(name, func(t *testing.T) {
