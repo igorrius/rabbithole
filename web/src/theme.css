@@ -352,6 +352,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .thread-arrow { color: var(--fg2); font-weight: normal; }
 .thread-head .guide-small { flex: none; font-size: 12px; }
 .thread-place { display: flex; gap: 10px; align-items: baseline; margin: 2px 0 6px; color: var(--fg2); font-size: 12px; }
+.thread-gist { margin: 2px 0 8px 14px; color: var(--fg2); font-size: 12px; }
+.thread-about { display: flex; gap: 10px; align-items: baseline; }
+.thread-about code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); color: var(--fg); cursor: pointer; }
+.thread-about .guide-link { flex: none; }
+.thread-answer { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .thread-body .guide-ask { padding: 4px 0 0; border: 0; }
 .thread-stop { margin-top: 4px; }
 .guide-body section.closed { padding: 5px 0; }

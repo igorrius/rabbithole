@@ -79,3 +79,28 @@ export function restoreThreads(saved: unknown): Thread[] {
       t.messages.every((m: GuideMessage) => typeof m?.text === "string" && (m.role === "user" || m.role === "guide")),
   );
 }
+
+/** "guardrail.accessControl" of a full symbol ID. */
+const shortSymbol = (id: string) => (id.split("/").pop() ?? id).replace(/[()*]/g, "");
+
+/** What a folded thread was about: the code, and how the first answer begins. Titles such as "Why?" say neither. */
+export function threadGist(t: Thread): { code: string; answer: string } {
+  const [first = "", ...rest] = (t.fragment?.text ?? "").trim().split("\n");
+  const code = first ? first.trim() + (rest.length ? " …" : "") : t.kind === "question" && t.symbol ? shortSymbol(t.symbol) : "";
+  return { code, answer: firstLine(t.messages.find((m) => m.role === "guide")?.text ?? "") };
+}
+
+/** The first line of prose in Markdown, as plain text; a heading only if there is nothing else. */
+function firstLine(markdown: string): string {
+  const lines = markdown
+    .replace(/^```[\s\S]*?^```$/gm, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const line = lines.find((l) => !l.startsWith("#")) ?? lines[0] ?? "";
+  return line
+    .replace(/^(#+|[-*+]|\d+[.)]|>)\s+/, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|`/g, "")
+    .trim();
+}
