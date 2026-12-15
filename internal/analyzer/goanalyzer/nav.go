@@ -1,11 +1,200 @@
 package goanalyzer
 
-import "github.com/igorrius/rabbithole/internal/analyzer"
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"sort"
 
-func (a *Analyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
-	return analyzer.Symbol{}, false
+	"golang.org/x/tools/go/packages"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+)
+
+// ident is a resolved identifier; columns are 1-based bytes, end is exclusive.
+type ident struct {
+	line, col, end int
+	target         analyzer.SymbolID
 }
 
+// navIndex answers definition and reference queries after the packages are gone.
+type navIndex struct {
+	idents map[string][]ident                        // by file, in source order
+	extra  map[analyzer.SymbolID]analyzer.Symbol     // locals, fields, interface methods, external symbols
+	refs   map[analyzer.SymbolID][]analyzer.Location // uses, declarations excluded
+}
+
+func newNavIndex() *navIndex {
+	return &navIndex{idents: map[string][]ident{}, extra: map[analyzer.SymbolID]analyzer.Symbol{}, refs: map[analyzer.SymbolID][]analyzer.Location{}}
+}
+
+func (a *Analyzer) indexNames(pkgs []*packages.Package) {
+	for _, p := range pkgs {
+		if p.TypesInfo == nil {
+			continue
+		}
+		for _, f := range p.Syntax {
+			file, _ := a.position(p.Fset, f.Package)
+			if file == "" {
+				continue
+			}
+			if _, done := a.nav.idents[file]; done {
+				continue // the same file in a test variant
+			}
+			list := []ident{}
+			ast.Inspect(f, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				obj, use := p.TypesInfo.Uses[id], true
+				if obj == nil {
+					obj, use = p.TypesInfo.Defs[id], false
+				}
+				if obj == nil {
+					return true
+				}
+				target := a.target(p, obj)
+				pos := p.Fset.PositionFor(id.Pos(), false)
+				list = append(list, ident{line: pos.Line, col: pos.Column, end: pos.Column + len(id.Name), target: target})
+				if use {
+					a.nav.refs[target] = append(a.nav.refs[target], analyzer.Location{Path: file, Line: pos.Line, Col: pos.Column})
+				}
+				return true
+			})
+			sort.SliceStable(list, func(i, j int) bool {
+				if list[i].line != list[j].line {
+					return list[i].line < list[j].line
+				}
+				return list[i].col < list[j].col
+			})
+			a.nav.idents[file] = list
+		}
+	}
+}
+
+// target returns the ID of an object, recording symbols the declaration index does not have.
+func (a *Analyzer) target(p *packages.Package, obj types.Object) analyzer.SymbolID {
+	switch o := obj.(type) {
+	case *types.Func:
+		obj = o.Origin()
+	case *types.Var:
+		obj = o.Origin()
+	}
+	qualifier := func(q *types.Package) string { return q.Name() }
+	file, pos := a.position(p.Fset, obj.Pos())
+	if file == "" {
+		id := analyzer.SymbolID(obj.Name())
+		if f, ok := obj.(*types.Func); ok {
+			id = analyzer.SymbolID(f.FullName())
+		} else if obj.Pkg() != nil {
+			id = analyzer.SymbolID(obj.Pkg().Path() + "." + obj.Name())
+		}
+		if _, ok := a.nav.extra[id]; !ok {
+			s := analyzer.Symbol{ID: id, Name: obj.Name(), Signature: types.ObjectString(obj, qualifier), Kind: kindOf(obj), Loc: analyzer.Location{External: true}}
+			if obj.Pkg() != nil {
+				s.Pkg = obj.Pkg().Path()
+			}
+			a.nav.extra[id] = s
+		}
+		return id
+	}
+	if d := a.ix.named(file, pos.Line, pos.Column); d != nil {
+		return d.sym.ID
+	}
+	id := analyzer.SymbolID(fmt.Sprintf("%s:%d:%s", file, pos.Line, obj.Name()))
+	if _, ok := a.nav.extra[id]; !ok {
+		s := analyzer.Symbol{ID: id, Name: obj.Name(), Signature: types.ObjectString(obj, qualifier), Kind: kindOf(obj),
+			Loc: analyzer.Location{Path: file, Line: pos.Line, Col: pos.Column, StartLine: pos.Line, EndLine: pos.Line}}
+		if f := a.ix.files[file]; f != nil {
+			s.Pkg = f.pkgPath
+		}
+		a.nav.extra[id] = s
+	}
+	return id
+}
+
+// named returns the declaration whose name is at the given position.
+func (ix *index) named(file string, line, col int) *decl {
+	f := ix.files[file]
+	if f == nil {
+		return nil
+	}
+	i := sort.Search(len(f.decls), func(i int) bool {
+		d := f.decls[i]
+		return d.sym.Kind == analyzer.KindHandler || d.sym.Loc.Line > line || (d.sym.Loc.Line == line && d.sym.Loc.Col >= col)
+	})
+	if i < len(f.decls) && f.decls[i].sym.Kind != analyzer.KindHandler && f.decls[i].sym.Loc.Line == line && f.decls[i].sym.Loc.Col == col {
+		return f.decls[i]
+	}
+	return nil
+}
+
+func kindOf(obj types.Object) analyzer.Kind {
+	global := obj.Pkg() == nil || obj.Parent() == obj.Pkg().Scope()
+	switch o := obj.(type) {
+	case *types.Func:
+		if o.Signature().Recv() != nil {
+			return analyzer.KindMethod
+		}
+		return analyzer.KindFunc
+	case *types.Var:
+		if o.IsField() {
+			return analyzer.KindField
+		}
+		if global {
+			return analyzer.KindVar
+		}
+	case *types.Const:
+		if global {
+			return analyzer.KindConst
+		}
+	case *types.TypeName:
+		if global {
+			return analyzer.KindType
+		}
+	}
+	return analyzer.KindLocal
+}
+
+// Definition resolves the identifier that contains or ends at the position.
+func (a *Analyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
+	list := a.nav.idents[path]
+	// The last identifier starting at or before the position.
+	i := sort.Search(len(list), func(i int) bool {
+		return list[i].line > line || (list[i].line == line && list[i].col > col)
+	}) - 1
+	if i < 0 || list[i].line != line || col > list[i].end {
+		return analyzer.Symbol{}, false
+	}
+	return a.Symbol(list[i].target)
+}
+
+// References returns uses of a symbol, one per source line, ordered by place.
+// Calls of a method through an interface count as its uses.
 func (a *Analyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
-	return nil, 0
+	all := append([]analyzer.Location(nil), a.nav.refs[id]...)
+	for _, e := range a.callers[id] {
+		if e.Kind == analyzer.EdgeDynamic {
+			all = append(all, e.Site)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].Path != all[j].Path {
+			return all[i].Path < all[j].Path
+		}
+		return all[i].Line < all[j].Line
+	})
+	var out []analyzer.Location
+	total := 0
+	for i, l := range all {
+		if i > 0 && l.Path == all[i-1].Path && l.Line == all[i-1].Line {
+			continue
+		}
+		total++
+		if len(out) < limit {
+			out = append(out, l)
+		}
+	}
+	return out, total
 }

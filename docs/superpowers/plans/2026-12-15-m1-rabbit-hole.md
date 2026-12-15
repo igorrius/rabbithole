@@ -255,13 +255,13 @@ Algorithm: walk callers up from every changed symbol, stopping at entry points, 
 
 **Interfaces — Produces:** `Definition`, `References` from Task 2. Locals and struct fields get position-based IDs (`<path>:<line>:<name>`), so both methods work for them too.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `TestDefinition`, table: call across packages, method through an interface (→ interface method), struct field, local variable, type in a signature, the declaration itself; cursor on the first byte, last byte and just after the identifier all resolve; whitespace → not found.
   - `TestDefinitionStdlib`: `External == true`, `Signature` is set.
   - `TestDefinitionInBrokenPackage`: resolved identifiers still work.
   - `TestReferences`: uses in two packages and a test file, sorted by path and line, without duplicates from test variants; `limit` 1 → 1 location and the full `total`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(analyzer): go to definition and find references`
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(analyzer): go to definition and find references`
 
 ---
 

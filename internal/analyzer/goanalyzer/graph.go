@@ -1,6 +1,7 @@
 package goanalyzer
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -24,6 +25,7 @@ type graphBuilder struct {
 	edges map[analyzer.Edge]struct{}
 	// resolved marks call sites (path:offset) where VTA found a non-test callee in the repository.
 	resolved map[siteKey]bool
+	problems []analyzer.Problem
 }
 
 type siteKey struct {
@@ -36,7 +38,9 @@ func newGraphBuilder(a *Analyzer) *graphBuilder {
 }
 
 func (g *graphBuilder) add(pkgs []*packages.Package) {
-	g.addVTA(pkgs)
+	if err := g.addVTA(pkgs); err != nil {
+		g.problems = append(g.problems, analyzer.Problem{Package: "call graph", Message: err.Error()})
+	}
 	named := g.namedTypes(pkgs)
 	for _, p := range pkgs {
 		for _, f := range p.Syntax {
@@ -61,8 +65,15 @@ func (g *graphBuilder) link(from, to *decl, kind analyzer.EdgeKind, path string,
 		Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}}] = struct{}{}
 }
 
-func (g *graphBuilder) addVTA(pkgs []*packages.Package) {
-	prog, _ := ssautil.Packages(pkgs, ssa.InstantiateGenerics) // skips ill-typed packages
+// addVTA resolves dynamic calls. The SSA builder may panic on unusual code; that
+// must cost only precision, so it runs serially where the panic can be caught.
+func (g *graphBuilder) addVTA(pkgs []*packages.Package) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("interface calls are approximate: %v", r)
+		}
+	}()
+	prog, _ := ssautil.Packages(pkgs, ssa.InstantiateGenerics|ssa.BuildSerially) // skips ill-typed packages
 	prog.Build()
 	cg := vta.CallGraph(ssautil.AllFunctions(prog), cha.CallGraph(prog))
 	for _, n := range cg.Nodes {
@@ -83,6 +94,7 @@ func (g *graphBuilder) addVTA(pkgs []*packages.Package) {
 			}
 		}
 	}
+	return nil
 }
 
 // targets maps a callee to declarations, looking through wrappers the compiler

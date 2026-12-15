@@ -37,13 +37,14 @@ type Analyzer struct {
 	callees map[analyzer.SymbolID][]analyzer.Edge
 	callers map[analyzer.SymbolID][]analyzer.Edge
 	entries []analyzer.Entry
+	nav     *navIndex
 }
 
 var _ analyzer.Analyzer = (*Analyzer)(nil)
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
 func New(cacheDir string) *Analyzer {
-	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil)}
+	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex()}
 }
 
 // Load exports, type-checks and indexes the head commit. Code that does not
@@ -88,11 +89,13 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	gb := newGraphBuilder(a)
 	for _, pkgs := range loads {
 		gb.add(pkgs)
+		a.indexNames(pkgs)
 		if ctx.Err() != nil {
 			return analyzer.Status{}, ctx.Err()
 		}
 	}
 	a.callees, a.callers = gb.finish()
+	st.Problems = append(st.Problems, gb.problems...)
 	a.summarize(&st, loads)
 	a.entries = append(a.entries, a.declaredEntries(a.entries, st.Mode != analyzer.ModeAST)...)
 	sortEntries(a.entries)
@@ -109,7 +112,8 @@ func (a *Analyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 	if d, ok := a.ix.syms[id]; ok {
 		return d.sym, true
 	}
-	return analyzer.Symbol{}, false
+	s, ok := a.nav.extra[id]
+	return s, ok
 }
 
 // Callees returns outgoing edges in source order.
