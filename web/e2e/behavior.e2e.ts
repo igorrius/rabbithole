@@ -83,6 +83,52 @@ test("test files have a background of their own", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("a file that was only looked at leaves no tab", async ({ app, review: page }) => {
+  const file = (path: string) => page.locator(`.tree-file[title="${path}"]`);
+  const tabs = page.locator(".ide-center > .tabs .tab");
+  const closeAll = async () => {
+    for (let n = await tabs.count(); n > 0; n--) {
+      await tabs.first().locator(".close").click();
+      await expect(tabs).toHaveCount(n - 1);
+    }
+  };
+  const names = () => tabs.evaluateAll((all) => all.map((t) => t.getAttribute("title")!.split("\n")[0].split("/").pop()));
+  const handlers = "internal/interface/http/handlers/handlers.go";
+  await closeAll();
+  await file(CHECKOUT).click();
+  await expect(tabs.first()).toHaveClass(/passing/);
+  await file(handlers).click();
+  await expect.poll(names).toEqual(["handlers.go"]);
+
+  // Kept with a double click, also after the page is loaded again.
+  await file(CHECKOUT).dblclick();
+  await expect(tabs.first()).not.toHaveClass(/passing/);
+  await file("README.md").click();
+  await expect.poll(names).toEqual(["checkout.go", "README.md"]);
+  await page.waitForTimeout(700); // the place is saved shortly after
+  await page.reload();
+  await file(handlers).click();
+  await expect.poll(names).toEqual(["checkout.go", "handlers.go"]);
+
+  // A comment keeps it, until the file is reviewed.
+  await page.locator(".cm-line", { hasText: "ValidateAndCalculateTotals(r.Context(), 2)" }).first().click();
+  await page.keyboard.press("c");
+  await page.locator(".comment-box textarea").fill("Why two?");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator(".comment-card", { hasText: "Why two?" })).toBeVisible();
+  await file("README.md").click();
+  await expect.poll(names).toEqual(["checkout.go", "handlers.go", "README.md"]);
+  await tabs.filter({ hasText: "handlers.go" }).click();
+  await page.keyboard.press("Shift+R");
+  await expect(tabs.filter({ hasText: "handlers.go" })).toHaveClass(/passing/);
+  await file("README.md").click();
+  await expect.poll(names).toEqual(["checkout.go", "README.md"]);
+
+  for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
+  for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Why two?") await app.api("DELETE", `/api/comments/${c.id}`);
+  await closeAll();
+});
+
 test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("orders/model.go");
