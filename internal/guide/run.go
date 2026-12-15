@@ -25,6 +25,7 @@ type Request struct {
 	System string
 	Prompt string
 	Model  string
+	Quick  bool        // answer soon rather than think long
 	Tools  *ToolServer // nil: answer without reading the code
 }
 

@@ -73,6 +73,9 @@ func TestRun(t *testing.T) {
 			t.Errorf("%.12q is visible in the process list", secret)
 		}
 	}
+	if strings.Contains(args, "--effort") {
+		t.Error("a thorough question must not limit the effort")
+	}
 	if read("prompt") != "--what is m.Add?" {
 		t.Errorf("prompt = %q", read("prompt"))
 	}
@@ -91,6 +94,17 @@ func TestRun(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(read("mcp")), &mcp); err != nil || mcp.MCPServers["rabbithole"].Headers["Authorization"] != "Bearer tool-secret" || mcp.MCPServers["rabbithole"].Type != "http" {
 		t.Errorf("mcp.json = %s", read("mcp"))
+	}
+}
+
+func TestQuickQuestionsUseLittleEffort(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	t.Setenv("LOG", log)
+	if _, err := fake(t, streamed).Run(t.Context(), guide.Access{}, guide.Request{Prompt: "x", Quick: true}, func(guide.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(log + ".args"); !strings.Contains(string(b), "--effort\nlow\n") {
+		t.Errorf("args: %s", b)
 	}
 }
 

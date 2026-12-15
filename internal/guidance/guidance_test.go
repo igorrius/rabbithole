@@ -289,6 +289,9 @@ func TestModelPerKind(t *testing.T) {
 		if _, err := service(t, r).Ask(t.Context(), tt.q, set, func(guide.Event) {}); err != nil {
 			t.Fatal(err)
 		}
+		if r.requests[0].Quick != (tt.q.Kind != KindOverview) {
+			t.Errorf("%s: quick = %v", tt.q.Kind, r.requests[0].Quick)
+		}
 		if got := r.requests[0].Model; got != tt.want {
 			t.Errorf("%s with fast %q: %s, want %s", tt.q.Kind, tt.fast, got, tt.want)
 		}

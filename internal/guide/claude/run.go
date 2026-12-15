@@ -76,6 +76,9 @@ func (c *Claude) Run(ctx context.Context, a guide.Access, r guide.Request, on fu
 	if r.Model != "" {
 		args = append(args, "--model", r.Model)
 	}
+	if r.Quick {
+		args = append(args, "--effort", "low")
+	}
 	if r.Tools != nil {
 		file := filepath.Join(tmp, "mcp.json")
 		if err := writeMCPConfig(file, *r.Tools); err != nil {
