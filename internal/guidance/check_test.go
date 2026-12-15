@@ -13,7 +13,7 @@ func TestCheckComments(t *testing.T) {
 	r := &scripted{text: "```json\n[{\"id\":7,\"status\":\"fixed\",\"reason\":\" a.go:9 \"},{\"id\":9,\"status\":\"open\",\"reason\":\"\"}]\n```"}
 	s := service(t, &runner{})
 	set := with(&runner{})
-	set.Runner, set.FastModel = r, "haiku"
+	set.Runner = r
 	got, err := s.Check(t.Context(), comments, parse(t, delta), set)
 	if err != nil || got[7] != (store.Check{Status: "fixed", Reason: "a.go:9", By: "guide"}) || got[9].Status != "open" {
 		t.Fatalf("%+v, %v", got, err)

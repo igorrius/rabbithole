@@ -79,8 +79,7 @@ func (s *Service) Translate(ctx context.Context, texts []string, lang string, se
 	if err != nil || len(missing) == 0 {
 		return out, err
 	}
-	model := set.modelFor(KindChat)
-	if model == "" {
+	if set.Model == "" {
 		return nil, ErrNoModel
 	}
 	t := &ticket{urgent: true, watched: func() bool { return true }}
@@ -94,7 +93,7 @@ func (s *Service) Translate(ctx context.Context, texts []string, lang string, se
 			size += len(missing[n])
 			n++
 		}
-		if err := s.translate(ctx, missing[:n], lang, model, set); err != nil {
+		if err := s.translate(ctx, missing[:n], lang, set); err != nil {
 			return nil, err
 		}
 		missing = missing[n:]
@@ -103,7 +102,7 @@ func (s *Service) Translate(ctx context.Context, texts []string, lang string, se
 	return out, err
 }
 
-func (s *Service) translate(ctx context.Context, texts []string, lang, model string, set Settings) error {
+func (s *Service) translate(ctx context.Context, texts []string, lang string, set Settings) error {
 	var in strings.Builder
 	enc := json.NewEncoder(&in)
 	enc.SetEscapeHTML(false)
@@ -111,7 +110,7 @@ func (s *Service) translate(ctx context.Context, texts []string, lang, model str
 		return err
 	}
 	name := languageName(lang)
-	answer, err := s.run(ctx, set, guide.Request{System: "You are a translator of technical texts.", Prompt: fmt.Sprintf(translationPrompt, name, name, in.String()), Model: model, Quick: true}, func(guide.Event) {})
+	answer, err := s.run(ctx, set, guide.Request{System: "You are a translator of technical texts.", Prompt: fmt.Sprintf(translationPrompt, name, name, in.String()), Model: set.Model, Quick: true}, func(guide.Event) {})
 	if err != nil {
 		return err
 	}
@@ -131,7 +130,7 @@ func (s *Service) translate(ctx context.Context, texts []string, lang, model str
 		}
 	}
 	for i, text := range texts {
-		r := store.Result{Review: s.d.Review, Kind: kindTranslation, Symbol: translationOf(text, lang), Provider: set.Provider, Model: model, Language: lang, Text: got[i]}
+		r := store.Result{Review: s.d.Review, Kind: kindTranslation, Symbol: translationOf(text, lang), Provider: set.Provider, Model: set.Model, Language: lang, Text: got[i]}
 		if err := s.d.Store.SaveResult(ctx, r); err != nil {
 			return err
 		}

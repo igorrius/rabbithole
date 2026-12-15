@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,9 +68,11 @@ func (o *OpenRouter) Models(ctx context.Context, a guide.Access) ([]guide.Model,
 	}
 	var all struct {
 		Data []struct {
-			ID           string   `json:"id"`
-			Name         string   `json:"name"`
-			Parameters   []string `json:"supported_parameters"`
+			ID           string                              `json:"id"`
+			Name         string                              `json:"name"`
+			Parameters   []string                            `json:"supported_parameters"`
+			Context      int                                 `json:"context_length"`
+			Pricing      struct{ Prompt, Completion string } `json:"pricing"` // dollars for a token
 			Architecture struct {
 				Output []string `json:"output_modalities"`
 			} `json:"architecture"`
@@ -104,13 +108,25 @@ func (o *OpenRouter) Models(ctx context.Context, a guide.Access) ([]guide.Model,
 		case !a.AllowRetention && !private[m.ID]:
 		case !guide.ValidModel(m.ID):
 		default:
-			models = append(models, guide.Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID)})
+			models = append(models, guide.Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Context: m.Context, Price: price(m.Pricing.Prompt, m.Pricing.Completion)})
 		}
 	}
 	slices.SortFunc(models, func(a, b guide.Model) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
 	})
 	return models, nil
+}
+
+// price is nil unless both are known. OpenRouter writes -1 when it depends on the
+// model that a question is passed on to.
+func price(input, output string) *guide.Price {
+	in, err1 := strconv.ParseFloat(input, 64)
+	out, err2 := strconv.ParseFloat(output, 64)
+	if err1 != nil || err2 != nil || in < 0 || out < 0 {
+		return nil
+	}
+	perMillion := func(v float64) float64 { return math.Round(v*1e12) / 1e6 }
+	return &guide.Price{Input: perMillion(in), Output: perMillion(out)}
 }
 
 // Status checks the key, which costs nothing.

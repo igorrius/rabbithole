@@ -29,9 +29,9 @@ type site struct {
 }
 
 const models = `{"data":[
- {"id":"z/kept","name":"Z: Kept","supported_parameters":["tools"],"architecture":{"output_modalities":["text"]}},
- {"id":"a/private","name":"A: Private","supported_parameters":["tools","reasoning"],"architecture":{"output_modalities":["text"]}},
- {"id":"~a/latest","name":"","supported_parameters":["tools"],"architecture":{"output_modalities":["text"]}},
+ {"id":"z/kept","name":"Z: Kept","context_length":0,"pricing":{"prompt":"0","completion":"0"},"supported_parameters":["tools"],"architecture":{"output_modalities":["text"]}},
+ {"id":"a/private","name":"A: Private","context_length":1000000,"pricing":{"prompt":"0.0000025","completion":"0.00001"},"supported_parameters":["tools","reasoning"],"architecture":{"output_modalities":["text"]}},
+ {"id":"~a/latest","name":"","context_length":200000,"pricing":{"prompt":"-1","completion":"-1"},"supported_parameters":["tools"],"architecture":{"output_modalities":["text"]}},
  {"id":"a/private:batch","name":"A: Private (batch)","supported_parameters":["tools"],"architecture":{"output_modalities":["text"]}},
  {"id":"a/no-tools","name":"A: No tools","supported_parameters":["reasoning"],"architecture":{"output_modalities":["text"]}},
  {"id":"a/painter","name":"A: Painter","supported_parameters":["tools"],"architecture":{"output_modalities":["image"]}}]}`
@@ -121,6 +121,22 @@ func TestOnlyUsefulModelsAreOffered(t *testing.T) {
 		if err != nil || strings.Join(names, "|") != want {
 			t.Errorf("retention %v: %v, %v", keep, names, err)
 		}
+	}
+}
+
+func TestModelsTellPriceAndContext(t *testing.T) {
+	list, err := fake(t, &site{}).Models(t.Context(), guide.Access{Secret: key, AllowRetention: true})
+	if err != nil || len(list) != 3 {
+		t.Fatalf("%v, %v", list, err)
+	}
+	if m := list[0]; m.Context != 1_000_000 || m.Price == nil || *m.Price != (guide.Price{Input: 2.5, Output: 10}) {
+		t.Errorf("%+v, %+v", m, m.Price)
+	}
+	if m := list[1]; m.Context != 0 || m.Price == nil || *m.Price != (guide.Price{}) {
+		t.Errorf("free: %+v, %+v", m, m.Price)
+	}
+	if m := list[2]; m.Context != 200_000 || m.Price != nil { // it depends on where the question goes
+		t.Errorf("a changing price: %+v, %+v", m, m.Price)
 	}
 }
 

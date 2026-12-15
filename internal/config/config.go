@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/looks"
@@ -25,8 +26,9 @@ var ErrInvalid = errors.New("invalid settings")
 // Defaults apply to every review that does not choose for itself.
 type Defaults struct {
 	Provider        string `json:"provider"`
-	Model           string `json:"model"`     // for the change as a whole; empty: not chosen yet
-	FastModel       string `json:"fastModel"` // for questions while reading; empty: the same as Model
+	Model           string `json:"model"`                  // for the change as a whole; empty: not chosen yet
+	FastProvider    string `json:"fastProvider,omitempty"` // of FastModel; empty: Provider
+	FastModel       string `json:"fastModel"`              // for questions while reading; empty: the same as Model
 	ExplainLanguage string `json:"explainLanguage"`
 	ReportLanguage  string `json:"reportLanguage"`
 }
@@ -41,11 +43,32 @@ type Provider struct {
 	AllowRetention bool `json:"allowRetention,omitempty"`
 }
 
+// Model is a model of a provider.
+type Model struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+}
+
+const recentModels = 5
+
+// Remember puts models to the front of those chosen lately.
+func (c *Config) Remember(models ...Model) {
+	var list []Model
+	for _, m := range append(models, c.RecentModels...) {
+		if !slices.Contains(list, m) && len(list) < recentModels {
+			list = append(list, m)
+		}
+	}
+	c.RecentModels = list
+}
+
 // Config is the content of config.json.
 type Config struct {
 	Version   int                 `json:"version"`
 	Defaults  Defaults            `json:"defaults"`
 	Providers map[string]Provider `json:"providers"`
+	// RecentModels were chosen lately in any review, the latest first.
+	RecentModels []Model `json:"recentModels,omitempty"`
 	// ModulesOff are the IDs of entry point modules that are turned off; new ones are on.
 	ModulesOff []string `json:"modulesOff,omitempty"`
 	// Looks are the subjects the user lets the guide look at, besides the built-in ones.

@@ -13,6 +13,19 @@ import (
 type Model struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Context is how many tokens the model can keep in mind; 0: unknown.
+	Context int `json:"context,omitempty"`
+	// Price is nil if it is unknown, changes from question to question, or if a
+	// subscription covers it.
+	Price *Price `json:"price,omitempty"`
+	// Subscription means that a subscription covers the questions.
+	Subscription bool `json:"subscription,omitempty"`
+}
+
+// Price in US dollars for a million tokens. Zero is free.
+type Price struct {
+	Input  float64 `json:"input"`
+	Output float64 `json:"output"`
 }
 
 // AuthMethod is a way to get access to a provider.
