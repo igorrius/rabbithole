@@ -91,6 +91,12 @@ func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, boo
 func (stubAnalyzer) At(path string, line int) (analyzer.Symbol, bool) {
 	return symA, path == "a.go" && line == 3
 }
+func (stubAnalyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symbol {
+	if name == "A" && near == "m.A" {
+		return []analyzer.Symbol{symA}
+	}
+	return nil
+}
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
 	if id != "m.A" {
