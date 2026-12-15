@@ -34,6 +34,7 @@ export function QuickOpen({ paths, onPick, onClose }: Props) {
             } else if (e.key === "Enter" && results[sel]) {
               onPick(results[sel]);
             } else if (e.key === "Escape") {
+              e.stopPropagation(); // the same key goes one level up in the editor
               onClose();
             }
           }}

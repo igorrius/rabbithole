@@ -1,0 +1,17 @@
+import type { CodeSymbol } from "../types";
+import type { Frame } from "./nav";
+
+/** "svc.Create" for package-level symbols, the bare name for handlers, fields and locals. */
+export function symbolLabel(s: CodeSymbol): string {
+  if (s.kind === "handler" || s.kind === "field" || s.kind === "local" || !s.pkg) return s.name;
+  return `${s.pkg.split("/").pop()}.${s.name}`;
+}
+
+export function symbolFrame(s: CodeSymbol): Frame {
+  return {
+    path: s.loc.path, line: s.loc.line, col: s.loc.col, label: symbolLabel(s),
+    range: { from: s.loc.startLine ?? s.loc.line, to: s.loc.endLine ?? s.loc.line },
+  };
+}
+
+export const baseName = (path: string) => path.split("/").pop() ?? path;

@@ -15,9 +15,11 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/server"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -50,6 +52,7 @@ func run() error {
 	noFetch := flag.Bool("no-fetch", false, "do not fetch remotes referenced by the range")
 	port := flag.Int("port", 0, "port to listen on (0 = random)")
 	repo := flag.String("repo", ".", "path inside the repository to review")
+	noAnalysis := flag.Bool("no-analysis", false, "skip Go code analysis (no routes and navigation)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = usage
 	flag.Parse()
@@ -91,7 +94,11 @@ func run() error {
 	}
 	defer st.Close()
 
-	srv, err := server.New(server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets()})
+	deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets()}
+	if !*noAnalysis {
+		deps.Analyzer, deps.Source = goanalyzer.New(filepath.Dir(sp)), gitSource{g, res}
+	}
+	srv, err := server.New(deps)
 	if err != nil {
 		return err
 	}
@@ -103,6 +110,7 @@ func run() error {
 	fmt.Printf("%s\n", url)
 	fmt.Fprintf(os.Stderr, "reviewing %s → %s (%s..%s); Ctrl+C to stop\n", res.HeadRef, res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
 
+	srv.StartAnalysis(ctx)
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
@@ -122,7 +130,40 @@ func run() error {
 	if err := hs.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
+	// Let the analysis remove its temporary files; leftovers are cleaned up by a later run.
+	stopped := make(chan struct{})
+	go func() { srv.WaitAnalysis(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-shutdownCtx.Done():
+	}
 	return nil
+}
+
+// gitSource gives the analyzer the two commits of the review.
+type gitSource struct {
+	g   *gitx.Runner
+	res gitx.Resolved
+}
+
+func (s gitSource) Export(ctx context.Context, dir string) error {
+	return s.g.Export(ctx, s.res.HeadSHA, dir)
+}
+
+func (s gitSource) BaseFiles(ctx context.Context, dir string) (map[string][]byte, error) {
+	paths, err := s.g.ListFiles(ctx, s.res.MergeBaseSHA, dir)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	for _, p := range paths {
+		if strings.HasSuffix(p, ".go") {
+			if files[p], err = s.g.Show(ctx, s.res.MergeBaseSHA, p); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return files, nil
 }
 
 // storePath is $XDG_CACHE_HOME/rabbithole/<repoID>/review.json (fallback os.UserCacheDir).

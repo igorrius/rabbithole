@@ -1,0 +1,150 @@
+// Package analyzer defines what the review needs to know about code: symbols,
+// the edges between them, entry points and navigation. Implementations are
+// language-specific and live in subpackages.
+//
+// Every type here is plain data without source text: (head sha, SymbolID) is a
+// stable handle for top-level symbols, and source is fetched separately.
+package analyzer
+
+import (
+	"context"
+
+	"github.com/igorrius/rabbithole/internal/diffparse"
+)
+
+// SymbolID identifies a declaration: "<pkgpath>.Func", "<pkgpath>.(Recv).Method" or "<pkgpath>.Name".
+type SymbolID string
+
+// Kind of a symbol.
+type Kind string
+
+const (
+	KindFunc    Kind = "func"
+	KindMethod  Kind = "method"
+	KindType    Kind = "type"
+	KindVar     Kind = "var"
+	KindConst   Kind = "const"
+	KindHandler Kind = "handler" // function literal registered as an entry point
+	KindField   Kind = "field"
+	KindLocal   Kind = "local"
+)
+
+// Location is a place in the head commit. Path is repo-relative with "/"; lines
+// are 1-based, Col is a 1-based byte column. StartLine includes the doc comment.
+type Location struct {
+	Path      string `json:"path"`
+	Line      int    `json:"line"`
+	Col       int    `json:"col"`
+	StartLine int    `json:"startLine,omitempty"`
+	EndLine   int    `json:"endLine,omitempty"`
+	External  bool   `json:"external,omitempty"`
+}
+
+// Symbol is a declaration.
+type Symbol struct {
+	ID        SymbolID `json:"id"`
+	Name      string   `json:"name"` // "Create", or "Service.Create" for methods
+	Pkg       string   `json:"pkg"`
+	Signature string   `json:"signature"`
+	Kind      Kind     `json:"kind"`
+	Loc       Location `json:"loc"`
+	Test      bool     `json:"test,omitempty"`
+}
+
+// Change of a symbol between base and head.
+type Change string
+
+const (
+	Added    Change = "added"
+	Modified Change = "modified"
+	Deleted  Change = "deleted"
+)
+
+// ChangedSymbol is a symbol touched by the diff. Deleted symbols have their base location.
+type ChangedSymbol struct {
+	Symbol
+	Change  Change   `json:"change"`
+	HunkIDs []string `json:"hunkIds"`
+}
+
+// EdgeKind says how one symbol reaches another.
+type EdgeKind string
+
+const (
+	EdgeCall    EdgeKind = "call"    // static call
+	EdgeDynamic EdgeKind = "dynamic" // call through an interface or function value
+	EdgeRef     EdgeKind = "ref"     // function used as a value
+	EdgeUse     EdgeKind = "use"     // type, variable or constant used
+)
+
+// Edge between two symbols; Site is the place in From.
+type Edge struct {
+	From SymbolID `json:"from"`
+	To   SymbolID `json:"to"`
+	Kind EdgeKind `json:"kind"`
+	Site Location `json:"site"`
+}
+
+// EntryKind of an entry point.
+type EntryKind string
+
+const (
+	EntryHTTP      EntryKind = "http"
+	EntryCmd       EntryKind = "cmd"
+	EntryMain      EntryKind = "main"
+	EntryExported  EntryKind = "exported"
+	EntryTest      EntryKind = "test"
+	EntryUnreached EntryKind = "unreached"
+)
+
+// Entry is a place where execution enters the code. Site is where it is registered.
+type Entry struct {
+	Symbol SymbolID  `json:"symbol"`
+	Kind   EntryKind `json:"kind"`
+	Label  string    `json:"label"`
+	Site   Location  `json:"site"`
+}
+
+// Mode tells how complete the analysis is.
+type Mode string
+
+const (
+	ModeFull    Mode = "full"
+	ModePartial Mode = "partial" // some packages do not type-check
+	ModeAST     Mode = "ast"     // declarations only, no graph
+)
+
+// Problem explains an incomplete analysis.
+type Problem struct {
+	Package string `json:"package"`
+	Message string `json:"message"`
+}
+
+// Status is the outcome of Load.
+type Status struct {
+	Mode     Mode      `json:"mode"`
+	Problems []Problem `json:"problems"`
+}
+
+// Source provides the reviewed commits.
+type Source interface {
+	// Export writes the head commit into dir.
+	Export(ctx context.Context, dir string) error
+	// BaseFiles returns .go files located directly in dir of the base commit, by repo-relative path.
+	BaseFiles(ctx context.Context, dir string) (map[string][]byte, error)
+}
+
+// Analyzer answers questions about the head commit. Load must succeed first;
+// afterwards all methods are safe for concurrent use.
+type Analyzer interface {
+	Load(ctx context.Context, src Source, progress func(stage string)) (Status, error)
+	ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]ChangedSymbol, error)
+	Symbol(id SymbolID) (Symbol, bool)
+	EntryPoints() []Entry
+	Callers(id SymbolID) []Edge
+	Callees(id SymbolID) []Edge
+	// Definition resolves the identifier at a position of the head commit.
+	Definition(path string, line, col int) (Symbol, bool)
+	// References returns up to limit uses of a symbol and their total number.
+	References(id SymbolID, limit int) (locs []Location, total int)
+}

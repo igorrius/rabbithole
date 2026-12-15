@@ -10,6 +10,10 @@ describe("anchorFor", () => {
     expect(anchorFor({ kind: "add", oldNo: 0, newNo: 9, hunkId: "h" })).toEqual({ side: "new", line: 9, hunkId: "h" });
     expect(anchorFor({ kind: "ctx", oldNo: 3, newNo: 4, hunkId: "h" })).toEqual({ side: "new", line: 4, hunkId: "h" });
   });
+  it("anchors unchanged lines to the new side without a hunk", () => {
+    expect(anchorFor({ kind: "grey", oldNo: 3, newNo: 4, hunkId: "" })).toEqual({ side: "new", line: 4, hunkId: "" });
+    expect(anchorFor({ kind: "gap", oldNo: 0, newNo: 0, hunkId: "" })).toBeNull();
+  });
   it("does not anchor hunk separators", () => {
     expect(anchorFor({ kind: "hunk", oldNo: 0, newNo: 0, hunkId: "h" })).toBeNull();
   });

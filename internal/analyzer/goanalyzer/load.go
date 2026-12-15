@@ -1,0 +1,396 @@
+// Package goanalyzer implements analyzer.Analyzer for Go on top of go/packages,
+// SSA and VTA. The head commit is exported to a temporary directory, loaded once
+// and dropped; code under review is type-checked but never run.
+package goanalyzer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"go/token"
+	"go/types"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/mod/modfile"
+	"golang.org/x/tools/go/packages"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/diffparse"
+)
+
+const (
+	maxProblems    = 20
+	staleExportAge = 24 * time.Hour
+)
+
+// Analyzer is the Go implementation of analyzer.Analyzer.
+type Analyzer struct {
+	cacheDir string
+
+	src     analyzer.Source
+	root    string // export directory, valid during Load
+	ix      *index
+	callees map[analyzer.SymbolID][]analyzer.Edge
+	callers map[analyzer.SymbolID][]analyzer.Edge
+	entries []analyzer.Entry
+	regs    map[string][]registration // by file
+	nav     *navIndex
+}
+
+var _ analyzer.Analyzer = (*Analyzer)(nil)
+
+// New returns an analyzer that keeps its temporary exports under cacheDir.
+func New(cacheDir string) *Analyzer {
+	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex()}
+}
+
+// Load exports, type-checks and indexes the head commit. Code that does not
+// build lowers the returned mode; an error means there is nothing to work with.
+func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(stage string)) (analyzer.Status, error) {
+	if progress == nil {
+		progress = func(string) {}
+	}
+	a.src = src
+	dir, err := a.exportDir()
+	if err != nil {
+		return analyzer.Status{}, err
+	}
+	defer os.RemoveAll(dir)
+	a.root = dir
+
+	progress("export")
+	if err := src.Export(ctx, dir); err != nil {
+		return analyzer.Status{}, fmt.Errorf("export head commit: %w", err)
+	}
+	if err := a.indexTree(ctx); err != nil {
+		return analyzer.Status{}, err
+	}
+
+	progress("load")
+	st := analyzer.Status{Mode: analyzer.ModeAST, Problems: []analyzer.Problem{}}
+	var loads [][]*packages.Package
+	for _, g := range a.loadGroups() {
+		pkgs, err := a.loadPackages(ctx, g)
+		if ctx.Err() != nil {
+			return analyzer.Status{}, ctx.Err()
+		}
+		if err != nil {
+			st.Problems = append(st.Problems, analyzer.Problem{Package: g.name, Message: a.cleanMessage(err.Error())})
+			continue
+		}
+		loads = append(loads, pkgs)
+	}
+
+	// Nothing reads the files from here on, and building the graph cannot be interrupted.
+	os.RemoveAll(dir)
+
+	progress("graph")
+	a.ix.prefer(a.typeChecked(loads))
+	a.entries = a.detectEntries(loads)
+	gb := newGraphBuilder(a)
+	for _, pkgs := range loads {
+		gb.add(pkgs)
+		a.indexNames(pkgs)
+		if ctx.Err() != nil {
+			return analyzer.Status{}, ctx.Err()
+		}
+	}
+	a.callees, a.callers = gb.finish()
+	st.Problems = append(st.Problems, gb.problems...)
+	a.summarize(&st, loads)
+	a.entries = append(a.entries, a.declaredEntries(a.entries, st.Mode != analyzer.ModeAST)...)
+	sortEntries(a.entries)
+	return st, nil
+}
+
+// ChangedSymbols maps the diff to declarations.
+func (a *Analyzer) ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]analyzer.ChangedSymbol, error) {
+	return changedSymbols(a.ix, files, func(dir string) (map[string][]byte, error) { return a.src.BaseFiles(ctx, dir) })
+}
+
+// Symbol returns a declaration by ID.
+func (a *Analyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
+	if d, ok := a.ix.syms[id]; ok {
+		return d.sym, true
+	}
+	s, ok := a.nav.extra[id]
+	return s, ok
+}
+
+// Callees returns outgoing edges in source order.
+func (a *Analyzer) Callees(id analyzer.SymbolID) []analyzer.Edge { return a.callees[id] }
+
+// Callers returns incoming edges ordered by call site.
+func (a *Analyzer) Callers(id analyzer.SymbolID) []analyzer.Edge { return a.callers[id] }
+
+// exportDir creates a fresh directory and removes ones left behind by killed processes.
+func (a *Analyzer) exportDir() (string, error) {
+	parent := filepath.Join(a.cacheDir, "export")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", fmt.Errorf("export dir: %w", err)
+	}
+	if ents, err := os.ReadDir(parent); err == nil {
+		for _, e := range ents {
+			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > staleExportAge {
+				os.RemoveAll(filepath.Join(parent, e.Name()))
+			}
+		}
+	}
+	dir, err := os.MkdirTemp(parent, "")
+	if err != nil {
+		return "", fmt.Errorf("export dir: %w", err)
+	}
+	// go list reports resolved paths; a symlinked cache directory would not match them.
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return dir, nil
+}
+
+// indexTree finds modules and indexes every Go file regardless of build tags.
+func (a *Analyzer) indexTree(ctx context.Context) error {
+	var mods []module
+	var goFiles []string
+	err := filepath.WalkDir(a.root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		rel := a.rel(p)
+		if d.IsDir() {
+			if rel != "." && ignoredDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		switch {
+		case d.Name() == "go.mod":
+			if b, err := os.ReadFile(p); err == nil {
+				if mp := modfile.ModulePath(b); mp != "" {
+					mods = append(mods, module{dir: path.Dir(rel), path: mp})
+				}
+			}
+		case strings.HasSuffix(rel, ".go"):
+			goFiles = append(goFiles, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("index sources: %w", err)
+	}
+	a.ix = newIndex(mods)
+	for _, f := range goFiles {
+		src, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(f)))
+		if err != nil {
+			return fmt.Errorf("index sources: %w", err)
+		}
+		a.ix.addFile(f, src)
+	}
+	return nil
+}
+
+// loadGroup is a set of modules type-checked together.
+type loadGroup struct {
+	name, dir string // dir is repo-relative
+	patterns  []string
+	gowork    string
+}
+
+// loadGroups puts the modules of a root go.work into one group and every other module into its own.
+func (a *Analyzer) loadGroups() []loadGroup {
+	inWork := map[string]bool{}
+	var groups []loadGroup
+	workFile := filepath.Join(a.root, "go.work")
+	if b, err := os.ReadFile(workFile); err == nil {
+		if w, err := modfile.ParseWork("go.work", b, nil); err == nil {
+			g := loadGroup{name: "go.work", dir: ".", gowork: workFile}
+			for _, u := range w.Use {
+				dir := path.Clean(filepath.ToSlash(u.Path))
+				for _, m := range a.ix.mods {
+					if m.dir == dir {
+						inWork[dir] = true
+						g.patterns = append(g.patterns, "./"+path.Join(dir, "..."))
+					}
+				}
+			}
+			if len(g.patterns) > 0 {
+				groups = append(groups, g)
+			}
+		}
+	}
+	for _, m := range a.ix.mods {
+		if !inWork[m.dir] {
+			groups = append(groups, loadGroup{name: m.path, dir: m.dir, patterns: []string{"./..."}, gowork: "off"})
+		}
+	}
+	return groups
+}
+
+func (a *Analyzer) loadPackages(ctx context.Context, g loadGroup) ([]*packages.Package, error) {
+	pkgs, err := packages.Load(&packages.Config{
+		Context: ctx,
+		Dir:     filepath.Join(a.root, filepath.FromSlash(g.dir)),
+		Mode:    packages.LoadSyntax | packages.NeedModule,
+		Tests:   true,
+		Env:     append(os.Environ(), "GOWORK="+g.gowork),
+		// Without -trimpath the build cache is keyed by the export directory and every commit is cold.
+		BuildFlags: []string{"-trimpath"},
+	}, g.patterns...)
+	if err != nil {
+		return nil, err
+	}
+	if len(pkgs) == 0 {
+		return nil, errors.New("no packages")
+	}
+	return pkgs, nil
+}
+
+// summarize derives the mode and the list of problems.
+func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
+	loaded, broken := false, len(st.Problems) > 0
+	seen := map[string]bool{}
+	for _, pkgs := range loads {
+		for _, p := range pkgs {
+			if len(p.Syntax) > 0 {
+				loaded = true
+			}
+			if p.IllTyped || len(p.Errors) > 0 {
+				broken = true
+			}
+			if len(p.Errors) == 0 || seen[p.PkgPath] {
+				continue // ill-typed without own errors: a dependency is the cause
+			}
+			seen[p.PkgPath] = true
+			e := p.Errors[0]
+			for _, x := range p.Errors {
+				if x.Kind == packages.TypeError || x.Kind == packages.ParseError {
+					e = x // more precise than go list's summary
+					break
+				}
+			}
+			msg := e.Msg
+			if e.Pos != "" && e.Pos != "-" {
+				msg = e.Pos + ": " + msg
+			}
+			st.Problems = append(st.Problems, analyzer.Problem{Package: p.PkgPath, Message: a.cleanMessage(msg)})
+		}
+	}
+	var cgo []string
+	for _, f := range a.ix.files {
+		if f.cgo && !slices.Contains(cgo, f.pkgPath) {
+			cgo = append(cgo, f.pkgPath)
+		}
+	}
+	slices.Sort(cgo)
+	for _, pkg := range cgo {
+		broken = true
+		st.Problems = append(st.Problems, analyzer.Problem{Package: pkg, Message: "uses cgo: calls made in files that import \"C\" are not analyzed"})
+	}
+	switch {
+	case !loaded:
+		st.Mode = analyzer.ModeAST
+	case broken:
+		st.Mode = analyzer.ModePartial
+	default:
+		st.Mode = analyzer.ModeFull
+	}
+	if len(st.Problems) > maxProblems {
+		st.Problems = st.Problems[:maxProblems]
+	}
+}
+
+// cleanMessage hides the temporary export directory.
+func (a *Analyzer) cleanMessage(s string) string {
+	s = strings.ReplaceAll(s, a.root+string(filepath.Separator), "")
+	return strings.TrimSpace(strings.ReplaceAll(s, a.root, "."))
+}
+
+// rel converts an absolute path inside the export to a repo-relative one, or "".
+func (a *Analyzer) rel(p string) string {
+	if p == a.root {
+		return "."
+	}
+	if r, ok := strings.CutPrefix(p, a.root+string(filepath.Separator)); ok {
+		return filepath.ToSlash(r)
+	}
+	return ""
+}
+
+// position resolves pos ignoring //line directives; the path is "" outside the repository.
+func (a *Analyzer) position(fset *token.FileSet, pos token.Pos) (string, token.Position) {
+	if !pos.IsValid() {
+		return "", token.Position{}
+	}
+	p := fset.PositionFor(pos, false)
+	return a.rel(p.Filename), p
+}
+
+// declAt returns the innermost declaration around pos, or nil outside the repository.
+func (a *Analyzer) declAt(fset *token.FileSet, pos token.Pos) *decl {
+	file, p := a.position(fset, pos)
+	if file == "" {
+		return nil
+	}
+	return a.ix.enclosing(file, p.Offset)
+}
+
+// declOf returns the declaration an object belongs to. Modules of the repository
+// that import each other are loaded separately and see each other as compiled
+// packages without usable positions; there the name decides.
+func (a *Analyzer) declOf(fset *token.FileSet, obj types.Object) *decl {
+	if d := a.declAt(fset, obj.Pos()); d != nil {
+		return d
+	}
+	return a.declNamed(obj)
+}
+
+func (a *Analyzer) declNamed(obj types.Object) *decl {
+	if obj.Pkg() == nil {
+		return nil
+	}
+	name := obj.Name()
+	if f, ok := obj.(*types.Func); ok && f.Signature().Recv() != nil {
+		t := f.Signature().Recv().Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		n, ok := t.(*types.Named)
+		if !ok {
+			return nil
+		}
+		if types.IsInterface(n) {
+			name = n.Obj().Name()
+		} else {
+			name = "(" + n.Obj().Name() + ")." + name
+		}
+	} else if obj.Parent() != obj.Pkg().Scope() {
+		return nil
+	}
+	return a.ix.syms[analyzer.SymbolID(obj.Pkg().Path()+"."+name)]
+}
+
+// typeChecked lists the repository files that were compiled for this platform.
+func (a *Analyzer) typeChecked(loads [][]*packages.Package) map[string]bool {
+	out := map[string]bool{}
+	for _, pkgs := range loads {
+		for _, p := range pkgs {
+			for _, f := range p.Syntax {
+				if file, _ := a.position(p.Fset, f.Package); file != "" {
+					out[file] = true
+				}
+			}
+		}
+	}
+	return out
+}

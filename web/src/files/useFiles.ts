@@ -1,0 +1,78 @@
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { Api } from "../api";
+import { diffDoc, type DiffDoc } from "../diff/diffDoc";
+import { expandDoc, type LineRange } from "../diff/expand";
+import type { FileDiff, Review } from "../types";
+
+export interface FileView {
+  fd?: FileDiff;
+  doc: DiffDoc | null;
+  /** Why there is no document, if it is not just loading. */
+  empty?: "large" | "no-text";
+}
+
+/** Loads diffs and file contents on demand and builds the document of the active file. */
+export function useFiles(api: Api, review: Review | null, active: string | null, onError: (e: unknown) => void) {
+  const [diffs, setDiffs] = useState<Record<string, FileDiff>>({});
+  const [contents, setContents] = useState<Record<string, string>>({});
+  const [ranges, setRanges] = useState<Record<string, LineRange[]>>({});
+  const requested = useRef(new Set<string>());
+
+  const once = useCallback(
+    (key: string, load: () => Promise<void>) => {
+      if (requested.current.has(key)) return;
+      requested.current.add(key);
+      load().catch((e) => {
+        requested.current.delete(key); // allow another try
+        onError(e);
+      });
+    },
+    [onError],
+  );
+
+  const changed = useMemo(() => new Map(review?.files.map((f) => [f.path, f])), [review]);
+
+  const loadContent = useCallback(
+    (path: string) => once(`content:${path}`, () => api.content(path, "new").then(({ text }) => setContents((c) => ({ ...c, [path]: text })))),
+    [api, once],
+  );
+
+  /** Makes sure a file can be shown, with the given new-side lines visible. */
+  const ensure = useCallback(
+    (path: string, opts: { full?: boolean; ranges?: LineRange[] } = {}) => {
+      const f = changed.get(path);
+      if (!f) return loadContent(path);
+      once(`diff:${path}${opts.full ? ":full" : ""}`, () => api.diff(path, opts.full).then((fd) => setDiffs((d) => ({ ...d, [path]: fd }))));
+      const hasNewSide = f.status !== "deleted" && f.status !== "binary";
+      if (!hasNewSide) return;
+      if (f.hunks.length === 0) loadContent(path); // pure rename or mode change: show the file itself
+      if (opts.ranges?.length) {
+        loadContent(path);
+        setRanges((r) => {
+          const have = r[path] ?? [];
+          const fresh = opts.ranges!.filter((n) => !have.some((h) => h.from <= n.from && n.to <= h.to));
+          return fresh.length ? { ...r, [path]: [...have, ...fresh] } : r;
+        });
+      }
+    },
+    [api, changed, loadContent, once],
+  );
+
+  const fd = active ? diffs[active] : undefined;
+  const content = active ? contents[active] : undefined;
+  const visible = active ? ranges[active] : undefined;
+  const isChanged = active ? changed.has(active) : false;
+
+  const view = useMemo<FileView>(() => {
+    if (!isChanged) return { doc: content === undefined ? null : expandDoc(null, content, []) };
+    if (!fd) return { doc: null };
+    if (fd.large) return { fd, doc: null, empty: "large" };
+    if (fd.hunks.length === 0) {
+      if (content !== undefined) return { fd, doc: expandDoc(null, content, []) };
+      return { fd, doc: null, ...(fd.status === "renamed" || fd.status === "mode" ? {} : { empty: "no-text" as const }) };
+    }
+    return { fd, doc: visible && content !== undefined ? expandDoc(fd, content, visible) : diffDoc(fd) };
+  }, [isChanged, fd, content, visible]);
+
+  return { view, ensure };
+}

@@ -1,0 +1,295 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/diffparse"
+)
+
+// stubAnalyzer knows a.go of the fixture: A (changed) is called by many callers.
+type stubAnalyzer struct {
+	load func(ctx context.Context) error
+}
+
+func (s stubAnalyzer) Load(ctx context.Context, _ analyzer.Source, progress func(string)) (analyzer.Status, error) {
+	progress("load")
+	if s.load != nil {
+		if err := s.load(ctx); err != nil {
+			return analyzer.Status{}, err
+		}
+	}
+	return analyzer.Status{Mode: analyzer.ModePartial, Problems: []analyzer.Problem{{Package: "p", Message: "broken"}}}, nil
+}
+
+var symA = analyzer.Symbol{ID: "m.A", Name: "A", Pkg: "m", Kind: analyzer.KindFunc, Signature: "func A() int",
+	Loc: analyzer.Location{Path: "a.go", Line: 3, Col: 6, StartLine: 3, EndLine: 3}}
+
+func (stubAnalyzer) ChangedSymbols(context.Context, []diffparse.FileDiff) ([]analyzer.ChangedSymbol, error) {
+	return []analyzer.ChangedSymbol{
+		{Symbol: symA, Change: analyzer.Modified, HunkIDs: []string{"h1"}},
+		{Symbol: analyzer.Symbol{ID: "m.Gone", Loc: analyzer.Location{Path: "a.go"}}, Change: analyzer.Deleted},
+	}, nil
+}
+func (stubAnalyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
+	switch {
+	case id == "m.A":
+		return symA, true
+	case strings.HasPrefix(string(id), "m.Caller"), strings.HasPrefix(string(id), "m.TestCaller"):
+		return analyzer.Symbol{ID: id, Name: string(id[2:]), Kind: analyzer.KindFunc, Test: strings.Contains(string(id), "Test"), Loc: analyzer.Location{Path: "a/b/c.go", Line: 1, StartLine: 1, EndLine: 1}}, true
+	case id == "strings.ToUpper":
+		return analyzer.Symbol{ID: id, Loc: analyzer.Location{External: true}}, true
+	}
+	return analyzer.Symbol{}, false
+}
+func (stubAnalyzer) EntryPoints() []analyzer.Entry {
+	return []analyzer.Entry{{Symbol: "m.Caller0", Kind: analyzer.EntryHTTP, Label: "GET /"}}
+}
+func (stubAnalyzer) Callers(id analyzer.SymbolID) (out []analyzer.Edge) {
+	if id != "m.A" {
+		return nil
+	}
+	out = append(out, analyzer.Edge{From: "m.TestCaller", To: "m.A", Kind: analyzer.EdgeCall})
+	for i := range 30 {
+		out = append(out, analyzer.Edge{From: analyzer.SymbolID(fmt.Sprintf("m.Caller%d", i)), To: "m.A", Kind: analyzer.EdgeCall, Site: analyzer.Location{Path: "a/b/c.go", Line: 1}})
+	}
+	return out
+}
+func (s stubAnalyzer) Callees(id analyzer.SymbolID) []analyzer.Edge {
+	if id == "m.Caller0" {
+		return []analyzer.Edge{{From: id, To: "m.A", Kind: analyzer.EdgeCall}}
+	}
+	if id == "m.A" {
+		return []analyzer.Edge{{From: id, To: "m.Caller1", Kind: analyzer.EdgeCall, Site: analyzer.Location{Path: "a.go", Line: 3}}, {From: id, To: "m.Unknown"}}
+	}
+	return nil
+}
+func (stubAnalyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
+	return symA, path == "a.go" && line == 3 && col == 6
+}
+func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Location, int) {
+	if id != "m.A" {
+		return nil, 0
+	}
+	return []analyzer.Location{{Path: "a.go", Line: 3, Col: 1}, {Path: "a/b/c.go", Line: 1, Col: 1}}, 500
+}
+
+type stubSource struct{}
+
+func (stubSource) Export(context.Context, string) error { return nil }
+func (stubSource) BaseFiles(context.Context, string) (map[string][]byte, error) {
+	return nil, nil
+}
+
+func analyzing(t *testing.T, a analyzer.Analyzer) (*fixture, context.CancelFunc) {
+	t.Helper()
+	f := newFixture(t, nil)
+	f.srv.d.Analyzer, f.srv.d.Source = a, stubSource{}
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	f.srv.StartAnalysis(ctx)
+	return f, cancel
+}
+
+func (f *fixture) get(t *testing.T, url string, v any) int {
+	t.Helper()
+	req := httptest.NewRequest("GET", url, nil)
+	req.Header.Set("X-Rabbithole-Token", f.token)
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, req)
+	if v != nil && w.Code == 200 {
+		if err := json.Unmarshal(w.Body.Bytes(), v); err != nil {
+			t.Fatalf("%s: %v\n%s", url, err, w.Body)
+		}
+	}
+	return w.Code
+}
+
+func (f *fixture) waitState(t *testing.T, want string) analysisState {
+	t.Helper()
+	var st analysisState
+	for range 200 {
+		f.get(t, "/api/analysis", &st)
+		if st.State == want {
+			return st
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("state = %+v, want %s", st, want)
+	return st
+}
+
+func TestReviewAvailableWhileAnalyzing(t *testing.T) {
+	release := make(chan struct{})
+	f, _ := analyzing(t, stubAnalyzer{load: func(context.Context) error { <-release; return nil }})
+	if st := f.waitState(t, "running"); st.Problems == nil {
+		t.Error("problems must be [] not null")
+	}
+	for url, want := range map[string]int{
+		"/api/review": 200, "/api/diff/a.go": 200, "/api/routes": 409, "/api/context/a.go": 409,
+		"/api/block?symbol=m.A": 409, "/api/definition?path=a.go&line=3&col=6": 409, "/api/references?symbol=m.A": 409,
+	} {
+		if got := f.get(t, url, nil); got != want {
+			t.Errorf("%s = %d, want %d", url, got, want)
+		}
+	}
+	close(release)
+	st := f.waitState(t, "ready")
+	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 {
+		t.Errorf("state = %+v", st)
+	}
+}
+
+func TestAnalysisFailureKeepsReviewWorking(t *testing.T) {
+	for name, load := range map[string]func(context.Context) error{
+		"error": func(context.Context) error { return errors.New("boom") },
+		"panic": func(context.Context) error { panic("boom") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := analyzing(t, stubAnalyzer{load: load})
+			if st := f.waitState(t, "failed"); !strings.Contains(st.Error, "boom") {
+				t.Errorf("error = %q", st.Error)
+			}
+			if code := f.get(t, "/api/review", nil); code != 200 {
+				t.Errorf("review = %d", code)
+			}
+		})
+	}
+}
+
+func TestAnalysisOff(t *testing.T) {
+	f := newFixture(t, nil)
+	f.srv.StartAnalysis(t.Context())
+	var st analysisState
+	if code := f.get(t, "/api/analysis", &st); code != 200 || st.State != "off" {
+		t.Errorf("%d %+v", code, st)
+	}
+}
+
+func TestEventsStream(t *testing.T) {
+	release := make(chan struct{})
+	f, cancel := analyzing(t, stubAnalyzer{load: func(context.Context) error { <-release; return nil }})
+	ts := httptest.NewServer(f.h)
+	defer ts.Close()
+	res, err := http.Get(ts.URL + "/api/analysis/events?t=" + f.token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Errorf("content type %q", ct)
+	}
+	sc := bufio.NewScanner(res.Body)
+	next := func() analysisState {
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				var st analysisState
+				if err := json.Unmarshal([]byte(data), &st); err != nil {
+					t.Fatal(err)
+				}
+				return st
+			}
+		}
+		return analysisState{State: "closed"}
+	}
+	if st := next(); st.State != "running" {
+		t.Fatalf("first event %+v", st)
+	}
+	close(release)
+	st := next()
+	for st.State == "running" {
+		st = next()
+	}
+	if st.State != "ready" {
+		t.Fatalf("got %+v", st)
+	}
+	cancel()
+	if st := next(); st.State != "closed" {
+		t.Errorf("stream is still open: %+v", st)
+	}
+}
+
+func TestRoutesEndpoint(t *testing.T) {
+	f, _ := analyzing(t, stubAnalyzer{})
+	f.waitState(t, "ready")
+	var tree struct {
+		Routes []struct {
+			Entry analyzer.Entry
+			Root  struct {
+				Children []struct{ Symbol analyzer.Symbol }
+			}
+		}
+		Deleted []analyzer.ChangedSymbol
+	}
+	f.get(t, "/api/routes", &tree)
+	if len(tree.Routes) != 1 || tree.Routes[0].Entry.Label != "GET /" || tree.Routes[0].Root.Children[0].Symbol.ID != "m.A" || len(tree.Deleted) != 1 {
+		t.Errorf("tree = %+v", tree)
+	}
+}
+
+func TestContextEndpoint(t *testing.T) {
+	f, _ := analyzing(t, stubAnalyzer{})
+	f.waitState(t, "ready")
+	var c contextResp
+	f.get(t, "/api/context/a.go", &c)
+	if len(c.Symbols) != 1 {
+		t.Fatalf("symbols = %+v", c.Symbols)
+	}
+	s := c.Symbols[0]
+	if s.Symbol.ID != "m.A" || s.Change != analyzer.Modified || s.CallersTotal != 31 || len(s.Callers) != 20 || s.Callers[0].Symbol.Test {
+		t.Errorf("symbol = %+v", s)
+	}
+	if len(s.Calls) != 1 || s.Calls[0].Symbol.ID != "m.Caller1" || s.Calls[0].Site.Line != 3 {
+		t.Errorf("calls = %+v", s.Calls)
+	}
+	var empty contextResp
+	if code := f.get(t, "/api/context/big.txt", &empty); code != 200 || empty.Symbols == nil {
+		t.Errorf("no symbols: %d %+v", code, empty)
+	}
+}
+
+func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
+	f, _ := analyzing(t, stubAnalyzer{})
+	f.waitState(t, "ready")
+	var b blockResp
+	if f.get(t, "/api/block?symbol=m.A", &b); b.Text != "func A() int { return 2 }" || b.Symbol.ID != "m.A" {
+		t.Errorf("block = %+v", b)
+	}
+	var d analyzer.Symbol
+	if f.get(t, "/api/definition?path=a.go&line=3&col=6", &d); d.ID != "m.A" {
+		t.Errorf("definition = %+v", d)
+	}
+	var r referencesResp
+	f.get(t, "/api/references?symbol=m.A", &r)
+	if r.Total != 500 || len(r.Locations) != 2 || r.Locations[0].Text != "func A() int { return 2 }" || r.Locations[1].Text != "package b" {
+		t.Errorf("references = %+v", r)
+	}
+	for url, want := range map[string]int{
+		"/api/block?symbol=nope": 404, "/api/block?symbol=strings.ToUpper": 404,
+		"/api/definition?path=a.go&line=1&col=1": 404, "/api/definition?path=a.go&line=x&col=1": 400,
+	} {
+		if got := f.get(t, url, nil); got != want {
+			t.Errorf("%s = %d, want %d", url, got, want)
+		}
+	}
+}
+
+func TestAnalysisRequiresToken(t *testing.T) {
+	f, _ := analyzing(t, stubAnalyzer{})
+	for _, url := range []string{"/api/analysis", "/api/analysis/events", "/api/routes", "/api/context/a.go", "/api/block", "/api/definition", "/api/references"} {
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		if w.Code != 401 {
+			t.Errorf("%s = %d, want 401", url, w.Code)
+		}
+	}
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { EditorState, RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import {
   Decoration, EditorView, GutterMarker, ViewPlugin, drawSelection, gutter, highlightActiveLine, keymap,
@@ -8,8 +8,10 @@ import { syntaxHighlighting } from "@codemirror/language";
 import { ideHighlight } from "./highlight";
 import { go } from "@codemirror/lang-go";
 import { standardKeymap } from "@codemirror/commands";
-import type { FileDiff } from "../types";
-import { diffDoc, type DiffDoc } from "./diffDoc";
+import { byteCol, utf16Col } from "../nav/columns";
+import type { DiffDoc } from "./diffDoc";
+import { docEdits, lineKey } from "./expand";
+import { holdScroll, releaseScroll } from "./steady";
 
 class NumMarker extends GutterMarker {
   constructor(readonly n: number) {
@@ -23,11 +25,11 @@ class NumMarker extends GutterMarker {
   }
 }
 
-function numberGutter(doc: DiffDoc, side: "old" | "new"): Extension {
+function numberGutter(getDoc: () => DiffDoc, side: "old" | "new"): Extension {
   return gutter({
     class: `cm-num-${side}`,
     lineMarker(view, line) {
-      const m = doc.lineMeta[view.state.doc.lineAt(line.from).number - 1];
+      const m = getDoc().lineMeta[view.state.doc.lineAt(line.from).number - 1];
       return m ? new NumMarker(side === "old" ? m.oldNo : m.newNo) : null;
     },
     initialSpacer: () => new NumMarker(99999),
@@ -37,13 +39,16 @@ function numberGutter(doc: DiffDoc, side: "old" | "new"): Extension {
 /** Dispatched to make decorations re-read external state (reviewed marks, comments). */
 export const refresh = StateEffect.define<null>();
 
-function lineClasses(doc: DiffDoc, reviewed: () => Record<string, boolean>): Extension {
+/** Asks folds to show the given new-side line. */
+export const openLine = StateEffect.define<number>();
+
+function lineClasses(getDoc: () => DiffDoc, reviewed: () => Record<string, boolean>): Extension {
   const build = (view: EditorView): DecorationSet => {
     const b = new RangeSetBuilder<Decoration>();
     for (const { from, to } of view.visibleRanges) {
       for (let pos = from; pos <= to; ) {
         const line = view.state.doc.lineAt(pos);
-        const m = doc.lineMeta[line.number - 1];
+        const m = getDoc().lineMeta[line.number - 1];
         if (m) {
           const cls = `cm-l-${m.kind}${m.kind === "hunk" && reviewed()[m.hunkId] ? " cm-l-reviewed" : ""}`;
           b.add(line.from, line.from, Decoration.line({ class: cls }));
@@ -80,70 +85,165 @@ export function jumpHunk(view: EditorView, doc: DiffDoc, dir: 1 | -1): boolean {
   return true;
 }
 
-export interface DiffViewProps {
-  fd: FileDiff;
-  reviewed: Record<string, boolean>;
-  /** Extra CodeMirror extensions (comments, actions) supplied by the parent. */
-  extensions?: (doc: DiffDoc) => Extension[];
-  onView?: (view: EditorView | null, doc: DiffDoc) => void;
-  /** Line to reveal after mounting (1-based new-side or old-side number). */
-  reveal?: { side: "old" | "new"; line: number } | null;
+export interface CursorTarget {
+  /** New-side line, or 0 on a deleted line. */
+  line: number;
+  /** 1-based byte column. */
+  col: number;
+  /** Screen position for a message near the cursor. */
+  x: number;
+  y: number;
 }
 
-export function DiffView({ fd, reviewed, extensions, onView, reveal }: DiffViewProps) {
+/** A request to put the cursor on a line; a new object means a new request. */
+export interface Reveal {
+  side: "old" | "new";
+  line: number;
+  /** 1-based byte column. */
+  col?: number;
+}
+
+export interface DiffViewProps {
+  path: string;
+  doc: DiffDoc;
+  reviewed: Record<string, boolean>;
+  /** Extra CodeMirror extensions supplied by the parent; must be stable for the view's lifetime. */
+  extensions: ((getDoc: () => DiffDoc) => Extension[])[];
+  onView: (view: EditorView | null) => void;
+  reveal: Reveal | null;
+  onDefinition: (t: CursorTarget) => void;
+  onUsages: (t: CursorTarget) => void;
+  onBack: () => void;
+  /** New-side place of the cursor (or the closest line above it). */
+  onCursor: (line: number, col: number) => void;
+}
+
+function targetAt(view: EditorView, doc: DiffDoc, pos: number): CursorTarget {
+  const line = view.state.doc.lineAt(pos);
+  const c = view.coordsAtPos(pos);
+  return { line: doc.lineMeta[line.number - 1]?.newNo ?? 0, col: byteCol(line.text, pos - line.from), x: c?.left ?? 0, y: c?.bottom ?? 0 };
+}
+
+function cursorPlace(state: EditorState, doc: DiffDoc): [line: number, col: number] {
+  const head = state.selection.main.head;
+  const at = state.doc.lineAt(head);
+  for (let i = at.number - 1; i >= 0; i--) {
+    const n = doc.lineMeta[i]?.newNo;
+    if (n) return [n, i === at.number - 1 ? byteCol(at.text, head - at.from) : 1];
+  }
+  return [0, 1];
+}
+
+/**
+ * Read-only editor for one file. When the document grows (more context became
+ * visible), it is edited in place, so the cursor, the scroll position and open
+ * comment boxes stay where they are. Use key={path} to switch files.
+ */
+export function DiffView(props: DiffViewProps) {
+  const { path, doc, reviewed, extensions, onView, reveal } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const reviewedRef = useRef(reviewed);
-  reviewedRef.current = reviewed;
-  const doc = useMemo(() => diffDoc(fd), [fd]);
-
-  useEffect(() => {
-    viewRef.current?.dispatch({ effects: refresh.of(null) });
-  }, [reviewed]);
+  const live = useRef(props);
+  live.current = props;
+  const shown = useRef(doc);
+  const pending = useRef<Reveal | null>(null);
 
   useEffect(() => {
     if (!host.current) return;
+    shown.current = live.current.doc;
+    const getDoc = () => shown.current;
     const view = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: doc.text,
+        doc: shown.current.text,
         extensions: [
           // Read-only but "editable" so the caret and keyboard navigation work like in an IDE.
           EditorState.readOnly.of(true),
+          EditorState.lineSeparator.of("\n"), // a stray \r must not shift lines against lineMeta
           highlightActiveLine(),
           drawSelection(),
-          numberGutter(doc, "old"),
-          numberGutter(doc, "new"),
-          lineClasses(doc, () => reviewedRef.current),
-          fd.path.endsWith(".go") ? go() : [],
+          numberGutter(getDoc, "old"),
+          numberGutter(getDoc, "new"),
+          lineClasses(getDoc, () => live.current.reviewed),
+          path.endsWith(".go") ? go() : [],
           syntaxHighlighting(ideHighlight),
           EditorView.lineWrapping,
+          ...live.current.extensions.map((f) => f(getDoc)),
           keymap.of([
-            { key: "F7", run: (v) => jumpHunk(v, doc, 1), preventDefault: true },
-            { key: "Shift-F7", run: (v) => jumpHunk(v, doc, -1), preventDefault: true },
+            { key: "F7", run: (v) => jumpHunk(v, getDoc(), 1), preventDefault: true },
+            { key: "Shift-F7", run: (v) => jumpHunk(v, getDoc(), -1), preventDefault: true },
+            { key: "F12", run: (v) => (live.current.onDefinition(targetAt(v, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
+            { key: "Shift-F12", run: (v) => (live.current.onUsages(targetAt(v, getDoc(), v.state.selection.main.head)), true), preventDefault: true },
+            { key: "Alt-ArrowLeft", run: () => (live.current.onBack(), true), preventDefault: true },
           ]),
           keymap.of(standardKeymap),
-          ...(extensions ? extensions(doc) : []),
+          EditorView.domEventHandlers({
+            mousedown(e, v) {
+              if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;
+              const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+              if (pos === null) return false;
+              v.dispatch({ selection: { anchor: pos } });
+              live.current.onDefinition(targetAt(v, getDoc(), pos));
+              return true;
+            },
+          }),
+          EditorView.updateListener.of((u) => {
+            if (u.selectionSet || u.docChanged) live.current.onCursor(...cursorPlace(u.state, getDoc()));
+          }),
         ],
       }),
     });
     viewRef.current = view;
-    onView?.(view, doc);
-    if (reveal) {
-      const idx = doc.lineMeta.findIndex((m) => (reveal.side === "old" ? m.oldNo : m.newNo) === reveal.line && m.kind !== "hunk");
-      if (idx >= 0) {
-        const line = view.state.doc.line(idx + 1);
-        view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
-      }
-    }
+    onView(view);
     view.focus();
     return () => {
-      onView?.(null, doc);
+      onView(null);
       viewRef.current = null;
       view.destroy();
     };
-    // Rebuild the editor only when the file, extensions or reveal target change.
-  }, [doc, extensions, reveal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, extensions, onView]);
+
+  // The document changed: edit it in place.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || shown.current === doc) return;
+    const before = shown.current;
+    const at = view.state.doc.lineAt(view.state.selection.main.head);
+    const key = lineKey(before.lineMeta[at.number - 1] ?? { kind: "gap", oldNo: 0, newNo: 0, hunkId: "" });
+    const edits = docEdits(before, doc) ?? [{ from: 0, to: view.state.doc.length, insert: doc.text }];
+    shown.current = doc;
+    const changes = view.state.changes(edits);
+    const index = key === null ? -1 : doc.lineMeta.findIndex((m) => lineKey(m) === key);
+    const after = changes.apply(view.state.doc);
+    const head = view.state.selection.main.head;
+    const anchor = index >= 0 ? after.line(index + 1).from + (head - at.from) : changes.mapPos(head);
+    holdScroll(view, () => {
+      view.dispatch({ changes, selection: { anchor }, effects: refresh.of(null) });
+      return (pos) => (pos === head ? anchor : changes.mapPos(pos, 1));
+    });
+  }, [doc]);
+
+  useEffect(() => {
+    pending.current = reveal;
+  }, [reveal]);
+
+  // Runs after both effects above: the line may only become visible with a later document.
+  useEffect(() => {
+    const view = viewRef.current;
+    const r = pending.current;
+    if (!view || !r) return;
+    const idx = doc.lineMeta.findIndex((m) => m.kind !== "hunk" && m.kind !== "gap" && (r.side === "old" ? m.kind === "del" && m.oldNo === r.line : m.newNo === r.line));
+    if (idx < 0) return;
+    pending.current = null;
+    releaseScroll(view);
+    const line = view.state.doc.line(idx + 1);
+    view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
+    view.focus();
+  }, [doc, reveal]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: refresh.of(null) });
+  }, [reviewed]);
 
   return <div className="diff-host" ref={host} />;
 }

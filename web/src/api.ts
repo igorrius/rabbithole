@@ -1,4 +1,4 @@
-import type { Comment, CommentKind, FileDiff, NewComment, Review, Side } from "./types";
+import type { CodeSymbol, Comment, CommentKind, FileContext, FileDiff, NewComment, Review, RouteTree, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -60,6 +60,14 @@ export function createApi(token: string) {
     reviewed: () => call<Record<string, boolean>>("GET", "/api/reviewed"),
     setReviewed: (hunkId: string, on: boolean) =>
       call<void>(on ? "PUT" : "DELETE", `/api/reviewed/${encodeURIComponent(hunkId)}`),
+    /** EventSource cannot send headers, so the token goes into the URL of this local server. */
+    analysisEventsUrl: () => `/api/analysis/events?t=${encodeURIComponent(token)}`,
+    routes: () => call<RouteTree>("GET", "/api/routes"),
+    context: (path: string) => call<FileContext>("GET", `/api/context/${enc(path)}`),
+    block: (symbol: string) => call<{ symbol: CodeSymbol; text: string }>("GET", `/api/block?symbol=${encodeURIComponent(symbol)}`),
+    definition: (path: string, line: number, col: number) =>
+      call<CodeSymbol>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
+    references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
     reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
   };
 }

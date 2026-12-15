@@ -29,8 +29,13 @@ func Open(ctx context.Context, dir string) (*Runner, error) {
 
 // Run executes git with args and returns stdout. Stderr is included in the error.
 func (r *Runner) Run(ctx context.Context, args ...string) ([]byte, error) {
+	return r.runEnv(ctx, nil, args...)
+}
+
+func (r *Runner) runEnv(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Root}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

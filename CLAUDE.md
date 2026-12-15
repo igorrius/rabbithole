@@ -16,11 +16,13 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 ## Layout
 - `cmd/rabbithole` — entrypoint/wiring
 - `internal/...` — Go packages (one responsibility per package)
+  - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
+  - `routes` — route tree; depends on the interface only
 - `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`
 
 ## Commands
 - `make build` — builds web then Go binary into `bin/rabbithole`
-- `go test ./...` — Go tests (need `git` on PATH)
+- `go test ./...` — Go tests (need `git` and `go` on PATH)
 - `cd web && npm test` — frontend unit tests (vitest)
 
 ## Conventions
