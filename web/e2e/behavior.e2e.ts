@@ -83,6 +83,21 @@ test("test files have a background of their own", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("comments in the code are quiet until the mouse is on them", async ({ review: page }) => {
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("orders/model.go");
+  await page.keyboard.press("Enter");
+  const comment = page.locator(".cm-line .tok-comment").first();
+  const color = () => comment.evaluate((e) => getComputedStyle(e).color);
+  await page.mouse.move(5, 5);
+  await expect(comment).toContainText("Order is what a customer buys");
+  const quiet = await color();
+  await comment.hover();
+  await expect.poll(color).not.toBe(quiet);
+  await page.mouse.move(5, 5);
+  await expect.poll(color).toBe(quiet);
+});
+
 test("any file of the project can be opened", async ({ review: page }) => {
   await page.keyboard.press("Control+p");
   await page.keyboard.type("runner");
@@ -180,6 +195,23 @@ test("R works in a file that was only opened", async ({ app, review: page }) => 
   await page.keyboard.press("r");
   await expect.poll(reviewed).toBe(0);
   for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Price") await app.api("DELETE", `/api/comments/${c.id}`);
+});
+
+test("a window keeps the keys when a file arrives behind it", async ({ review: page }) => {
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route("**/api/diff/**", async (r) => {
+    await held;
+    await r.fallback();
+  });
+  await page.reload();
+  await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+  await page.keyboard.press("F1");
+  await expect(page.locator(".key-help")).toBeVisible();
+  release();
+  await page.locator(".ctx-callers").first().waitFor();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".key-help")).toHaveCount(0);
 });
 
 test("F12 never reaches the browser", async ({ review: page }) => {
