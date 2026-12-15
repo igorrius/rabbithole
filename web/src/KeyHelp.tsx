@@ -1,0 +1,62 @@
+import { Fragment, useEffect, useRef } from "react";
+import { COMMANDS, commandFor, keyLabel } from "./keys";
+
+const MOUSE: [string, string][] = [
+  [`${keyLabel("Mod")}${keyLabel("Mod") === "Ctrl" ? "+" : ""}click on a name`, "Go to definition"],
+  ["Rest on a name", "What it is, where it lives"],
+  ["Middle click on a tab", "Close the file"],
+  ["+ in the gutter", "Comment on the line"],
+  ["Drag a border", "Resize a panel; double-click resets"],
+];
+
+/** The cheat sheet. Esc, the same key or a click outside closes it. */
+export function KeyHelp({ onClose }: { onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <div className="qo-backdrop" onMouseDown={onClose}>
+      <div
+        className="qo key-help"
+        role="dialog"
+        aria-label="Keyboard shortcuts"
+        ref={box}
+        tabIndex={-1}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" && commandFor(e.nativeEvent)?.id !== "help") return;
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }}
+      >
+        {(["Navigate", "Review"] as const).map((group) => (
+          <section key={group}>
+            <div className="panel-title">{group}</div>
+            {COMMANDS.filter((c) => c.group === group).map((c) => (
+              <div key={c.id} className="key-row">
+                <span>{c.label}</span>
+                <span>
+                  {c.keys.map((k, i) => (
+                    <Fragment key={k}>
+                      {i > 0 && <span className="ctx-dim"> or </span>}
+                      <kbd>{keyLabel(k)}</kbd>
+                    </Fragment>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </section>
+        ))}
+        <section className="key-mouse">
+          <div className="panel-title">Mouse</div>
+          {MOUSE.map(([what, label]) => (
+            <div key={what} className="key-row">
+              <span>{label}</span>
+              <span className="ctx-dim">{what}</span>
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}

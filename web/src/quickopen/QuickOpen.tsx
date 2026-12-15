@@ -7,7 +7,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Ctrl/Cmd+P palette over changed files. */
+/** Palette over changed files. */
 export function QuickOpen({ paths, onPick, onClose }: Props) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);

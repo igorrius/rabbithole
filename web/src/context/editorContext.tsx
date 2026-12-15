@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { ReactWidget } from "../comments/editorComments";
@@ -25,6 +25,8 @@ export interface ContextHandlers {
   usages: (t: CursorTarget, from: number) => void;
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
   onHint: (e: Explained | null, at?: HintAt) => void;
+  /** Set while the mouse is over a block: navigation keys then mean the name under it. */
+  underMouse: RefObject<((what: "definition" | "usages") => boolean) | null>;
 }
 
 function Callers({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from: number }) {

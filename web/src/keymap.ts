@@ -1,26 +1,35 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { commandFor, type CommandId } from "./keys";
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
 
-/** Global (non-editor) shortcuts. Editor-local keys (F7, F12, C, R) live in CodeMirror keymaps. */
-export function useGlobalKeys(handlers: { quickOpen: () => void; back: () => void; forward: () => void }) {
+/**
+ * Runs the shortcuts of keys.ts wherever the focus is. Our key combinations
+ * never reach the browser, so F12 does not open its tools and Alt+← does not
+ * leave the review, even when there is nothing to do.
+ */
+export function useGlobalKeys(run: (id: CommandId) => void, onEscape: () => void, blocked: boolean) {
+  const live = useRef({ run, onEscape, blocked });
+  live.current = { run, onEscape, blocked };
   useEffect(() => {
+    // First in line, before the editor and the popups.
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return; // the editor or a popup used the key
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        handlers.quickOpen();
-      } else if (e.altKey && e.key === "ArrowLeft") {
-        e.preventDefault(); // never let the browser leave the review
-        handlers.back();
-      } else if (e.altKey && e.key === "ArrowRight") {
-        e.preventDefault();
-        handlers.forward();
-      } else if (e.key === "Escape" && !typing(e.target)) {
-        handlers.back();
-      }
+      const c = commandFor(e);
+      if (!c || (c.plain && (typing(e.target) || live.current.blocked))) return;
+      e.preventDefault();
+      if (live.current.blocked || (typing(e.target) && c.id !== "files" && c.id !== "help")) return;
+      e.stopPropagation();
+      live.current.run(c.id);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [handlers]);
+    // Last in line: an open comment or popup closes first.
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !typing(e.target)) live.current.onEscape();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, []);
 }

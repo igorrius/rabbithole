@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { keysOf } from "../keys";
 import type { Frame } from "./nav";
 
 interface Props {
@@ -25,12 +26,12 @@ export function Breadcrumb({ stack, onTo, onForward }: Props) {
       </span>
       <span className="crumb-path">{stack[last]?.path}</span>
       {last > 0 && (
-        <button className="crumb-back" onClick={() => onTo(last - 1)} title="One level up (Alt+← or Esc)">
+        <button className="crumb-back" onClick={() => onTo(last - 1)} title={`One level up (${keysOf("back")} or Esc)`}>
           ← back
         </button>
       )}
       {onForward && (
-        <button className="crumb-back" onClick={onForward} title="Forward again (Alt+→)">
+        <button className="crumb-back" onClick={onForward} title={`Forward again (${keysOf("forward")})`}>
           forward →
         </button>
       )}

@@ -57,12 +57,12 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 
 .ide {
   display: grid; height: 100%;
-  grid-template-columns: var(--left) 1fr 320px;
-  grid-template-rows: 32px 1fr 220px;
+  grid-template-columns: var(--left) 1fr var(--right);
+  grid-template-rows: 32px 1fr var(--bottom);
   grid-template-areas: "h h h" "l c r" "l b r";
 }
 .ide-header { grid-area: h; display: flex; gap: 12px; align-items: center; padding: 0 10px; background: var(--bg2); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
-.ide-left { grid-area: l; position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border-right: 1px solid var(--border); }
+.ide-left { grid-area: l; min-width: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border-right: 1px solid var(--border); }
 .ide-center { grid-area: c; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ide-right { grid-area: r; overflow: auto; background: var(--bg2); border-left: 1px solid var(--border); }
 .ide-bottom { grid-area: b; overflow: auto; border-top: 1px solid var(--border); background: var(--bg2); display: flex; flex-direction: column; }
@@ -70,11 +70,15 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .ide-routes { flex: 0 1 auto; max-height: 65%; min-height: 80px; display: flex; flex-direction: column; }
 .splitter { position: relative; z-index: 5; outline: none; touch-action: none; user-select: none; }
 .splitter-y { flex: none; height: 1px; background: var(--border); cursor: row-resize; }
-.splitter-x { position: absolute; top: 0; bottom: 0; right: -1px; width: 1px; cursor: col-resize; }
+.splitter-x { width: 1px; cursor: col-resize; }
+.edge-left { grid-area: l; justify-self: end; }
+.edge-right { grid-area: r; justify-self: start; }
+.edge-bottom { grid-area: b; align-self: start; }
 /* The line is thin, the area to grab is not. */
 .splitter::before { content: ""; position: absolute; }
 .splitter-y::before { inset: -3px 0; }
 .splitter-x::before { inset: 0 -4px 0 -2px; }
+.edge-right::before { inset: 0 -2px 0 -4px; }
 .splitter:hover::before, .splitter:active::before, .splitter:focus-visible::before { background: var(--accent); opacity: 0.6; }
 .route-tree { flex: 0 1 auto; min-height: 0; overflow: auto; outline: none; padding-bottom: 6px; }
 .file-tree { flex: 1 1 0; min-height: 120px; overflow: auto; }
@@ -131,6 +135,12 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .notice { position: fixed; z-index: 20; max-width: 400px; padding: 4px 8px; font-family: var(--mono); font-size: 12px; background: var(--bg3); border: 1px solid var(--accent); border-radius: 4px; white-space: pre-wrap; }
 .symbol-hint { position: fixed; z-index: 30; max-width: 590px; padding: 6px 10px; pointer-events: none; font-family: var(--mono); font-size: 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); overflow-wrap: anywhere; }
 .hint-alias { color: var(--warn); }
+.key-help { outline: none; width: min(780px, 92vw); display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; padding: 8px 12px 14px; }
+.key-mouse { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin-top: 8px; border-top: 1px solid var(--border); }
+.key-mouse .panel-title { grid-column: 1 / -1; }
+.key-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; padding: 0 8px; white-space: nowrap; }
+kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: var(--bg); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; }
+.keys-button { margin-left: auto; flex: none; }
 .usages { outline: none; width: min(860px, 92vw); }
 .usages .qo-row { display: flex; gap: 12px; }
 .usage-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
@@ -196,7 +206,7 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .report-item { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 .report-item .cp-line { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.qo-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+.qo-backdrop { position: fixed; z-index: 25; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
 .qo { width: min(640px, 90vw); background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); }
 .qo input { width: 100%; padding: 8px 10px; font: 14px var(--mono); background: var(--bg); color: var(--fg); border: 0; border-bottom: 1px solid var(--border); outline: none; }
 .qo-list { max-height: 50vh; overflow: auto; }
@@ -204,6 +214,9 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .qo-row.sel { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
 .qo-dir { color: var(--fg2); font-size: 12px; }
 
+/* A margin sticking out of a widget is height the editor does not know about: every
+   line below would react to the mouse higher than it is drawn. */
+.cm-context-widget, .cm-comment-widget { display: flow-root; }
 /* Wide code scrolls inside its block instead of widening the editor. */
 .cm-context-widget { contain: inline-size; padding: 0 8px 0 24px; font-family: var(--mono); font-size: 12px; color: var(--fg2); white-space: normal; background: var(--grey-bg); }
 .cm-context-widget a { color: var(--fg); cursor: pointer; }

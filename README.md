@@ -53,18 +53,20 @@ Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--port N`, `--repo PATH`, `-
 
 ### Keys
 
+Press `?` or `F1` in the review to see them. Letters work on any keyboard layout.
+
 | Key | Action |
 |---|---|
-| `Ctrl/Cmd+P` | Go to file |
-| `F7` / `Shift+F7` | Next / previous change |
-| `F12` or `Ctrl/Cmd`+click | Go to definition |
-| `Shift+F12` | Find usages |
+| `D`, `Ctrl/Cmd+B`, `F12` or `Ctrl/Cmd`+click | Go to definition |
+| `U` or `Shift+F12` | Find usages |
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
-| Middle click on a tab | Close the file |
+| `Ctrl/Cmd+P` | Go to file |
+| `N` / `P` or `F7` / `Shift+F7` | Next / previous change |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
 | `R` | Mark the hunk reviewed |
+| Middle click on a tab | Close the file |
 
 ### Routes
 
@@ -72,7 +74,7 @@ The left panel starts at entry points (`net/http`, chi and `map[string]handler` 
 
 Unchanged functions and types a change uses can be opened in place, and everything works inside them too. Rest the mouse on a name to see what it is, where it lives and, for an alias, what it stands for.
 
-Drag the border between Routes and Changed files, or the right edge of the panel, to resize them; double-click a border to reset it. The sizes are kept for the next run.
+Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
 
 The analysis runs in the background; the diff is usable right away. It takes a few seconds, also on the first run: 7–8 s on services of 130–190 thousand lines. It type-checks a temporary copy of the head commit and never runs the code. Missing modules are downloaded first, with your own Go settings, as `go build` would do.
 
