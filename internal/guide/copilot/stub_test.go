@@ -40,7 +40,7 @@ func TestMain(m *testing.M) {
 }
 
 const userConfig = `// This file is managed automatically.
-{"loggedInUsers":[{"host":"https://github.com","login":"me"}],"lastLoggedInUser":{"host":"https://github.com","login":"me"},"trustedFolders":["/"],"installedPlugins":["bad"]}`
+{"loggedInUsers":[{"host":"https://github.com","login":"me"}],"lastLoggedInUser":{"host":"https://github.com","login":"me"},"authTokens":{"https://github.com:me":{"token":"gho_x"}},"trustedFolders":["/"],"installedPlugins":["bad"]}`
 
 // stubbed is a provider with a stub for the CLI, and the directory it logs to.
 // The user of this computer is signed in.
@@ -71,9 +71,9 @@ type session struct {
 	ID        string `json:"sessionId"`
 	Model     string `json:"model"`
 	Available []string
-	Provider  struct {
+	Providers []struct {
 		BaseURL string `json:"baseUrl"`
-	} `json:"provider"`
+	} `json:"providers"`
 	System struct {
 		Content string `json:"content"`
 	} `json:"systemMessage"`
@@ -204,7 +204,7 @@ func stub(does string, args []string) error {
 
 // turn is the answer to a question.
 func turn(does string, s session, prompt string, event func(string, m), emit func(m)) error {
-	if s.Provider.BaseURL != "" { // a probe, see script
+	if len(s.Providers) > 0 { // a probe, see script
 		if err := play(does, s, prompt, event); err != nil {
 			return err
 		}
@@ -330,7 +330,7 @@ func play(leak string, s session, prompt string, event func(string, m)) error {
 	messages := []m{{"role": "system", "content": s.System.Content}, {"role": "user", "content": prompt}}
 	for range 50 {
 		b, _ := json.Marshal(m{"model": s.Model, "messages": messages, "tools": tools})
-		resp, err := http.Post(s.Provider.BaseURL+"/chat/completions", "application/json", bytes.NewReader(b))
+		resp, err := http.Post(s.Providers[0].BaseURL+"/chat/completions", "application/json", bytes.NewReader(b))
 		if err != nil {
 			return err
 		}

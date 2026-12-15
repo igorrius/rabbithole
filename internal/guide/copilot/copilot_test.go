@@ -108,7 +108,7 @@ func TestQuickQuestionsUseLittleEffortWhereThereIsAChoice(t *testing.T) {
 
 func TestOfTheUserOnlyTheAccountIsShared(t *testing.T) {
 	_, log := run(t, current, question)
-	if got := log("account"); !strings.Contains(got, "lastLoggedInUser") || !strings.Contains(got, "loggedInUsers") || strings.Contains(got, "trusted") || strings.Contains(got, "Plugins") {
+	if got := log("account"); !strings.Contains(got, "lastLoggedInUser") || !strings.Contains(got, "loggedInUsers") || !strings.Contains(got, "gho_x") || strings.Contains(got, "trusted") || strings.Contains(got, "Plugins") {
 		t.Errorf("config.json: %s", got)
 	}
 }

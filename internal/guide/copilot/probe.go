@@ -75,7 +75,7 @@ func (c *Copilot) trap(ctx context.Context, r *probe.Report) {
 		t := *c
 		t.foreign = func(what string) { foreign[what] = true }
 		t.environ = func() []string { return s.environ(c.environ()) }
-		t.model = s.provider(m)
+		t.model = s.provider()
 		s.begin()
 		mctx, cancel := context.WithTimeout(ctx, trapTime)
 		_, err := t.Run(mctx, guide.Access{Method: MethodCurrent}, guide.Request{System: scriptMark, Prompt: s.question(), Model: m, Tools: s.server}, func(guide.Event) {})

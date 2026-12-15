@@ -96,8 +96,8 @@ func (s *script) environ(env []string) []string {
 }
 
 // provider makes the CLI ask the script, as if it were the model.
-func (s *script) provider(model string) map[string]any {
-	return map[string]any{"type": "openai", "wireApi": "completions", "baseUrl": s.url + "/v1", "apiKey": "probe", "modelId": model, "wireModel": model}
+func (s *script) provider() map[string]any {
+	return map[string]any{"name": "probe", "type": "openai", "wireApi": "completions", "baseUrl": s.url + "/v1", "apiKey": "probe"}
 }
 
 // question has a path in it, as code under review may: the CLI knows "@" as a

@@ -136,7 +136,8 @@ func (c *Copilot) run(ctx context.Context, a guide.Access, r guide.Request, on f
 	id := sessionID()
 	conf := settings(id, s.box.dir, r)
 	if c.model != nil {
-		conf["provider"] = c.model
+		conf["providers"], conf["models"] = []any{c.model}, []any{map[string]any{"id": r.Model, "provider": c.model["name"], "modelId": r.Model}}
+		conf["model"] = c.model["name"].(string) + "/" + r.Model
 	} else if err := s.choose(conf, r); err != nil {
 		return fail(err)
 	}

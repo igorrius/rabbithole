@@ -3,13 +3,15 @@
 package copilot
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/guide/guidetest"
 	"github.com/igorrius/rabbithole/internal/guide/probe"
 )
@@ -107,4 +109,52 @@ func TestRealCopilotFallsIntoTheTrapsOtherwise(t *testing.T) {
 	}
 }
 
-var _ guide.Provider = New("")
+// Signs the real program in to a stand-in for GitHub on this computer, and looks
+// whether the box still has the account. Without a keyring the token is in config.json.
+func TestRealCopilotKeepsItsSignIn(t *testing.T) {
+	if os.Getenv("RABBITHOLE_TEST_COPILOT") == "" {
+		t.Skip("set RABBITHOLE_TEST_COPILOT=1 to run the copilot in PATH")
+	}
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"login":"me","chat_enabled":true,"copilot_plan":"individual_pro"}`)
+	}))
+	defer github.Close()
+	binary, err := exec.LookPath("copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	c := New(binary)
+	// Neither gh nor the keyring of the person may help.
+	c.environ = func() []string {
+		return []string{"PATH=/nonexistent", "HOME=" + home, "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent", "GH_HOST=" + github.URL}
+	}
+	s, err := c.start(t.Context(), current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(s.box.tmp, "copilot")
+	if err := os.WriteFile(filepath.Join(own, "settings.json"), []byte(`{"storeTokenPlaintext":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = s.call("account.login", map[string]any{"host": github.URL, "login": "me", "token": "gho_fake"}, nil)
+	saved, readErr := os.ReadFile(filepath.Join(own, "config.json"))
+	s.close()
+	if err != nil || readErr != nil {
+		t.Fatal(err, readErr)
+	}
+	if err := os.Mkdir(filepath.Join(home, ".copilot"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".copilot", "config.json"), saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = c.start(t.Context(), current); err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if err := s.signedIn(); err != nil {
+		t.Error(err)
+	}
+}

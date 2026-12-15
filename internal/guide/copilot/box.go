@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -65,6 +64,8 @@ func (b *box) fill(c *Copilot, a guide.Access) error {
 	}
 	if c.model != nil {
 		set["COPILOT_OFFLINE"] = "true" // the model is here, and nobody else has to know
+		set["COPILOT_PROVIDER_BASE_URL"], _ = c.model["baseUrl"].(string)
+		set["COPILOT_MODEL"] = "probe" // only to start: the session names its own
 	}
 	if a.Method == MethodToken {
 		set[tokenEnv] = a.Secret
@@ -133,9 +134,9 @@ func ghConfig(env map[string]string) string {
 	return dir
 }
 
-// account finds the settings about who is signed in. All others stay behind:
+// account are the settings about who is signed in. All others stay behind:
 // trusted folders, plugins and whatever a later version adds.
-var account = regexp.MustCompile(`(?i)^(last_?)?logged_?in_?users?$|^copilot_?tokens$`)
+var account = []string{"loggedInUsers", "lastLoggedInUser", "authTokens"}
 
 // shareAccount copies who is signed in. The token itself is in the keyring of the
 // system, or in the same file if there is none.
@@ -158,7 +159,7 @@ func shareAccount(from, to string) error {
 		return fmt.Errorf("read config.json: %w", err)
 	}
 	for name, value := range all {
-		if account.MatchString(name) {
+		if slices.Contains(account, name) {
 			kept[name] = value
 		}
 	}
