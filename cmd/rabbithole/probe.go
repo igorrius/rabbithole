@@ -11,17 +11,35 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/guide/codex"
 	"github.com/igorrius/rabbithole/internal/guide/grok"
+	"github.com/igorrius/rabbithole/internal/guide/probe"
 )
+
+// probed is a program that may become a provider.
+type probed struct {
+	guide.Provider
+	probe        func(ctx context.Context, a guide.Access, model string, progress func(string)) *probe.Report
+	current, key string // ways to sign in
+	issue        int
+}
+
+func probes() map[string]probed {
+	g, c := grok.New(""), codex.New("")
+	return map[string]probed{
+		"grok":  {Provider: g, probe: g.Probe, current: grok.MethodCurrent, key: grok.MethodKey, issue: 128},
+		"codex": {Provider: c, probe: c.Probe, current: codex.MethodCurrent, key: codex.MethodKey, issue: 129},
+	}
+}
 
 // runProbe implements "rabbithole probe": a person who has a program that the
 // author has not finds out whether it may become a provider.
 func runProbe(args []string) error {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
-	model := fs.String("model", "", "model to ask (default: the one grok uses by itself)")
-	key := fs.Bool("key", false, "ask for a key of the xAI API instead of using the account grok is signed in to")
+	model := fs.String("model", "", "model to ask (default: the one the program uses by itself)")
+	key := fs.Bool("key", false, "ask for a key of its API instead of using the account the program is signed in to")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: rabbithole probe [flags] grok\n\nFind out whether Grok Build can be kept to reading code through rabbithole.\nIt asks a model two short questions and prints a report without keys or code.\nNothing is changed or sent anywhere else.\n\nFlags:\n")
+		fmt.Fprint(fs.Output(), "Usage: rabbithole probe [flags] grok|codex\n\nFind out whether Grok Build or Codex can be kept to reading code through rabbithole.\nIt asks a model two short questions and prints a report without keys or code.\nNothing is changed or sent anywhere else.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -30,8 +48,9 @@ func runProbe(args []string) error {
 		}
 		return err
 	}
-	if fs.NArg() != 1 || fs.Arg(0) != "grok" {
-		return errors.New("only one program can be probed: rabbithole probe grok")
+	p, known := probes()[fs.Arg(0)]
+	if fs.NArg() != 1 || !known {
+		return errors.New("say which program to probe: rabbithole probe grok, or rabbithole probe codex")
 	}
 	if *model != "" && !guide.ValidModel(*model) {
 		return fmt.Errorf("%q is not the name of a model", *model)
@@ -39,10 +58,9 @@ func runProbe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	p := grok.New("")
-	access := guide.Access{Method: grok.MethodCurrent}
+	access := guide.Access{Method: p.current}
 	if *key {
-		access.Method = grok.MethodKey
+		access.Method = p.key
 		ask := newPrompt(os.Stdin, os.Stdout)
 		secret, err := p.Login(ctx, access, guide.LoginIO{ReadSecret: func(text string) (string, error) { return ask.readSecret(ctx, text) }})
 		if err != nil {
@@ -51,11 +69,11 @@ func runProbe(args []string) error {
 		access.Secret = secret
 	}
 	con := console.ForFile(os.Stderr)
-	report := p.Probe(ctx, access, *model, func(what string) { con.Print("%s…", what) })
+	report := p.probe(ctx, access, *model, func(what string) { con.Print("%s…", what) })
 	if ctx.Err() != nil {
 		return guide.ErrCancelled
 	}
 	fmt.Printf("\n%s\n", report)
-	con.Print("Please read the report and, if you are fine with it, post it at https://github.com/igorrius/rabbithole/issues/128")
+	con.Print("Please read the report and, if you are fine with it, post it at https://github.com/igorrius/rabbithole/issues/%d", p.issue)
 	return nil
 }

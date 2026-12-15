@@ -17,10 +17,16 @@ func TestProbeNeedsAKnownProgram(t *testing.T) {
 	}
 }
 
-// Grok Build stays out until a person has run the probe with the real program
-// and it has passed: https://github.com/igorrius/rabbithole/issues/128.
-func TestGrokIsNotOfferedYet(t *testing.T) {
-	if slices.ContainsFunc(providers(config.Config{}), func(p guide.Provider) bool { return p.ID() == "grok" }) {
-		t.Error("offered without proof that it only reads")
+// Grok Build and Codex stay out until a person has run the probe with the real
+// program and an account, and it has passed:
+// https://github.com/igorrius/rabbithole/issues/128 and 129.
+func TestProbedProgramsAreNotOfferedYet(t *testing.T) {
+	for name, probed := range probes() {
+		if probed.ID() != name {
+			t.Errorf("%s is called %s", name, probed.ID())
+		}
+		if slices.ContainsFunc(providers(config.Config{}), func(p guide.Provider) bool { return p.ID() == name }) {
+			t.Errorf("%s is offered without proof that it only reads", name)
+		}
 	}
 }

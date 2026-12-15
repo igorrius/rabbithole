@@ -149,6 +149,8 @@ The right panel explains the change in your language. Set it up once with `rabbi
 
 **Grok Build**, once Cursor, is next, and needs somebody who has it. `rabbithole probe grok` tries the `grok` command on your computer: a script in place of the model attempts to reach the terminal, files and your other MCP servers, and then a model of your account gets two short questions. It prints a report without keys, names or code; please post it in [issue 128](https://github.com/igorrius/rabbithole/issues/128). The provider is offered only after such a report shows that the model can do nothing but read code through rabbithole.
 
+**Codex** is prepared in the same way: `rabbithole probe codex` tries the `codex` command, and its report belongs in [issue 129](https://github.com/igorrius/rabbithole/issues/129).
+
 With a model on your computer the guide needs no internet, and your code goes nowhere. Such a model needs room for the code it reads: Ollama starts with as little as 4K tokens on many computers and drops what does not fit without a word, so start it with more, for example `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
 
 The settings show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
