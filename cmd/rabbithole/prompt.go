@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/guide"
 )
 
@@ -18,6 +19,7 @@ import (
 type prompt struct {
 	in       *os.File
 	out      io.Writer
+	con      *console.Console // writes to out too
 	terminal bool
 	readLine func(ctx context.Context) (string, error)
 	// readSecret shows a text and reads a line without showing it.
@@ -25,7 +27,7 @@ type prompt struct {
 }
 
 func newPrompt(in, out *os.File) *prompt {
-	p := &prompt{in: in, out: out, terminal: term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))}
+	p := &prompt{in: in, out: out, con: console.ForFile(out), terminal: term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))}
 	p.readSecret = p.secret
 	p.readLine = interruptible(func() (string, error) {
 		// Byte by byte: anything read too early would be missing for the next reader.
@@ -88,6 +90,16 @@ func (p *prompt) choose(ctx context.Context, title string, options []string) (in
 			return n - 1, nil
 		}
 	}
+}
+
+// line asks for a line of text.
+func (p *prompt) line(ctx context.Context, text string) (string, error) {
+	fmt.Fprint(p.out, text)
+	s, err := p.readLine(ctx)
+	if err != nil {
+		fmt.Fprintln(p.out)
+	}
+	return strings.TrimSpace(s), err
 }
 
 // secret reads a line without showing it.

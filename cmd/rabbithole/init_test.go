@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/console"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/guide/guidetest"
 )
 
 type fakeProvider struct {
@@ -21,14 +23,18 @@ type fakeProvider struct {
 	onLogin func()
 }
 
-func (p *fakeProvider) ID() string            { return p.id }
-func (p *fakeProvider) Name() string          { return strings.ToUpper(p.id) }
-func (p *fakeProvider) Models() []guide.Model { return nil }
+func (p *fakeProvider) ID() string         { return p.id }
+func (p *fakeProvider) Name() string       { return strings.ToUpper(p.id) }
+func (p *fakeProvider) URLExample() string { return "" }
+func (p *fakeProvider) Models(context.Context, guide.Access) ([]guide.Model, error) {
+	return nil, nil
+}
 func (p *fakeProvider) AuthMethods() []guide.AuthMethod {
-	return []guide.AuthMethod{{ID: "token", Description: "a token"}, {ID: "current", Description: "current account"}}
+	return []guide.AuthMethod{{ID: "token", Description: "a token", Terminal: true}, {ID: "current", Description: "current account"}}
 }
 func (p *fakeProvider) Status(context.Context, guide.Access) guide.Status { return p.status }
-func (p *fakeProvider) Login(_ context.Context, method string, _ guide.LoginIO) (string, error) {
+func (p *fakeProvider) Login(_ context.Context, a guide.Access, _ guide.LoginIO) (string, error) {
+	method := a.Method
 	p.methods = append(p.methods, method)
 	if p.onLogin != nil {
 		p.onLogin()
@@ -41,14 +47,16 @@ func (p *fakeProvider) Login(_ context.Context, method string, _ guide.LoginIO) 
 
 // answers is a user who types these lines.
 func answers(lines ...string) *prompt {
-	return &prompt{out: &strings.Builder{}, terminal: true, readLine: func(context.Context) (string, error) {
+	next := func(context.Context) (string, error) {
 		if len(lines) == 0 {
 			return "", guide.ErrCancelled
 		}
 		l := lines[0]
 		lines = lines[1:]
 		return l, nil
-	}}
+	}
+	out := &strings.Builder{}
+	return &prompt{out: out, con: console.New(out, false), terminal: true, readLine: next, readSecret: func(ctx context.Context, _ string) (string, error) { return next(ctx) }}
 }
 
 func TestInitChoices(t *testing.T) {
@@ -180,4 +188,134 @@ func TestInitRefreshConflictsWithAuth(t *testing.T) {
 
 func (p *fakeProvider) Run(context.Context, guide.Access, guide.Request, func(guide.Event)) (guide.Answer, error) {
 	return guide.Answer{}, nil
+}
+
+// setUp runs init with Claude and a provider that init knows nothing about.
+func setUp(t *testing.T, dir string, ask *prompt, opts initOptions) (*guidetest.Fake, string, error) {
+	t.Helper()
+	fake := &guidetest.Fake{}
+	err := initProvider(t.Context(), dir, ask, opts, []guide.Provider{&fakeProvider{id: "claude", secret: "sk-1"}, fake})
+	return fake, ask.out.(*strings.Builder).String(), err
+}
+
+func secretOf(t *testing.T, dir, provider, url string) string {
+	t.Helper()
+	s, err := config.LoadSecret(dir, config.SecretName(provider, url))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestInitAnotherProvider(t *testing.T) {
+	dir := t.TempDir()
+	// Provider, way to sign in, an address that is refused, a good one, the key.
+	_, out, err := setUp(t, dir, answers("2", "1", "http://example.com", "HTTPS://Api.Example.com/v1/", "key-1"), initOptions{})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	const url = "https://api.example.com/v1"
+	c, _ := config.Load(dir)
+	if c.Defaults.Provider != "fake" || c.Providers["fake"] != (config.Provider{Auth: "key", URL: url}) || secretOf(t, dir, "fake", url) != "key-1" {
+		t.Errorf("config = %+v", c)
+	}
+	last := -1
+	for _, want := range []string{"Which AI provider", "Fake AI", "How should rabbithole sign in", "Address", "https://", "Signing in", "✓ Signed in", "✓ Saved", "✓ Fake AI is set up"} {
+		i := strings.Index(out[last+1:], want)
+		if i < 0 {
+			t.Fatalf("%q is missing or too early in:\n%s", want, out)
+		}
+		last += 1 + i
+	}
+	if strings.Contains(out, "key-1") {
+		t.Error("the key is shown")
+	}
+
+	// Another address needs its own key; the old one is not kept.
+	if _, _, err := setUp(t, dir, answers("key-2"), initOptions{provider: "fake", auth: "key", url: guidetest.FakeURL}); err != nil {
+		t.Fatal(err)
+	}
+	if secretOf(t, dir, "fake", guidetest.FakeURL) != "key-2" || secretOf(t, dir, "fake", url) != "" {
+		t.Error("keys after a change of the address")
+	}
+	// Renewing asks for nothing but the key.
+	fake, _, err := setUp(t, dir, answers("key-3"), initOptions{refresh: true})
+	if err != nil || len(fake.Logins) != 1 || fake.Logins[0].URL != guidetest.FakeURL || secretOf(t, dir, "fake", guidetest.FakeURL) != "key-3" {
+		t.Errorf("refresh: %v, %+v", err, fake.Logins)
+	}
+}
+
+func TestInitOffersTheSavedAddress(t *testing.T) {
+	dir := t.TempDir()
+	for _, typed := range [][]string{{guidetest.FakeURL}, {""}} { // Enter keeps it
+		fake, _, err := setUp(t, dir, answers(typed...), initOptions{provider: "fake", auth: "none"})
+		if err != nil || len(fake.Logins) != 1 || fake.Logins[0].URL != guidetest.FakeURL {
+			t.Errorf("%q: %v, %+v", typed, err, fake.Logins)
+		}
+	}
+	// Without a saved one, Enter is not an address: the example is only an example.
+	if fake, _, err := setUp(t, t.TempDir(), answers(""), initOptions{provider: "fake", auth: "none"}); !errors.Is(err, guide.ErrCancelled) || len(fake.Logins) != 0 {
+		t.Errorf("%v, %+v", err, fake.Logins)
+	}
+}
+
+func TestInitSwitchesTheProvider(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.Update(dir, func(c *config.Config) {
+		c.Defaults = config.Defaults{Provider: "claude", Model: "opus", FastModel: "haiku", ExplainLanguage: "uk", ReportLanguage: "en"}
+		c.Providers["claude"] = config.Provider{Auth: "current"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := setUp(t, dir, answers("2", "2", guidetest.FakeURL), initOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := config.Load(dir)
+	if c.Defaults != (config.Defaults{Provider: "fake", ExplainLanguage: "uk", ReportLanguage: "en"}) || c.Providers["claude"].Auth != "current" {
+		t.Errorf("config = %+v", c)
+	}
+	// Enter stays with the one in use.
+	if _, out, err := setUp(t, dir, answers("", "2", ""), initOptions{}); err != nil || !strings.Contains(out, "1) Fake AI (in use)") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if c, _ := config.Load(dir); c.Defaults.Provider != "fake" {
+		t.Errorf("config = %+v", c)
+	}
+}
+
+func TestInitAddressFlag(t *testing.T) {
+	for name, tt := range map[string]struct {
+		opts initOptions
+		want string
+	}{
+		"not safe":            {initOptions{provider: "fake", auth: "none", url: "http://example.com"}, "https://"},
+		"not needed":          {initOptions{provider: "claude", auth: "current", url: "https://example.com"}, "--url"},
+		"refresh":             {initOptions{refresh: true, url: "https://example.com"}, "--refresh"},
+		"no terminal, no url": {initOptions{provider: "fake", auth: "none"}, "--url"},
+		"no terminal, key":    {initOptions{provider: "fake", auth: "key", url: guidetest.FakeURL}, "--auth none"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := answers()
+			q.terminal = !strings.HasPrefix(name, "no terminal")
+			fake, _, err := setUp(t, t.TempDir(), q, tt.opts)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || len(fake.Logins) != 0 {
+				t.Errorf("err = %v, logins %v", err, fake.Logins)
+			}
+		})
+	}
+	q := answers()
+	q.terminal = false
+	if _, _, err := setUp(t, t.TempDir(), q, initOptions{provider: "fake", auth: "none", url: guidetest.FakeURL}); err != nil {
+		t.Errorf("in a script: %v", err)
+	}
+}
+
+func TestInitHelpListsProviders(t *testing.T) {
+	provider, auth := initChoices([]guide.Provider{&fakeProvider{id: "claude"}, &guidetest.Fake{}})
+	if provider != "claude or fake" || auth != "for claude: token or current; for fake: key or none" {
+		t.Errorf("%q, %q", provider, auth)
+	}
+	if _, auth := initChoices([]guide.Provider{&fakeProvider{id: "claude"}}); auth != "token or current" {
+		t.Errorf("%q", auth)
+	}
 }
