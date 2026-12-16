@@ -20,6 +20,8 @@ export interface Place {
   dismissed?: string[];
   /** IDs of changed functions the reviewer has been to, in this commit. */
   opened?: string[];
+  /** Changed files that are shown whole instead of as a diff. */
+  whole?: string[];
   /** The overview of the guide is collapsed. */
   overviewClosed?: boolean;
 }

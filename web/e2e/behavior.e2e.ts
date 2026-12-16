@@ -622,6 +622,147 @@ test("holding H finds places the diff does not show", async ({ review: page }) =
   await expect(page.locator(".diff-host > .cm-editor .cm-activeLine", { hasText: "return Shelves - 1" })).toBeVisible();
 });
 
+test.describe("the whole file as it is now", () => {
+  const STOCK = "internal/domain/stock/stock.go";
+  const button = (page: Page) => page.locator(".whole-file");
+  const line = (page: Page, text: string) => page.locator(".diff-host > .cm-editor .cm-line", { hasText: text });
+  const openStock = async (page: Page) => {
+    await page.locator(`.tree-file[title="${STOCK}"]`).click();
+    await expect(line(page, "const Shelves = 9")).toBeVisible();
+  };
+  const asDiff = async (page: Page) => {
+    if ((await button(page).getAttribute("aria-pressed")) === "true") await button(page).click();
+    await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+  };
+
+  test("has no deleted lines, marks the new ones, and keeps the place on the way back", async ({ review: page }) => {
+    await openStock(page);
+    await expect(line(page, "const Shelves = 8")).toHaveCount(1);
+    await page.keyboard.press("w");
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(line(page, "const Shelves = 8")).toHaveCount(0);
+    await expect(page.locator(".cm-l-hunk, .cm-l-del, .cm-l-gap, .ctx-fold")).toHaveCount(0);
+    await expect(page.locator(".cm-l-add")).toHaveText([/^const Shelves = 9/]);
+    await expect(page.locator(".cm-num-old")).toBeHidden();
+
+    // The diff does not show the end of this file; back there, the line at the cursor is still in sight.
+    await page.keyboard.press("Control+End");
+    await line(page, "return Shelves - 1").click();
+    await page.keyboard.press("Escape");
+    await button(page).click();
+    await expect(line(page, "const Shelves = 8")).toHaveCount(1);
+    await expect(page.locator(".cm-activeLine", { hasText: "return Shelves - 1" })).toBeInViewport();
+  });
+
+  test("belongs to one file and is remembered", async ({ review: page }) => {
+    await openStock(page);
+    await page.keyboard.press("w");
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await open(page, CHECKOUT);
+    await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+    await openStock(page);
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(600); // the place is saved shortly after a move
+    await page.reload();
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await asDiff(page);
+    await page.waitForTimeout(600);
+  });
+
+  test("leads to changes and definitions, and H works in it", async ({ review: page }) => {
+    await open(page, CHECKOUT);
+    await page.keyboard.press("w");
+    await expect(page.locator(".cm-l-del")).toHaveCount(0);
+    await expect(page.locator(".ctx-callers").first()).toBeVisible();
+    await page.keyboard.press("n");
+    await expect(page.locator(".cm-activeLine.cm-l-add")).toHaveCount(1);
+
+    await word(page, "const Limit = 20", "Limit").click();
+    await expect(page.locator(".cm-same")).toHaveCount(2);
+    await page.keyboard.down("h");
+    await expect(page.locator(".only-same .cm-same")).toHaveCount(2);
+    await expect(page.locator(".only-same .cm-l-del")).toHaveCount(0);
+    await page.keyboard.up("h");
+
+    await word(page, "return quantity * price(ctx)", "price").click();
+    await page.keyboard.press("d");
+    await expect(page.locator(".cm-activeLine", { hasText: "func price" })).toBeVisible();
+    await asDiff(page);
+  });
+
+  test("takes comments and marks, and an unfinished comment survives the switch", async ({ app, review: page }) => {
+    await openStock(page);
+    await page.keyboard.press("w");
+    await line(page, "const Shelves = 9").click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("c");
+    const box = page.locator(".comment-box textarea");
+    await box.fill("Who counts them?");
+    await button(page).click();
+    await expect(line(page, "const Shelves = 8")).toHaveCount(1);
+    await expect(box).toHaveValue("Who counts them?");
+    await button(page).click();
+    await expect(line(page, "const Shelves = 8")).toHaveCount(0);
+    await expect(box).toHaveValue("Who counts them?");
+    await box.press("Control+Enter");
+    await expect(page.locator(".comment-card", { hasText: "Who counts them?" }).first()).toBeVisible();
+
+    const reviewed = page.locator(".cm-l-add.cm-l-reviewed");
+    await line(page, "const Shelves = 9").click();
+    await page.keyboard.press("r");
+    await expect(reviewed).toHaveCount(1);
+    await page.keyboard.press("r");
+    await expect(reviewed).toHaveCount(0);
+
+    const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number; path: string; line: number; side: string; body: string }[];
+    const mine = all.find((c) => c.body === "Who counts them?")!;
+    expect(mine).toMatchObject({ path: STOCK, side: "new", line: 4 });
+    await app.api("DELETE", `/api/comments/${mine.id}`);
+    await asDiff(page);
+  });
+
+  test("gives way to the diff for a comment on a deleted line", async ({ app, review: page }) => {
+    await openStock(page);
+    await line(page, "const Shelves = 8").click();
+    await page.keyboard.press("c");
+    const box = page.locator(".comment-box textarea");
+    await box.fill("Why not eight?");
+    await button(page).click();
+    await expect(page.locator(".notice")).toContainText("comment on the deleted line");
+    await expect(box).toHaveValue("Why not eight?");
+    await box.press("Control+Enter");
+    await expect(page.locator(".diff-host .comment-card", { hasText: "Why not eight?" })).toBeVisible();
+    await button(page).click();
+    await expect(page.locator(".diff-host .comment-card")).toHaveCount(0);
+
+    await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+    await page.locator(".comments-panel .cp-body", { hasText: "Why not eight?" }).click();
+    await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".diff-host .comment-card", { hasText: "Why not eight?" })).toBeVisible();
+    const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[];
+    await app.api("DELETE", `/api/comments/${all.find((c) => c.body === "Why not eight?")!.id}`);
+  });
+
+  test("says why there is nothing to switch", async ({ review: page }) => {
+    await page.locator('.tree-file[title$="that_does_not_fit.go"]').click({ force: true });
+    await expect(line(page, "const Version = 2")).toBeVisible();
+    await expect(button(page)).toHaveCount(0);
+    await page.keyboard.press("w");
+    await expect(page.locator(".notice")).toContainText("This file is new");
+  });
+
+  test("shows the markers of the change", async ({ app, review: page }) => {
+    const real = (await (await app.api("GET", "/api/markers")).json()) as { kinds: { id: string }[] };
+    const marker = { id: "m", kind: real.kinds[0].id, path: STOCK, line: 8, hunkId: "", text: "Look at this row", places: [], total: 0 };
+    await page.route("**/api/markers", (r) => r.fulfill({ json: { kinds: real.kinds, markers: [marker] } }));
+    await page.reload();
+    await openStock(page);
+    await page.keyboard.press("w");
+    await expect(page.locator(".marker-line", { hasText: "Look at this row" })).toBeVisible();
+    await asDiff(page);
+  });
+});
+
 test("code of a library opens read-only and looks different", async ({ review: page }) => {
   await open(page, CHECKOUT);
   const background = () => page.locator(".diff-host .cm-editor").evaluate((e) => getComputedStyle(e).backgroundColor);

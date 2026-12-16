@@ -14,7 +14,7 @@ import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
 import type { CommandId } from "../keys";
 import type { DiffDoc } from "./diffDoc";
-import { docEdits, lineKey } from "./expand";
+import { docEdits, sameLine } from "./expand";
 import { qualifierOf } from "./identifier";
 import { linkHover } from "./linkHover";
 import type { Explained, HintAt } from "../nav/SymbolHint";
@@ -55,12 +55,14 @@ export const openLine = StateEffect.define<number>();
 function lineClasses(getDoc: () => DiffDoc, reviewed: () => Record<string, boolean>): Extension {
   const build = (view: EditorView): DecorationSet => {
     const b = new RangeSetBuilder<Decoration>();
+    const { lineMeta, hunkStarts, whole } = getDoc();
+    const heads = new Set(whole ? hunkStarts : []); // without separators the first line of a change says that it is reviewed
     for (const { from, to } of view.visibleRanges) {
       for (let pos = from; pos <= to; ) {
         const line = view.state.doc.lineAt(pos);
-        const m = getDoc().lineMeta[line.number - 1];
+        const m = lineMeta[line.number - 1];
         if (m) {
-          const cls = `cm-l-${m.kind}${m.kind === "hunk" && reviewed()[m.hunkId] ? " cm-l-reviewed" : ""}`;
+          const cls = `cm-l-${m.kind}${(m.kind === "hunk" || heads.has(line.number - 1)) && reviewed()[m.hunkId] ? " cm-l-reviewed" : ""}`;
           b.add(line.from, line.from, Decoration.line({ class: cls }));
         }
         pos = line.to + 1;
@@ -91,7 +93,7 @@ export function jumpHunk(view: EditorView, doc: DiffDoc, dir: 1 | -1): boolean {
   const target =
     dir === 1 ? starts.find((s) => s > cur) ?? starts[0] : [...starts].reverse().find((s) => s < cur) ?? starts[starts.length - 1];
   const line = view.state.doc.line(target + 1);
-  view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 40 }) });
+  view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: doc.whole ? 100 : 40 }) });
   return true;
 }
 
@@ -137,7 +139,7 @@ export interface DiffViewProps {
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
   /** All places of the file that name the same thing. */
   same: (path: string, line: number, col: number) => Promise<NameSpan[]>;
-  /** The whole file with the change in it, as far as it is known. */
+  /** All of the file that is known, the way it is shown now: with the change in it, or as the new version alone. */
   whole: () => DiffDoc | null;
   /** Leads to a line of this file that may not be in the document yet. */
   onGo: (p: Place) => void;
@@ -277,16 +279,17 @@ export function DiffView(props: DiffViewProps) {
     if (!view || shown.current === doc) return;
     const before = shown.current;
     const at = view.state.doc.lineAt(view.state.selection.main.head);
-    const key = lineKey(before.lineMeta[at.number - 1] ?? { kind: "gap", oldNo: 0, newNo: 0, hunkId: "" });
     const edits = docEdits(before, doc) ?? [{ from: 0, to: view.state.doc.length, insert: doc.text }];
     shown.current = doc;
     const changes = view.state.changes(edits);
-    const index = key === null ? -1 : doc.lineMeta.findIndex((m) => lineKey(m) === key);
+    const { index, exact } = sameLine(before, at.number - 1, doc);
     const after = changes.apply(view.state.doc);
     const head = view.state.selection.main.head;
-    const anchor = index >= 0 ? after.line(index + 1).from + (head - at.from) : changes.mapPos(head);
+    const anchor = index >= 0 ? after.line(index + 1).from + (exact ? head - at.from : 0) : changes.mapPos(head);
     holdScroll(view, () => {
-      view.dispatch({ changes, selection: { anchor }, effects: refresh.of(null) });
+      // Back in the diff, the line being read must not end up in a fold.
+      const line = before.whole && !doc.whole ? doc.lineMeta[index]?.newNo : 0;
+      view.dispatch({ changes, selection: { anchor }, effects: [...(line ? [openLine.of(line)] : []), refresh.of(null)] });
       return (pos) => (pos === head ? anchor : changes.mapPos(pos, 1));
     });
   }, [doc]);
@@ -313,5 +316,5 @@ export function DiffView(props: DiffViewProps) {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
   }, [reviewed]);
 
-  return <div className={`diff-host${props.library ? " library" : ""}`} ref={host} />;
+  return <div className={`diff-host${props.library ? " library" : ""}${doc.whole ? " whole" : ""}`} ref={host} />;
 }

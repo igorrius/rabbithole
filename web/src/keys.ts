@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "deeper" | "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "help";
+export type CommandId = "deeper" | "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "whole" | "help";
 
 export interface Command {
   id: CommandId;
@@ -22,6 +22,7 @@ export const COMMANDS: Command[] = [
   { id: "routes", label: "Find a route", group: "Navigate", keys: ["S"] },
   { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },
   { id: "previous", label: "Previous change", group: "Review", keys: ["P", "Shift+F7"] },
+  { id: "whole", label: "Whole file as it is now, without deleted lines, and back", group: "Review", keys: ["W"] },
   { id: "comment", label: "Comment on the line", group: "Review", keys: ["C"] },
   { id: "reviewed", label: "Mark the change reviewed", group: "Review", keys: ["R"] },
   { id: "fileReviewed", label: "Mark the file reviewed, open the next", group: "Review", keys: ["Shift+R"] },

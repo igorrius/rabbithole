@@ -109,6 +109,8 @@ Types and functions of libraries are explained with their documentation, and the
 
 A click on a name highlights it everywhere in the file, with marks beside the scrollbar; only the same variable, constant or function counts, not the same text. Hold `H` to squeeze the file to the lines that have it, also those the diff does not show, with two lines around each. Release it and the code is back as it was, or click a line to go there.
 
+Press `W`, or **Whole file** above the code, to read a file as it is now: from the first line to the last, with new lines marked and deleted ones left out. Comments, markers and navigation work there as in the diff. Each file remembers its own view, and the next one opens as a diff, so that no deletion is overlooked.
+
 Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed.
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
@@ -195,6 +197,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `F` | Show the code at the cursor in Flow, and back |
 | Hold `H` | Show only the lines with the highlighted name; a click goes there |
 | `N` / `P` or `F7` / `Shift+F7` | Next / previous change |
+| `W` or **Whole file** | The whole file as it is now, without deleted lines, and back |
 | `C` or `+` in the gutter | Comment on the line |
 | `Ctrl/Cmd+Enter` / `Esc` | Save / cancel the comment |
 | `R` | Mark the change at the cursor reviewed, or the nearest one |

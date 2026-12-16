@@ -137,6 +137,16 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
   });
 }
 
+/** Whether there is unsaved text under a deleted line, which is lost when that line is no longer shown. */
+export function writingOnDeleted(): boolean {
+  return [...document.querySelectorAll<HTMLTextAreaElement>(".cm-comment-widget textarea")].some((t) => {
+    if (!t.value.trim()) return false;
+    let e = t.closest(".cm-comment-widget")!.previousElementSibling;
+    while (e && !e.classList.contains("cm-line")) e = e.previousElementSibling;
+    return !!e?.classList.contains("cm-l-del");
+  });
+}
+
 function cursorIndex(view: EditorView): number {
   return view.state.doc.lineAt(view.state.selection.main.head).number - 1;
 }

@@ -50,7 +50,7 @@ const NEAR_HUNK = 3;
 
 /** Unchanged runs to fold. Lines in keep stay visible; a fold with an opened line stays open. */
 export function foldsFor(doc: DiffDoc, keep: Set<number>, opened: Set<number>): Fold[] {
-  if (doc.hunkStarts.length === 0) return [];
+  if (doc.whole || doc.hunkStarts.length === 0) return [];
   const out: Fold[] = [];
   const meta = doc.lineMeta;
   const isCode = (i: number) => i >= 0 && i < meta.length && meta[i].kind !== "grey" && meta[i].kind !== "gap";
