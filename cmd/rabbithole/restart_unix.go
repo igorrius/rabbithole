@@ -44,13 +44,13 @@ func takeOver() (*handover, error) {
 	syscall.CloseOnExec(sock)
 	syscall.CloseOnExec(pipe)
 	pf := os.NewFile(uintptr(pipe), "handover")
-	defer pf.Close()
+	defer func() { _ = pf.Close() }()
 	h := &handover{}
 	if err := json.NewDecoder(pf).Decode(&h.token); err != nil || h.token == "" {
 		return nil, fmt.Errorf("take over: no token: %w", err)
 	}
 	sf := os.NewFile(uintptr(sock), "listener")
-	defer sf.Close() // FileListener makes a copy
+	defer func() { _ = sf.Close() }() // FileListener makes a copy
 	var err error
 	if h.ln, err = net.FileListener(sf); err != nil {
 		return nil, fmt.Errorf("take over: %w", err)
