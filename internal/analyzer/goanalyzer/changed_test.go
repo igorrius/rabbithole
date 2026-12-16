@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 )
 
@@ -58,11 +59,12 @@ func diffOf(t *testing.T, old, new map[string]string) []diffparse.FileDiff {
 func changedOf(t *testing.T, old, new map[string]string) ([]analyzer.ChangedSymbol, []diffparse.FileDiff) {
 	t.Helper()
 	files := diffOf(t, old, new)
-	head := newIndex([]module{{dir: ".", path: "m"}})
+	head := codeindex.NewDecls([]codeindex.Module{{Dir: ".", Path: "m"}})
 	for p, src := range new {
-		head.addFile(p, []byte(src))
+		addFile(head, p, []byte(src), path.Dir(p))
 	}
-	got, err := changedSymbols(head, files, func(dir string) (map[string][]byte, error) {
+	goFiles := changedGoFiles(files)
+	base, err := baseIndex(head.Mods, goFiles, func(dir string) (map[string][]byte, error) {
 		m := map[string][]byte{}
 		for p, src := range old {
 			if path.Dir(p) == dir {
@@ -74,7 +76,7 @@ func changedOf(t *testing.T, old, new map[string]string) ([]analyzer.ChangedSymb
 	if err != nil {
 		t.Fatal(err)
 	}
-	return got, files
+	return codeindex.Changed(head, base, goFiles), files
 }
 
 func summary(cs []analyzer.ChangedSymbol) string {
@@ -163,9 +165,9 @@ func TestChangedSymbolDetails(t *testing.T) {
 }
 
 func TestPackagePathOfNestedModule(t *testing.T) {
-	ix := newIndex([]module{{dir: ".", path: "root"}, {dir: "tools", path: "example.com/tools"}})
+	ix := codeindex.NewDecls([]codeindex.Module{{Dir: ".", Path: "root"}, {Dir: "tools", Path: "example.com/tools"}})
 	for dir, want := range map[string]string{".": "root", "a/b": "root/a/b", "tools": "example.com/tools", "tools/x": "example.com/tools/x", "toolsy": "root/toolsy"} {
-		if got := ix.pkgPath(dir); got != want {
+		if got := ix.PkgPath(dir); got != want {
 			t.Errorf("pkgPath(%q) = %q, want %q", dir, got, want)
 		}
 	}

@@ -1,5 +1,6 @@
 import { StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { isCode } from "../languages";
 import type { DiffDoc } from "../diff/diffDoc";
 import { byteCol, utf16Col } from "../nav/columns";
 import { lineSpans, type Fragment, type OnPick, type Spot, type Surface } from "./fragment";
@@ -112,7 +113,7 @@ export function editorPick(path: string, getDoc: () => DiffDoc, onPick: OnPick):
     field,
     EditorView.domEventHandlers({
       mousedown(e, view) {
-        if (e.button !== 0 || e.ctrlKey || e.metaKey || !path.endsWith(".go")) return false;
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || !isCode(path)) return false;
         const text = onText(view, e);
         const up = () =>
           setTimeout(() => {

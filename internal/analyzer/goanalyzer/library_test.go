@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"golang.org/x/tools/go/packages"
 )
 
@@ -36,12 +37,12 @@ func TestLibrary(t *testing.T) {
 	}
 
 	// The same after the index was saved.
-	data, err := a.encode(a.status)
+	data, err := a.Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := &Analyzer{}
-	if _, err := again.restore(data); err != nil {
+	again, err := codeindex.Decode(data)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if f, ok := again.Library(s.Loc.Path); !ok || f != file {

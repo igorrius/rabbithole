@@ -1,0 +1,216 @@
+package codeindex
+
+import (
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+)
+
+// Module is a part of the repository with a name of its own, such as a Go module;
+// Dir is repo-relative ("." for the root).
+type Module struct{ Dir, Path string }
+
+// Decl is a declaration with its byte span, doc comment included.
+type Decl struct {
+	Sym        analyzer.Symbol
+	Start, End int
+	Features   []uint32 // of functions, see Features
+	Facts      []Fact
+	// Exported: its name may be used outside of its package. Public: also by code
+	// outside of the repository.
+	Exported, Public bool
+}
+
+// HandlerMark separates the ID of the declaration a handler is written in from the
+// name of the handler.
+const HandlerMark = "$"
+
+// File is what one file declares.
+type File struct {
+	Pkg   string
+	Test  bool
+	Decls []*Decl // in source order; handlers follow
+}
+
+// Decls holds the declarations of one commit, built from syntax only.
+type Decls struct {
+	Mods  []Module // deepest first
+	Files map[string]*File
+	Syms  map[analyzer.SymbolID]*Decl
+}
+
+// Add puts a file into the index. A name may be declared more than once, such as once
+// per platform; the first one wins, see Prefer.
+func (ix *Decls) Add(p string, f *File) {
+	ix.Files[p] = f
+	for _, d := range f.Decls {
+		if _, dup := ix.Syms[d.Sym.ID]; !dup {
+			ix.Syms[d.Sym.ID] = d
+		}
+	}
+}
+
+// NewDecls returns an empty index of declarations.
+func NewDecls(mods []Module) *Decls {
+	mods = append([]Module(nil), mods...)
+	sort.SliceStable(mods, func(i, j int) bool { return len(mods[i].Dir) > len(mods[j].Dir) })
+	return &Decls{Mods: mods, Files: map[string]*File{}, Syms: map[analyzer.SymbolID]*Decl{}}
+}
+
+// PkgPath is the import path of the package in repo-relative dir. Without a
+// module the directory itself is used.
+func (ix *Decls) PkgPath(dir string) string {
+	for _, m := range ix.Mods {
+		if m.Dir == "." {
+			return path.Join(m.Path, dir)
+		}
+		if dir == m.Dir || strings.HasPrefix(dir, m.Dir+"/") {
+			return path.Join(m.Path, strings.TrimPrefix(dir, m.Dir))
+		}
+	}
+	return dir
+}
+
+// Enclosing returns the innermost declaration around a byte offset.
+func (ix *Decls) Enclosing(p string, off int) *Decl {
+	f := ix.Files[p]
+	if f == nil {
+		return nil
+	}
+	var best *Decl
+	for _, d := range f.Decls {
+		if d.Start <= off && off < d.End && (best == nil || d.End-d.Start < best.End-best.Start) {
+			best = d
+		}
+	}
+	return best
+}
+
+// Prefer makes IDs point to declarations in the given files. A name declared once
+// per platform then means the one that was type-checked.
+func (ix *Decls) Prefer(files map[string]bool) {
+	for p := range files {
+		if f := ix.Files[p]; f != nil {
+			for _, d := range f.Decls {
+				if !files[ix.Syms[d.Sym.ID].Sym.Loc.Path] {
+					ix.Syms[d.Sym.ID] = d
+				}
+			}
+		}
+	}
+}
+
+// In returns the declaration of id in a particular file.
+func (ix *Decls) In(p string, id analyzer.SymbolID) *Decl {
+	if f := ix.Files[p]; f != nil {
+		for _, d := range f.Decls {
+			if d.Sym.ID == id {
+				return d
+			}
+		}
+	}
+	return nil
+}
+
+// HandlerAt returns the innermost handler literal that covers all lines from..to.
+func (ix *Decls) HandlerAt(p string, from, to int) *Decl {
+	f := ix.Files[p]
+	if f == nil {
+		return nil
+	}
+	var best *Decl
+	for _, d := range f.Decls {
+		if d.Sym.Kind == analyzer.KindHandler && d.Sym.Loc.StartLine <= from && to <= d.Sym.Loc.EndLine && (best == nil || d.End-d.Start < best.End-best.Start) {
+			best = d
+		}
+	}
+	return best
+}
+
+// AtLine returns what a change of the line changes: the innermost handler, or
+// the declarations that cover the line.
+func (ix *Decls) AtLine(p string, line int) []*Decl {
+	if h := ix.HandlerAt(p, line, line); h != nil {
+		return []*Decl{h}
+	}
+	f := ix.Files[p]
+	if f == nil {
+		return nil
+	}
+	var out []*Decl
+	for _, d := range f.Decls {
+		if d.Sym.Loc.StartLine <= line && line <= d.Sym.Loc.EndLine {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Named returns the declaration whose name is at the given position.
+func (ix *Decls) Named(file string, line, col int) *Decl {
+	f := ix.Files[file]
+	if f == nil {
+		return nil
+	}
+	i := sort.Search(len(f.Decls), func(i int) bool {
+		d := f.Decls[i]
+		return d.Sym.Kind == analyzer.KindHandler || d.Sym.Loc.Line > line || (d.Sym.Loc.Line == line && d.Sym.Loc.Col >= col)
+	})
+	if i < len(f.Decls) && f.Decls[i].Sym.Kind != analyzer.KindHandler && f.Decls[i].Sym.Loc.Line == line && f.Decls[i].Sym.Loc.Col == col {
+		return f.Decls[i]
+	}
+	return nil
+}
+
+// Fact is something known about a declaration that its signature does not tell.
+type Fact struct {
+	Kind, Text string
+	Line       int
+}
+
+// Kinds of facts. All are optional: what a language does not say is not judged.
+const (
+	// What other code can rely on, see Contract.
+	FactParam  = "param"  // "name type"
+	FactResult = "result" // type
+	FactError  = "error"  // a named error it returns
+	FactNil    = "nil"    // it returns nil and no error
+	FactStop   = "stop"   // it ends the goroutine or the program
+	FactName   = "name"   // "json id": a field in a format
+
+	FactInterface = "iface"    // a method that some interface asks for, so its callers may be out of sight
+	FactBranches  = "branches" // how many a function has
+	FactTouch     = "touch"    // a sensitive subject, in words for people
+)
+
+// FactsOf returns the facts of one kind.
+func (d *Decl) FactsOf(kind string) []Fact {
+	var out []Fact
+	for _, f := range d.Facts {
+		if f.Kind == kind {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Texts returns the texts of facts.
+func Texts(facts []Fact) []string {
+	var out []string
+	for _, f := range facts {
+		out = append(out, f.Text)
+	}
+	return out
+}
+
+func (d *Decl) branches() int {
+	for _, f := range d.FactsOf(FactBranches) {
+		if n, err := strconv.Atoi(f.Text); err == nil {
+			return n
+		}
+	}
+	return 0
+}

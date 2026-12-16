@@ -26,7 +26,7 @@ func (a *Analyzer) Probe(ctx context.Context, src analyzer.Source) (analyzer.Pro
 	if p.loads, _, err = p.a.typeCheck(ctx, src, func(analyzer.Progress) {}); err != nil {
 		return nil, err
 	}
-	p.a.ix.prefer(p.a.typeChecked(p.loads))
+	p.a.Decls.Prefer(p.a.typeChecked(p.loads))
 	return p, nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/entries"
 )
 
@@ -117,7 +118,7 @@ func (r *registrar) register(f entries.Found, info entries.Info, h *entries.Hand
 		return
 	}
 	d := &handlerFinder{Analyzer: r.Analyzer, source: value.source, handler: h}
-	var targets []*decl
+	var targets []*codeindex.Decl
 	if f.Run.Method != "" {
 		var known bool
 		targets, known = d.methods(expr, f.Run.Method)
@@ -130,14 +131,14 @@ func (r *registrar) register(f entries.Found, info entries.Info, h *entries.Hand
 	}
 	for _, target := range targets {
 		r.regs[value.file] = append(r.regs[value.file], registration{
-			from: value.fset.PositionFor(expr.Pos(), false).Offset, to: value.fset.PositionFor(expr.End(), false).Offset, target: target.sym.ID,
+			from: value.fset.PositionFor(expr.Pos(), false).Offset, to: value.fset.PositionFor(expr.End(), false).Offset, target: target.Sym.ID,
 		})
 		r.add(e, target)
 	}
 }
 
-func (r *registrar) add(e analyzer.Entry, target *decl) {
-	e.Symbol = target.sym.ID
+func (r *registrar) add(e analyzer.Entry, target *codeindex.Decl) {
+	e.Symbol = target.Sym.ID
 	if !r.seen[e] {
 		r.seen[e] = true
 		r.out = append(r.out, e)
@@ -154,11 +155,11 @@ type handlerFinder struct {
 // handlers finds what runs when the handler expression is invoked: function
 // values mentioned in it, else the handler method of a value in it, else the innermost
 // called constructor. Only declarations of the repository count.
-func (d *handlerFinder) handlers(name string, expr ast.Expr) []*decl {
-	var values, serve, constructors []*decl
+func (d *handlerFinder) handlers(name string, expr ast.Expr) []*codeindex.Decl {
+	var values, serve, constructors []*codeindex.Decl
 	variable := false // the handler is a variable: what it holds is unknown here
 	called := map[*ast.Ident]bool{}
-	add := func(list *[]*decl, x *decl) {
+	add := func(list *[]*codeindex.Decl, x *codeindex.Decl) {
 		if x == nil {
 			return
 		}
@@ -209,7 +210,7 @@ func (d *handlerFinder) handlers(name string, expr ast.Expr) []*decl {
 					variable = true
 				}
 				if f, ok := d.info.Uses[n].(*types.Func); ok && !called[n] {
-					if target := d.declOf(d.fset, f.Origin()); target != nil && target.sym.Kind != analyzer.KindType {
+					if target := d.declOf(d.fset, f.Origin()); target != nil && target.Sym.Kind != analyzer.KindType {
 						add(&values, target)
 					}
 				}
@@ -232,7 +233,7 @@ func (d *handlerFinder) handlers(name string, expr ast.Expr) []*decl {
 }
 
 // method returns the repository's handler method of e's type.
-func (d *handlerFinder) method(e ast.Expr) *decl {
+func (d *handlerFinder) method(e ast.Expr) *codeindex.Decl {
 	if d.handler == nil {
 		return nil
 	}
@@ -244,7 +245,7 @@ func (d *handlerFinder) method(e ast.Expr) *decl {
 }
 
 // methodOf returns the repository's declaration of a method of t, or nil.
-func (d *handlerFinder) methodOf(t types.Type, name string) *decl {
+func (d *handlerFinder) methodOf(t types.Type, name string) *codeindex.Decl {
 	obj, _, _ := types.LookupFieldOrMethod(t, true, nil, name)
 	if f, ok := obj.(*types.Func); ok {
 		return d.declOf(d.fset, f.Origin())
@@ -256,7 +257,7 @@ func (d *handlerFinder) methodOf(t types.Type, name string) *decl {
 // with dependency injection, it is the method of what implements it in the
 // repository, if that is one type. known is false if it is not certain what runs;
 // one of another module is known, but of no interest.
-func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known bool) {
+func (d *handlerFinder) methods(e ast.Expr, name string) (found []*codeindex.Decl, known bool) {
 	t := d.info.TypeOf(e)
 	if t == nil {
 		return nil, true // does not compile
@@ -264,11 +265,11 @@ func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known b
 	iface, ok := t.Underlying().(*types.Interface)
 	if !ok {
 		if m := d.methodOf(t, name); m != nil {
-			return []*decl{m}, true
+			return []*codeindex.Decl{m}, true
 		}
 		return nil, true
 	}
-	var out, stubs []*decl
+	var out, stubs []*codeindex.Decl
 	for _, p := range d.load {
 		if p.Types == nil {
 			continue
@@ -283,7 +284,7 @@ func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known b
 			}
 			m := d.methodOf(tn.Type(), name)
 			switch {
-			case m == nil || m.sym.Test || slices.Contains(out, m) || slices.Contains(stubs, m):
+			case m == nil || m.Sym.Test || slices.Contains(out, m) || slices.Contains(stubs, m):
 			case strings.HasPrefix(n, "Unimplemented") || strings.Contains(strings.ToLower(n), "mock"):
 				stubs = append(stubs, m)
 			default:
@@ -301,28 +302,28 @@ func (d *handlerFinder) methods(e ast.Expr, name string) (found []*decl, known b
 }
 
 // literal registers a function literal as a handler symbol.
-func (d *handlerFinder) literal(name string, lit *ast.FuncLit) *decl {
+func (d *handlerFinder) literal(name string, lit *ast.FuncLit) *codeindex.Decl {
 	start, end := d.fset.PositionFor(lit.Pos(), false), d.fset.PositionFor(lit.End(), false)
-	f := d.ix.files[d.file]
-	for _, x := range f.decls {
-		if x.sym.Kind == analyzer.KindHandler && x.start == start.Offset {
+	f := d.Decls.Files[d.file]
+	for _, x := range f.Decls {
+		if x.Sym.Kind == analyzer.KindHandler && x.Start == start.Offset {
 			return x
 		}
 	}
-	parent := d.ix.enclosing(d.file, start.Offset)
+	parent := d.Decls.Enclosing(d.file, start.Offset)
 	if parent == nil {
 		return nil
 	}
-	id := parent.sym.ID + analyzer.SymbolID("$"+name)
-	for n := 2; d.ix.syms[id] != nil; n++ {
-		id = parent.sym.ID + analyzer.SymbolID(fmt.Sprintf("$%s#%d", name, n))
+	id := parent.Sym.ID + analyzer.SymbolID(codeindex.HandlerMark+name)
+	for n := 2; d.Decls.Syms[id] != nil; n++ {
+		id = parent.Sym.ID + analyzer.SymbolID(fmt.Sprintf("%s%s#%d", codeindex.HandlerMark, name, n))
 	}
-	x := &decl{start: start.Offset, end: end.Offset, sym: analyzer.Symbol{
-		ID: id, Name: name, Pkg: f.pkgPath, Signature: types.ExprString(lit.Type), Kind: analyzer.KindHandler,
+	x := &codeindex.Decl{Start: start.Offset, End: end.Offset, Sym: analyzer.Symbol{
+		ID: id, Name: name, Pkg: f.Pkg, Signature: types.ExprString(lit.Type), Kind: analyzer.KindHandler,
 		Loc: analyzer.Location{Path: d.file, Line: start.Line, Col: start.Column, StartLine: start.Line, EndLine: end.Line},
 	}}
-	f.decls = append(f.decls, x)
-	d.ix.syms[id] = x
+	f.Decls = append(f.Decls, x)
+	d.Decls.Syms[id] = x
 	return x
 }
 
@@ -337,11 +338,11 @@ func (a *Analyzer) declaredEntries(registered []analyzer.Entry, haveGraph bool) 
 		taken[e.Symbol] = true
 	}
 	var out []analyzer.Entry
-	for id, d := range a.ix.syms {
+	for id, d := range a.Decls.Syms {
 		if taken[id] {
 			continue
 		}
-		s := d.sym
+		s := d.Sym
 		add := func(kind analyzer.EntryKind, label string) {
 			out = append(out, analyzer.Entry{Symbol: id, Kind: kind, Tag: coreTags[kind], Label: label, Site: analyzer.Location{Path: s.Loc.Path, Line: s.Loc.Line, Col: s.Loc.Col}})
 		}
@@ -351,7 +352,7 @@ func (a *Analyzer) declaredEntries(registered []analyzer.Entry, haveGraph bool) 
 			if s.Kind == analyzer.KindFunc && isTestName(s.Name) {
 				add(analyzer.EntryTest, s.Name)
 			}
-		case a.ix.files[s.Loc.Path].pkgName == "main":
+		case a.notes[s.Loc.Path].pkgName == "main":
 			if s.Kind == analyzer.KindFunc && s.Name == "main" {
 				dir := path.Dir(s.Loc.Path)
 				if dir == "." {
@@ -367,7 +368,7 @@ func (a *Analyzer) declaredEntries(registered []analyzer.Entry, haveGraph bool) 
 }
 
 func (a *Analyzer) calledOutsideTests(id analyzer.SymbolID) bool {
-	for _, e := range a.callers[id] {
+	for _, e := range a.In[id] {
 		if from, ok := a.Symbol(e.From); ok && !from.Test && e.From != id {
 			return true
 		}
@@ -394,9 +395,6 @@ func isTestName(name string) bool {
 	}
 	return false
 }
-
-// EntryPoints returns entry points ordered by place.
-func (a *Analyzer) EntryPoints() []analyzer.Entry { return a.entries }
 
 func sortEntries(es []analyzer.Entry) {
 	sort.SliceStable(es, func(i, j int) bool {

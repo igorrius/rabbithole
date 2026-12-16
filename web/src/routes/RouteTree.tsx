@@ -11,7 +11,7 @@ import { PathText } from "../nav/PathText";
 interface Props {
   analysis: Analysis;
   tree: Tree | null;
-  hasGoFiles: boolean;
+  hasCode: boolean;
   reviewed: Record<string, boolean>;
   hints: Hint[];
   /** Opens the window with the modules, at one of them if given. */
@@ -30,7 +30,7 @@ interface Props {
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -112,7 +112,7 @@ export function RouteTree({ analysis, tree, hasGoFiles, reviewed, hints, wanted,
     e.preventDefault();
   };
 
-  const message = panelMessage(analysis, tree, hasGoFiles);
+  const message = panelMessage(analysis, tree, hasCode);
   const incomplete = analysis.state === "ready" && analysis.mode !== "full";
 
   const renderRow = (r: Row) => {

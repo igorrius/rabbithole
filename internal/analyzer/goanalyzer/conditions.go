@@ -7,6 +7,8 @@ import (
 	"go/types"
 	"slices"
 	"strings"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 const (
@@ -120,10 +122,10 @@ func subjectOf(n *ast.TypeSwitchStmt) string {
 }
 
 // when tells under which conditions of a declaration a place in it runs, or "".
-func when(all []condition, d *decl, off int) string {
+func when(all []condition, d *codeindex.Decl, off int) string {
 	var texts []string
 	for _, c := range all {
-		if c.from >= d.start && c.from <= off && off < c.to {
+		if c.from >= d.Start && c.from <= off && off < c.to {
 			texts = append(texts, c.text)
 		}
 	}

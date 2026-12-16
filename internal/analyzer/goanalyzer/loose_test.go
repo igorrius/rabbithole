@@ -66,8 +66,8 @@ func TestModuleThatGoRefuses(t *testing.T) {
 			if st.Mode != analyzer.ModePartial || len(st.Problems) == 0 || !strings.Contains(st.Problems[0].Message, tt.problem) {
 				t.Errorf("%s: %+v", st.Mode, st.Problems)
 			}
-			if len(a.found) == 0 || a.found[0].kind != "errors" {
-				t.Errorf("markers: %+v", a.found)
+			if len(a.Found) == 0 || a.Found[0].Kind != "errors" {
+				t.Errorf("markers: %+v", a.Found)
 			}
 			wantEdges(t, a, "m/svc.Orders", "call svc.count")
 			if got := len(a.Callers("m/svc.count")); got != 2 {

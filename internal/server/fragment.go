@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/lang"
 )
 
 // maxFragment limits the code a question quotes; the guide can read the rest.
@@ -54,7 +55,7 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := files[i]
-	if s.d.Analyzer == nil || !strings.HasSuffix(path, ".go") {
+	if s.d.Analyzer == nil || !lang.Known(path) {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}

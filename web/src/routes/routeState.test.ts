@@ -1,3 +1,4 @@
+import { setLanguages } from "../languages";
 import { describe, expect, it } from "vitest";
 import type { Analysis, Route, RouteNode, RouteTree } from "../types";
 import { matchRoutes, splitLabel, firstOccurrence, framesTo, initialExpanded, nodeStatus, panelMessage, visibleRows, withAncestors, unseenText } from "./routeState";
@@ -81,6 +82,7 @@ describe("panelMessage", () => {
   const a = (state: Analysis["state"], more: Partial<Analysis> = {}): Analysis => ({ state, stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, cached: false, mode: "full", problems: [], unseen: [], error: "", ...more });
   const full = tree([route("r", node("a", mod))]);
   it("explains every reason for an empty panel differently", () => {
+    setLanguages([{ id: "go", name: "Go", extensions: [".go"], tests: ["_test.go"] }]);
     const messages = [
       panelMessage(a("running", { stage: "load" }), null, true),
       panelMessage(a("failed", { error: "boom" }), null, true),

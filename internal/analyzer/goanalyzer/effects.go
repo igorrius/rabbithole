@@ -10,9 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"golang.org/x/tools/go/packages"
-
-	"github.com/igorrius/rabbithole/internal/analyzer"
 )
 
 // What code does outside of the program is found where it leaves the repository: at
@@ -20,12 +19,9 @@ import (
 // library nobody knows here, such as a wrapper of the team, is named itself if its
 // function takes a context: such functions wait for something.
 
-// factEffect is an effect of a function: "kind text".
-const factEffect = "effect"
-
 func (a *Analyzer) noteEffects(loads [][]*packages.Package) {
 	type key struct {
-		d    *decl
+		d    *codeindex.Decl
 		text string
 	}
 	seen := map[key]bool{}
@@ -42,51 +38,16 @@ func (a *Analyzer) noteEffects(loads [][]*packages.Package) {
 				}
 				e.find(f, func(n ast.Node, kind, text string) {
 					pos := p.Fset.PositionFor(n.Pos(), false)
-					d := a.ix.enclosing(path, pos.Offset)
+					d := a.Decls.Enclosing(path, pos.Offset)
 					if d == nil || seen[key{d, kind + text}] {
 						return
 					}
 					seen[key{d, kind + text}] = true
-					d.facts = append(d.facts, fact{factEffect, kind + " " + text, pos.Line})
+					d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactEffect, Text: kind + " " + text, Line: pos.Line})
 				})
 			}
 		}
 	}
-}
-
-// Effects walks down the calls from a function.
-func (a *Analyzer) Effects(id analyzer.SymbolID) []analyzer.Effect {
-	a.entryOnce.Do(func() {
-		a.isEntry = map[analyzer.SymbolID]bool{}
-		for _, e := range a.entries {
-			a.isEntry[e.Symbol] = true
-		}
-	})
-	var out []analyzer.Effect
-	known := map[string]bool{}
-	been := map[analyzer.SymbolID]bool{id: true}
-	for queue := []analyzer.SymbolID{id}; len(queue) > 0; queue = queue[1:] {
-		d := a.ix.syms[queue[0]]
-		if d == nil || d.sym.Test {
-			continue
-		}
-		for _, f := range d.factsOf(factEffect) {
-			if !known[f.text] {
-				known[f.text] = true
-				kind, text, _ := strings.Cut(f.text, " ")
-				out = append(out, analyzer.Effect{Kind: kind, Text: text, At: d.sym, Line: f.line})
-			}
-		}
-		for _, e := range a.callees[queue[0]] {
-			// A handler that is only registered here runs on its own.
-			if been[e.To] || e.Kind == analyzer.EdgeUse || e.Kind == analyzer.EdgeRef && a.isEntry[e.To] {
-				continue
-			}
-			been[e.To] = true
-			queue = append(queue, e.To)
-		}
-	}
-	return out
 }
 
 type effectFinder struct {
@@ -135,7 +96,7 @@ func (e *effectFinder) find(f *ast.File, say func(n ast.Node, kind, text string)
 			case ast.Expr:
 				if s, ok := e.constant(n); ok {
 					if fn != nil {
-						for _, text := range sqlEffects(s) {
+						for _, text := range codeindex.SQLEffects(s) {
 							say(n, "database", text)
 						}
 					}
@@ -157,53 +118,6 @@ func (e *effectFinder) constant(x ast.Expr) (string, bool) {
 		return s, ok
 	}
 	return "", false
-}
-
-var (
-	sqlStart   = regexp.MustCompile(`(?i)^\s*(with|select|insert|update|delete|merge|replace|create|alter|drop|truncate)\s`)
-	sqlComment = regexp.MustCompile(`(?m)--.*$|(?s)/\*.*?\*/`)
-	sqlName    = `((?:[\w"` + "`" + `]+\.)?[\w"` + "`" + `%]+)`
-	sqlWrites  = regexp.MustCompile(`(?i)\b(?:insert\s+(?:or\s+\w+\s+|ignore\s+)?into|replace\s+into|merge\s+into|truncate(?:\s+table)?|delete\s+from)\s+` + sqlName + `|\bupdate\s+(?:only\s+)?` + sqlName + `(?:\s+(?:as\s+)?\w+)?\s+set\b`)
-	sqlReads   = regexp.MustCompile(`(?i)\b(delete\s+)?(?:from|join)\s+(?:only\s+|lateral\s+)?` + sqlName)
-	sqlSchema  = regexp.MustCompile(`(?i)^\s*(create|alter|drop)\s+(?:unique\s+)?(table|index|view|type|schema)\b`)
-	sqlNamed   = regexp.MustCompile(`(?i)(?:\bwith|,)\s*(?:recursive\s+)?(\w+)\s*(?:\([^)]*\)\s*)?as\s+(?:not\s+)?(?:materialized\s+)?\(`)
-)
-
-// sqlEffects tells which tables a statement reads and writes.
-func sqlEffects(s string) []string {
-	s = strings.TrimSpace(sqlComment.ReplaceAllString(s, " "))
-	if !sqlStart.MatchString(s) {
-		return nil
-	}
-	if sqlSchema.MatchString(s) {
-		return []string{"changes the schema"}
-	}
-	named := map[string]bool{}
-	for _, m := range sqlNamed.FindAllStringSubmatch(s, -1) {
-		named[strings.ToLower(m[1])] = true
-	}
-	var out []string
-	add := func(verb, table string) {
-		table = strings.ToLower(strings.NewReplacer(`"`, "", "`", "").Replace(table))
-		switch {
-		case named[table] || table == "set" || table == "select" || table == "unnest" || table == "generate_series":
-			return
-		case strings.Contains(table, "%"):
-			table = "a table chosen at run time"
-		}
-		if text := verb + " " + table; !slices.Contains(out, text) {
-			out = append(out, text)
-		}
-	}
-	for _, m := range sqlWrites.FindAllStringSubmatch(s, -1) {
-		add("writes", cmp.Or(m[1], m[2]))
-	}
-	for _, m := range sqlReads.FindAllStringSubmatch(s, -1) {
-		if m[1] == "" {
-			add("reads", m[2])
-		}
-	}
-	return out
 }
 
 // quiet are parts of paths of packages that only watch the program or help it.
@@ -353,7 +267,7 @@ func shortened(s string) string {
 // knowsSQL reports whether one of the arguments is SQL that can be read.
 func (e *effectFinder) knowsSQL(n *ast.CallExpr) bool {
 	for _, a := range n.Args {
-		if s, ok := e.constant(a); ok && sqlStart.MatchString(sqlComment.ReplaceAllString(s, " ")) {
+		if s, ok := e.constant(a); ok && codeindex.IsSQL(s) {
 			return true
 		}
 	}

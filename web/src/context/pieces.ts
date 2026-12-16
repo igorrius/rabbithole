@@ -1,5 +1,6 @@
-import { goLanguage } from "@codemirror/lang-go";
+import { Tree } from "@lezer/common";
 import { highlightCode } from "@lezer/highlight";
+import { parserOf } from "../diff/colors";
 import { ideHighlight } from "../diff/highlight";
 import { identifiers, qualifierOf } from "../diff/identifier";
 import { byteCol } from "../nav/columns";
@@ -11,15 +12,15 @@ export interface Piece {
   word?: { line: number; col: number; qualifier?: number };
 }
 
-/** Splits Go source into colored pieces where every identifier knows its place in the file. */
-export function pieces(text: string, firstLine: number): Piece[] {
+/** Splits source of a file into colored pieces where every identifier knows its place in the file. */
+export function pieces(text: string, firstLine: number, path: string): Piece[] {
   const lines = text.split("\n");
   const out: Piece[] = [];
   let row = 0;
   let at = 0;
   highlightCode(
     text,
-    goLanguage.parser.parse(text),
+    parserOf(path)?.parse(text) ?? Tree.empty,
     ideHighlight,
     (code, classes) => {
       const className = classes || undefined;

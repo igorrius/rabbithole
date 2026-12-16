@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"golang.org/x/tools/go/packages"
 )
 
@@ -62,7 +63,7 @@ func (a *Analyzer) loadLoose(ctx context.Context, c *checker, g loadGroup) ([]*p
 
 // ownPath reports whether an import path belongs to a module of the repository.
 func (a *Analyzer) ownPath(p string) bool {
-	return slices.ContainsFunc(a.ix.mods, func(m module) bool { return p == m.path || strings.HasPrefix(p, m.path+"/") })
+	return slices.ContainsFunc(a.Decls.Mods, func(m codeindex.Module) bool { return p == m.Path || strings.HasPrefix(p, m.Path+"/") })
 }
 
 // looseSource is a file that is built on this platform.
@@ -75,9 +76,9 @@ type looseSource struct {
 
 func (a *Analyzer) sourcesOf(g loadGroup) []looseSource {
 	var out []looseSource
-	for _, p := range slices.Sorted(maps.Keys(a.ix.files)) {
-		i := slices.IndexFunc(a.ix.mods, func(m module) bool { return m.dir == "." || strings.HasPrefix(p, m.dir+"/") }) // the deepest first
-		if i < 0 || !slices.Contains(g.mods, a.ix.mods[i].dir) {
+	for _, p := range slices.Sorted(maps.Keys(a.Decls.Files)) {
+		i := slices.IndexFunc(a.Decls.Mods, func(m codeindex.Module) bool { return m.Dir == "." || strings.HasPrefix(p, m.Dir+"/") }) // the deepest first
+		if i < 0 || !slices.Contains(g.mods, a.Decls.Mods[i].Dir) {
 			continue
 		}
 		full := filepath.Join(a.root, filepath.FromSlash(p))
@@ -88,7 +89,7 @@ func (a *Analyzer) sourcesOf(g loadGroup) []looseSource {
 		if err != nil {
 			continue
 		}
-		s := looseSource{file: full, dir: path.Dir(p), name: f.Name.Name, pkgPath: a.ix.pkgPath(path.Dir(p)), test: strings.HasSuffix(p, "_test.go")}
+		s := looseSource{file: full, dir: path.Dir(p), name: f.Name.Name, pkgPath: a.Decls.PkgPath(path.Dir(p)), test: strings.HasSuffix(p, "_test.go")}
 		for _, imp := range f.Imports {
 			if v, err := strconv.Unquote(imp.Path.Value); err == nil {
 				s.imports = append(s.imports, v)

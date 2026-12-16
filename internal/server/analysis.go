@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/routes"
 )
 
@@ -83,7 +84,7 @@ func (a *analysis) set(st AnalysisState) {
 // ends open event streams. It must be called before the server starts serving.
 func (s *Server) StartAnalysis(ctx context.Context) {
 	s.an.done = ctx.Done()
-	if s.d.Analyzer == nil || !s.hasGoFiles() {
+	if s.d.Analyzer == nil || !s.hasCode() {
 		return
 	}
 	started := time.Now()
@@ -138,9 +139,9 @@ func (s *Server) FollowAnalysis(ctx context.Context, fn func(AnalysisState)) {
 	}
 }
 
-func (s *Server) hasGoFiles() bool {
+func (s *Server) hasCode() bool {
 	for _, f := range s.files {
-		if strings.HasSuffix(f.Path(), ".go") {
+		if lang.Known(f.Path()) {
 			return true
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 // Store keeps packed results of Load. The key says everything a result depends on.
@@ -69,7 +70,10 @@ func (a *Analyzer) reuse(ctx context.Context, src analyzer.Source) (analyzer.Sta
 	}
 	var st analyzer.Status
 	if err == nil {
-		st, err = a.restore(data)
+		var ix *codeindex.Index
+		if ix, err = codeindex.Decode(data); err == nil {
+			a.Index, st = ix, ix.Status
+		}
 	}
 	if err != nil {
 		if ctx.Err() == nil {
@@ -88,7 +92,7 @@ func (a *Analyzer) Keep(ctx context.Context) {
 	if a.Cache == nil || a.key == "" {
 		return
 	}
-	data, err := a.encode(a.status)
+	data, err := a.Encode()
 	if err == nil {
 		err = a.Cache.Store.SaveAnalysis(ctx, a.key, data)
 	}

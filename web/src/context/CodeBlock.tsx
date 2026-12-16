@@ -15,9 +15,9 @@ interface Props {
   from: number;
 }
 
-/** Go source inside the diff, with the same colors and the same navigation as the editor. */
+/** Source inside the diff, with the same colors and the same navigation as the editor. */
 export function CodeBlock({ text, path, firstLine, h, from }: Props) {
-  const parts = useMemo(() => pieces(text, firstLine), [text, firstLine]);
+  const parts = useMemo(() => pieces(text, firstLine, path), [text, firstLine, path]);
   const [link, setLink] = useState(-1);
   const pre = useRef<HTMLPreElement>(null);
 

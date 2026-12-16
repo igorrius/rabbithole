@@ -1,7 +1,6 @@
 package goanalyzer
 
 import (
-	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -16,6 +15,7 @@ import (
 	"golang.org/x/tools/go/ssa/ssautil"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 // graphBuilder collects edges. Calls through interfaces and function values come
@@ -29,8 +29,8 @@ type graphBuilder struct {
 	// resolved marks call sites (path:offset) where VTA found a non-test callee in the repository.
 	resolved map[siteKey]bool
 	problems []analyzer.Problem
-	impls    map[*types.Func][]*decl // implementations of interface methods, per load
-	conds    map[string][]condition  // by file
+	impls    map[*types.Func][]*codeindex.Decl // implementations of interface methods, per load
+	conds    map[string][]condition            // by file
 }
 
 type siteKey struct {
@@ -43,7 +43,7 @@ func newGraphBuilder(a *Analyzer) *graphBuilder {
 }
 
 func (g *graphBuilder) add(pkgs []*packages.Package) {
-	g.impls = map[*types.Func][]*decl{}
+	g.impls = map[*types.Func][]*codeindex.Decl{}
 	for _, p := range pkgs {
 		for _, f := range p.Syntax {
 			if path, _ := g.a.position(p.Fset, f.Package); path != "" && g.conds[path] == nil {
@@ -63,14 +63,14 @@ func (g *graphBuilder) add(pkgs []*packages.Package) {
 }
 
 // link records an edge if it starts at code: types and constants do not call anything.
-func (g *graphBuilder) link(from, to *decl, kind analyzer.EdgeKind, path string, pos token.Position) {
+func (g *graphBuilder) link(from, to *codeindex.Decl, kind analyzer.EdgeKind, path string, pos token.Position) {
 	if from == nil || to == nil {
 		return
 	}
-	switch from.sym.Kind {
+	switch from.Sym.Kind {
 	case analyzer.KindType:
-		if to.sym.Kind == analyzer.KindType && from != to {
-			g.typeUses[analyzer.Edge{From: from.sym.ID, To: to.sym.ID, Kind: kind,
+		if to.Sym.Kind == analyzer.KindType && from != to {
+			g.typeUses[analyzer.Edge{From: from.Sym.ID, To: to.Sym.ID, Kind: kind,
 				Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}}] = struct{}{}
 		}
 		return
@@ -81,11 +81,11 @@ func (g *graphBuilder) link(from, to *decl, kind analyzer.EdgeKind, path string,
 		return
 	}
 	for _, r := range g.a.regs[path] {
-		if r.target == to.sym.ID && r.from <= pos.Offset && pos.Offset < r.to {
+		if r.target == to.Sym.ID && r.from <= pos.Offset && pos.Offset < r.to {
 			kind = analyzer.EdgeRef // e.g. the constructor in mux.Handle("/x", h.Create())
 		}
 	}
-	g.edges[analyzer.Edge{From: from.sym.ID, To: to.sym.ID, Kind: kind,
+	g.edges[analyzer.Edge{From: from.Sym.ID, To: to.Sym.ID, Kind: kind,
 		Site: analyzer.Location{Path: path, Line: pos.Line, Col: pos.Column}, When: when(g.conds[path], from, pos.Offset)}] = struct{}{}
 }
 
@@ -109,10 +109,10 @@ func (g *graphBuilder) addVTA(pkgs []*packages.Package) (err error) {
 			if path == "" {
 				continue
 			}
-			from := g.a.ix.enclosing(path, pos.Offset)
+			from := g.a.Decls.Enclosing(path, pos.Offset)
 			for _, to := range g.targets(prog.Fset, e.Callee, map[*callgraph.Node]bool{}) {
 				g.link(from, to, analyzer.EdgeDynamic, path, pos)
-				if !to.sym.Test {
+				if !to.Sym.Test {
 					g.resolved[siteKey{path, pos.Offset}] = true
 				}
 			}
@@ -123,7 +123,7 @@ func (g *graphBuilder) addVTA(pkgs []*packages.Package) (err error) {
 
 // targets maps a callee to declarations, looking through wrappers the compiler
 // generates for bound and promoted methods.
-func (g *graphBuilder) targets(fset *token.FileSet, n *callgraph.Node, seen map[*callgraph.Node]bool) []*decl {
+func (g *graphBuilder) targets(fset *token.FileSet, n *callgraph.Node, seen map[*callgraph.Node]bool) []*codeindex.Decl {
 	if n == nil || n.Func == nil || seen[n] {
 		return nil
 	}
@@ -131,13 +131,13 @@ func (g *graphBuilder) targets(fset *token.FileSet, n *callgraph.Node, seen map[
 	f := n.Func
 	if f.Syntax() != nil {
 		d := g.a.declAt(fset, f.Pos())
-		if d == nil || (f.Parent() != nil && d.sym.Kind != analyzer.KindHandler) {
+		if d == nil || (f.Parent() != nil && d.Sym.Kind != analyzer.KindHandler) {
 			// The body of a function literal already counts as its enclosing declaration.
 			return nil
 		}
-		return []*decl{d}
+		return []*codeindex.Decl{d}
 	}
-	var out []*decl
+	var out []*codeindex.Decl
 	for _, e := range n.Out {
 		out = append(out, g.targets(fset, e.Callee, seen)...)
 	}
@@ -176,7 +176,7 @@ func (g *graphBuilder) addSyntax(p *packages.Package, file *ast.File, named []*t
 		return
 	}
 	path, _ := g.a.position(fset, file.Package)
-	if path == "" || g.a.ix.files[path] == nil {
+	if path == "" || g.a.Decls.Files[path] == nil {
 		return
 	}
 	calls := map[*ast.Ident]*ast.CallExpr{} // identifier that names the called function
@@ -206,7 +206,7 @@ func (g *graphBuilder) addUse(fset *token.FileSet, path string, obj types.Object
 		return
 	}
 	pos := fset.PositionFor(id.Pos(), false)
-	from := g.a.ix.enclosing(path, pos.Offset)
+	from := g.a.Decls.Enclosing(path, pos.Offset)
 	if from == nil {
 		return
 	}
@@ -238,7 +238,7 @@ func (g *graphBuilder) addUse(fset *token.FileSet, path string, obj types.Object
 
 // addImplementations offers every implementation in the repository when VTA could
 // not tell which one is injected, e.g. because the wiring package does not compile.
-func (g *graphBuilder) addImplementations(fset *token.FileSet, path string, from *decl, m *types.Func, iface types.Type, call *ast.CallExpr, named []*types.Named) {
+func (g *graphBuilder) addImplementations(fset *token.FileSet, path string, from *codeindex.Decl, m *types.Func, iface types.Type, call *ast.CallExpr, named []*types.Named) {
 	pos := fset.PositionFor(call.Lparen, false)
 	if g.resolved[siteKey{path, pos.Offset}] {
 		return
@@ -249,18 +249,18 @@ func (g *graphBuilder) addImplementations(fset *token.FileSet, path string, from
 		g.impls[m] = impls
 	}
 	for _, d := range impls {
-		if !d.sym.Test || from.sym.Test {
+		if !d.Sym.Test || from.Sym.Test {
 			g.link(from, d, analyzer.EdgeDynamic, path, pos)
 		}
 	}
 }
 
-func (g *graphBuilder) implementations(fset *token.FileSet, m *types.Func, iface types.Type, named []*types.Named) []*decl {
+func (g *graphBuilder) implementations(fset *token.FileSet, m *types.Func, iface types.Type, named []*types.Named) []*codeindex.Decl {
 	it, ok := iface.Underlying().(*types.Interface)
 	if !ok {
 		return nil
 	}
-	var out []*decl
+	var out []*codeindex.Decl
 	for _, n := range named {
 		ptr := types.NewPointer(n)
 		if !types.Implements(ptr, it) {
@@ -296,22 +296,6 @@ func calledIdent(fun ast.Expr) *ast.Ident {
 	}
 }
 
-func (g *graphBuilder) finish() (callees, callers, typeUses map[analyzer.SymbolID][]analyzer.Edge) {
-	callees, callers = byEnds(slices.Collect(maps.Keys(g.edges)))
-	typeUses, _ = byEnds(slices.Collect(maps.Keys(g.typeUses)))
-	return callees, callers, typeUses
-}
-
-// byEnds groups edges by where they start and by where they lead, both in source order.
-func byEnds(edges []analyzer.Edge) (from, to map[analyzer.SymbolID][]analyzer.Edge) {
-	slices.SortFunc(edges, func(a, b analyzer.Edge) int {
-		return cmp.Or(cmp.Compare(a.Site.Path, b.Site.Path), cmp.Compare(a.Site.Line, b.Site.Line), cmp.Compare(a.Site.Col, b.Site.Col),
-			cmp.Compare(a.To, b.To), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.From, b.From))
-	})
-	from, to = map[analyzer.SymbolID][]analyzer.Edge{}, map[analyzer.SymbolID][]analyzer.Edge{}
-	for _, e := range edges {
-		from[e.From] = append(from[e.From], e)
-		to[e.To] = append(to[e.To], e)
-	}
-	return from, to
+func (g *graphBuilder) finish() (edges, typeUses []analyzer.Edge) {
+	return slices.Collect(maps.Keys(g.edges)), slices.Collect(maps.Keys(g.typeUses))
 }

@@ -4,24 +4,33 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
 )
 
-// ReadsSetting matches Go code that reads an environment variable: os.Getenv, a
-// function with a similar name, or a struct tag. git grep understands it, too.
-const ReadsSetting = `([Gg]et[Ee]nv|[Ll]ookup[Ee]nv)\("[A-Z][A-Z0-9_]+"|env:"[A-Z][A-Z0-9_]+`
+// settingName is the name in what Settings of a language matches.
+var settingName = regexp.MustCompile(`"([A-Z][A-Z0-9_]+)`)
 
-var (
-	readsSetting = regexp.MustCompile(ReadsSetting)
-	settingName  = regexp.MustCompile(`"([A-Z][A-Z0-9_]+)`)
-)
+// readsSetting are the patterns by language.
+var readsSetting = func() map[string]*regexp.Regexp {
+	out := map[string]*regexp.Regexp{}
+	for _, l := range lang.All() {
+		if l.Settings != "" {
+			out[l.ID] = regexp.MustCompile(l.Settings)
+		}
+	}
+	return out
+}()
 
-// NamesIn returns the environment variables in a text ReadsSetting has found.
-func NamesIn(text string) []string {
+// NamesIn returns the environment variables that code of a language reads.
+func NamesIn(l lang.Language, text string) []string {
 	var out []string
-	for _, s := range readsSetting.FindAllString(text, -1) {
+	re := readsSetting[l.ID]
+	if re == nil {
+		return nil
+	}
+	for _, s := range re.FindAllString(text, -1) {
 		if n := settingName.FindStringSubmatch(s)[1]; !slices.Contains(out, n) {
 			out = append(out, n)
 		}
@@ -29,17 +38,19 @@ func NamesIn(text string) []string {
 	return out
 }
 
-func isCode(p string) bool {
-	return strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") && !inTests(p)
+// codeOf returns the language of production code.
+func codeOf(p string) (lang.Language, bool) {
+	l, ok := lang.Of(p)
+	return l, ok && !l.IsTest(p) && !inTests(p)
 }
 
-// SettingNames lists the environment variables that added lines of Go code read.
+// SettingNames lists the environment variables that added lines of code read.
 func SettingNames(files []diffparse.FileDiff) []string {
 	var out []string
 	for _, f := range files {
-		if isCode(f.NewPath) {
+		if l, ok := codeOf(f.NewPath); ok {
 			for _, text := range addedLines(f) {
-				out = append(out, NamesIn(text)...)
+				out = append(out, NamesIn(l, text)...)
 			}
 		}
 	}
@@ -48,12 +59,13 @@ func SettingNames(files []diffparse.FileDiff) []string {
 }
 
 func settings(f diffparse.FileDiff, unknown, told map[string]bool, say func(line int, text string)) {
-	if !isCode(f.NewPath) {
+	l, ok := codeOf(f.NewPath)
+	if !ok {
 		return
 	}
 	lines := addedLines(f)
 	for _, n := range sortedLines(lines) {
-		for _, name := range NamesIn(lines[n]) {
+		for _, name := range NamesIn(l, lines[n]) {
 			if unknown[name] && !told[name] {
 				told[name] = true
 				say(n, fmt.Sprintf("Reads %s, which no other file of the repository mentions: is it set where this will run?", name))

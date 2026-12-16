@@ -1,4 +1,5 @@
 // Mirrors of the Go API JSON (internal/server, internal/diffparse, internal/store).
+import type { Language } from "./languages";
 
 export type Status = "added" | "deleted" | "modified" | "renamed" | "binary" | "mode";
 export type LineKind = "ctx" | "add" | "del";
@@ -55,6 +56,8 @@ export interface Review {
   head: string;
   warnings: string[];
   files: FileSummary[];
+  /** Languages whose code is analyzed. */
+  languages: Language[];
 }
 
 export type CommentKind = "question" | "remark" | "blocker" | "note";

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
+import { isCode, languageNames, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
 import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
@@ -178,7 +179,13 @@ export function App() {
   const openThere = useMemo(() => new Set([...discussions.ofComment].filter(([, d]) => d.resolvable && !d.resolved).map(([id]) => id)), [discussions.ofComment]);
 
   useEffect(() => {
-    api.review().then(setReview).catch(fail);
+    api
+      .review()
+      .then((r) => {
+        setLanguages(r.languages);
+        setReview(r);
+      })
+      .catch(fail);
     api.reviewed().then(setReviewed).catch(() => {});
     reloadComments().catch(() => {});
   }, [reloadComments, fail]);
@@ -227,7 +234,7 @@ export function App() {
 
   // Changed declarations are shown whole, with links to what surrounds them.
   useEffect(() => {
-    if (!ready || !active || !active.endsWith(".go") || isLibrary(active) || contexts[active]) return;
+    if (!ready || !active || !isCode(active) || isLibrary(active) || contexts[active]) return;
     api
       .context(active)
       .then((c) => {
@@ -313,7 +320,7 @@ export function App() {
   }, [active]);
   useEffect(follow, [follow, stack]);
   useEffect(() => {
-    if (!ready || !spot || spot.line < 1 || !spot.path.endsWith(".go")) {
+    if (!ready || !spot || spot.line < 1 || !isCode(spot.path)) {
       setAtCursor(null);
       return;
     }
@@ -518,7 +525,7 @@ export function App() {
   const known = useRef(new Map<string, Promise<Definition | null>>());
   const explain = useCallback(
     async ({ path, line, col }: { path: string; line: number; col: number }, qualifier?: number): Promise<Explained | null> => {
-      if (!ready || !path.endsWith(".go") || isLibrary(path) || line === 0) return null;
+      if (!ready || !isCode(path) || isLibrary(path) || line === 0) return null;
       const lookUp = (c: number) => {
         const key = `${path}:${line}:${c}`;
         let found = known.current.get(key);
@@ -828,7 +835,7 @@ export function App() {
       reviewed={reviewed}
       differently={behavior?.routes.length ?? 0}
       onBehavior={() => setBottom("behavior")}
-      message={panelMessage(analysis, tree, review.files.some((f) => f.path.endsWith(".go")))}
+      message={panelMessage(analysis, tree, review.files.some((f) => isCode(f.path)))}
       onRead={(f) => openRoute(framesOf(tree, f))}
       onFile={(p) => open(p)}
     />
@@ -895,7 +902,7 @@ export function App() {
           <RouteTree
             analysis={analysis}
             tree={tree}
-            hasGoFiles={review.files.some((f) => f.path.endsWith(".go"))}
+            hasCode={review.files.some((f) => isCode(f.path))}
             reviewed={reviewed}
             hints={hints}
             onModules={(at) => setModules({ at })}
@@ -973,10 +980,10 @@ export function App() {
                 whole={isWhole}
                 noWhole={noWhole}
                 only={only}
-                noOnly={active.endsWith(".go") ? "" : "Names are known in Go files only"}
+                noOnly={isCode(active) ? "" : `Names are known in ${languageNames()} files only`}
                 located={located}
                 onWhole={toggleWhole}
-                onOnly={() => (active.endsWith(".go") ? editorCommands.current?.("only", true) : say("Names are known in Go files only"))}
+                onOnly={() => (isCode(active) ? editorCommands.current?.("only", true) : say(`Names are known in ${languageNames()} files only`))}
                 onLocate={locate}
               />
             )}
@@ -987,7 +994,7 @@ export function App() {
               </div>
             )}
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
-                {forkMap && active.endsWith(".go") && !isLibrary(active) && (
+                {forkMap && isCode(active) && !isLibrary(active) && (
                   <NextButton next={step} at={forkAt} forks={forks} left={unopened} total={forkMap.order.length} onNext={goDeeper} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onOpen={openFunction} />
                 )}
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
