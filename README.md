@@ -103,7 +103,7 @@ A new function that looks like an existing one gets a note under its signature, 
 
 ### Markers
 
-Some things are easily overlooked in a diff, most of all in code written by AI. rabbithole points to them with a quiet line under the code, such as `⚑ Resources resp.Body is never closed`, and lists them all in the **Markers** tab below:
+Some things are easily overlooked in a diff, most of all in code written by AI. rabbithole points to them with a quiet line under the code, such as `⚑ Resources resp.Body is never closed`, and lists them all in the **Markers** tab below. They appear by themselves once the code is indexed; **⚑** in the header says how many there are and opens the list, and files that have some are flagged in the tree:
 
 | Kind | What it points to |
 |---|---|
@@ -115,7 +115,7 @@ Some things are easily overlooked in a diff, most of all in code written by AI. 
 | Tests | Changed logic that no test reaches, not even through other code, tests that check nothing or are always skipped. |
 | Hardcoded | Secrets, addresses, limits and durations in the middle of the code. The text of a marker never shows the secret. |
 
-Rules find them, not a model: they are there as soon as the code is analyzed, cost nothing and are the same every time. Only lines of the change are marked, and generated code is left out. Dead code and missing tests need the whole call graph, so they are left out too when a part of the code does not compile. A rule can be wrong, so look at the code before you decide:
+Rules find them, not a model: they are there as soon as the code is analyzed, cost nothing and are the same every time. Only lines of the change are marked, and generated code is left out. Dead code and missing tests need the whole call graph, so they are left out too when a part of the code does not compile on your computer; the tab says so. A rule can be wrong, so look at the code before you decide:
 
 - **Ask** lets the guide read the code and say whether it is a real problem. It never runs by itself.
 - **Comment** makes the marker your comment.

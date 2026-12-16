@@ -35,7 +35,7 @@ import { keepModule, takeModule } from "./modules/after";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
 import { MarkersPanel } from "./markers/MarkersPanel";
-import { kindName, questionAbout } from "./markers/markers";
+import { kindName, notChecked, questionAbout } from "./markers/markers";
 import { useMarkers } from "./markers/useMarkers";
 import { useFlowMarks } from "./flow/editorFlow";
 import { placesOf } from "./flow/flow";
@@ -725,6 +725,12 @@ export function App() {
             <span className="progress" title="Reviewed so far">
               ✓ {doneFiles}/{filesToReview.length} files · {doneHunks}/{totalHunks} changes
             </span>
+            {markersLoaded && (
+              <button className={`marker-count${markers.length || notChecked(analysis) ? " some" : ""}`} onClick={() => setBottom("markers")} title={notChecked(analysis) || "What the rules have found in this change; click to see the list"}>
+                ⚑ {markers.length}
+                <span className="marker-word"> {markers.length === 1 ? "marker" : "markers"}</span>
+              </button>
+            )}
             <AnalysisStatus analysis={analysis} />
             <NewsBar api={api} head={review.head} onLeave={leave} />
             <UpdateBar api={api} version={review.version} onLeave={leave} />
@@ -766,7 +772,7 @@ export function App() {
             onDeleted={(path, line) => open(review.files.find((f) => f.oldPath === path)?.path ?? path, { side: "old", line })}
           />
         }
-        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} onOpen={(p) => (open(p), editor.focus())} onKeep={(p) => setTabs((all) => keep(all, p))} onToggleReviewed={markFile} />}
+        files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} reviewed={reviewed} hints={hints} markers={markers} onOpen={(p) => (open(p), editor.focus())} onKeep={(p) => setTabs((all) => keep(all, p))} onToggleReviewed={markFile} />}
         center={
           <>
             <div className="tabs">
@@ -895,6 +901,7 @@ export function App() {
                   all={allMarkers}
                   open={markers}
                   waiting={markersLoaded ? "" : analysis.state === "running" || analysis.state === "ready" ? "The code is being analyzed…" : "Markers need the code analysis, and there is none for this review."}
+                  missed={notChecked(analysis)}
                   onJump={(m) => open(m.path, { side: "new", line: m.line })}
                   onToggle={toggleMarkers}
                   onDismiss={(m) => finishMarker(m, "dismissed")}

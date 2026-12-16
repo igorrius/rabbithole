@@ -167,10 +167,24 @@ func (a *Analyzer) typeCheck(ctx context.Context, src analyzer.Source, progress 
 		if ctx.Err() != nil {
 			return nil, analyzer.Status{}, ctx.Err()
 		}
-		if err != nil {
-			if !errors.Is(err, errNoPackages) {
-				a.key = "" // may work next time
+		if err != nil && !errors.Is(err, errNoPackages) || err == nil && !a.hasSyntax(pkgs) {
+			a.key = "" // may work next time
+			msg := "go could not list its packages"
+			if err != nil {
+				msg = err.Error()
+			} else if m := firstError(pkgs); m != "" {
+				msg = m
 			}
+			st.Problems = append(st.Problems, analyzer.Problem{Package: g.name, Message: a.cleanMessage(msg)})
+			stage(analyzer.StageLoad)
+			pkgs, err = a.loadLoose(ctx, checker, g)
+			if ctx.Err() != nil {
+				return nil, analyzer.Status{}, ctx.Err()
+			}
+			if err != nil {
+				continue // the first problem is the cause
+			}
+		} else if err != nil {
 			st.Problems = append(st.Problems, analyzer.Problem{Package: g.name, Message: a.cleanMessage(err.Error())})
 			continue
 		}
@@ -288,6 +302,7 @@ func (a *Analyzer) indexTree(ctx context.Context) error {
 type loadGroup struct {
 	name, dir string // dir is repo-relative
 	patterns  []string
+	mods      []string // their directories
 	gowork    string
 }
 
@@ -304,6 +319,7 @@ func (a *Analyzer) loadGroups() []loadGroup {
 				for _, m := range a.ix.mods {
 					if m.dir == dir {
 						inWork[dir] = true
+						g.mods = append(g.mods, dir)
 						g.patterns = append(g.patterns, "./"+path.Join(dir, "..."))
 					}
 				}
@@ -315,7 +331,7 @@ func (a *Analyzer) loadGroups() []loadGroup {
 	}
 	for _, m := range a.ix.mods {
 		if !inWork[m.dir] {
-			groups = append(groups, loadGroup{name: m.path, dir: m.dir, patterns: []string{"./..."}, gowork: "off"})
+			groups = append(groups, loadGroup{name: m.path, dir: m.dir, patterns: []string{"./..."}, mods: []string{m.dir}, gowork: "off"})
 		}
 	}
 	return groups
@@ -363,6 +379,20 @@ func dropForeignFiles(roots []*packages.Package) {
 
 // notFound reports whether go list knows no directory for a package, only an error.
 func notFound(p *packages.Package) bool { return p.Dir == "" && len(p.Errors) > 0 }
+
+// hasSyntax reports whether any code of the repository was read.
+func (a *Analyzer) hasSyntax(pkgs []*packages.Package) bool {
+	return slices.ContainsFunc(pkgs, func(p *packages.Package) bool { return a.ownPackage(p) && len(p.Syntax) > 0 })
+}
+
+func firstError(pkgs []*packages.Package) string {
+	for _, p := range pkgs {
+		if len(p.Errors) > 0 {
+			return p.Errors[0].Msg
+		}
+	}
+	return ""
+}
 
 // ownPackage reports whether a package is code of the repository, vendored copies excluded.
 func (a *Analyzer) ownPackage(p *packages.Package) bool {

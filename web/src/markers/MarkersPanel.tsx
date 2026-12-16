@@ -9,6 +9,8 @@ interface Props {
   open: Marker[];
   /** Why there is nothing yet, or "". */
   waiting: string;
+  /** What the rules could not look at, or "". */
+  missed: string;
   onJump: (m: Marker) => void;
   onToggle: (kind: string) => void;
   onDismiss: (m: Marker) => void;
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Everything the rules have found in the change, by file, and which kinds to show. */
-export function MarkersPanel({ all, open, waiting, onJump, onToggle, onDismiss, onRestore }: Props) {
+export function MarkersPanel({ all, open, waiting, missed, onJump, onToggle, onDismiss, onRestore }: Props) {
   const [showDismissed, setShowDismissed] = useState(false);
   if (waiting) return <div className="empty">{waiting}</div>;
   const counts = countByKind(all);
@@ -52,7 +54,8 @@ export function MarkersPanel({ all, open, waiting, onJump, onToggle, onDismiss, 
           </button>
         ))}
       </div>
-      {open.length === 0 && <div className="empty">{all.markers.length === 0 ? "The rules have found nothing in this change. That does not mean that it is right." : "Nothing is left to look at here."}</div>}
+      {missed && <div className="marker-missed">{missed}</div>}
+      {open.length === 0 && <div className="empty">{all.markers.length === 0 ? (missed ? "Nothing was found in the rest." : "The rules have looked at this change and found nothing. That does not mean that it is right.") : "Nothing is left to look at here."}</div>}
       {list(open, "Dismiss", onDismiss)}
       {dismissed.length > 0 && (
         <>

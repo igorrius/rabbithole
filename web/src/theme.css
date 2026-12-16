@@ -348,7 +348,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .marker-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .marker-kinds button { padding: 2px 8px; font-size: 12px; color: var(--fg2); text-decoration: line-through; }
 .marker-kinds button.on { color: var(--fg); border-color: var(--accent); text-decoration: none; }
-.marker-row { grid-template-columns: 96px 40px minmax(0, 1fr) auto; }
+.marker-row .kind-badge { white-space: nowrap; }
+.marker-row { grid-template-columns: 112px 40px minmax(0, 1fr) auto; }
 .ctx-head { display: flex; gap: 8px; align-items: baseline; }
 .ctx-head .ctx-dim { cursor: pointer; }
 .ctx-toggle, .ctx-fold { border: 0; background: none; padding: 1px 0; color: var(--fg2); font: inherit; }
@@ -413,6 +414,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hint-card { display: flex; gap: 10px; align-items: baseline; max-width: 760px; padding: 5px 8px; border: 1px dashed var(--warn); border-radius: 4px; background: var(--bg2); }
 .hint-mark { color: var(--warn); white-space: nowrap; }
 .hint-tools { display: flex; gap: 4px; }
+.flagged { color: var(--fg2); font-size: 11px; white-space: nowrap; }
+.marker-count { flex: none; border: 0; background: none; padding: 0; color: var(--fg2); font-family: var(--mono); }
+.marker-count.some { color: var(--warn); }
+@media (max-width: 1150px) { .marker-word { display: none; } .shas { min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+.marker-count:hover { text-decoration: underline; }
+.marker-missed { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--warn); overflow-wrap: anywhere; }
 .hinted { color: var(--warn); font-size: 11px; }
 .guide-hints { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .guide-hints button { padding: 4px 6px; border: 0; border-left: 2px solid var(--warn); border-radius: 0; background: var(--bg); text-align: left; line-height: 1.45; }
@@ -459,6 +466,8 @@ body:has(.only-same) .pick-bar { visibility: hidden; }
 .cm-hint-marks { bottom: 9px; z-index: 4; }
 .cm-hint-marks i { position: absolute; right: 1px; width: 10px; height: 9px; background: var(--warn); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .cm-hint-marks i.security { background: var(--del-fg); }
+.cm-marker-marks { bottom: 9px; }
+.cm-marker-marks i { position: absolute; right: 8px; width: 3px; height: 9px; background: var(--accent); }
 .cm-picked { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; box-shadow: 0 1px 0 var(--accent); }
 ::highlight(picked) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
 .pick-bar { position: fixed; z-index: 22; max-width: 460px; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; }
