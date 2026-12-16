@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PathText } from "../nav/PathText";
 import type { Marker } from "../types";
-import { countByKind, dismissedMarkers, kindName, type Markers } from "./markers";
+import { countByKind, dismissedMarkers, kindName, placesCount, type Markers } from "./markers";
 
 interface Props {
   all: Markers;
@@ -35,7 +35,7 @@ export function MarkersPanel({ all, open, waiting, missed, onJump, onToggle, onD
             <span className="cp-line">{m.line}</span>
             <span className="cp-body">
               {m.text}
-              {m.total > 0 && <span className="ctx-dim"> · {m.total === 1 ? "1 place uses" : `${m.total} places use`} it as before</span>}
+              {m.total > 0 && <span className="ctx-dim"> · {placesCount(m)}</span>}
             </span>
             <span className="cp-tools" onClick={(e) => e.stopPropagation()}>
               <button onClick={() => onTool(m)}>{tool}</button>

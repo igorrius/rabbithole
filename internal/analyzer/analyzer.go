@@ -267,7 +267,8 @@ type Marker struct {
 	Path string
 	Line int
 	Text string
-	// Places use what has changed and are not part of the change themselves.
+	// Places are for comparison: code that still uses what has changed as before, or
+	// that does what the marked code leaves out.
 	Places []Edge
 }
 

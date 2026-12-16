@@ -32,7 +32,7 @@ export function countByPath(markers: Marker[]): Map<string, number> {
 /** What the rules could not look at, or "". */
 export function notChecked({ mode, problems }: Pick<Analysis, "mode" | "problems">): string {
   const why = problems[0] ? ` ${problems[0].package}: ${problems[0].message}` : "";
-  if (mode === "partial") return `Some of the code does not compile on this computer, so dead code and missing tests were not looked for, and the other rules may have missed something.${why}`;
+  if (mode === "partial") return `Some of the code does not compile on this computer, so dead code, missing tests and neighbors were not looked at, and the other rules may have missed something.${why}`;
   if (mode === "ast") return `The code could not be type-checked on this computer, so most rules had nothing to work with.${why}`;
   return "";
 }
@@ -47,9 +47,17 @@ export const asHint = (m: Marker): Hint => ({ id: m.id, path: m.path, line: m.li
 
 export const kindName = (kinds: MarkerKind[], id: string): string => kinds.find((k) => k.id === id)?.name ?? id;
 
+/** What the places of a marker are. */
+export const placesAre = (m: Marker): string => (m.kind === "neighbors" ? "as in" : "still used as before in");
+
+export function placesCount({ kind, total }: Marker): string {
+  if (kind === "neighbors") return `${total} to compare with`;
+  return `${total === 1 ? "1 place uses" : `${total} places use`} it as before`;
+}
+
 /** What the guide is asked about a marker: the rules only suspect, the guide can read the code. */
 export function questionAbout(m: Marker): string {
   const places = m.places.map((p) => `${p.site.path}:${p.site.line}`);
-  const used = places.length ? `\nUsed at: ${places.join(", ")}${m.total > places.length ? ` and ${m.total - places.length} more places` : ""}.` : "";
+  const used = places.length ? `\n${m.kind === "neighbors" ? "The others call it at" : "Used at"}: ${places.join(", ")}${m.total > places.length ? ` and ${m.total - places.length} more places` : ""}.` : "";
   return `${m.text}${/[.!?]$/.test(m.text) ? "" : "."}${used}\n\nIs this a real problem here, and what would you do about it?`;
 }

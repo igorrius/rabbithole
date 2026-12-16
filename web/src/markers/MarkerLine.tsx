@@ -3,6 +3,7 @@ import { CommentBox } from "../comments/CommentBox";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
 import type { Frame } from "../nav/nav";
 import type { CommentKind, Marker } from "../types";
+import { placesAre } from "./markers";
 
 const SHOWN_PLACES = 3;
 
@@ -40,7 +41,7 @@ export function MarkerLine({ marker: m, name, actions, onResize }: Props) {
         {places.length > 0 && (
           <>
             {" "}
-            <span className="ctx-dim">· still used as before in</span>{" "}
+            <span className="ctx-dim">· {placesAre(m)}</span>{" "}
             {places.map((p, i) => (
               <span key={i}>
                 {i > 0 && " · "}
