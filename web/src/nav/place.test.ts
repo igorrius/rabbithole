@@ -24,6 +24,10 @@ describe("restorePlace", () => {
     expect(r.future).toEqual([]);
     expect(r.blocks).toEqual(["x>y"]);
   });
+  it("remembers the functions one has been to, until they may have changed", () => {
+    expect(restorePlace(saved({ opened: ["m.A"] }), "h1", files)!.opened).toEqual(["m.A"]);
+    expect(restorePlace(saved({ opened: ["m.A"] }), "h2", files)!.opened).toEqual([]);
+  });
   it("opens the last tab left if no level of the dive is", () => {
     const r = restorePlace(saved({ tabs: ["b.go"], stack: [f("lib.go")] }), "h2", files)!;
     expect(r.stack).toEqual([{ path: "b.go", line: 0, label: "b.go" }]);

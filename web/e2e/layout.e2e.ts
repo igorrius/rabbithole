@@ -153,6 +153,26 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "start in a tab");
     });
 
+    test("ways down from a function", async ({ app, review: page }) => {
+      type Node = { symbol: { id: string; name: string }; children?: Node[] };
+      const tree = (await (await app.api("GET", "/api/routes")).json()) as { routes: { root: Node }[] };
+      for (const { root } of tree.routes) {
+        const [child] = root.children ?? [];
+        if (child) root.children = Array.from({ length: 6 }, (_, i) => ({ ...child, symbol: { ...child.symbol, id: i ? `x${i}` : child.symbol.id, name: i ? `AFunctionWithAVeryLongName${i}` : child.symbol.name } }));
+      }
+      await page.route("**/api/routes", (r) => r.fulfill({ json: tree }));
+      await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
+      await page.reload();
+      await page.locator(".route-row.entry").first().click();
+      await page.locator(".fork").nth(3).waitFor();
+      await look(page, ".ide-center", "ways down");
+      await page.locator(".fork", { hasText: "+3" }).click();
+      await look(page, ".ide-center", "all ways down");
+      await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+      await page.locator(".never-opened").waitFor();
+      await look(page, ".ide-bottom", "what was never opened");
+    });
+
     test("a file squeezed to one name", async ({ review: page }) => {
       await page.locator('.tree-file[title="internal/domain/stock/stock.go"]').click();
       await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).first().click();

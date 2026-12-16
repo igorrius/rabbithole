@@ -38,6 +38,9 @@ import { Composer } from "./guide/Composer";
 import { MarkersPanel } from "./markers/MarkersPanel";
 import { kindName, notChecked, questionAbout } from "./markers/markers";
 import { useMarkers } from "./markers/useMarkers";
+import { ForkBar } from "./forks/ForkBar";
+import { forksOf, functionAt, mapOf, neverOpened, nextStep, type Fn } from "./forks/forks";
+import { NeverOpened } from "./forks/NeverOpened";
 import { StartPanel } from "./start/StartPanel";
 import { framesOf } from "./start/start";
 import { useStart } from "./start/useStart";
@@ -272,9 +275,20 @@ export function App() {
     };
   }, [ready, spot]);
 
+  // The ways down from the function at the cursor, and which changed functions were looked at.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const forkMap = useMemo(() => (tree && start.functions?.length ? mapOf(tree, start.functions) : null), [tree, start.functions]);
+  const forkAt = useMemo(() => (forkMap && spot && spot.path === active ? functionAt(forkMap, spot.path, spot.line) : null), [forkMap, spot, active]);
+  useEffect(() => {
+    if (forkAt?.change) setOpened((o) => (o.has(forkAt.symbol.id) ? o : new Set([...o, forkAt.symbol.id])));
+  }, [forkAt]);
+  const forks = useMemo(() => (forkMap && forkAt ? forksOf(forkMap, forkAt.symbol.id, opened, reviewed) : []), [forkMap, forkAt, opened, reviewed]);
+  const unopened = useMemo(() => (forkMap ? neverOpened(forkMap, opened, reviewed) : []), [forkMap, opened, reviewed]);
+  const step = useMemo(() => (forkMap ? nextStep(forkMap, stack, forkAt?.symbol.id ?? null, opened, reviewed) : null), [forkMap, stack, forkAt, opened, reviewed]);
+
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], overviewClosed };
+  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...opened], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -296,7 +310,7 @@ export function App() {
     if (p && restored.current) await api.setPlace({ ...p, v: 1, stack: navReducer(p, { type: "cursor", ...cursor.current }).stack, blocks: [...openBlocks.current] }).catch(() => {});
     return true;
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, overviewClosed]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, opened, overviewClosed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -314,6 +328,7 @@ export function App() {
         if (p.filesMode === "all") setFilesMode("all");
         setOverviewClosed(p.overviewClosed === true);
         setOldDismissed(new Set(p.dismissed ?? []));
+        setOpened((o) => new Set([...(p.opened ?? []), ...o]));
         navigate({ type: "restore", nav: p });
         const top = p.stack[p.stack.length - 1];
         if (!top) return;
@@ -352,6 +367,22 @@ export function App() {
     },
     [show],
   );
+
+  /** To a changed function, with the way down to it. */
+  const openFunction = useCallback((f: Fn) => openRoute(framesOf(tree, f.symbol)), [openRoute, tree]);
+  /** The next place on the way through the whole change. */
+  const goDeeper = () => {
+    if (!forkMap) return;
+    // The cursor may have moved a moment ago, and the bar follows it only when it rests.
+    const at = active ? functionAt(forkMap, active, cursor.current.line) : null;
+    const been = at ? new Set([...opened, at.symbol.id]) : opened;
+    const next = nextStep(forkMap, stack, at?.symbol.id ?? null, been, reviewed);
+    setOpened(been);
+    if (!next) return setNotice({ text: "Every changed function was opened", x: window.innerWidth - 440, y: 80 });
+    if (next.kind === "start") return openFunction(next.to);
+    if (next.kind === "back") navigate({ type: "to", index: next.index });
+    dive(symbolFrame(next.to.symbol), next.site.line);
+  };
 
   const goTo = useCallback(
     (index: number) => {
@@ -668,6 +699,7 @@ export function App() {
       if (flow === "front") leaveFlow();
       else openFlow((active && places?.get(active)?.get(cursor.current.line)?.id) || null);
     } else if (id === "back") stepBack();
+    else if (id === "deeper") goDeeper();
     else if (id === "forward") forward();
     else if (id === "explain") guideCommands.current?.explain();
     else if (id === "ask" && picked && usable) setPicked({ ...picked, asking: true });
@@ -842,6 +874,9 @@ export function App() {
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
+            {active && forkMap && active.endsWith(".go") && !isLibrary(active) && (
+              <ForkBar at={forkAt} forks={forks} next={step} opened={forkMap.order.length - unopened.length} total={forkMap.order.length} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onNext={goDeeper} />
+            )}
             {!active && (
               <div className="start-page">
                 {startPanel}
@@ -941,7 +976,10 @@ export function App() {
                   onSettle={settle}
                 />
               ) : (
-                <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} onConfirm={() => setBottom("comments")} />
+                <>
+                  <NeverOpened functions={unopened} onOpen={openFunction} />
+                  <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} onConfirm={() => setBottom("comments")} />
+                </>
               )}
             </div>
           </>

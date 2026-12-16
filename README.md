@@ -83,6 +83,12 @@ A request that is merged already is compared with its target branch as it was be
 
 The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor. In the code, lines that register a route and the functions that serve one are marked; a click on the mark shows the route in the panel.
 
+### Forks
+
+Under the path of your dive a line shows where you can go deeper from the function at the cursor, the riskiest way first: `●` changed, `→` leads to a change, `✓` everything there was opened. The button beside it, or `G`, always knows the next step: deeper while there is something below, then back to the nearest way you have left out, then on to the next function of **Start here**. So one key leads through the whole change.
+
+`3/12` counts the changed functions you have opened or reviewed. What you have never opened is named above the report, before you take it away. Being opened is not being reviewed: those marks are only yours to set.
+
 ### Flow
 
 ![Flow of POST /orders: boxes for functions, arrows for calls with their conditions](docs/images/flow.png)
@@ -158,6 +164,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 | Key | Action |
 |---|---|
+| `G` | Deeper into the change, or on to what is left |
 | `D`, `Ctrl/Cmd+B`, `F12` or `Ctrl/Cmd`+click | Go to definition |
 | `U` or `Shift+F12` | Find usages; type to filter the list |
 | `Alt+←` or `Esc` | One level up |

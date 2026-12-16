@@ -1,10 +1,10 @@
 import type { Frame } from "../nav/nav";
 import { symbolFrame } from "../nav/symbols";
 import { framesTo } from "../routes/routeState";
-import type { RatedFunction, Route, RouteNode, RouteTree } from "../types";
+import type { CodeSymbol, RatedFunction, Route, RouteNode, RouteTree } from "../types";
 
 /** The way to a function from an entry point, the shortest one; only the function itself if none leads there. */
-export function framesOf(tree: RouteTree | null, f: RatedFunction): Frame[] {
+export function framesOf(tree: RouteTree | null, f: CodeSymbol): Frame[] {
   let best: { route: Route; path: number[] } | null = null;
   for (const route of tree?.routes ?? []) {
     const queue: [RouteNode, number[]][] = [[route.root, []]];
