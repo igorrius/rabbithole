@@ -9,7 +9,9 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -212,6 +214,19 @@ func (h *Host) look() {
 	}
 	res.About = was.About
 	h.prepare(res)
+}
+
+// SameBranch returns an error if the review is of HEAD and another branch was checked
+// out since: started again, rabbithole would show that one.
+func (h *Host) SameBranch() error {
+	h.mu.Lock()
+	ref := h.cur.res.HeadRef
+	h.mu.Unlock()
+	if ref == "HEAD" && h.c.Git.Branch(h.ctx) != h.branch {
+		was := cmp.Or(strings.TrimPrefix(h.branch, "refs/heads/"), "the reviewed commit")
+		return fmt.Errorf("another branch is checked out now: go back to %s, then update", was)
+	}
+	return nil
 }
 
 func same(a, b gitx.Resolved) bool { return a.HeadSHA == b.HeadSHA && a.MergeBaseSHA == b.MergeBaseSHA }

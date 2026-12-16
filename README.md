@@ -238,7 +238,9 @@ rabbithole update           # install the latest release
 rabbithole update --check   # only report whether there is one
 ```
 
-rabbithole looks for updates only when you run `update`.
+An open review tells you about a new release too. **Update** does the same as the command, then starts rabbithole again at the same address: the page loads itself again, with your comments, conversations and place. An answer the guide is writing at that moment is stopped. If you press Later, you are not told about that release again in this tab.
+
+For this, rabbithole asks GitHub for the number of the latest release, at most every six hours while a page is open, and sends nothing about you or your code. To turn it off, put `"noUpdateCheck": true` into `config.json` in the application directory (see below); `rabbithole update` still works.
 
 To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in `~/.config/rabbithole` on Linux and `~/Library/Application Support/rabbithole` on macOS (or in `$RABBITHOLE_HOME` if it is set); delete that folder too if you do not need them. Versions up to 0.6 kept reviews in `~/.cache/rabbithole` or `~/Library/Caches/rabbithole`; they are taken over on the first run and the old files stay.
 

@@ -73,6 +73,8 @@ type Config struct {
 	RecentModels []Model `json:"recentModels,omitempty"`
 	// ModulesOff are the IDs of entry point modules that are turned off; new ones are on.
 	ModulesOff []string `json:"modulesOff,omitempty"`
+	// NoUpdateCheck turns off looking for new releases while a review is open.
+	NoUpdateCheck bool `json:"noUpdateCheck,omitempty"`
 	// Looks are the subjects the user lets the guide look at, besides the built-in ones.
 	Looks []looks.Look `json:"looks,omitempty"`
 }

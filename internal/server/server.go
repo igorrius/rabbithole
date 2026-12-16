@@ -151,19 +151,20 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/hints/done", s.handleHintDone)
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", s.requireToken(api))
+	mux.Handle("/api/", RequireToken(s.token, api))
 	mux.Handle("/mcp", s.mcp.Handler()) // has its own tokens
 	mux.Handle("/", s.static())
 	return securityHeaders(mux)
 }
 
-func (s *Server) requireToken(next http.Handler) http.Handler {
+// RequireToken lets only requests with the token through.
+func RequireToken(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t := r.Header.Get("X-Rabbithole-Token")
 		if t == "" {
 			t = r.URL.Query().Get("t")
 		}
-		if subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) != 1 {
+		if subtle.ConstantTimeCompare([]byte(t), []byte(token)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

@@ -203,7 +203,13 @@ func TestFollowsTheRemote(t *testing.T) {
 func TestAnotherBranchIsAnotherReview(t *testing.T) {
 	dir := repo(t)
 	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "HEAD"})
+	if err := f.SameBranch(); err != nil {
+		t.Error(err)
+	}
 	git(t, dir, "switch", "-qc", "other")
+	if err := f.SameBranch(); err == nil || !strings.Contains(err.Error(), "go back to work,") {
+		t.Errorf("got %v", err)
+	}
 	commit(t, dir, "elsewhere")
 	time.Sleep(150 * time.Millisecond)
 	if n := f.News().Next; n != nil {

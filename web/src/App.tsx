@@ -38,6 +38,8 @@ import { useFlowMarks } from "./flow/editorFlow";
 import { placesOf } from "./flow/flow";
 import { FlowPanel } from "./flow/FlowPanel";
 import { NewsBar } from "./live/NewsBar";
+import { UpdateBar } from "./live/UpdateBar";
+import { releaseNotes } from "./live/updateText";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
 import { keysOf, type CommandId } from "./keys";
@@ -57,13 +59,11 @@ function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; review
 /** Library code has nothing to comment on and no way to the change. */
 const PLAIN: DiffViewProps["extensions"] = [];
 
-const RELEASES = "https://github.com/igorrius/rabbithole/releases";
-
 /** Quiet, but there when it is needed for a bug report or after an update. */
 function Version({ v }: { v: string }) {
   if (!v.startsWith("v")) return <span className="version">{v}</span>; // built from source
   return (
-    <a className="version" href={`${RELEASES}/tag/${v}`} target="_blank" rel="noreferrer" title="What's new in this version">
+    <a className="version" href={releaseNotes(v)} target="_blank" rel="noreferrer" title="What's new in this version">
       {v}
     </a>
   );
@@ -703,6 +703,7 @@ export function App() {
             </span>
             <AnalysisStatus analysis={analysis} />
             <NewsBar api={api} head={review.head} onLeave={leave} />
+            <UpdateBar api={api} version={review.version} onLeave={leave} />
             {review.warnings.map((w) => (
               <span key={w} className="warning" title={w}>
                 ⚠ {w}
