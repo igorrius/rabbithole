@@ -405,8 +405,15 @@ export interface Look {
   own: boolean;
 }
 
+/** Who answers; empty names if nobody can. */
+export interface Answerer {
+  provider: string;
+  model: string;
+}
+
 export interface GuideEvent {
-  kind: "text" | "tool" | "cost" | "done" | "none" | "error";
+  kind: "by" | "text" | "tool" | "cost" | "done" | "none" | "error";
+  by?: Answerer;
   hints?: Hint[];
   /** What has changed since this earlier answer was made, except the code. */
   outdated?: string[];

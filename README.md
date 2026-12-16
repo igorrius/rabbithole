@@ -39,7 +39,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **[Context in place](#reading-the-code).** Open a function inside the diff, right where it is called. Go to definition, find usages, and step back along the path you took.
 - **[Modules](#entry-point-modules).** Is a library hidden behind a wrapper of your team? The guide writes a module that finds its entry points, and you turn it on.
 - **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It can also [look closer](#the-guide) at one subject, such as security or concurrency. It explains and points out; the decision stays yours.
-- **[Your choice of AI](#ai-providers).** Claude, OpenRouter, Grok Build, Codex, GitHub Copilot, or any API like that of OpenAI, also a model on your own computer. All but Claude are experimental.
+- **[Your choice of AI](#ai-providers).** Claude, OpenRouter, Grok Build, Codex, GitHub Copilot, or any API like that of OpenAI, also a model on your own computer. Claude and Grok Build have been used with real accounts, the others are experimental.
 - **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
 - **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, read-only.
 - **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
@@ -179,11 +179,11 @@ The right panel explains the change in your language. Set it up once with `rabbi
 | [Claude](https://code.claude.com) | `rabbithole init --provider claude` | Claude Code and your subscription | in daily use |
 | [OpenRouter](https://openrouter.ai) | `rabbithole init --provider openrouter` | an account, paid for by use | experimental |
 | Any API like that of OpenAI | `rabbithole init --provider api` | an address, and a key if the server wants one | experimental |
-| [Grok Build](https://x.ai/cli), once Cursor | `rabbithole init --provider grok` | the `grok` command, and its account or a key of the xAI API | experimental |
+| [Grok Build](https://x.ai/cli), once Cursor | `rabbithole init --provider grok` | the `grok` command, and its account or a key of the xAI API | works with a real account |
 | [Codex](https://developers.openai.com/codex/cli) | `rabbithole init --provider codex` | the `codex` command, and a ChatGPT subscription or a key of the OpenAI API | experimental |
 | [GitHub Copilot](https://github.com/github/copilot-cli) | `rabbithole init --provider copilot` | the `copilot` command and a plan of Copilot | experimental |
 
-**Experimental** means that a provider has tests, but few people have used it, or nobody yet with a real account: that is so for Grok Build, Codex and GitHub Copilot. `init` and the settings say so too. Please [tell](https://github.com/igorrius/rabbithole/issues) what does not work.
+**Experimental** means that a provider has tests, but few people have used it, or nobody yet with a real account: that is so for Codex and GitHub Copilot. `init` and the settings say so too. Please [tell](https://github.com/igorrius/rabbithole/issues) what does not work.
 
 `rabbithole init` without flags asks for everything. Run it again to add a provider; the models you use stay until you choose others. Tokens and keys are kept in `credentials.json`, readable only by you.
 
@@ -196,6 +196,8 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **GitHub Copilot.** Use the account `copilot` is signed in to, or a fine-grained token with the permission Copilot Requests. Without an account of its own the command uses that of GitHub CLI. An organization can turn the command off, or forbid MCP servers, without which the model sees no code; rabbithole tells you when it meets that.
 
 The settings of the right panel show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, where the provider says so, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
+
+While the AI works, the provider and the model are named beside what it is doing, such as "Reading the code… · Grok Build · grok-5": the overview and the questions may go to different ones.
 
 ### What the model can reach
 

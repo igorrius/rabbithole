@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { advice, cannotAnswer } from "../guide/answer";
-import type { Comment } from "../types";
+import type { Answerer, Comment } from "../types";
 import { unchecked } from "./checks";
 
 export interface CommentsCheck {
   busy: boolean;
+  /** Who compares, while busy. */
+  by: Answerer | null;
   /** Why there is no answer, or "". */
   problem: string;
   run: () => void;
@@ -17,11 +19,14 @@ export interface CommentsCheck {
  */
 export function useCheck(api: Api, comments: Comment[], head: string | undefined, ready: boolean, onComments: (c: Comment[]) => void): CommentsCheck {
   const [busy, setBusy] = useState(false);
+  const [by, setBy] = useState<Answerer | null>(null);
   const [problem, setProblem] = useState("");
   const check = useCallback(
     async (asked: boolean) => {
       setBusy(true);
       setProblem("");
+      setBy(null);
+      api.who("overview").then(setBy, () => {}); // the thorough model checks
       try {
         const r = await api.checkComments();
         onComments(r.comments);
@@ -44,5 +49,5 @@ export function useCheck(api: Api, comments: Comment[], head: string | undefined
     begun.current = true; // a failure is tried again by hand
     void check(false);
   }, [needed, check]);
-  return { busy, problem, run: useCallback(() => void check(true), [check]) };
+  return { busy, by, problem, run: useCallback(() => void check(true), [check]) };
 }

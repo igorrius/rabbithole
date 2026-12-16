@@ -39,7 +39,10 @@ type Grok struct {
 	foreign func(string) // told what is not ours, instead of stopping the CLI
 }
 
-var _ guide.Provider = (*Grok)(nil)
+var (
+	_ guide.Provider = (*Grok)(nil)
+	_ guide.Proven   = (*Grok)(nil)
+)
 
 // New returns the provider; an empty binary means grok from PATH.
 func New(binary string) *Grok {
@@ -48,6 +51,9 @@ func New(binary string) *Grok {
 	}
 	return &Grok{binary: binary, timeout: 10 * time.Second, environ: os.Environ}
 }
+
+// Proven implements guide.Proven.
+func (*Grok) Proven() {}
 
 func (*Grok) ID() string   { return "grok" }
 func (*Grok) Name() string { return program }

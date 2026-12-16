@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Answerer, Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -123,6 +123,8 @@ export function createApi(token: string) {
     deleteThread: (id: string) => call<void>("DELETE", `/api/threads/${encodeURIComponent(id)}`),
     /** The files a path in an answer may stand for. */
     guideFiles: (path: string) => call<string[]>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
+    /** Who answers questions of a kind with the settings of now. */
+    who: (kind: GuideQuestion["kind"]) => call<Answerer>("GET", `/api/guide/who?kind=${kind}`),
     /** Asks the guide; events arrive while it answers. */
     ask: async (q: GuideQuestion, on: (e: GuideEvent) => void, signal: AbortSignal) => {
       const res = await fetch("/api/guide/ask", {

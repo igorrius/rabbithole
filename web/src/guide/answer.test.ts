@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GuideEvent } from "../types";
-import { advice, apply, idle, lookingUp, price, type Answer, madeWith } from "./answer";
+import { advice, apply, byText, idle, lookingUp, price, type Answer, madeWith } from "./answer";
 
 const run = (...events: GuideEvent[]) => events.reduce(apply, { ...idle, state: "running" } as Answer);
 
@@ -37,6 +37,13 @@ describe("apply", () => {
     expect(madeWith([])).toBe("");
     expect(madeWith(["something new"])).toBe("");
   });
+  it("knows who answers until the answer is there", () => {
+    const by = { provider: "Grok Build", model: "grok-5" };
+    const started = run({ kind: "by", by });
+    expect(started).toMatchObject({ state: "running", by });
+    expect(apply(apply(started, { kind: "tool", tool: "diff" }), { kind: "text", text: "a" }).by).toEqual(by);
+    expect(apply(started, { kind: "done", text: "a" }).by).toBeNull();
+  });
   it("knows that nothing is cached", () => {
     expect(run({ kind: "none" }).state).toBe("idle");
   });
@@ -61,5 +68,13 @@ describe("words", () => {
     expect(lookingUp("callers")).toBe("Looking for callers…");
     expect(lookingUp("brand_new")).toBe("Reading the code…");
     expect(lookingUp(null)).toBe("Thinking…");
+    expect(lookingUp(null, true)).toBe("Writing…");
+    expect(lookingUp("callers", true)).toBe("Looking for callers…");
+  });
+  it("names the provider and the model", () => {
+    expect(byText({ provider: "Grok Build", model: "grok-5" })).toBe("Grok Build · grok-5");
+    expect(byText({ provider: "Claude", model: "" })).toBe("Claude");
+    expect(byText({ provider: "", model: "" })).toBe("");
+    expect(byText(null)).toBe("");
   });
 });

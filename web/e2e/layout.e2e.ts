@@ -197,6 +197,44 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".qo", "models");
     });
 
+    test("who is working", async ({ app, review: page }) => {
+      const by = { provider: "The gateway of the company", model: "some-vendor/a-model-with-a-long-name-preview" };
+      const full = `${by.provider} · ${by.model}`;
+      const all = ((await (await app.api("GET", "/api/comments")).json()) as { kind: string }[]).map((c) => ({ ...c, headSha: "earlier" }));
+      await page.route("**/api/comments", (r) => r.fulfill({ json: all }));
+      await page.route("**/api/guide/who?*", (r) => r.fulfill({ json: by }));
+      await page.route("**/api/comments/check", () => {}); // it never ends
+      await page.route("**/api/report/translation", (r) => (r.request().method() === "POST" ? undefined : r.fulfill({ json: { language: "uk", markdown: "", bodies: {}, missing: 2 } })));
+      // An answer that stays on its way: the body of a mocked route always ends.
+      await page.addInitScript((by) => {
+        const real = window.fetch;
+        window.fetch = async (url, init) => {
+          if (!String(url).endsWith("/api/guide/ask")) return real(url, init);
+          const q = JSON.parse(String(init?.body)) as { kind: string; cachedOnly?: boolean };
+          const events = q.cachedOnly ? [{ kind: "none" }] : [{ kind: "by", by }, q.kind === "overview" ? { kind: "text", text: "It adds totals." } : { kind: "tool", tool: "callers" }];
+          const body = new ReadableStream({
+            start(c) {
+              for (const e of events) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`));
+              if (q.cachedOnly) c.close();
+            },
+          });
+          return new Response(body);
+        };
+      }, by);
+      await page.reload();
+      await expect(page.locator(".guide-wait").first()).toHaveText(`Writing… ${full}`);
+      await page.locator(".look").first().getByRole("button", { name: "Look", exact: true }).click();
+      await expect(page.locator(".look .guide-wait")).toHaveText(`Looking for callers… ${full}`);
+      await look(page, ".ide-right", "who is working");
+      await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+      await expect(page.locator(".cp-news .guide-by")).toHaveText(full);
+      await look(page, ".ide-bottom", "who checks the comments");
+      await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+      await page.getByRole("button", { name: "Translate", exact: true }).click();
+      await expect(page.locator(".report-note .guide-by")).toHaveText(full);
+      await look(page, ".ide-bottom", "who translates the report");
+    });
+
     test("usages", async ({ review: page }) => {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".cm-line", { hasText: "func ValidateAndCalculateTotals" }).locator("span", { hasText: /^ValidateAndCalculateTotals$/ }).first().click();

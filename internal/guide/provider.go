@@ -72,7 +72,7 @@ type Access struct {
 // It uses only those that keep no data, unless Access.AllowRetention is set.
 type RetentionChoice interface{ RetentionChoice() }
 
-// Proven is a Provider that has been in daily use. All others are experimental,
+// Proven is a Provider a person has used with a real account. All others are experimental,
 // and a person is told so.
 type Proven interface{ Proven() }
 

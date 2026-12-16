@@ -146,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	s.moduleRoutes(api)
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
+	api.HandleFunc("GET /api/guide/who", s.handleWho)
 	api.HandleFunc("GET /api/guide/file", s.handleGuideFile)
 	api.HandleFunc("PUT /api/hints/done", s.handleHintDone)
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { By } from "../guide/AnswerView";
 import { Linked } from "../guide/Rendered";
 import type { CodeLinks } from "../guide/names";
 import { PathText } from "../nav/PathText";
@@ -91,7 +92,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
     <div className="comments-panel">
       {((left > 0 && canCheck) || check.problem) && (
         <div className="cp-news" role="status">
-          <span>{check.problem || `The code has changed since ${left === 1 ? "1 comment was" : `${left} comments were`} written.`}</span>
+          <span>{check.problem || `The code has changed since ${left === 1 ? "1 comment was" : `${left} comments were`} written.`} {check.busy && <By who={check.by} />}</span>
           <button onClick={check.run} disabled={check.busy}>
             {check.busy ? "Checking…" : "Check what is fixed"}
           </button>

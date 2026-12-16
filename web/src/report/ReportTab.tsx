@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { STATUS, toConfirm } from "../comments/checks";
 import { advice } from "../guide/answer";
+import { By } from "../guide/AnswerView";
 import { copyWidth, copyWidthCookie, DEFAULT_COPY, parseCopyWidth } from "../layout/sizes";
 import { Splitter } from "../layout/Splitter";
 import { PathText } from "../nav/PathText";
 import { plainLanguage } from "../settings/settings";
-import type { Comment, ReportTranslation } from "../types";
+import type { Answerer, Comment, ReportTranslation } from "../types";
 import { gitlabText, inReport } from "./gitlab";
 
 interface Props {
@@ -44,6 +45,7 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
   const [copied, setCopied] = useState<string | null>(null);
   const [translation, setTranslation] = useState<ReportTranslation | null>(null);
   const [busy, setBusy] = useState(false);
+  const [by, setBy] = useState<Answerer | null>(null);
   const latest = useRef(0);
   useEffect(() => {
     api.reportMd().then(setOriginal).catch((e) => setOriginal(`Failed to load report: ${e.message ?? e}`));
@@ -54,6 +56,10 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
     async (ask: boolean): Promise<ReportTranslation | null> => {
       const n = ++latest.current;
       setBusy(ask);
+      if (ask) {
+        setBy(null);
+        api.who("chat").then(setBy, () => {}); // the fast model translates
+      }
       const t = await api.reportTranslation(ask).catch((e) => ({ problem: "failed", detail: String(e.message ?? e) }));
       if (n !== latest.current) return null;
       setBusy(false);
@@ -131,7 +137,8 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
           <span>
             {busy
               ? `Translating ${count(missing)} to ${language}…`
-              : `${help ? `${[help.text, help.command].filter(Boolean).join(" ")} ` : ""}${count(missing)} not translated to ${language} yet.`}
+              : `${help ? `${[help.text, help.command].filter(Boolean).join(" ")} ` : ""}${count(missing)} not translated to ${language} yet.`}{" "}
+            {busy && <By who={by} />}
           </span>
           {!busy && <button onClick={() => void load(true)}>Translate</button>}
         </div>
