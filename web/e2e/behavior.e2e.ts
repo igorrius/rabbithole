@@ -1511,3 +1511,70 @@ test("a review without a merge request says nothing about discussions", async ({
   await expect(page.locator(".comments-panel, .bottom-body .empty").first()).toBeVisible();
   await expect(page.locator(".talks")).toHaveCount(0);
 });
+
+test("comments are sent to the merge request only after they were chosen and confirmed", async ({ app, review: page }) => {
+  const ids: number[] = [];
+  for (const [line, kind, body] of [[12, "blocker", "First"], [13, "remark", "Second"], [14, "note", "For me"]] as const)
+    ids.push(((await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line, hunkId: "h", kind, body })).json()) as { id: number }).id);
+  type Out = { id: number; body: string };
+  const posts: Out[][] = [];
+  const links = new Map<number, string>();
+  let refuse = ids[1];
+  await page.route("**/api/discussions", (r) => r.fulfill({ json: { discussions: [] } }));
+  await page.route("**/api/comments", async (r) => {
+    const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number }[];
+    await r.fulfill({ json: all.filter((c) => ids.includes(c.id)).map((c) => (links.has(c.id) ? { ...c, sent: { link: links.get(c.id), changed: false } } : c)) });
+  });
+  await page.route("**/api/send*", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: ids.map((id, i) => ({ id, general: i === 1, body: `text ${i}` })) });
+    const { comments } = r.request().postDataJSON() as { comments: Out[] };
+    posts.push(comments);
+    return r.fulfill({
+      json: comments.map(({ id }) => {
+        if (id === refuse) return { id, error: "not accepted" };
+        links.set(id, `https://gitlab.example.com/x#note_${id}`);
+        return { id, link: links.get(id) };
+      }),
+    });
+  });
+  await page.reload();
+  await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+  await page.getByRole("button", { name: /^Send to/ }).click();
+  const win = page.getByRole("dialog", { name: /^Send comments/ });
+  const boxes = win.getByRole("checkbox");
+  await expect(boxes).toHaveCount(3);
+  await expect(boxes.nth(2)).not.toBeChecked(); // a note may be for the reviewer only
+  await expect(win).toContainText("as a general comment");
+  await page.keyboard.press("w"); // no key reaches the review behind
+  await expect(page.locator(".whole-file[aria-pressed=true]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+  expect(posts).toEqual([]);
+
+  await page.getByRole("button", { name: /^Send to/ }).click();
+  await win.getByRole("button", { name: "Send 2 comments" }).click();
+  await expect(win).toContainText("1 comment sent, 1 not");
+  await expect(win).toContainText("not accepted");
+  await expect(boxes.first()).toBeDisabled();
+  expect(posts).toEqual([[expect.objectContaining({ id: ids[0], body: "text 0" }), expect.objectContaining({ id: ids[1], body: "text 1" })]]);
+
+  refuse = 0;
+  await win.getByRole("button", { name: "Send 1 comment" }).click();
+  await expect(win.getByRole("link", { name: "✓ Sent" })).toHaveCount(2);
+  expect(posts[1].map((c) => c.id)).toEqual([ids[1]]);
+  await win.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: /^Send to/ }).click(); // later on nothing goes twice
+  await expect(win.getByRole("button", { name: "Send 0 comments" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  for (const id of ids) await app.api("DELETE", `/api/comments/${id}`);
+});
+
+test("a review without a merge request offers no sending", async ({ app, review: page }) => {
+  const { id } = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 12, hunkId: "h", kind: "remark", body: "Here" })).json()) as { id: number };
+  await page.reload();
+  await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+  await expect(page.getByRole("button", { name: "Copy report" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
+  await app.api("DELETE", `/api/comments/${id}`);
+});

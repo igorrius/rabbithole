@@ -1,8 +1,9 @@
-// Package forge is what GitLab and GitHub have in common for rabbithole: reading,
-// never writing, and finding the clone of a project.
+// Package forge is what GitLab and GitHub have in common for rabbithole: asking their
+// APIs, and finding the clone of a project. It writes only what the reviewer has confirmed.
 package forge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,9 +33,11 @@ type Discussion struct {
 	// Commit is the head the line belongs to, as the service says: check it before use.
 	Commit string `json:"-"`
 	// Outdated: the line has changed since, or cannot be found.
-	Outdated bool   `json:"outdated"`
-	Resolved bool   `json:"resolved"`
-	Notes    []Note `json:"notes"` // the first one and the replies
+	Outdated bool `json:"outdated"`
+	Resolved bool `json:"resolved"`
+	// Mine: it began with a comment sent from this review.
+	Mine  bool   `json:"mine,omitempty"`
+	Notes []Note `json:"notes"` // the first one and the replies
 }
 
 // Note is one message of a discussion.
@@ -43,6 +46,23 @@ type Note struct {
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"createdAt"`
 	Link      string    `json:"link"`
+}
+
+// Message is one comment of the reviewer on its way to a request.
+type Message struct {
+	Body string
+	// Line is where it belongs, or nil for a general one.
+	Line *Line
+	// Thread asks for a discussion that can be resolved, where a general one need not be one.
+	Thread bool
+}
+
+// Line is a line of the diff between two commits of a request.
+type Line struct {
+	Head             string
+	OldPath, NewPath string
+	// OldNo is 0 for an added line, NewNo for a deleted one.
+	OldNo, NewNo int
 }
 
 const (
@@ -71,13 +91,15 @@ var (
 	ErrNoAccess = errors.New("no access")
 	// ErrLimit means that too many questions were asked for now.
 	ErrLimit = errors.New("too many requests for now")
+	// ErrRefused means that the service understood a message and did not take it.
+	ErrRefused = errors.New("not accepted")
 	// ErrNotSafe means that a token would be sent in the open.
 	ErrNotSafe = errors.New("a token is sent over https only")
 )
 
 const maxAnswer = 4 << 20
 
-// Question is one GET request to an API.
+// Question is one request to an API.
 type Question struct {
 	Service string // named in errors
 	URL     string
@@ -90,19 +112,37 @@ type Question struct {
 	HTTP   *http.Client // nil: the default one
 }
 
+// Post sends something and reads the answer. It is tried once: after a failure on the
+// way it is not known whether it has arrived.
+func Post(ctx context.Context, q Question, body, into any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("ask %s: %w", q.Service, err)
+	}
+	q.Follow = false
+	return do(ctx, http.MethodPost, q, b, into)
+}
+
 // Get reads the answer to a question.
 func Get(ctx context.Context, q Question, into any) error {
+	return do(ctx, http.MethodGet, q, nil, into)
+}
+
+func do(ctx context.Context, method string, q Question, body []byte, into any) error {
 	if q.Secret && !strings.HasPrefix(q.URL, "https://") {
 		return ErrNotSafe
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, q.URL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("ask %s: %w", q.Service, err)
 	}
 	if q.Header != nil {
 		req.Header = q.Header
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	hc := http.Client{}
 	if q.HTTP != nil {
@@ -126,13 +166,34 @@ func Get(ctx context.Context, q Question, into any) error {
 	case res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden, res.StatusCode == http.StatusNotFound,
 		res.StatusCode >= 300 && res.StatusCode < 400: // to a sign-in page
 		return fmt.Errorf("%s gives %w (%s)", q.Service, ErrNoAccess, res.Status)
-	case res.StatusCode != http.StatusOK:
+	case method != http.MethodGet && res.StatusCode >= 400 && res.StatusCode < 500:
+		return fmt.Errorf("%s: %w (%s)%s", q.Service, ErrRefused, res.Status, reason(res.Body))
+	case res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated:
 		return fmt.Errorf("ask %s: %s", q.Service, res.Status)
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(into); err != nil {
 		return fmt.Errorf("ask %s: the answer is not that of its API", q.Service)
 	}
 	return nil
+}
+
+// reason is what an API says about a refusal, if it is short.
+func reason(body io.Reader) string {
+	var r struct {
+		Message any `json:"message"`
+		Errors  any `json:"errors"`
+	}
+	if json.NewDecoder(io.LimitReader(body, 1<<16)).Decode(&r) != nil || r.Message == nil {
+		return ""
+	}
+	text := fmt.Sprint(r.Message)
+	if r.Errors != nil {
+		text += fmt.Sprintf(" %v", r.Errors)
+	}
+	if len(text) > 300 {
+		text = strings.ToValidUTF8(text[:300], "") + "…"
+	}
+	return ": " + text
 }
 
 // Match tells how sure it is that a remote is a project.
@@ -191,6 +252,15 @@ func WithoutUser(link string) string {
 		return u.String()
 	}
 	return link
+}
+
+// EscapePath makes a path of a file a part of a link, also inside of Markdown.
+func EscapePath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		parts[i] = strings.NewReplacer("(", "%28", ")", "%29").Replace(url.PathEscape(p))
+	}
+	return strings.Join(parts, "/")
 }
 
 // Host is the name of the server of a site, without a port.

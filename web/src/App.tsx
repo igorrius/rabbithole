@@ -30,6 +30,7 @@ import { toConfirm } from "./comments/checks";
 import { useCheck } from "./comments/useCheck";
 import { dismissed, toDo, withClicks, type Done } from "./guide/finished";
 import { ReportTab } from "./report/ReportTab";
+import { SendWindow } from "./send/SendWindow";
 import { QuickOpen } from "./quickopen/QuickOpen";
 import { KeyHelp } from "./KeyHelp";
 import { createNames, type CodeLinks } from "./guide/names";
@@ -134,6 +135,7 @@ export function App() {
   }, []);
   useEffect(countDrafts, [countDrafts]);
   /** What to ask the guide for when it is about a module. */
+  const [sending, setSending] = useState<{ translated: boolean } | null>(null);
   const [wish, setWish] = useState<{ title: string; module?: string; rule?: boolean } | null>(null);
   const editorCommands = useRef<((id: CommandId, byMouse?: boolean) => void) | null>(null);
   const [only, setOnly] = useState(false); // the file is squeezed to the highlighted name
@@ -783,7 +785,7 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || rules || wish !== null;
+  const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || rules || wish !== null || sending !== null;
   useGlobalKeys(run, stepBack, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
@@ -1085,7 +1087,7 @@ export function App() {
               ) : (
                 <>
                   <NeverOpened functions={unopened} onOpen={openFunction} />
-                  <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} onConfirm={() => setBottom("comments")} />
+                  <ReportTab api={api} comments={comments} fileName={reportName} canTranslate={usable} asWritten={asWritten} onAsWritten={setAsWritten} onConfirm={() => setBottom("comments")} request={discussions.on ? review.headRef : ""} onSend={(translated) => setSending({ translated })} />
                 </>
               )}
             </div>
@@ -1158,6 +1160,7 @@ export function App() {
           </div>
         </div>
       )}
+      {sending && <SendWindow api={api} comments={comments} request={review.headRef} translated={sending.translated} onSent={() => (void reloadComments().catch(fail), discussions.refresh())} onClose={() => setSending(null)} />}
       {help && <KeyHelp onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen

@@ -58,8 +58,9 @@ func runInit(args []string) error {
 	fs.StringVar(&opts.auth, "auth", "", "how to sign in: "+methods)
 	fs.StringVar(&opts.url, "url", "", "address of the API, for a provider that needs one")
 	fs.StringVar(&opts.name, "name", "", "what to call the new connection, with --provider api")
+	write := fs.Bool("write", false, "with gitlab or github: a token that can send your comments")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n       rabbithole init gitlab <address>   let rabbithole read merge requests\n       rabbithole init github [address]   let rabbithole read pull requests\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
+		fmt.Fprint(fs.Output(), "Usage: rabbithole init [flags]\n       rabbithole init gitlab <address>   let rabbithole read merge requests\n       rabbithole init github [address]   let rabbithole read pull requests\n       rabbithole init --write gitlab <address>   let it send the comments you choose\n\nSet up the AI guide: choose a provider and sign in. Works in any directory.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -84,8 +85,11 @@ func runInit(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *write && svc == nil {
+		return errors.New("--write is for init gitlab <address> and init github [address]")
+	}
 	if svc != nil {
-		return initService(ctx, dir, address, newPrompt(os.Stdin, os.Stdout), svc)
+		return initService(ctx, dir, address, newPrompt(os.Stdin, os.Stdout), svc, *write)
 	}
 	c, err := config.Load(dir)
 	if err != nil {

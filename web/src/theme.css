@@ -338,6 +338,23 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .outdated { opacity: 0.6; }
 
+.sent { color: var(--fg2); font-size: 12px; white-space: nowrap; }
+.send { display: flex; flex-direction: column; width: min(760px, 92vw); max-height: 76vh; }
+.send-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+.send-list { flex: 1; min-height: 0; overflow: auto; }
+.send-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.send-item > :not(input) { grid-column: 2; }
+.send-item > input { margin: 0; align-self: center; }
+.send-item > .send-place { grid-column: 2; display: flex; gap: 10px; align-items: baseline; min-width: 0; font-size: 12px; color: var(--fg2); }
+.send-place .path-text { flex: 0 1 auto; }
+.send-place > :not(.path-text) { flex: none; }
+.send-place a { color: var(--accent); }
+.send-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.send-item.off .send-body { opacity: 0.6; }
+.send-error { color: var(--del-fg); overflow-wrap: anywhere; }
+.send-foot { display: flex; gap: 10px; align-items: center; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--border); }
+.send-foot > span { margin-right: auto; color: var(--fg2); }
+
 /* What other people have written in the merge request: one quiet line until it is unfolded. */
 .talk-card { max-width: 760px; min-width: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--bg2); }
 .talk-line { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; width: 100%; padding: 3px 8px; border: 0; border-radius: 4px; background: none; text-align: left; }
@@ -403,7 +420,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .next-go { max-width: 260px; overflow: hidden; text-overflow: ellipsis; border-radius: 4px 0 0 4px; }
 .next .next-left { flex: none; padding: 0 6px; border-left: 0; border-radius: 0 4px 4px 0; color: var(--fg2); }
 @container breadcrumb (max-width: 800px) { .next-name { display: none; } }
-@container breadcrumb (max-width: 440px) { .reviewed-word, .crumb-path, .crumb-gap { display: none; } .crumbs { flex-grow: 1; } }
+@container breadcrumb (max-width: 440px) { .reviewed-word, .crumb-path, .crumb-gap { display: none; } .crumbs { flex-grow: 1; min-width: 30px; } }
 .next-done { flex: none; color: var(--fg2); font-family: var(--sans); white-space: nowrap; }
 .next-menu { position: absolute; z-index: 15; top: 100%; right: 0; width: min(440px, 80vw); max-height: 60vh; margin-top: 4px; padding: 6px 0; overflow: auto; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); font-family: var(--sans); white-space: normal; }
 .next-menu .panel-title { padding: 6px 12px 2px; }

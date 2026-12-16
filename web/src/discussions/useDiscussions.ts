@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import type { Discussion } from "../types";
+import { fromOthers } from "./discussions";
 
 export interface Discussions {
   /** Whether there is a merge request to ask about. */
@@ -29,7 +30,7 @@ export function useDiscussions(api: Api): Discussions {
     try {
       const r = await api.discussions();
       // After a failure the ones that are known stay.
-      setState((s) => ({ on: !r.off, list: r.problem ? s.list : r.discussions, problem: r.problem ?? "" }));
+      setState((s) => ({ on: !r.off, list: r.problem ? s.list : fromOthers(r.discussions), problem: r.problem ?? "" }));
     } catch (e) {
       setState((s) => ({ ...s, problem: String((e as Error).message ?? e) }));
     }

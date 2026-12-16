@@ -21,6 +21,10 @@ interface Props {
   onAsWritten: (on: boolean) => void;
   /** Leads to the comments the guide takes for dealt with. */
   onConfirm: () => void;
+  /** The merge request the comments can be sent to, or "". */
+  request: string;
+  /** Opens the window that shows what would be sent. */
+  onSend: (translated: boolean) => void;
 }
 
 async function copy(text: string): Promise<boolean> {
@@ -40,7 +44,7 @@ async function copy(text: string): Promise<boolean> {
 
 const count = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
-export function ReportTab({ api, comments, fileName, canTranslate, asWritten, onAsWritten, onConfirm }: Props) {
+export function ReportTab({ api, comments, fileName, canTranslate, asWritten, onAsWritten, onConfirm, request, onSend }: Props) {
   const [original, setOriginal] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [translation, setTranslation] = useState<ReportTranslation | null>(null);
@@ -124,6 +128,11 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
           </span>
         )}
         <span className="report-actions">
+          {request && list.length > 0 && (
+            <button disabled={busy} onClick={() => void take((t) => onSend(!!t))} title="Choose what to send; nothing leaves before you confirm it">
+              Send to {request}…
+            </button>
+          )}
           <button disabled={busy} onClick={() => void copyAs("all", (t) => (t ? t.markdown : original))}>
             {label("all", "Copy report")}
           </button>

@@ -34,6 +34,8 @@ type Comment struct {
 	Settled bool `json:"settled"`
 	// Check is what is known about it for the current head, or nil.
 	Check *Check `json:"check"`
+	// Sent tells where it is in the merge request, or nil.
+	Sent *Sent `json:"sent,omitempty"`
 }
 
 func validKind(k string) bool {
@@ -167,6 +169,9 @@ func (s *Store) ListComments(ctx context.Context, key ReviewKey, currentHead str
 	}
 	for i := range out {
 		out[i].Check = checks[out[i].ID]
+	}
+	if err := s.fillSent(ctx, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

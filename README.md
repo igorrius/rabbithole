@@ -41,9 +41,9 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It can also [look closer](#the-guide) at one subject, such as security or concurrency. It explains and points out; the decision stays yours.
 - **[Your choice of AI](#ai-providers).** Claude, OpenRouter, Gemini, Grok Build, Codex, GitHub Copilot, or any API like that of OpenAI, also a model on your own computer. Claude and Grok Build have been used with real accounts, the others are experimental.
 - **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
-- **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, with the discussions of your colleagues next to the code. Read-only.
+- **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, with the discussions of your colleagues next to the code. Send the comments you choose there.
 - **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
-- **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
+- **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository, and publishes nothing but the comments you choose and confirm.
 
 ## Usage
 
@@ -59,6 +59,7 @@ rabbithole init --provider codex    # add another one
 rabbithole probe codex              # check that its program only reads code (grok, codex, copilot)
 rabbithole init gitlab <address>    # let rabbithole read your merge requests
 rabbithole init github              # the same for pull requests, if GitHub CLI is not signed in
+rabbithole init --write gitlab <address>   # let it send the comments you choose
 rabbithole update                   # install the latest release
 ```
 
@@ -73,9 +74,15 @@ Git does not know the target branch. For a public project GitLab or GitHub tells
 - **GitLab:** run `rabbithole init gitlab <address>` once and enter a token with the scope `read_api`.
 - **GitHub:** if [GitHub CLI](https://cli.github.com) is signed in, there is nothing to do: its token is used when github.com does not answer without one, and is not saved. Otherwise run `rabbithole init github` once and enter a token that can read pull requests. For GitHub Enterprise: `rabbithole init github <address>`.
 
-The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. rabbithole never writes to GitLab or GitHub.
+The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. With it rabbithole only reads, until you send comments.
 
 **What others have written there** is in the review, too, so you do not repeat it. An open discussion is one folded line under its line of code; click it to read it with the replies. The **Comments** panel lists all of them: general ones, those whose line is gone, and, folded, the resolved ones. They follow their lines after new commits, are never part of your report and are not sent to the AI. GitLab gives discussions only with a token, even for a public project; GitHub does not tell which ones are resolved. With `--no-fetch` they are not asked for.
+
+**Sending your comments.** The **Report** tab has **Send to shop!42…** when the review was opened by a link. It shows word by word what would be written, in the language the report is shown in; choose the comments and confirm. Nothing is sent before that. Each one goes to its line with its kind in front (**Blocker:** …); one whose line is not in the diff becomes a general comment with a link to the place. Notes are not chosen at first, as they may be for yourself. What was sent has a link to it and is not sent again, even after you edit it here.
+
+Sending needs a token that may write. Run `rabbithole init --write gitlab <address>` (scope `api`) or `rabbithole init --write github`; it is kept apart from the one for reading. The sign-in of GitHub CLI works for github.com, too.
+
+On GitLab every comment on a line is a thread that can be resolved, and so are general blockers and questions; general remarks and notes are plain comments.
 
 A request that is merged already is compared with its target branch as it was before the merge.
 

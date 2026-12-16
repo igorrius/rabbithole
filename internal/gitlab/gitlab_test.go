@@ -2,8 +2,10 @@ package gitlab
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,5 +144,63 @@ func TestDiscussions(t *testing.T) {
 	}
 	if d := got[102]; d.Path != "b.go" || d.Line != 0 {
 		t.Errorf("on a file: %+v", d)
+	}
+}
+
+func TestSend(t *testing.T) {
+	var sent []string
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v4/projects/team%2Fshop/merge_requests/7/"); {
+		case r.Method == http.MethodGet && path == "versions":
+			_, _ = w.Write([]byte(`[{"head_commit_sha":"h2","base_commit_sha":"b2","start_commit_sha":"s2"},{"head_commit_sha":"h1","base_commit_sha":"b1","start_commit_sha":"s1"}]`))
+		case r.Method == http.MethodPost && strings.Contains(string(body), "bad"):
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":{"line_code":["can't be blank"]}}`))
+		case r.Method == http.MethodPost && strings.Contains(string(body), "secret"):
+			w.WriteHeader(http.StatusForbidden)
+		case r.Method == http.MethodPost:
+			sent = append(sent, path+" "+string(body))
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(map[bool]string{true: `{"id":9}`, false: `{"id":"d","notes":[{"id":9}]}`}[path == "notes"]))
+		default:
+			t.Errorf("%s %s", r.Method, r.URL)
+		}
+	}))
+	defer s.Close()
+	c := Client{Site: s.URL, Token: "tok", HTTP: s.Client()}
+	send := func(m forge.Message) (string, error) { return c.Send(t.Context(), "team/shop", 7, m) }
+	for _, m := range []forge.Message{
+		{Body: "added", Line: &forge.Line{Head: "h1", OldPath: "a.go", NewPath: "b.go", NewNo: 5}},
+		{Body: "deleted", Line: &forge.Line{Head: "h2", OldPath: "a.go", NewPath: "b.go", OldNo: 4}},
+		{Body: "unchanged", Line: &forge.Line{Head: "h2", OldPath: "a.go", NewPath: "b.go", OldNo: 4, NewNo: 6}},
+		{Body: "general", Thread: true},
+		{Body: "general"},
+	} {
+		if link, err := send(m); err != nil || link != s.URL+"/team/shop/-/merge_requests/7#note_9" {
+			t.Errorf("%s: %q, %v", m.Body, link, err)
+		}
+	}
+	want := []string{
+		`discussions {"body":"added","position":{"base_sha":"b1","head_sha":"h1","new_line":5,"new_path":"b.go","old_path":"a.go","position_type":"text","start_sha":"s1"}}`,
+		`discussions {"body":"deleted","position":{"base_sha":"b2","head_sha":"h2","new_path":"b.go","old_line":4,"old_path":"a.go","position_type":"text","start_sha":"s2"}}`,
+		`discussions {"body":"unchanged","position":{"base_sha":"b2","head_sha":"h2","new_line":6,"new_path":"b.go","old_line":4,"old_path":"a.go","position_type":"text","start_sha":"s2"}}`,
+		`discussions {"body":"general"}`,
+		`notes {"body":"general"}`,
+	}
+	if !slices.Equal(sent, want) {
+		t.Errorf("sent:\n%s", strings.Join(sent, "\n"))
+	}
+	if _, err := send(forge.Message{Body: "bad"}); !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), "can't be blank") {
+		t.Errorf("a refusal: %v", err)
+	}
+	if _, err := send(forge.Message{Body: "x", Line: &forge.Line{Head: "unknown"}}); !errors.Is(err, forge.ErrRefused) {
+		t.Errorf("an unknown commit: %v", err)
+	}
+	if _, err := send(forge.Message{Body: "secret"}); !errors.Is(err, forge.ErrNoAccess) {
+		t.Errorf("a token that only reads: %v", err)
+	}
+	if got := (MR{Site: "https://x", Project: "a/b"}).FileLink("c0", "dir/a (1).go", 3); got != "https://x/a/b/-/blob/c0/dir/a%20%281%29.go#L3" {
+		t.Error(got)
 	}
 }

@@ -134,7 +134,7 @@ func TestInitGitHub(t *testing.T) {
 	s := newGitHub(t)
 	ask := answers()
 	ask.readSecret = func(context.Context, string) (string, error) { return "good", nil }
-	if err := initService(t.Context(), s.opts.home, github.Site, ask, s.svc); err != nil {
+	if err := initService(t.Context(), s.opts.home, github.Site, ask, s.svc, false); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := config.LoadSecret(s.opts.home, "github:https://github.com"); err != nil || v != "good" {

@@ -19,12 +19,16 @@ type Client struct {
 	HTTP  *http.Client // nil: the default one
 }
 
-func (c Client) get(ctx context.Context, path string, into any) error {
+func (c Client) question(path string) forge.Question {
 	h := http.Header{}
 	if c.Token != "" {
 		h.Set("PRIVATE-TOKEN", c.Token)
 	}
-	return forge.Get(ctx, forge.Question{Service: "GitLab", URL: c.Site + "/api/v4" + path, Header: h, Secret: c.Token != "", HTTP: c.HTTP}, into)
+	return forge.Question{Service: "GitLab", URL: c.Site + "/api/v4" + path, Header: h, Secret: c.Token != "", HTTP: c.HTTP}
+}
+
+func (c Client) get(ctx context.Context, path string, into any) error {
+	return forge.Get(ctx, c.question(path), into)
 }
 
 // Details reads a merge request.
@@ -107,6 +111,70 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 		}
 	}
 	return out, nil
+}
+
+// Send writes a comment of the reviewer and returns a link to it.
+func (c Client) Send(ctx context.Context, project string, number int, m forge.Message) (string, error) {
+	base := fmt.Sprintf("/projects/%s/merge_requests/%d", url.PathEscape(project), number)
+	link := func(id int64) string {
+		return fmt.Sprintf("%s#note_%d", MR{Site: c.Site, Project: project, Number: number}.Link(), id)
+	}
+	if m.Line == nil && !m.Thread {
+		var n struct {
+			ID int64 `json:"id"`
+		}
+		if err := forge.Post(ctx, c.question(base+"/notes"), map[string]any{"body": m.Body}, &n); err != nil {
+			return "", err
+		}
+		return link(n.ID), nil
+	}
+	body := map[string]any{"body": m.Body}
+	if l := m.Line; l != nil {
+		at, err := c.version(ctx, base, l.Head)
+		if err != nil {
+			return "", err
+		}
+		at["position_type"], at["old_path"], at["new_path"] = "text", l.OldPath, l.NewPath
+		// An unchanged line needs both numbers, a changed one only its own.
+		if l.OldNo > 0 {
+			at["old_line"] = l.OldNo
+		}
+		if l.NewNo > 0 {
+			at["new_line"] = l.NewNo
+		}
+		body["position"] = at
+	}
+	var d struct {
+		Notes []struct {
+			ID int64 `json:"id"`
+		} `json:"notes"`
+	}
+	if err := forge.Post(ctx, c.question(base+"/discussions"), body, &d); err != nil {
+		return "", err
+	}
+	if len(d.Notes) == 0 {
+		return MR{Site: c.Site, Project: project, Number: number}.Link(), nil
+	}
+	return link(d.Notes[0].ID), nil
+}
+
+// version returns the commits GitLab compares for a head, as a position needs them.
+func (c Client) version(ctx context.Context, request, head string) (map[string]any, error) {
+	type version struct {
+		Head  string `json:"head_commit_sha"`
+		Base  string `json:"base_commit_sha"`
+		Start string `json:"start_commit_sha"`
+	}
+	all, err := forge.All[version](request+"/versions", func(path string, into any) error { return c.get(ctx, path, into) })
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range all {
+		if v.Head == head {
+			return map[string]any{"head_sha": v.Head, "base_sha": v.Base, "start_sha": v.Start}, nil
+		}
+	}
+	return nil, fmt.Errorf("GitLab: %w: the merge request does not have the commit under review", forge.ErrRefused)
 }
 
 // User returns the name of the owner of the token: a way to check it.
