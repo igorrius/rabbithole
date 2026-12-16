@@ -284,9 +284,10 @@ func (e *effectFinder) call(n *ast.CallExpr, say func(kind, text string)) {
 		}
 		return
 	case "os/exec":
-		if name == "Command" {
+		switch name {
+		case "Command":
 			named("program", "runs", cmp.Or(arg(0), "another program"))
-		} else if name == "CommandContext" {
+		case "CommandContext":
 			named("program", "runs", cmp.Or(arg(1), "another program"))
 		}
 		return
