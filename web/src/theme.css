@@ -143,6 +143,7 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .unchanged .fname { color: var(--fg2); }
 .unchanged.active .fname { color: var(--fg); }
 .files-title { position: sticky; top: 0; z-index: 1; background: var(--bg2); text-transform: none; letter-spacing: 0; }
+.qo-line { color: var(--accent); }
 .qo-changed { margin-left: 8px; font: 11px var(--sans); color: var(--accent); }
 .caret { width: 10px; display: inline-block; }
 .fname { flex: 1; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
@@ -171,6 +172,9 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tab.passing { font-style: italic; }
 .tab .close { font-style: normal; margin-left: 8px; opacity: 0.5; }
 .tab .close:hover { opacity: 1; }
+/* In reach also when the tabs do not fit. */
+.tab-add { position: sticky; right: 0; flex: none; padding: 0 11px; font-size: 16px; line-height: 1; color: var(--fg2); background: var(--bg2); border: 0; border-radius: 0; }
+.tab-add:hover { color: var(--fg); background: var(--bg3); }
 .breadcrumb { container: breadcrumb / inline-size; display: flex; gap: 10px; align-items: center; min-height: 26px; padding: 3px 10px; font-family: var(--mono); color: var(--fg2); border-bottom: 1px solid var(--border); font-size: 12px; }
 
 .crumbs { display: flex; align-items: center; flex: 0 1 auto; min-width: 60px; overflow: hidden; white-space: nowrap; }
@@ -319,7 +323,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .qo-backdrop { position: fixed; z-index: 25; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
 .qo { width: min(640px, 90vw); background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); }
-.qo input { width: 100%; padding: 8px 10px; font: 14px var(--mono); background: var(--bg); color: var(--fg); border: 0; border-bottom: 1px solid var(--border); outline: none; }
+.qo input { width: 100%; padding: 8px 10px; font: 14px var(--mono); background: var(--bg); color: var(--fg); border: 0; border-bottom: 1px solid var(--border); outline: none; text-overflow: ellipsis; }
 .qo-list { max-height: 50vh; overflow: auto; }
 .qo-row { padding: 4px 10px; cursor: pointer; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qo-row.sel { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
