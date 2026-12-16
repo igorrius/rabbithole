@@ -66,3 +66,26 @@ func (r *Runner) RemotesOf(ctx context.Context, refs ...string) []string {
 	}
 	return out
 }
+
+// Earlier returns the files of up to limit changes before a commit, the latest
+// first. A merged branch counts as one change.
+func (r *Runner) Earlier(ctx context.Context, sha string, limit int) ([][]string, error) {
+	const start = "\x01" // no path has it
+	out, err := r.Run(ctx, "-c", "core.quotePath=false", "log", "-m", "--first-parent", "--no-renames", "--name-only", "--format=tformat:%x01", "-n", strconv.Itoa(limit), sha)
+	if err != nil {
+		return nil, err
+	}
+	var all [][]string
+	for part := range strings.SplitSeq(string(out), start) {
+		var files []string
+		for l := range strings.SplitSeq(part, "\n") {
+			if l != "" {
+				files = append(files, l)
+			}
+		}
+		if len(files) > 0 {
+			all = append(all, files)
+		}
+	}
+	return all, nil
+}

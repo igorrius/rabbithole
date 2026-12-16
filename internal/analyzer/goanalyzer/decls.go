@@ -86,7 +86,7 @@ func (ix *index) addFileAs(p string, src []byte, dir string) {
 		ix.notes = map[string]fileNotes{}
 	}
 	ix.notes[p] = notes
-	b := &declBuilder{fset: fset, src: src, path: p, pkg: pkg, seen: map[string]int{}}
+	b := &declBuilder{fset: fset, src: src, path: p, pkg: pkg, seen: map[string]int{}, imports: importNames(f)}
 	for _, d := range f.Decls {
 		b.add(d)
 	}
@@ -182,6 +182,7 @@ type declBuilder struct {
 	fset      *token.FileSet
 	src       []byte
 	path, pkg string
+	imports   map[string]string // path by the name in this file
 	seen      map[string]int
 	out       []*decl
 }
