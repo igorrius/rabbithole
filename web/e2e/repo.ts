@@ -148,6 +148,32 @@ const HEAD: Record<string, string | null> = {
   "internal/interface/http/handlers/handlers.go": handlers("2"),
   "internal/interface/http/handlers/a_file_with_a_rather_long_name_that_does_not_fit.go": "package handlers\n\n// Version of the API.\nconst Version = 2\n",
   "internal/domain/stock/stock.go": stock("9"),
+  // Four things the rules find: two in the code, and that neither code nor tests use it.
+  "internal/domain/stock/supplier.go": `package stock
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+var supplier = http.Client{Timeout: 5 * time.Second}
+
+// Ordered asks the supplier how many shelves are on their way.
+func Ordered(address string) int {
+	resp, err := supplier.Get(address)
+	if err != nil {
+		return 0
+	}
+	var answer struct{ Shelves string }
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(answer.Shelves)
+	return n
+}
+`,
   "README.md": "# Shop\n\nSells things.\n",
 };
 

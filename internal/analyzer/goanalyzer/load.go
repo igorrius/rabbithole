@@ -53,6 +53,7 @@ type Analyzer struct {
 	entries  []analyzer.Entry
 	regs     map[string][]registration // by file
 	nav      *navIndex
+	found    []found // in the whole commit, see markers.go
 
 	likeOnce sync.Once
 	like     *likeness // see likeness
@@ -64,6 +65,7 @@ type Analyzer struct {
 var (
 	_ analyzer.Analyzer = (*Analyzer)(nil)
 	_ analyzer.Keeper   = (*Analyzer)(nil)
+	_ analyzer.Marking  = (*Analyzer)(nil)
 )
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
@@ -91,6 +93,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		stage(analyzer.StageCache)
 	}
 	if st, ok := a.reuse(ctx, src); ok {
+		a.status = st
 		return st, nil
 	}
 	if ctx.Err() != nil {
@@ -111,12 +114,15 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			a.indexNames(pkgs)
 		}
 	})
+	a.noteInterfaces(loads)
+	names.Go(func() { a.found = a.detect(loads) })
 	for _, pkgs := range loads {
 		if ctx.Err() == nil {
 			gb.add(pkgs)
 		}
 	}
 	names.Wait()
+	a.ix.notes = nil
 	if ctx.Err() != nil {
 		return analyzer.Status{}, ctx.Err()
 	}

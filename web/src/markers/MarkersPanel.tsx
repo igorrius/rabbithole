@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { PathText } from "../nav/PathText";
+import type { Marker } from "../types";
+import { countByKind, dismissedMarkers, kindName, type Markers } from "./markers";
+
+interface Props {
+  all: Markers;
+  /** Those to look at. */
+  open: Marker[];
+  /** Why there is nothing yet, or "". */
+  waiting: string;
+  onJump: (m: Marker) => void;
+  onToggle: (kind: string) => void;
+  onDismiss: (m: Marker) => void;
+  onRestore: (m: Marker) => void;
+}
+
+/** Everything the rules have found in the change, by file, and which kinds to show. */
+export function MarkersPanel({ all, open, waiting, onJump, onToggle, onDismiss, onRestore }: Props) {
+  const [showDismissed, setShowDismissed] = useState(false);
+  if (waiting) return <div className="empty">{waiting}</div>;
+  const counts = countByKind(all);
+  const dismissed = dismissedMarkers(all);
+  const list = (markers: Marker[], tool: string, onTool: (m: Marker) => void) => {
+    const byFile = new Map<string, Marker[]>();
+    for (const m of markers) byFile.set(m.path, [...(byFile.get(m.path) ?? []), m]);
+    return [...byFile].map(([path, ms]) => (
+      <div key={path} className="cp-file">
+        <PathText path={path} className="cp-path" />
+        {ms.map((m) => (
+          <div key={m.id} className="cp-row marker-row" onClick={() => onJump(m)}>
+            <span className="kind-badge">{kindName(all.kinds, m.kind)}</span>
+            <span className="cp-line">{m.line}</span>
+            <span className="cp-body">
+              {m.text}
+              {m.total > 0 && <span className="ctx-dim"> · {m.total === 1 ? "1 place uses" : `${m.total} places use`} it as before</span>}
+            </span>
+            <span className="cp-tools" onClick={(e) => e.stopPropagation()}>
+              <button onClick={() => onTool(m)}>{tool}</button>
+            </span>
+          </div>
+        ))}
+      </div>
+    ));
+  };
+  return (
+    <div className="comments-panel">
+      <div className="marker-kinds" role="group" aria-label="What to show">
+        {all.kinds.map((k) => (
+          <button key={k.id} className={k.on ? "on" : ""} aria-pressed={k.on} onClick={() => onToggle(k.id)} title={`${k.about}\n${k.on ? "Click to hide these, in all reviews" : "Click to show these"}`}>
+            {k.name} {counts.get(k.id) ?? 0}
+          </button>
+        ))}
+      </div>
+      {open.length === 0 && <div className="empty">{all.markers.length === 0 ? "The rules have found nothing in this change. That does not mean that it is right." : "Nothing is left to look at here."}</div>}
+      {list(open, "Dismiss", onDismiss)}
+      {dismissed.length > 0 && (
+        <>
+          <button className="guide-toggle panel-title" onClick={() => setShowDismissed(!showDismissed)} aria-expanded={showDismissed}>
+            {showDismissed ? "▾" : "▸"} Dismissed ({dismissed.length})
+          </button>
+          {showDismissed && <div className="outdated">{list(dismissed, "Bring back", onRestore)}</div>}
+        </>
+      )}
+    </div>
+  );
+}

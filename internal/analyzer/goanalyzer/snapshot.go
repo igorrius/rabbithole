@@ -27,6 +27,7 @@ type snapshot struct {
 	Edges    []int // see edgeWidth
 	TypeUses []int
 	Entries  []analyzer.Entry
+	Found    []int // see foundWidth
 }
 
 type fileSnapshot struct {
@@ -48,11 +49,14 @@ type declSnapshot struct {
 	Sym        symbolSnapshot
 	Start, End int
 	Features   []uint32
+	Facts      []int // see factWidth
 }
 
 const (
 	identWidth = 4 // lines since the previous one, column, length*2 + (1 if a use), target
 	edgeWidth  = 7 // from, to, kind, path, line, column, when
+	foundWidth = 4 // kind, path, line, text
+	factWidth  = 3 // kind, text, line
 )
 
 // encode packs the results of Load.
@@ -91,7 +95,11 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 		fs := fileSnapshot{Path: num(p), Pkg: num(f.pkgPath), Name: num(f.pkgName), CGO: f.cgo}
 		for j, d := range f.decls {
 			places[d] = [2]int{i, j}
-			fs.Decls = append(fs.Decls, declSnapshot{Sym: symbol(d.sym), Start: d.start, End: d.end, Features: d.features})
+			ds := declSnapshot{Sym: symbol(d.sym), Start: d.start, End: d.end, Features: d.features}
+			for _, f := range d.facts {
+				ds.Facts = append(ds.Facts, num(f.kind), num(f.text), f.line)
+			}
+			fs.Decls = append(fs.Decls, ds)
 		}
 		idents, indexed := a.nav.idents[p]
 		fs.Indexed = indexed
@@ -126,6 +134,9 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 	}
 	for _, p := range slices.Sorted(maps.Keys(a.nav.libs)) {
 		s.Libs = append(s.Libs, num(p), num(a.nav.libs[p]))
+	}
+	for _, f := range a.found {
+		s.Found = append(s.Found, num(f.kind), num(f.path), f.line, num(f.text))
 	}
 	s.Edges, s.TypeUses = edges(a.callees), edges(a.typeUses)
 
@@ -189,7 +200,11 @@ func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
 	for _, fs := range s.Files {
 		f := &fileIndex{pkgPath: str(fs.Pkg), pkgName: str(fs.Name), cgo: fs.CGO}
 		for _, d := range fs.Decls {
-			f.decls = append(f.decls, &decl{sym: symbol(d.Sym), start: d.Start, end: d.End, features: d.Features})
+			x := &decl{sym: symbol(d.Sym), start: d.Start, end: d.End, features: d.Features}
+			for v := range slices.Chunk(d.Facts, factWidth) {
+				x.facts = append(x.facts, fact{kind: str(v[0]), text: str(v[1]), line: v[2]})
+			}
+			f.decls = append(f.decls, x)
 		}
 		p := str(fs.Path)
 		ix.files[p] = f
@@ -224,10 +239,15 @@ func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
 	callees, callers := byEnds(edges(s.Edges))
 	typeUses, _ := byEnds(edges(s.TypeUses))
 
+	var marks []found
+	for v := range slices.Chunk(s.Found, foundWidth) {
+		marks = append(marks, found{kind: str(v[0]), path: str(v[1]), line: v[2], text: str(v[3])})
+	}
+
 	if s.Status.Problems == nil {
 		s.Status.Problems = []analyzer.Problem{} // gob does not keep empty lists
 	}
-	a.ix, a.nav, a.entries = ix, nav, s.Entries
+	a.ix, a.nav, a.entries, a.found = ix, nav, s.Entries, marks
 	a.callees, a.callers, a.typeUses = callees, callers, typeUses
 	return s.Status, nil
 }

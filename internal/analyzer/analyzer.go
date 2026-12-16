@@ -254,6 +254,31 @@ type Analyzer interface {
 	References(id SymbolID, limit int) (locs []Location, total int)
 }
 
+// MarkerKind is something a reviewer easily overlooks, see Marker.
+type MarkerKind struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	About string `json:"about"`
+}
+
+// Marker is a place in the change that is worth a look. It is found by rules, not by a model.
+type Marker struct {
+	Kind string // ID of a MarkerKind
+	Path string
+	Line int
+	Text string
+	// Places use what has changed and are not part of the change themselves.
+	Places []Edge
+}
+
+// Marking is an Analyzer that finds markers.
+type Marking interface {
+	MarkerKinds() []MarkerKind
+	// Markers returns those of a change, ordered by place. changed is what
+	// ChangedSymbols has returned for the same files.
+	Markers(ctx context.Context, files []diffparse.FileDiff, changed []ChangedSymbol) ([]Marker, error)
+}
+
 // Prober is an Analyzer that can try entry point modules.
 type Prober interface {
 	// Probe type-checks the head commit again: after Load nothing is left to

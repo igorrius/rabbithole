@@ -13,7 +13,7 @@ export interface Place {
   future: Frame[];
   /** Keys of opened context blocks. */
   blocks: string[];
-  bottom: "comments" | "report" | "flow";
+  bottom: "comments" | "markers" | "report" | "flow";
   /** Which files the sidebar lists. */
   filesMode?: "changed" | "all";
   /** IDs of dismissed hints, up to v0.30; the server remembers them now. */

@@ -338,6 +338,17 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cm-context-widget a:hover { color: var(--accent); text-decoration: underline; }
 .ctx-dim { color: var(--fg2); }
 .ctx-callers { padding: 1px 0; }
+/* What the rules have found: as quiet as the notes around it, but with a sign of its own. */
+.marker-line { display: flex; gap: 12px; align-items: baseline; padding: 1px 0; }
+.marker-text { min-width: 0; overflow-wrap: anywhere; }
+.marker-name { color: var(--warn); white-space: nowrap; }
+.marker-tools { display: flex; flex: none; gap: 4px; }
+.marker-tools button { padding: 0 6px; border-color: transparent; background: none; color: var(--fg2); font: inherit; }
+.marker-tools button:hover { border-color: var(--border); color: var(--fg); }
+.marker-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.marker-kinds button { padding: 2px 8px; font-size: 12px; color: var(--fg2); text-decoration: line-through; }
+.marker-kinds button.on { color: var(--fg); border-color: var(--accent); text-decoration: none; }
+.marker-row { grid-template-columns: 96px 40px minmax(0, 1fr) auto; }
 .ctx-head { display: flex; gap: 8px; align-items: baseline; }
 .ctx-head .ctx-dim { cursor: pointer; }
 .ctx-toggle, .ctx-fold { border: 0; background: none; padding: 1px 0; color: var(--fg2); font: inherit; }

@@ -198,7 +198,7 @@ test("routes are found by path and by a function on the way", async ({ review: p
   await expect(page.locator(".route-row", { hasText: "checkout.ValidateAndCalculateTotals" }).first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".route-search")).toHaveValue("");
-  await expect(page.locator(".route-row.entry")).toHaveCount(10);
+  await expect(page.locator(".route-row.entry")).toHaveCount(11);
 });
 
 test("a path of the dive has every place once", async ({ review: page }) => {
@@ -377,6 +377,8 @@ test("marking a file reviewed opens the next one", async ({ app, review: page })
   await expect(tabs.filter({ hasText: "checkout.go" })).toHaveCount(0);
   await page.keyboard.press("Shift+R");
   await expect(current).toContainText("stock.go");
+  await page.keyboard.press("Shift+R");
+  await expect(current).toContainText("supplier.go");
   await page.keyboard.press("Shift+R");
   await expect(current).toContainText("a_file_with_a_rather_long_name");
   await page.keyboard.press("Shift+R");
@@ -883,4 +885,67 @@ test("after new commits the guide checks open comments by itself, once", async (
   await expect(tab).not.toContainText("to confirm");
   expect(asked).toBe(1);
   await app.api("DELETE", `/api/comments/${saved.id}`);
+});
+
+test("markers point to what is easily overlooked", async ({ review: page }) => {
+  const SUPPLIER = "internal/domain/stock/supplier.go";
+  const tab = page.locator(".bottom-tabs .tab", { hasText: "Markers" });
+  await expect(tab).toHaveText("Markers (4)");
+  await tab.click();
+  const row = (text: string) => page.locator(".ide-bottom .marker-row", { hasText: text });
+  await row("never closed").click();
+  await expect(page.locator(`.tab.active[title^="${SUPPLIER}"]`)).toBeVisible();
+  const inCode = page.locator(".cm-content .marker-line");
+  await expect(inCode).toHaveCount(4);
+  await expect(inCode.filter({ hasText: "Resources" })).toContainText("resp.Body is never closed");
+  await expect(inCode.filter({ hasText: "Nothing uses Ordered" })).toBeVisible();
+
+  // A kind that is off leaves the code and the count at once, in all reviews.
+  const kind = page.locator(".marker-kinds button", { hasText: "Resources" });
+  await kind.click();
+  await expect(inCode).toHaveCount(3);
+  await expect(tab).toHaveText("Markers (3)");
+  await page.reload();
+  await expect(tab).toHaveText("Markers (3)");
+  await tab.click();
+  await kind.click();
+  await expect(tab).toHaveText("Markers (4)");
+
+  await row("strconv.Atoi").click(); // opens the file again
+  await expect(inCode).toHaveCount(4);
+
+  // A dismissed one stays away after the page is loaded again, and can come back.
+  await row("strconv.Atoi").getByRole("button", { name: "Dismiss" }).click();
+  await expect(inCode).toHaveCount(3);
+  await page.reload();
+  await expect(tab).toHaveText("Markers (3)");
+  await tab.click();
+  await page.locator(".ide-bottom").getByRole("button", { name: "Dismissed (1)" }).click();
+  await row("strconv.Atoi").getByRole("button", { name: "Bring back" }).click();
+  await expect(tab).toHaveText("Markers (4)");
+});
+
+test("a marker becomes a comment or a question", async ({ app, review: page }) => {
+  let asked: { kind: string; line?: number; fragment?: { text: string }; messages?: { text: string }[] } | null = null;
+  await page.route("**/api/guide/ask", (r) => {
+    const q = r.request().postDataJSON() as NonNullable<typeof asked>;
+    if (q.kind === "chat") asked = q;
+    return r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: q.kind === "chat" ? "Yes, close it." : "It asks a supplier." })}\n\n` });
+  });
+  await page.reload();
+  await page.locator('.tree-file[title="internal/domain/stock/supplier.go"]').click();
+  const marker = page.locator(".cm-content .marker-line", { hasText: "never closed" });
+  await marker.getByRole("button", { name: "Ask" }).click();
+  await expect(page.locator(".ide-right")).toContainText("Yes, close it.");
+  expect(asked!.fragment?.text).toBe("resp, err := supplier.Get(address)");
+  expect(asked!.messages?.at(-1)?.text).toContain("resp.Body is never closed");
+
+  await marker.getByRole("button", { name: "Comment" }).click();
+  await page.locator(".cm-content .comment-box").getByRole("button", { name: "Save" }).click();
+  await expect(marker).toHaveCount(0);
+  const comments = (await (await app.api("GET", "/api/comments")).json()) as { id: number; path: string; body: string; line: number }[];
+  const mine = comments.find((c) => c.path.endsWith("supplier.go"));
+  expect(mine).toMatchObject({ line: 14, body: expect.stringContaining("never closed") as string });
+  await app.api("DELETE", `/api/comments/${mine!.id}`);
+  for (const t of (await (await app.api("GET", "/api/threads")).json()) as { id: string }[]) await app.api("DELETE", `/api/threads/${t.id}`);
 });

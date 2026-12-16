@@ -20,6 +20,7 @@ type decl struct {
 	sym        analyzer.Symbol
 	start, end int
 	features   featureSet // of functions, see similar.go
+	facts      []fact     // see contract.go
 }
 
 type fileIndex struct {
@@ -34,6 +35,13 @@ type index struct {
 	mods  []module // deepest first
 	files map[string]*fileIndex
 	syms  map[analyzer.SymbolID]*decl
+	notes map[string]fileNotes // by file; only needed until the markers are found
+}
+
+// fileNotes is what the comments of a file say about its code.
+type fileNotes struct {
+	generated bool
+	comments  map[int]bool // lines on which a comment ends
 }
 
 func newIndex(mods []module) *index {
@@ -70,6 +78,14 @@ func (ix *index) addFileAs(p string, src []byte, dir string) {
 	if strings.HasSuffix(p, "_test.go") && strings.HasSuffix(f.Name.Name, "_test") {
 		pkg += "_test"
 	}
+	notes := fileNotes{generated: ast.IsGenerated(f), comments: map[int]bool{}}
+	for _, c := range f.Comments {
+		notes.comments[fset.PositionFor(c.End(), false).Line] = true
+	}
+	if ix.notes == nil {
+		ix.notes = map[string]fileNotes{}
+	}
+	ix.notes[p] = notes
 	b := &declBuilder{fset: fset, src: src, path: p, pkg: pkg, seen: map[string]int{}}
 	for _, d := range f.Decls {
 		b.add(d)
@@ -181,12 +197,12 @@ func (b *declBuilder) add(d ast.Decl) {
 		if d.Recv != nil && len(d.Recv.List) > 0 {
 			if recv := recvName(d.Recv.List[0].Type); recv != "" {
 				b.emit(d.Name, analyzer.KindMethod, "("+recv+")."+d.Name.Name, recv+"."+d.Name.Name, sig, d.Doc, d)
-				b.out[len(b.out)-1].features = features(d)
+				b.out[len(b.out)-1].features, b.out[len(b.out)-1].facts = features(d), b.funcFacts(d)
 				return
 			}
 		}
 		b.emit(d.Name, analyzer.KindFunc, d.Name.Name, d.Name.Name, sig, d.Doc, d)
-		b.out[len(b.out)-1].features = features(d)
+		b.out[len(b.out)-1].features, b.out[len(b.out)-1].facts = features(d), b.funcFacts(d)
 	case *ast.GenDecl:
 		for _, s := range d.Specs {
 			var node ast.Node = s
@@ -200,6 +216,7 @@ func (b *declBuilder) add(d ast.Decl) {
 					doc = s.Doc
 				}
 				b.emit(s.Name, analyzer.KindType, s.Name.Name, s.Name.Name, "type "+b.firstLine(s), doc, node)
+				b.out[len(b.out)-1].facts = b.typeFacts(s)
 			case *ast.ValueSpec:
 				if s.Doc != nil {
 					doc = s.Doc
