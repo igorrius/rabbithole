@@ -219,6 +219,41 @@ func TestClosedInstancesFreeTheirMemory(t *testing.T) {
 	}
 }
 
+// So must one stopped by its time limit.
+func TestStoppedInstancesFreeTheirMemory(t *testing.T) {
+	e, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	run := func(n int) int64 {
+		t.Helper()
+		for range n {
+			i, err := e.Load(t.Context(), `export function spin() { for (;;) {} }`, nil, Limits{Timeout: 50 * time.Millisecond})
+			if errors.Is(err, ErrTimeout) {
+				continue // a busy machine: stopped while loading
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := i.Call(t.Context(), "spin", nil); !errors.Is(err, ErrTimeout) {
+				t.Fatal(err)
+			}
+		}
+		runtime.GC()
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	before := run(3)
+	grown := run(40) - before
+	t.Logf("grown by %d KiB", grown>>10)
+	if grown > 512<<10 {
+		t.Errorf("40 stopped instances left %d KiB", grown>>10)
+	}
+}
+
 // A module neither writes to the disk nor leaves files for another one.
 func TestNoFiles(t *testing.T) {
 	e, err := New()
