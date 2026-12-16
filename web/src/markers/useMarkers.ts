@@ -4,7 +4,7 @@ import type { Done } from "../guide/finished";
 import type { Marker } from "../types";
 import { asHint, noMarkers, offAfter, toLookAt, withDone, type Markers } from "./markers";
 
-/** Markers of the whole change; they are there as soon as the code is analyzed. */
+/** Markers of the whole change; they are there once the analysis has ended, also without a result. */
 export function useMarkers(api: Api, ready: boolean, onError: (e: unknown) => void) {
   const [all, setAll] = useState<Markers>(noMarkers);
   const [loaded, setLoaded] = useState(false);
