@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Marker, MarkerKind } from "../types";
-import { countByKind, dismissedMarkers, offAfter, questionAbout, toLookAt, withDone } from "./markers";
+import { countByKind, countByPath, dismissedMarkers, notChecked, offAfter, questionAbout, toLookAt, withDone } from "./markers";
 
 const kinds: MarkerKind[] = [
   { id: "contract", name: "Contract", about: "", on: true },
@@ -17,6 +17,15 @@ describe("markers", () => {
   });
   it("counts kinds that are off, too", () => {
     expect([...countByKind(all)]).toEqual([["contract", 1], ["errors", 1]]);
+  });
+  it("says what could not be checked, and why", () => {
+    const problems = [{ package: "shop", message: "go.mod requires go >= 1.99" }];
+    expect(notChecked({ mode: "full", problems: [] })).toBe("");
+    expect(notChecked({ mode: "partial", problems })).toContain("missing tests were not looked for");
+    expect(notChecked({ mode: "ast", problems })).toContain("shop: go.mod requires go >= 1.99");
+  });
+  it("counts by file", () => {
+    expect([...countByPath([marker("1", "errors"), marker("2", "errors"), marker("3", "errors", { path: "b.go" })])]).toEqual([["a.go", 2], ["b.go", 1]]);
   });
   it("turns one kind off or on and leaves the others", () => {
     expect(offAfter(kinds, "contract")).toEqual(["contract", "errors"]);

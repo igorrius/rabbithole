@@ -126,6 +126,15 @@ for (const { spacing, ...size } of SIZES) {
       await page.locator(".bottom-tabs .tab", { hasText: "Markers" }).click();
       await page.getByRole("button", { name: /Dismissed/ }).last().click();
       await look(page, ".ide-bottom", "markers");
+      await look(page, ".ide-header", "header with markers");
+
+      const analysis = (await (await app.api("GET", "/api/analysis")).json()) as object;
+      const partial = { ...analysis, mode: "partial", problems: [{ package: "gitlab.example.com/platform/a-rather-long-name-of-a-service", message: "go: go.mod requires go >= 1.99.0 (running go 1.27.4; GOTOOLCHAIN=local)" }] };
+      await page.route("**/api/analysis/events*", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(partial)}\n\n` }));
+      await page.reload();
+      await page.locator(".bottom-tabs .tab", { hasText: "Markers" }).click();
+      await page.locator(".marker-missed").waitFor();
+      await look(page, ".ide-bottom", "markers of code that does not compile");
     });
 
     test("a file squeezed to one name", async ({ review: page }) => {

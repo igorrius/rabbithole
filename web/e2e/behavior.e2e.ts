@@ -922,7 +922,10 @@ test("markers point to what is easily overlooked", async ({ review: page }) => {
   const SUPPLIER = "internal/domain/stock/supplier.go";
   const tab = page.locator(".bottom-tabs .tab", { hasText: "Markers" });
   await expect(tab).toHaveText("Markers (4)");
-  await tab.click();
+  // The header, the tree and the scrollbar say it too: the tab alone is easily missed.
+  await expect(page.locator(`.tree-file[title="${SUPPLIER}"] .flagged`)).toHaveText("⚑4");
+  await page.locator(".marker-count", { hasText: "4 markers" }).click();
+  await expect(tab).toHaveClass(/active/);
   const row = (text: string) => page.locator(".ide-bottom .marker-row", { hasText: text });
   await row("never closed").click();
   await expect(page.locator(`.tab.active[title^="${SUPPLIER}"]`)).toBeVisible();

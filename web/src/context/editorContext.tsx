@@ -5,6 +5,7 @@ import { metaIndexFor } from "../comments/anchor";
 import { ReactWidget } from "../comments/editorComments";
 import type { DiffDoc } from "../diff/diffDoc";
 import { openLine, refresh, type CursorTarget } from "../diff/DiffView";
+import { scrollMarks } from "../diff/scrollMarks";
 import { holdScroll } from "../diff/steady";
 import type { Frame } from "../nav/nav";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
@@ -226,7 +227,14 @@ export function useEditorContext(context: FileContext | null, markers: Marker[],
   }, [context, markers, commented, canAsk]);
 
   const extensions = useCallback(
-    (getDoc: () => DiffDoc): Extension[] => [contextField(getDoc, () => live.current, () => viewRef.current?.requestMeasure())],
+    (getDoc: () => DiffDoc): Extension[] => [
+      contextField(getDoc, () => live.current, () => viewRef.current?.requestMeasure()),
+      scrollMarks(
+        "cm-marker-marks",
+        (state) => live.current.markers.map((m) => metaIndexFor(getDoc().lineMeta, "new", m.line)).filter((i) => i >= 0 && i < state.doc.lines).map((i) => ({ pos: state.doc.line(i + 1).from })),
+        (u) => u.docChanged || u.transactions.some((t) => t.effects.some((e) => e.is(refresh))),
+      ),
+    ],
     [],
   );
   const onView = useCallback((v: EditorView | null) => {

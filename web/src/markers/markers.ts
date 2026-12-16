@@ -1,4 +1,4 @@
-import type { Hint, Marker, MarkerKind } from "../types";
+import type { Analysis, Hint, Marker, MarkerKind } from "../types";
 
 export interface Markers {
   kinds: MarkerKind[];
@@ -21,6 +21,20 @@ export function countByKind({ markers }: Markers): Map<string, number> {
   const out = new Map<string, number>();
   for (const m of markers) if (!m.done) out.set(m.kind, (out.get(m.kind) ?? 0) + 1);
   return out;
+}
+
+export function countByPath(markers: Marker[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of markers) out.set(m.path, (out.get(m.path) ?? 0) + 1);
+  return out;
+}
+
+/** What the rules could not look at, or "". */
+export function notChecked({ mode, problems }: Pick<Analysis, "mode" | "problems">): string {
+  const why = problems[0] ? ` ${problems[0].package}: ${problems[0].message}` : "";
+  if (mode === "partial") return `Some of the code does not compile on this computer, so dead code and missing tests were not looked for, and the other rules may have missed something.${why}`;
+  if (mode === "ast") return `The code could not be type-checked on this computer, so most rules had nothing to work with.${why}`;
+  return "";
 }
 
 export const withDone = (all: Markers, id: string, done: Marker["done"]): Markers => ({ ...all, markers: all.markers.map((m) => (m.id === id ? { ...m, done } : m)) });

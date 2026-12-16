@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hintsByPath } from "../guide/hints";
-import type { FileSummary, Hint } from "../types";
+import { countByPath } from "../markers/markers";
+import type { FileSummary, Hint, Marker } from "../types";
 import { keysOf } from "../keys";
 import { above, buildTree, testClass, type TreeNode } from "./buildTree";
 import { fileMark } from "./reviewed";
@@ -18,6 +19,7 @@ interface Props {
   active: string | null;
   reviewed: Record<string, boolean>;
   hints: Hint[];
+  markers: Marker[];
   onOpen: (path: string) => void;
   /** Keeps its tab open. */
   onKeep: (path: string) => void;
@@ -25,13 +27,14 @@ interface Props {
 }
 
 /** The changed files, or the whole project with the changed ones marked. */
-export function FileTree({ files, all, mode, onMode, active, reviewed, hints, onOpen, onKeep, onToggleReviewed }: Props) {
+export function FileTree({ files, all, mode, onMode, active, reviewed, hints, markers, onOpen, onKeep, onToggleReviewed }: Props) {
   const changedTree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
   // Deleted files are not in the commit, but the reviewer looks for them too.
   const allTree = useMemo(() => all && buildTree([...new Set([...all, ...files.map((f) => f.path)])]), [all, files]);
   const changedDirs = useMemo(() => new Set(files.flatMap((f) => above(f.path))), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const hinted = useMemo(() => hintsByPath(hints), [hints]);
+  const flagged = useMemo(() => countByPath(markers), [markers]);
   // The few changed files are shown open, the many of the project closed.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -97,6 +100,11 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, on
           {hinted.has(n.path) && (
             <span className="hinted" title={`The guide suggests to look at ${hinted.get(n.path)} ${hinted.get(n.path) === 1 ? "place" : "places"} here`}>
               ⚠
+            </span>
+          )}
+          {flagged.has(n.path) && (
+            <span className="flagged" title={`The rules have found ${flagged.get(n.path)} ${flagged.get(n.path) === 1 ? "thing" : "things"} to look at here; see Markers below`}>
+              ⚑{flagged.get(n.path)}
             </span>
           )}
           <span className="counts">
