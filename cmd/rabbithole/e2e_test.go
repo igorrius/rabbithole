@@ -245,6 +245,10 @@ func TestE2ERoutes(t *testing.T) {
 	if out, err := exec.Command("git", "-C", repo, "status", "--porcelain").Output(); err != nil || len(out) > 0 {
 		t.Errorf("repository changed: %s %v", out, err)
 	}
+	// The code before the change is analyzed after that; both do the same.
+	if code, body := a.do(t, "GET", "/api/behavior", ""); code != 200 || !strings.Contains(body, `"routes":[]`) || !strings.Contains(body, `"partial":false`) {
+		t.Errorf("behavior: %d %s", code, body)
+	}
 	if left := a.exports(t); len(left) != 0 {
 		t.Errorf("exports left: %v", left)
 	}
