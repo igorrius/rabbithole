@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -127,5 +129,133 @@ export function look() {
 	got, err := i.Call(t.Context(), "look", nil)
 	if err != nil || string(got) != "[]" {
 		t.Errorf("reached %s, %v", got, err)
+	}
+}
+
+// A result used to lose its first bytes at some lengths: the engine freed it
+// before we read it.
+func TestResultOfEveryLengthComesBackWhole(t *testing.T) {
+	i, err := load(t, `export function say(n) { return {s: "x".repeat(n)} }`, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range 600 {
+		want := `{"s":"` + strings.Repeat("x", n) + `"}`
+		if got, err := i.Call(t.Context(), "say", json.RawMessage(strconv.Itoa(n))); err != nil || string(got) != want {
+			t.Fatalf("length %d: %q, %v", n, got, err)
+		}
+	}
+}
+
+func TestResultWithoutJSON(t *testing.T) {
+	i, err := load(t, `export function fn() { return () => 1 }
+export function cycle() { const o = {}; o.o = o; return o }`, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := i.Call(t.Context(), "fn", nil); err != nil || string(got) != "null" {
+		t.Errorf("a function: %s, %v", got, err)
+	}
+	var js *JSError
+	if got, err := i.Call(t.Context(), "cycle", nil); !errors.As(err, &js) {
+		t.Errorf("a cycle: %s, %v", got, err)
+	}
+}
+
+// Arguments and results pass through the memory of the instance; none may stay.
+func TestCallsDoNotGrowMemory(t *testing.T) {
+	i, err := load(t, `export function echo(x) { return x }`, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	arg, _ := json.Marshal(strings.Repeat("Ввід power ", 2000)) // about 32 KiB
+	call := func(n int) {
+		t.Helper()
+		for range n {
+			if _, err := i.Call(t.Context(), "echo", arg); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	call(20) // the heap settles
+	before := i.MemoryBytes()
+	call(200)
+	if grown := i.MemoryBytes() - before; grown > 1<<20 {
+		t.Errorf("the memory grew by %d bytes over 200 calls", grown)
+	}
+}
+
+// Every run of a module takes an instance of its own, so a closed one must
+// give all of its memory back.
+func TestClosedInstancesFreeTheirMemory(t *testing.T) {
+	e, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	run := func(n int) uint64 {
+		t.Helper()
+		for range n {
+			i, err := e.Load(t.Context(), `export function one() { return 1 }`, nil, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := i.Call(t.Context(), "one", nil); err != nil {
+				t.Fatal(err)
+			}
+			i.Close()
+		}
+		runtime.GC()
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	before := run(3)
+	after := run(20)
+	t.Logf("before %d KiB, after %d KiB", before>>10, after>>10)
+	if after > before+512<<10 {
+		t.Errorf("20 closed instances left %d KiB", (after-before)>>10)
+	}
+}
+
+// A module neither writes to the disk nor leaves files for another one.
+func TestNoFiles(t *testing.T) {
+	e, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	i, err := e.Load(t.Context(), `export function write() {
+  let f = null;
+  try { f = std.open("/left.txt", "w") } catch {}
+  if (!f) return "refused";
+  f.puts("left by a module"); f.close();
+  return "written";
+}`, nil, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer i.Close()
+	if got, err := i.Call(t.Context(), "write", nil); err != nil || string(got) != `"refused"` {
+		t.Errorf("%s, %v", got, err)
+	}
+}
+
+func BenchmarkLoadAndCall(b *testing.B) {
+	e, err := New()
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = e.Close() }()
+	for b.Loop() {
+		i, err := e.Load(b.Context(), `export function one() { return 1 }`, nil, Limits{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := i.Call(b.Context(), "one", nil); err != nil {
+			b.Fatal(err)
+		}
+		i.Close()
 	}
 }
