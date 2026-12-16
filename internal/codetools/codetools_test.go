@@ -123,7 +123,7 @@ func tools(t *testing.T, analyzed bool) *Tools {
 		if err != nil {
 			t.Fatal(err)
 		}
-		an := &Analysis{Analyzer: a, Changed: changed, Tree: routes.Build(a, changed)}
+		an := &Analysis{Analyzer: a, Changed: changed, Tree: routes.Build(a, changed, nil)}
 		x.Analysis = func() *Analysis { return an }
 	}
 	return x

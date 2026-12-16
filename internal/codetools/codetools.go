@@ -13,6 +13,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/routes"
 )
 
@@ -65,7 +66,7 @@ var Specs = []Spec{
 	{"diff", "The diff of one file or one declaration, old lines included.", []string{"symbol", "path"}},
 	{"find", "Declarations whose name contains the query, ignoring case. Use it to look for existing code that already does the same.", []string{"query"}},
 	{"similar", "Functions of the repository that look like they do the same as a declaration, by structure, literals and names. These are candidates: compare the source before you claim a repetition.", []string{"symbol"}},
-	{"file", "Lines of any text file of the repository, for what is not a Go declaration.", []string{"path", "from", "to"}},
+	{"file", "Lines of any text file of the repository, for what is no declaration.", []string{"path", "from", "to"}},
 }
 
 // Call runs a tool. Problems the model can solve itself are answers, not errors.
@@ -91,6 +92,11 @@ func (t *Tools) Call(ctx context.Context, name string, in Input) (string, error)
 	s, problem := lookup(an, in.Symbol)
 	if problem != "" {
 		return problem, nil
+	}
+	if name == "callers" || name == "callees" || name == "routes_to" {
+		if l := lang.OfSymbol(string(s.ID)); l.Level < lang.LevelLinks {
+			return fmt.Sprintf("What calls what is not known in %s code. That says nothing about %s: read the files that may use it.", l.Name, label(s)), nil
+		}
 	}
 	switch name {
 	case "symbol":
@@ -128,7 +134,7 @@ func lookup(an *Analysis, name string) (analyzer.Symbol, string) {
 		}
 		return s, ""
 	}
-	last := name[strings.LastIndexAny(name, "./)")+1:]
+	last := name[strings.LastIndexAny(name, "./)#")+1:]
 	candidates := an.Analyzer.Find(last, 1<<20) // all: the package narrows them down below
 	var exact []analyzer.Symbol
 	for _, s := range candidates {
@@ -199,6 +205,9 @@ func (t *Tools) change() string {
 		}
 		fmt.Fprintf(&b, "%s %s %s %s:%d\n", c.Change, c.Kind, c.ID, c.Loc.Path, c.Loc.Line)
 	}
+	if names := t.unlinked(); names != "" {
+		fmt.Fprintf(&b, "\nOf %s only declarations are known: no calls, no uses, no routes. That they are missing here is no evidence that there are none.\n", names)
+	}
 	b.WriteString(repeated(an, changed))
 	b.WriteString("\nRoutes to the change (* changed):\n")
 	n := 0
@@ -211,6 +220,24 @@ func (t *Tools) change() string {
 		fmt.Fprintf(&b, "%s: %s\n", r.Entry.Label, firstPath(r.Root))
 	}
 	return b.String()
+}
+
+// Languages lists those of the change in the order in which analyzers know them.
+func (t *Tools) Languages() []lang.Language {
+	return slices.DeleteFunc(slices.Clone(lang.All()), func(l lang.Language) bool {
+		return !slices.ContainsFunc(t.Files, func(f diffparse.FileDiff) bool { return l.Has(f.Path()) })
+	})
+}
+
+// unlinked names the languages of the change whose calls are not known.
+func (t *Tools) unlinked() string {
+	var names []string
+	for _, l := range t.Languages() {
+		if l.Level < lang.LevelLinks {
+			names = append(names, l.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // maxRepeated limits the candidates for repeated code in the overview of a change.

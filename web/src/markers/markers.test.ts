@@ -20,9 +20,9 @@ describe("markers", () => {
   });
   it("says what could not be checked, and why", () => {
     const problems = [{ package: "shop", message: "go.mod requires go >= 1.99" }];
-    expect(notChecked({ mode: "full", problems: [] })).toBe("");
-    expect(notChecked({ mode: "partial", problems })).toContain("missing tests and neighbors were not looked at");
-    expect(notChecked({ mode: "ast", problems })).toContain("shop: go.mod requires go >= 1.99");
+    expect(notChecked({ mode: "full", problems: [], languages: [] })).toBe("");
+    expect(notChecked({ mode: "partial", problems, languages: [] })).toContain("missing tests and neighbors were not looked at");
+    expect(notChecked({ mode: "ast", problems, languages: [] })).toContain("shop: go.mod requires go >= 1.99");
   });
   it("counts by file", () => {
     expect([...countByPath([marker("1", "errors"), marker("2", "errors"), marker("3", "errors", { path: "b.go" })])]).toEqual([["a.go", 2], ["b.go", 1]]);

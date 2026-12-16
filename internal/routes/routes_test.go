@@ -148,7 +148,7 @@ func TestBuild(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tree := Build(graph(tt.entries, tt.edges), changed(strings.Fields(tt.changed)...))
+			tree := Build(graph(tt.entries, tt.edges), changed(strings.Fields(tt.changed)...), nil)
 			if got := showAll(tree.Routes); got != tt.routes {
 				t.Errorf("routes:\n%s\nwant:\n%s", got, tt.routes)
 			}
@@ -166,13 +166,13 @@ func TestUsesFollowCallsWithoutRepeats(t *testing.T) {
 			g.edges[i].Kind = analyzer.EdgeUse
 		}
 	}
-	if got := showAll(Build(g, changed("T", "X")).Routes); got != "http:E(a(X*) T*)" {
+	if got := showAll(Build(g, changed("T", "X"), nil).Routes); got != "http:E(a(X*) T*, nil)" {
 		t.Errorf("got %s", got)
 	}
 }
 
 func TestUnreachedAfterRoutes(t *testing.T) {
-	if got := showAll(Build(graph("E", "E>a a>X"), changed("A", "X")).Routes); got != "http:E(a(X*))\nunreached:A*" {
+	if got := showAll(Build(graph("E", "E>a a>X"), changed("A", "X"), nil).Routes); got != "http:E(a(X*))\nunreached:A*" {
 		t.Errorf("got %s", got)
 	}
 }
@@ -180,13 +180,13 @@ func TestUnreachedAfterRoutes(t *testing.T) {
 func TestUnreachedLabelIsQualified(t *testing.T) {
 	c := changed("X")
 	c[0].Pkg = "m/svc"
-	if got := Build(graph("", ""), c).Routes[0].Entry.Label; got != "svc.X" {
+	if got := Build(graph("", ""), c, nil).Routes[0].Entry.Label; got != "svc.X" {
 		t.Errorf("label = %q", got)
 	}
 }
 
 func TestNodeDetails(t *testing.T) {
-	tree := Build(graph("E", "E>X"), changed("X"))
+	tree := Build(graph("E", "E>X"), changed("X"), nil)
 	x := tree.Routes[0].Root.Children[0]
 	if x.Site.Line != 1 || x.Via != analyzer.EdgeCall || len(x.HunkIDs) != 1 || x.HunkIDs[0] != "h-X" {
 		t.Errorf("node = %+v", x)
@@ -195,7 +195,7 @@ func TestNodeDetails(t *testing.T) {
 
 func TestDeletedListed(t *testing.T) {
 	gone := analyzer.ChangedSymbol{Symbol: sym("gone"), Change: analyzer.Deleted}
-	tree := Build(graph("", ""), []analyzer.ChangedSymbol{gone})
+	tree := Build(graph("", ""), []analyzer.ChangedSymbol{gone}, nil)
 	if len(tree.Deleted) != 1 || len(tree.Routes) != 0 {
 		t.Errorf("tree = %+v", tree)
 	}
@@ -216,7 +216,7 @@ func TestManyUnreachedChangesAreFast(t *testing.T) {
 		}
 	}
 	start := time.Now()
-	tree := Build(g, changed(ids...))
+	tree := Build(g, changed(ids...), nil)
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("took %s", d)
 	}
@@ -244,7 +244,7 @@ func TestCapsEntriesAndNodes(t *testing.T) {
 	for j := range 100 {
 		edges = append(edges, fmt.Sprintf("m%d>X", j))
 	}
-	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed("X"))
+	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed("X"), nil)
 	total := 0
 	for _, r := range tree.Routes {
 		total += count(r.Root)
@@ -264,7 +264,7 @@ func TestShortRoutesLeaveTheirShareToLongOnes(t *testing.T) {
 	for j := range 400 {
 		edges = append(edges, fmt.Sprintf("E0>m%d m%d>X", j, j))
 	}
-	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed("X"))
+	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed("X"), nil)
 	if tree.Truncated {
 		t.Error("truncated although the whole tree fits the limit")
 	}
@@ -281,7 +281,7 @@ func TestEveryChangedSymbolPresentDespiteCaps(t *testing.T) {
 	for j := range 2500 {
 		edges = append(edges, fmt.Sprintf("E0>m%d m%d>X0", j, j))
 	}
-	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed(ids...))
+	tree := Build(graph(strings.Join(entries, " "), strings.Join(edges, " ")), changed(ids...), nil)
 	found := map[analyzer.SymbolID]bool{}
 	var walk func(Node)
 	walk = func(n Node) {

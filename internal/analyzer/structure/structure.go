@@ -46,6 +46,9 @@ func (a *Analyzer) own(p string) bool {
 
 // Load reads the files of the language in the head commit.
 func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(analyzer.Progress)) (analyzer.Status, error) {
+	if progress == nil {
+		progress = func(analyzer.Progress) {}
+	}
 	progress(analyzer.Progress{Stage: analyzer.StageExport})
 	files, err := src.Files(ctx, a.own)
 	if err != nil {

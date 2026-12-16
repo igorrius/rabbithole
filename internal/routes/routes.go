@@ -39,9 +39,11 @@ type Route struct {
 
 // Tree is everything the routes panel shows.
 type Tree struct {
-	Routes        []Route                  `json:"routes"`
-	Tests         []Route                  `json:"tests"`
-	Deleted       []analyzer.ChangedSymbol `json:"deleted"`
+	Routes  []Route                  `json:"routes"`
+	Tests   []Route                  `json:"tests"`
+	Deleted []analyzer.ChangedSymbol `json:"deleted"`
+	// Apart is changed code whose callers cannot be known, see Build.
+	Apart         []analyzer.ChangedSymbol `json:"apart"`
 	HiddenEntries int                      `json:"hiddenEntries"`
 	HiddenTests   int                      `json:"hiddenTests"`
 	Truncated     bool                     `json:"truncated"`
@@ -65,13 +67,19 @@ type builder struct {
 }
 
 // Build computes the route tree. Every changed symbol that still exists appears in it.
-func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol) Tree {
+// linked tells whether calls of a symbol are known; nil means that they always are.
+// Without them there are no routes: saying that nothing calls the code would be wrong.
+func Build(a analyzer.Analyzer, changed []analyzer.ChangedSymbol, linked func(analyzer.Symbol) bool) Tree {
 	b := &builder{a: a, changed: map[id]analyzer.ChangedSymbol{}, entry: map[id]analyzer.Entry{}}
-	b.tree = Tree{Routes: []Route{}, Tests: []Route{}, Deleted: []analyzer.ChangedSymbol{}}
+	b.tree = Tree{Routes: []Route{}, Tests: []Route{}, Deleted: []analyzer.ChangedSymbol{}, Apart: []analyzer.ChangedSymbol{}}
 	var live []id
 	for _, c := range changed {
 		if c.Change == analyzer.Deleted {
 			b.tree.Deleted = append(b.tree.Deleted, c)
+			continue
+		}
+		if linked != nil && !linked(c.Symbol) {
+			b.tree.Apart = append(b.tree.Apart, c)
 			continue
 		}
 		b.changed[c.ID] = c

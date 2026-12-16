@@ -2,8 +2,10 @@ import type { CodeSymbol } from "../types";
 import { libraryKind } from "./library";
 import type { Frame } from "./nav";
 
-/** "svc.Create" for package-level symbols, the bare name for handlers, fields and locals. */
+/** "svc.Create" for package-level symbols, the bare name for handlers, fields and locals,
+ *  and in languages that name code after its file: "ts:web/src/api.ts#load". */
 export function symbolLabel(s: CodeSymbol): string {
+  if (s.id.includes("#")) return s.name;
   if (s.kind === "handler" || s.kind === "field" || s.kind === "local" || s.kind === "package" || !s.pkg) return s.name;
   return `${s.pkg.split("/").pop()}.${s.name}`;
 }

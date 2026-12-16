@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "../api";
 import type { ModelRef, ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
+import { Languages } from "./Languages";
 import { ModelChoice } from "./ModelChoice";
 import { ProviderList } from "./ProviderList";
 import { SAME, atDefault, changed, complete, differs, draftOf, languageName, payload } from "./settings";
@@ -124,6 +125,7 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
         {saved && !savable && <span className="settings-ok">✓ Saved</span>}
       </div>
       {error && <div className="comment-err">{error}</div>}
+      <Languages />
     </form>
   );
 }

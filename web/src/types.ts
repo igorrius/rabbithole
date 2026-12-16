@@ -397,7 +397,10 @@ export interface Analysis {
   tookMs: number;
   /** The index was saved by an earlier launch. */
   cached: boolean;
-  mode: "" | "full" | "partial" | "ast";
+  /** "structure": no more than declarations is known of the languages of the change. */
+  mode: "" | "full" | "partial" | "ast" | "structure";
+  /** Languages of the change, by ID. */
+  languages: { id: string; mode: string; error?: string }[];
   problems: { package: string; message: string }[];
   /** Places that register a handler which could not be found. */
   unseen: { kind: string; tag: string; label: string; site: Location }[];
@@ -426,10 +429,17 @@ export interface Route {
   root: RouteNode;
 }
 
+export interface ChangedSymbol extends CodeSymbol {
+  change: Change;
+  hunkIds: string[];
+}
+
 export interface RouteTree {
   routes: Route[];
   tests: Route[];
-  deleted: { name: string; pkg: string; kind: SymbolKind; id: string; loc: Location; signature: string; hunkIds: string[] }[];
+  deleted: ChangedSymbol[];
+  /** Changed code in languages whose calls are not known, so nothing can lead to it. */
+  apart: ChangedSymbol[];
   hiddenEntries: number;
   hiddenTests: number;
   truncated: boolean;

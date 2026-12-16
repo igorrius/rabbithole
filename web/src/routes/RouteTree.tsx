@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Frame } from "../nav/nav";
-import { symbolLabel } from "../nav/symbols";
+import { baseName, symbolLabel } from "../nav/symbols";
 import type { Analysis, Hint, Route, RouteTree as Tree } from "../types";
 import { hintsOn } from "../guide/hints";
-import { firstOccurrence, framesTo, initialExpanded, matchRoutes, nodeStatus, panelMessage, splitLabel, unseenText, visibleRows, type Matches, withAncestors, type Row } from "./routeState";
+import { apartRoutes, structureOnly, firstOccurrence, framesTo, initialExpanded, matchRoutes, nodeStatus, panelMessage, splitLabel, unseenText, visibleRows, type Matches, withAncestors, type Row } from "./routeState";
 import { keysOf } from "../keys";
 import { Gear } from "../nav/Gear";
 import { PathText } from "../nav/PathText";
@@ -36,6 +36,7 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
   const [showTests, setShowTests] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
+  const [showApart, setShowApart] = useState(true);
   const [showUnseen, setShowUnseen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -52,7 +53,11 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
   const rowsOf = (routes: Route[], prefix: string, found: Matches | null) => visibleRows(routes, prefix, opened).filter((x) => !found || found.roots.has(x.key.split(".")[0]));
   const routeRows = useMemo(() => (tree ? rowsOf(tree.routes, "r", hits) : []), [tree, opened, hits]);
   const testRows = useMemo(() => (tree && testsOpen ? rowsOf(tree.tests, "t", testHits) : []), [tree, opened, testsOpen, testHits]);
-  const rows = useMemo(() => [...routeRows, ...testRows], [routeRows, testRows]);
+  const apart = useMemo(() => (tree ? apartRoutes(tree) : []), [tree]);
+  const apartHits = useMemo(() => matchRoutes(apart, "a", query), [apart, query]);
+  const apartOpen = showApart || (apartHits?.roots.size ?? 0) > 0;
+  const apartRows = useMemo(() => (apartOpen ? rowsOf(apart, "a", apartHits) : []), [apart, apartOpen, opened, apartHits]);
+  const rows = useMemo(() => [...routeRows, ...apartRows, ...testRows], [routeRows, apartRows, testRows]);
   useEffect(() => {
     if (query.trim()) setSelected(rows[0]?.key ?? null);
   }, [query]);
@@ -113,7 +118,7 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
   };
 
   const message = panelMessage(analysis, tree, hasCode);
-  const incomplete = analysis.state === "ready" && analysis.mode !== "full";
+  const incomplete = analysis.state === "ready" && analysis.mode !== "full" && analysis.mode !== "structure";
 
   const renderRow = (r: Row) => {
     const status = nodeStatus(r.node, reviewed);
@@ -148,9 +153,10 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
           ) : (
             r.label
           )}
+          {r.route.entry.kind === "apart" && <span className="route-symbol"> {baseName(r.node.symbol.loc.path)}</span>}
           {r.depth === 0 && r.node.symbol.kind !== "handler" && r.label !== symbolLabel(r.node.symbol) && <span className="route-symbol"> {symbolLabel(r.node.symbol)}</span>}
         </span>
-        {r.depth === 0 && <button className="route-kind" tabIndex={-1} title="What finds such routes" onClick={(e) => (e.stopPropagation(), onModules(r.route.entry.kind))}>{r.route.entry.tag}</button>}
+        {r.depth === 0 && r.route.entry.tag && <button className="route-kind" tabIndex={-1} title="What finds such routes" onClick={(e) => (e.stopPropagation(), onModules(r.route.entry.kind))}>{r.route.entry.tag}</button>}
         {hintsOn(r.node, hints, opened.has(r.key)).length > 0 && (
           <span className="hinted" title="The guide suggests to look here">
             ⚠
@@ -172,7 +178,7 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
             <Gear /> Modules
           </button>
         </div>
-        {tree && tree.routes.length + tree.tests.length > 0 && (
+        {tree && tree.routes.length + tree.tests.length + tree.apart.length > 0 && (
           <input
             ref={search}
             className="route-search"
@@ -242,6 +248,12 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
       {routeRows.map(renderRow)}
       {tree && !hits && tree.hiddenEntries > 0 && <div className="route-more">{tree.hiddenEntries} more entry points lead here</div>}
       {tree?.truncated && !hits && <div className="route-more">Long routes are shortened</div>}
+      {apart.length > 0 && (!hits || apartHits!.roots.size > 0) && (
+        <div className="tree-row tree-dir route-part" onClick={() => setShowApart((v) => !v)} title="What calls this code is not known yet in these languages, so there are no routes to it">
+          <span className="caret">{apartOpen ? "▾" : "▸"}</span> {structureOnly(analysis.languages)}: no routes yet ({apart.length})
+        </div>
+      )}
+      {apartRows.map(renderRow)}
       {tree && tree.tests.length > 0 && (!hits || testHits!.roots.size > 0) && (
         <div className="tree-row tree-dir route-part" onClick={() => setShowTests((v) => !v)}>
           <span className="caret">{testsOpen ? "▾" : "▸"}</span> Tests ({tree.tests.length + tree.hiddenTests})

@@ -5,7 +5,7 @@ import {
   type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
-import { isCode } from "../languages";
+import { hasLinks } from "../languages";
 import { editorLanguage } from "./colors";
 import type { NameSpan } from "../types";
 import { sameNames } from "./sameNames";
@@ -198,7 +198,7 @@ export function DiffView(props: DiffViewProps) {
       editorLanguage(path),
       syntaxHighlighting(ideHighlight),
     ];
-    const names = isCode(path) ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : null;
+    const names = hasLinks(path) ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : null;
     const hold = new Hold((on) => live.current.onOnly(on));
     const view = new EditorView({
       parent: host.current,

@@ -178,7 +178,10 @@ func (s *Server) analyze(ctx context.Context, started time.Time) (st analyzer.St
 		return st, fmt.Errorf("changed symbols: %w", err)
 	}
 	s.an.symbols = changed
-	s.an.tree = routes.Build(s.d.Analyzer, changed)
+	s.an.tree = routes.Build(s.d.Analyzer, changed, func(y analyzer.Symbol) bool {
+		l, ok := lang.Of(y.Loc.Path)
+		return !ok || l.Level >= lang.LevelLinks
+	})
 	s.an.byFile = map[string][]analyzer.ChangedSymbol{}
 	for _, c := range changed {
 		if c.Change != analyzer.Deleted {
