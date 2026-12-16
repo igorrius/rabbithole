@@ -159,8 +159,6 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .mark-toggle { align-self: stretch; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
 .mark-toggle:hover { color: var(--add-fg); background: var(--bg); }
 .file-reviewed { flex: none; font-family: var(--sans); padding: 0 8px; white-space: nowrap; }
-.whole-file { flex: none; font-family: var(--sans); padding: 0 8px; white-space: nowrap; }
-.whole-file[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .file-reviewed.done { color: var(--add-fg); }
 
 .tabs { display: flex; background: var(--bg2); border-bottom: 1px solid var(--border); overflow-x: auto; min-height: 30px; }
@@ -175,6 +173,17 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tab .close { font-style: normal; margin-left: 8px; opacity: 0.5; }
 .tab .close:hover { opacity: 1; }
 /* In reach also when the tabs do not fit. */
+.tab-whole { margin-left: 7px; padding: 0 5px; font: normal 10px/15px var(--sans); color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; }
+.tabs-bar { container: tabs / inline-size; display: flex; flex: none; background: var(--bg2); border-bottom: 1px solid var(--border); }
+.tabs-bar .tabs { flex: 1; min-width: 0; border-bottom: 0; }
+.view-modes { display: flex; flex: none; align-items: center; gap: 4px; padding: 0 8px; }
+.mode { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px; font: 12px var(--sans); white-space: nowrap; color: var(--fg2); background: none; border: 1px solid transparent; border-radius: 4px; }
+.mode:hover { color: var(--fg); background: var(--bg3); }
+.mode kbd { padding: 0 4px; font: 10px/14px var(--mono); border: 1px solid var(--border); border-radius: 3px; }
+.mode.lit { color: var(--bg); background: var(--accent); }
+.mode.lit kbd { color: inherit; background: none; border-color: currentColor; }
+.mode[aria-disabled="true"] { opacity: 0.45; }
+@container tabs (max-width: 620px) { .mode-word { display: none; } }
 .tab-add { position: sticky; right: 0; flex: none; padding: 0 11px; font-size: 16px; line-height: 1; color: var(--fg2); background: var(--bg2); border: 0; border-radius: 0; }
 .tab-add:hover { color: var(--fg); background: var(--bg3); }
 .breadcrumb { container: breadcrumb / inline-size; display: flex; gap: 10px; align-items: center; min-height: 26px; padding: 3px 10px; font-family: var(--mono); color: var(--fg2); border-bottom: 1px solid var(--border); font-size: 12px; }
@@ -230,6 +239,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .cm-l-add { background: var(--add-bg); }
 .cm-l-del { background: var(--del-bg); }
 .cm-l-grey { background: var(--grey-bg); }
+.diff-host.whole::before { content: ""; position: absolute; inset: 0 0 auto; z-index: 4; height: 2px; background: var(--accent); pointer-events: none; }
 .diff-host.whole .cm-l-grey { background: none; } /* nothing but the new lines stands out */
 .diff-host.whole .cm-gutters .cm-gutter.cm-num-old { display: none !important; } /* the editor insists on its own display */
 .cm-l-gap { color: var(--fg2); background: var(--grey-bg); }
@@ -393,8 +403,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .next-go { max-width: 260px; overflow: hidden; text-overflow: ellipsis; border-radius: 4px 0 0 4px; }
 .next .next-left { flex: none; padding: 0 6px; border-left: 0; border-radius: 0 4px 4px 0; color: var(--fg2); }
 @container breadcrumb (max-width: 800px) { .next-name { display: none; } }
-@container breadcrumb (max-width: 640px) { .whole-word { display: none; } .whole-file { padding: 0 5px; } }
-@container breadcrumb (max-width: 520px) { .next-word { display: none; } .next button { padding: 0 5px; } .crumbs { min-width: 30px; } .file-reviewed { padding: 0 5px; } }
 @container breadcrumb (max-width: 440px) { .reviewed-word, .crumb-path, .crumb-gap { display: none; } .crumbs { flex-grow: 1; } }
 .next-done { flex: none; color: var(--fg2); font-family: var(--sans); white-space: nowrap; }
 .next-menu { position: absolute; z-index: 15; top: 100%; right: 0; width: min(440px, 80vw); max-height: 60vh; margin-top: 4px; padding: 6px 0; overflow: auto; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); font-family: var(--sans); white-space: normal; }
