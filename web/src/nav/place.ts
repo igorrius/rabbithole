@@ -18,6 +18,8 @@ export interface Place {
   filesMode?: "changed" | "all";
   /** IDs of dismissed hints, up to v0.30; the server remembers them now. */
   dismissed?: string[];
+  /** IDs of changed functions the reviewer has been to, in this commit. */
+  opened?: string[];
   /** The overview of the guide is collapsed. */
   overviewClosed?: boolean;
 }
@@ -35,5 +37,5 @@ export function restorePlace(saved: unknown, head: string, files: string[]): Pla
   const tabs = p.tabs.filter((t) => known.has(t));
   const last = p.stack.filter((f) => known.has(f.path)).slice(-1);
   const tab = tabs[tabs.length - 1];
-  return { ...p, tabs, stack: last.length || !tab ? last : [{ path: tab, line: 0, label: tab.split("/").pop()! }], future: [] };
+  return { ...p, opened: [], tabs, stack: last.length || !tab ? last : [{ path: tab, line: 0, label: tab.split("/").pop()! }], future: [] };
 }

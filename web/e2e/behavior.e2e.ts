@@ -1017,3 +1017,40 @@ test("the start page leads into the change", async ({ app, review: page }) => {
   await expect(page.locator(".breadcrumb .crumb.current")).toContainText("model.go");
   await clear();
 });
+
+test("one key leads through the whole change", async ({ app, review: page }) => {
+  for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
+  await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
+  await page.reload();
+  await page.locator(".start-page .start-row").first().waitFor();
+
+  // From a handler there is one way down.
+  await page.keyboard.press("s");
+  await page.keyboard.type("refunds");
+  await page.keyboard.press("Enter");
+  const bar = page.locator(".forks");
+  await expect(bar.locator(".fork")).toContainText("checkout.ValidateAndCalculateTotals");
+  await expect(bar.locator(".fork-next")).toHaveText("Deeper: checkout.ValidateAndCalculateTotals");
+  await expect(bar.locator(".fork-count")).toContainText(/^1\//);
+  await bar.locator(".fork").click();
+  await expect(page.locator(".breadcrumb .crumb.current")).toContainText("checkout.ValidateAndCalculateTotals");
+  await expect(bar).toContainText("The bottom of this way");
+  await expect(bar.locator(".fork-next")).toContainText("Go on with");
+
+  // What is left is named beside the report.
+  await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+  await expect(page.locator(".never-opened")).toContainText("stock.Ordered");
+
+  const total = Number((await bar.locator(".fork-count").textContent())!.split("/")[1]);
+  const been = new Set<string>();
+  for (let i = 2; i < total; i++) {
+    await page.keyboard.press("g");
+    await expect(bar.locator(".fork-count")).toHaveText(`${i + 1}/${total}`);
+    been.add((await page.locator(".breadcrumb .crumb.current").textContent())!);
+  }
+  expect(been.size).toBe(total - 2);
+  await expect(bar.locator(".fork-end")).toBeVisible();
+  await expect(page.locator(".never-opened")).toHaveCount(0);
+  await page.keyboard.press("g");
+  await expect(page.locator(".notice")).toContainText("Every changed function was opened");
+});

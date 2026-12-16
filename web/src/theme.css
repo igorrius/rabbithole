@@ -338,6 +338,21 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cm-context-widget a:hover { color: var(--accent); text-decoration: underline; }
 .ctx-dim { color: var(--fg2); }
 .ctx-callers { padding: 1px 0; }
+.forks { container: forks / inline-size; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; min-height: 26px; padding: 2px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.fork-list { display: flex; flex: 1 1 0; min-width: 0; gap: 6px; align-items: center; overflow: hidden; white-space: nowrap; }
+.fork-list.whole { flex-wrap: wrap; }
+.fork-list > .ctx-dim { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fork { flex: 0 1 auto; min-width: 48px; max-width: 100%; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 18px; }
+.fork .ctx-dim { font-family: var(--sans); }
+.fork.level-high .fork-mark { color: var(--del-fg); }
+.fork.level-medium .fork-mark { color: var(--warn); }
+.fork.done { opacity: 0.6; }
+.fork-count, .fork-end { flex: none; }
+.fork-next { flex: 0 1 auto; min-width: 60px; max-width: 45%; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 18px; }
+@container forks (max-width: 520px) { .fork-list { flex-basis: 100%; } .fork-list > .ctx-dim:not(:only-child) { display: none; } .fork-next { flex: 1 1 0; max-width: none; } }
+.never-opened { padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--fg2); overflow-wrap: anywhere; }
+.never-opened a { color: var(--accent); font-family: var(--mono); cursor: pointer; }
+
 .start-page { flex: 1; min-height: 0; overflow: auto; }
 .start { max-width: 860px; padding-bottom: 12px; }
 .start .panel-title { padding: 12px 12px 4px; }
