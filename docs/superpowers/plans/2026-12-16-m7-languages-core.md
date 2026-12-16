@@ -69,6 +69,6 @@
 ### Task 4: Compare and release
 
 - [x] The reference of all three repositories is identical; the time of indexing is within 10 %.
-- [ ] Pull request, merge, next free version.
+- [x] Pull request, merge, next free version.
 
 One analyzer for several languages at once (§5.5) comes with the second language in stage 2: with Go alone nothing could prove it right. So do the names of languages in the prompts of the guide.
