@@ -134,13 +134,13 @@ func (p *Pass) unnamed(body *ast.BlockStmt) {
 	})
 }
 
-func number(e ast.Expr) int {
+func number(e ast.Expr) int64 {
 	l, ok := e.(*ast.BasicLit)
 	if !ok || l.Kind != token.INT {
 		return 0
 	}
 	n, _ := strconv.ParseInt(l.Value, 0, 64) //nolint:errcheck // too large a number is not a limit
-	return int(n)
+	return n
 }
 
 // LimitText starts what is said about a limit; there are often many in a function.
