@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { ProviderInfo } from "../types";
+import { usable } from "./models";
 import { providerAdvice, providerState } from "./settings";
 
 interface Props {
@@ -10,8 +12,10 @@ interface Props {
   onRetention: (provider: string, allow: boolean) => void;
 }
 
-/** Every provider with its state and what helps. */
+/** The connected providers with their state and what helps; how to connect others is folded away. */
 export function ProviderList({ providers, checking, busy, onCheck, onRetention }: Props) {
+  const connected = usable(providers ?? []);
+  const others = (providers ?? []).filter((p) => !connected.includes(p));
   return (
     <section className="settings-providers" aria-label="Providers">
       <div className="settings-head">
@@ -20,21 +24,17 @@ export function ProviderList({ providers, checking, busy, onCheck, onRetention }
           {checking ? "Checking…" : "Check again"}
         </button>
       </div>
-      {providers?.map((p) => {
+      {connected.map((p) => {
         const advice = providerAdvice(p);
         return (
           <div key={p.id} className="settings-provider">
             <div className="settings-provider-name">
-              <span className={advice ? (p.status.problem === "not-set-up" ? "ctx-dim" : "settings-bad") : "settings-ok"} aria-hidden="true">
+              <span className={advice ? "settings-bad" : "settings-ok"} aria-hidden="true">
                 {advice ? "○" : "●"}
               </span>
               <span title={`${p.status.program} ${p.status.version}`.trim() || undefined}>{p.name}</span>
-              <span className={advice && p.status.problem !== "not-set-up" ? "settings-bad" : "ctx-dim"}>{providerState(p)}</span>
-              {p.experimental && (
-                <span className="ctx-dim" title="Tried less than Claude. Please report what does not work.">
-                  experimental
-                </span>
-              )}
+              <span className={advice ? "settings-bad" : "ctx-dim"}>{providerState(p)}</span>
+              <Experimental of={p} />
             </div>
             {advice && <div className="settings-note">{advice.text}</div>}
             {advice?.command && <code className="settings-command">{advice.command}</code>}
@@ -51,6 +51,47 @@ export function ProviderList({ providers, checking, busy, onCheck, onRetention }
           </div>
         );
       })}
+      {others.length > 0 && <Connect providers={others} first={connected.length === 0} />}
     </section>
   );
 }
+
+/** How to connect more providers: few people need it often, so it is open by itself only while there is none. */
+function Connect({ providers, first }: { providers: ProviderInfo[]; first: boolean }) {
+  /** null until the user decides. */
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const open = wanted ?? first;
+  return (
+    <>
+      <div>
+        <button type="button" className="guide-toggle" aria-expanded={open} onClick={() => setWanted(!open)}>
+          {open ? "▾" : "▸"} Connect a provider
+        </button>
+      </div>
+      {open && (
+        <>
+          <div className="settings-note">Run the command of the one you want in a terminal, then press Check again.</div>
+          {providers.map((p) => (
+            <div key={p.id} className="settings-provider">
+              <div className="settings-provider-name">
+                <span className="ctx-dim" aria-hidden="true">
+                  ○
+                </span>
+                <span>{p.name}</span>
+                <Experimental of={p} />
+              </div>
+              <code className="settings-command">{p.status.fix}</code>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+const Experimental = ({ of }: { of: ProviderInfo }) =>
+  of.experimental && (
+    <span className="ctx-dim" title="Tried less than Claude. Please report what does not work.">
+      experimental
+    </span>
+  );

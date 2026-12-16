@@ -197,7 +197,7 @@ The right panel explains the change in your language. Set it up once with `rabbi
 - **Codex.** If it keeps its sign-in in the keyring of the system, rabbithole cannot use it: take a key.
 - **GitHub Copilot.** Use the account `copilot` is signed in to, or a fine-grained token with the permission Copilot Requests. Without an account of its own the command uses that of GitHub CLI. An organization can turn the command off, or forbid MCP servers, without which the model sees no code; rabbithole tells you when it meets that.
 
-The settings of the right panel show the state of every provider, and the command that helps if one does not work. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, where the provider says so, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
+The settings of the right panel show the providers you have connected, with a green dot beside those that work and the command that helps beside those that do not. The commands that connect others are under **Connect a provider**. A few letters find a model among hundreds, by its name or provider; the list tells the price for a million tokens, input / output, and how much the model can keep in mind, where the provider says so, and begins with those you chose lately. **Check** asks the chosen model for one word, so you know that it answers. **Check again** loads the lists anew.
 
 While the AI works, the provider and the model are named beside what it is doing, such as "Reading the code… · Grok Build · grok-5": the overview and the questions may go to different ones.
 

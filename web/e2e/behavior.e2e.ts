@@ -36,6 +36,20 @@ const openSettings = async (page: Page) => {
   return page.locator(".settings");
 };
 
+test("how to connect a provider is in sight while there is none", async ({ review: page }) => {
+  let problem = "not-set-up";
+  await page.route("**/api/providers*", (r) =>
+    r.fulfill({ json: ["first", "second"].map((id) => ({ id, name: id, models: [], status: { ...READY, problem: id === "first" ? problem : "not-set-up", fix: `rabbithole init --provider ${id}` } })) }),
+  );
+  await fakeSettings(page);
+  const settings = await openSettings(page);
+  await expect(settings.getByText("rabbithole init --provider first")).toBeVisible();
+  problem = "";
+  await settings.getByRole("button", { name: "Check again" }).click();
+  await expect(settings.locator(".settings-provider", { hasText: "first" })).toContainText("ready");
+  await expect(settings.getByText("rabbithole init --provider second")).toBeHidden();
+});
+
 test("questions are answered by a model of another provider", async ({ review: page }) => {
   const asked: string[] = [];
   await page.route("**/api/providers*", (r) => {
@@ -56,8 +70,12 @@ test("questions are answered by a model of another provider", async ({ review: p
   await expect(provider("Fake AI")).toContainText("the server is down");
   await expect(provider("Fake AI")).toContainText("experimental");
   await expect(provider("Claude")).not.toContainText("experimental");
-  await expect(provider("Third")).toContainText("rabbithole init --provider third");
   await expect(provider("Fourth")).toContainText("signed out");
+  await expect(provider("Third")).toBeHidden(); // it only takes space until it is wanted
+  await settings.getByRole("button", { name: "Connect a provider" }).click();
+  await expect(provider("Third")).toContainText("rabbithole init --provider third");
+  await settings.getByRole("button", { name: "Connect a provider" }).click();
+  await expect(provider("Third")).toBeHidden();
   await expect(settings).toContainText("Claude · subscription");
 
   const fast = settings.getByRole("button", { name: "Model for explanations and questions: fast" });
