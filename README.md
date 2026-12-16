@@ -83,6 +83,12 @@ A request that is merged already is compared with its target branch as it was be
 
 The left panel starts at entry points (`net/http`, chi and `map[string]handler` route tables, gRPC methods, Kafka consumers of Sarama, cobra commands, `main`, tests, exported functions nobody calls) and shows only the calls that lead to the change: `●` changed, `✓` reviewed, `↑` already shown above. `no route` means no entry point was found for a change. If a library is wrapped so that the handler is not visible where it is registered, the panel says so and offers to find it with the guide. The path you took stays above the editor. In the code, lines that register a route and the functions that serve one are marked; a click on the mark shows the route in the panel.
 
+### Behavior
+
+A diff shows other lines, the **Behavior** tab shows what entry points do differently: `POST /orders` now also `writes audit_log`, or no longer `sends messages to orders.created`. rabbithole follows the calls from each entry point in both versions and compares where they leave the program: tables in SQL, HTTP and gRPC calls, messages, Redis, files, other programs, mail and environment variables. A click leads to the place, with the entry point above it. Entry points with the same difference are told once.
+
+The code before the change is analyzed for it in the background, once everything else is ready, and saved like the other index. Calls into libraries are not followed: one that rabbithole does not know is named itself, such as `calls rates.Desk.Ask`. "Nothing else than before" is about what the code reads, writes and calls; what it does with the data may still be different.
+
 ### Forks
 
 Under the path of your dive a line shows where you can go deeper from the function at the cursor, the riskiest way first: `●` changed, `→` leads to a change, `✓` everything there was opened. The button beside it, or `G`, always knows the next step: deeper while there is something below, then back to the nearest way you have left out, then on to the next function of **Start here**. So one key leads through the whole change.

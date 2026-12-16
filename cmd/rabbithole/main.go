@@ -200,15 +200,24 @@ func run() error {
 			if err != nil {
 				return nil, err
 			}
-			an := goanalyzer.New(cache)
 			list, err := own.List(ctx)
 			if err != nil {
 				return nil, err
 			}
 			deps.Modules = modules.Enabled(modules.Usable(list), c.ModulesOff)
-			an.Modules = deps.Modules
-			an.Cache = &goanalyzer.Cache{Store: st, Refresh: *reindex && first, Warn: func(err error) { con.Print("warning: %v", err) }}
-			deps.Analyzer, deps.Source = an, gitSource{g, res}
+			refresh := *reindex && first
+			analyze := func() *goanalyzer.Analyzer {
+				an := goanalyzer.New(cache)
+				an.Modules = deps.Modules
+				an.Cache = &goanalyzer.Cache{Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }}
+				return an
+			}
+			deps.Analyzer, deps.Source = analyze(), gitSource{g, res}
+			deps.Base = func() (analyzer.Analyzer, analyzer.Source) {
+				base := res
+				base.HeadSHA = res.MergeBaseSHA
+				return analyze(), gitSource{g, base}
+			}
 		}
 		srv, err := server.New(deps)
 		if err != nil {

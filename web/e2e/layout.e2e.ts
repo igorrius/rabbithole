@@ -153,6 +153,26 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "start in a tab");
     });
 
+    test("what entry points do differently", async ({ review: page }) => {
+      const at = { id: "m.F", name: "ARepositoryWithALongName.SaveWhatTheCustomerHasOrdered", pkg: "example.com/shop/internal/infrastructure/postgres", signature: "", kind: "method", loc: { path: CHECKOUT, line: 9, col: 6 } };
+      const entry = (label: string) => ({ symbol: "m.F", kind: "http", tag: "http", label, site: at.loc });
+      const effects = (...texts: string[]) => texts.map((text) => ({ kind: text.startsWith("reads") ? "database" : "service", text, at, line: 11 }));
+      const reads = ["orders", "customers", "warehouses", "prices", "discounts", "invoices"].map((t) => `reads ${t}`);
+      const routes = [
+        ...Array.from({ length: 7 }, (_, i) => ({ entry: entry(`POST /api/v1/organizations/{organization}/warehouses/{id}/actions/${i}`), status: "changed", gained: effects("calls https://rates.example.com/v1/organizations/currencies/exchange", "writes a_table_with_a_name_longer_than_usual_for_tables"), lost: effects("sends messages to orders.created.v1") })),
+        { entry: entry("GET /api/v1/rates"), status: "new", gained: effects(...reads), lost: [] },
+        { entry: entry("GET /api/v1/old"), status: "gone", gained: [], lost: effects("reads orders") },
+      ];
+      await page.route("**/api/behavior", (r) => r.fulfill({ json: { routes, partial: true } }));
+      await page.reload();
+      await page.locator(".bottom-tabs .tab", { hasText: "Behavior (9)" }).click();
+      await look(page, ".ide-bottom", "behavior");
+      await page.getByRole("button", { name: /with the same difference/ }).click();
+      await page.getByRole("button", { name: "and reads 4 more" }).click();
+      await page.locator(".bottom-body").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await look(page, ".ide-bottom", "behavior to its end");
+    });
+
     test("ways down from a function", async ({ app, review: page }) => {
       type Node = { symbol: { id: string; name: string }; children?: Node[] };
       const tree = (await (await app.api("GET", "/api/routes")).json()) as { routes: { root: Node }[] };

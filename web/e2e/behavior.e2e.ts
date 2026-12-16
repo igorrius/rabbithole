@@ -1054,3 +1054,25 @@ test("one key leads through the whole change", async ({ app, review: page }) => 
   await page.keyboard.press("g");
   await expect(page.locator(".notice")).toContainText("Every changed function was opened");
 });
+
+test("entry points that do something else lead to the place", async ({ app, review: page }) => {
+  // Both versions were analyzed; here the handlers only pass on another number.
+  await expect(page.locator(".bottom-tabs .tab", { hasText: "Behavior" })).toHaveText("Behavior (0)");
+
+  const tree = (await (await app.api("GET", "/api/routes")).json()) as { routes: { entry: { label: string; kind: string } }[] };
+  const posts = tree.routes.filter((r) => r.entry.kind === "http");
+  const at = { id: "example.com/shop/internal/application/checkout.ValidateAndCalculateTotals", name: "ValidateAndCalculateTotals", pkg: "example.com/shop/internal/application/checkout", signature: "", kind: "func", loc: { path: CHECKOUT, line: 9, col: 6, startLine: 8, endLine: 17 } };
+  const gained = [{ kind: "database", text: "writes refunds", at, line: 11 }];
+  const routes = [...posts.map((r) => ({ entry: r.entry, status: "changed", gained, lost: [{ kind: "message", text: "sends messages to orders.created", at, line: 3 }] })), { entry: { ...posts[0].entry, label: "GET /old" }, status: "gone", gained: [], lost: [] }];
+  await page.route("**/api/behavior", (r) => r.fulfill({ json: { routes, partial: false } }));
+  await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
+  await page.reload();
+  await page.locator(".start-page .start-behavior").click();
+  const panel = page.locator(".ide-bottom .behavior");
+  await expect(panel.locator(".behavior-group")).toHaveCount(2); // one difference is told once
+  await panel.getByRole("button", { name: /^\+\d+ with the same difference/ }).click();
+  await expect(panel.locator("button.behavior-route")).toHaveCount(posts.length);
+  await panel.locator(".effect.gained a").click();
+  await expect(page.locator(".breadcrumb .crumb").first()).toContainText("POST /api/v1");
+  await expect(page.locator(".breadcrumb .crumb.current")).toContainText("checkout.ValidateAndCalculateTotals");
+});

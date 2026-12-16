@@ -104,6 +104,7 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 			// Nobody waits for this, but stopping right after the analysis must not lose it.
 			k.Keep(context.WithoutCancel(ctx))
 		}
+		s.compareBehavior(ctx)
 	}()
 }
 
