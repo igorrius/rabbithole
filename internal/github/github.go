@@ -350,6 +350,9 @@ func (c Client) Send(ctx context.Context, project string, number int, m forge.Me
 	return fmt.Sprintf("%s#%s%d", PR{Site: c.Web, Project: project, Number: number}.Link(), anchor, got.ID), nil
 }
 
+// OnlyReads is always false: GitHub does not tell what a token may do.
+func (c Client) OnlyReads(context.Context) bool { return false }
+
 // User returns the name of the owner of the token: a way to check it.
 func (c Client) User(ctx context.Context) (string, error) {
 	var u struct {

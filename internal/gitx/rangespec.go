@@ -48,6 +48,8 @@ type Resolved struct {
 type About struct {
 	// Name is how people call the head, instead of its ref, Link where it can be seen; both may be empty.
 	Name, Link string
+	// Service is what has the request: GitLab or GitHub.
+	Service string
 	// Notes to show next to the review.
 	Notes []string
 }

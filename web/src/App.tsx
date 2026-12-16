@@ -185,6 +185,7 @@ export function App() {
 
   const settle = useCallback((c: Comment, settled: boolean) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail), [reloadComments, fail]);
 
+  const service = review?.service ?? "";
   const { ofComment, resolve: resolveTalk, reply: replyToTalk } = discussions;
   /** There first: what is refused there stays open here. Reading the answer then settles it here. */
   const resolveComment = useCallback(
@@ -642,6 +643,7 @@ export function App() {
       finishHint,
       settle,
       openThere,
+      service,
       resolveComment: (c) => void resolveComment(c),
       resolve: resolveTalk,
       reply: replyToTalk,
@@ -650,7 +652,7 @@ export function App() {
         if (active) setTabs((t) => use(t, active));
       },
     }),
-    [active, reloadComments, mark, links, openPlace, finishHint, settle, openThere, resolveComment, resolveTalk, replyToTalk],
+    [active, reloadComments, mark, links, openPlace, finishHint, settle, openThere, service, resolveComment, resolveTalk, replyToTalk],
   );
 
   const toSettle = comments.filter(toConfirm).length;
@@ -1103,7 +1105,7 @@ export function App() {
                     check={check}
                     onSettle={settle}
                   />
-                  <DiscussionsList name={review.headRef} discussions={discussions} links={links} onOpen={openPlace} onJump={(d) => open(d.path, { side: d.side, line: d.line })} canCheck={canCheck} />
+                  <DiscussionsList name={review.headRef} service={service} discussions={discussions} links={links} onOpen={openPlace} onJump={(d) => open(d.path, { side: d.side, line: d.line })} canCheck={canCheck} />
                 </>
               ) : (
                 <>

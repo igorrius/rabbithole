@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/forge"
@@ -190,6 +191,15 @@ func (c Client) version(ctx context.Context, request, head string) (map[string]a
 		}
 	}
 	return nil, fmt.Errorf("GitLab: %w: the merge request does not have the commit under review", forge.ErrRefused)
+}
+
+// OnlyReads tells that the token surely cannot write.
+func (c Client) OnlyReads(ctx context.Context) bool {
+	var t struct {
+		Scopes []string `json:"scopes"`
+	}
+	// Other kinds of tokens and an old GitLab do not tell.
+	return c.get(ctx, "/personal_access_tokens/self", &t) == nil && len(t.Scopes) > 0 && !slices.Contains(t.Scopes, "api")
 }
 
 // User returns the name of the owner of the token: a way to check it.

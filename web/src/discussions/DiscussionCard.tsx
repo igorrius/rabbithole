@@ -3,10 +3,13 @@ import { STATUS } from "../comments/checks";
 import type { CodeLinks } from "../guide/names";
 import { Linked, Rendered } from "../guide/Rendered";
 import type { Discussion, DiscussionNote } from "../types";
+import { Source } from "./Source";
 import { beginning, plain, replies } from "./discussions";
 
 interface Props {
   d: Discussion;
+  /** GitLab or GitHub. */
+  service: string;
   links: CodeLinks;
   onOpen: (path: string, line: number) => void;
   onResolve: (d: Discussion, resolved: boolean) => Promise<void>;
@@ -85,7 +88,7 @@ function Actions({ d, onResolve, onReply }: Pick<Props, "d" | "onResolve" | "onR
 }
 
 /** What other people have written: one line until it is unfolded. */
-export function DiscussionCard({ d, links, onOpen, onResolve, onReply, initial = false, onToggle }: Props) {
+export function DiscussionCard({ d, service, links, onOpen, onResolve, onReply, initial = false, onToggle }: Props) {
   const [open, setOpen] = useState(initial);
   const more = replies(d);
   return (
@@ -100,6 +103,7 @@ export function DiscussionCard({ d, links, onOpen, onResolve, onReply, initial =
         }}
       >
         <span className="talk-caret">{open ? "▾" : "▸"}</span>
+        <Source service={service} />
         <span className="talk-author">{d.notes[0].author}</span>
         <span className="talk-text">{open ? "" : beginning(d.notes[0].body)}</span>
         {d.check && !d.resolved && <span className={`status status-${d.check.status}`}>{STATUS[d.check.status]}</span>}

@@ -57,9 +57,8 @@ rabbithole https://github.com/team/shop/pull/42
 rabbithole init                     # set up the AI guide: choose a provider and sign in
 rabbithole init --provider codex    # add another one
 rabbithole probe codex              # check that its program only reads code (grok, codex, copilot)
-rabbithole init gitlab <address>    # let rabbithole read your merge requests
+rabbithole init gitlab <address>    # let rabbithole work with your merge requests
 rabbithole init github              # the same for pull requests, if GitHub CLI is not signed in
-rabbithole init --write gitlab <address>   # let it send the comments you choose
 rabbithole update                   # install the latest release
 ```
 
@@ -71,18 +70,18 @@ Give rabbithole the link of a merge request of GitLab, on any domain, or of a pu
 
 Git does not know the target branch. For a public project GitLab or GitHub tells it; for a private one rabbithole needs a token that can read. Without it the review is against the default branch, with a note, unless you name another with `--base`.
 
-- **GitLab:** run `rabbithole init gitlab <address>` once and enter a token with the scope `read_api`.
-- **GitHub:** if [GitHub CLI](https://cli.github.com) is signed in, there is nothing to do: its token is used when github.com does not answer without one, and is not saved. Otherwise run `rabbithole init github` once and enter a token that can read pull requests. For GitHub Enterprise: `rabbithole init github <address>`.
+- **GitLab:** run `rabbithole init gitlab <address>` once and enter a token with the scope `api`. That one token is for everything: reading, and sending what you confirm. With `read_api` only reading works.
+- **GitHub:** if [GitHub CLI](https://cli.github.com) is signed in, there is nothing to do: its token is used when github.com does not answer without one, and is not saved. Otherwise run `rabbithole init github` once and enter a token that can read and write pull requests. For GitHub Enterprise: `rabbithole init github <address>`.
 
-The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. With it rabbithole only reads, until you send comments.
+The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. rabbithole writes with it only what you send, reply or resolve yourself.
 
-**What others have written there** is in the review, too, so you do not repeat it. An open discussion is one folded line under its line of code; click it to read it with the replies. The **Comments** panel lists all of them: general ones, those whose line is gone, and, folded, the resolved ones. They follow their lines after new commits, are never part of your report. GitLab gives discussions only with a token, even for a public project; without one GitHub does not tell which ones are resolved. With `--no-fetch` they are not asked for.
+**What others have written there** is in the review, too, so you do not repeat it. An open discussion is one folded line under its line of code, marked with **GitLab** or **GitHub**; click it to read it with the replies. The **Comments** panel lists all of them: general ones, those whose line is gone, and, folded, the resolved ones. They follow their lines after new commits, are never part of your report. GitLab gives discussions only with a token, even for a public project; without one GitHub does not tell which ones are resolved. With `--no-fetch` they are not asked for.
 
 **Is it fixed?** **Check what is fixed** in the same place lets the guide compare the open discussions with the code as it is now: fixed, partly, not fixed, or the code is gone, and why. It only proposes; **Resolve** and **Reopen** are your clicks, and change the discussion in the merge request for everybody. **Reply** writes there, too. The texts of your colleagues go to the AI only when you press that button. A comment you have sent has **Resolve** as well: it is settled here and resolved there. When somebody else resolves it or opens it again, your comment follows.
 
 **Sending your comments.** The **Report** tab has **Send to shop!42…** when the review was opened by a link. It shows word by word what would be written, in the language the report is shown in; choose the comments and confirm. Nothing is sent before that. Each one goes to its line with its kind in front (**Blocker:** …); one whose line is not in the diff becomes a general comment with a link to the place. Notes are not chosen at first, as they may be for yourself. What was sent has a link to it and is not sent again, even after you edit it here.
 
-Sending, replying and resolving need a token that may write. Run `rabbithole init --write gitlab <address>` (scope `api`) or `rabbithole init --write github`; it is kept apart from the one for reading. The sign-in of GitHub CLI works for github.com, too.
+Sending, replying and resolving need a token that may write. If yours can only read, run `rabbithole init gitlab <address>` again: the new token replaces it.
 
 On GitLab every comment on a line is a thread that can be resolved, and so are general blockers and questions; general remarks and notes are plain comments.
 
@@ -352,3 +351,5 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
+
+rabbithole is not affiliated with, endorsed or sponsored by GitLab Inc. or GitHub, Inc. GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions. GITHUB is a trademark of GitHub, Inc.

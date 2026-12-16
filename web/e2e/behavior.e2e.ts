@@ -1465,6 +1465,7 @@ test("discussions of the merge request are folded under their lines and listed i
     on("done", 14, { resolved: true }, note("Ann", "Typo")),
     on("lost", 0, { outdated: true }, note("Bob", "Where is the test?")),
   ];
+  await page.route("**/api/review", async (r) => r.fulfill({ json: { ...((await (await r.fetch()).json()) as object), service: "GitHub" } }));
   await page.route("**/api/discussions", (r) => r.fulfill({ json: problem ? { discussions: [], problem } : { discussions: list } }));
   await page.reload();
   await open(page, CHECKOUT);
@@ -1473,6 +1474,7 @@ test("discussions of the merge request are folded under their lines and listed i
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("Why `Limit`?");
   await expect(card).toContainText("1 reply");
+  await expect(card.locator(".talk-source")).toHaveText("GitHub");
   await expect(card).not.toContainText("sales");
   await card.locator(".talk-line").click();
   await expect(card).toContainText("Agreed with sales");

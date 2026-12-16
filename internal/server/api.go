@@ -29,6 +29,7 @@ type reviewResp struct {
 	BaseRef   string        `json:"baseRef"`
 	HeadRef   string        `json:"headRef"` // as people call it
 	Link      string        `json:"link,omitempty"`
+	Service   string        `json:"service,omitempty"` // GitLab or GitHub, with a link
 	MergeBase string        `json:"mergeBase"`
 	Head      string        `json:"head"`
 	Warnings  []string      `json:"warnings"`
@@ -89,7 +90,7 @@ func writeErr(w http.ResponseWriter, err error) {
 func (s *Server) handleReview(w http.ResponseWriter, _ *http.Request) {
 	resp := reviewResp{
 		Version: s.d.Version,
-		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadName(), Link: s.d.Res.About.Link,
+		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadName(), Link: s.d.Res.About.Link, Service: s.d.Res.About.Service,
 		MergeBase: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA,
 		Warnings: append([]string{}, s.d.Res.AllWarnings()...), Files: []fileSummary{},
 	}
