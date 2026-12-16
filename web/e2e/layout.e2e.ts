@@ -88,7 +88,9 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-center", "code");
       await page.locator(".whole-file").click();
       await expect(page.locator(".cm-l-del")).toHaveCount(0);
+      await expect(page.locator(".tab-whole")).toHaveCount(1);
       await look(page, ".ide-center", "the whole file");
+      await look(page, ".tabs-bar", "view modes");
       await page.locator(".whole-file").click();
       await expect(page.locator(".cm-l-del")).not.toHaveCount(0);
       for (const t of await page.locator(".ctx-toggle").all()) if (await t.isVisible()) await t.click();

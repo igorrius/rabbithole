@@ -17,6 +17,8 @@ interface Props {
   mode: "changed" | "all";
   onMode: (mode: "changed" | "all") => void;
   active: string | null;
+  /** A request to point at a file; a new object means a new request. */
+  wanted: { path: string } | null;
   reviewed: Record<string, boolean>;
   hints: Hint[];
   markers: Marker[];
@@ -27,7 +29,7 @@ interface Props {
 }
 
 /** The changed files, or the whole project with the changed ones marked. */
-export function FileTree({ files, all, mode, onMode, active, reviewed, hints, markers, onOpen, onKeep, onToggleReviewed }: Props) {
+export function FileTree({ files, all, mode, onMode, active, wanted, reviewed, hints, markers, onOpen, onKeep, onToggleReviewed }: Props) {
   const changedTree = useMemo(() => buildTree(files.map((f) => f.path)), [files]);
   // Deleted files are not in the commit, but the reviewer looks for them too.
   const allTree = useMemo(() => all && buildTree([...new Set([...all, ...files.map((f) => f.path)])]), [all, files]);
@@ -49,6 +51,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, ma
   // The file on screen is always to be found in the tree.
   const box = useRef<HTMLDivElement>(null);
   const reveal = useRef(false);
+  const point = useRef<string | null>(null);
   useEffect(() => {
     if (!active) return;
     const dirs = above(active);
@@ -60,6 +63,19 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, ma
     if (!row) return;
     reveal.current = false;
     row.scrollIntoView({ block: "nearest" });
+  });
+  useEffect(() => {
+    if (!wanted) return;
+    point.current = wanted.path;
+    setExpanded((s) => new Set([...s, ...above(wanted.path)]));
+  }, [wanted]);
+  // Runs on every change: the list of all files may still be on its way.
+  useEffect(() => {
+    const row = mode === "all" && point.current && box.current?.querySelector(`.tree-file[data-path="${CSS.escape(point.current)}"]`);
+    if (!row) return;
+    point.current = null;
+    row.scrollIntoView({ block: "center" });
+    row.animate([{ backgroundColor: "var(--accent)" }, { backgroundColor: "var(--accent)", offset: 0.2 }, {}], 1200);
   });
 
   const render = (nodes: TreeNode[], depth: number): React.ReactNode =>
@@ -80,7 +96,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, ma
       const f = byPath.get(n.path);
       if (!f)
         return (
-          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${testClass(n.path)}${active === n.path ? " active" : ""}`} style={pad} onClick={() => onOpen(n.path)} onDoubleClick={() => onKeep(n.path)} title={n.path}>
+          <div key={"f:" + n.path} className={`tree-row tree-file unchanged${testClass(n.path)}${active === n.path ? " active" : ""}`} data-path={n.path} style={pad} onClick={() => onOpen(n.path)} onDoubleClick={() => onKeep(n.path)} title={n.path}>
             <span className="st" />
             <span className="fname">{n.name}</span>
           </div>
@@ -90,6 +106,7 @@ export function FileTree({ files, all, mode, onMode, active, reviewed, hints, ma
         <div
           key={"f:" + n.path}
           className={`tree-row tree-file${testClass(n.path)}${active === n.path ? " active" : ""}${mark.state === "done" ? " done" : ""}`}
+          data-path={n.path}
           style={pad}
           onClick={() => onOpen(n.path)}
           onDoubleClick={() => onKeep(n.path)}
