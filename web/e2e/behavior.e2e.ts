@@ -845,38 +845,39 @@ test("after new commits the guide checks open comments by itself, once", async (
 test("markers point to what is easily overlooked", async ({ review: page }) => {
   const SUPPLIER = "internal/domain/stock/supplier.go";
   const tab = page.locator(".bottom-tabs .tab", { hasText: "Markers" });
-  await expect(tab).toHaveText("Markers (2)");
+  await expect(tab).toHaveText("Markers (4)");
   await tab.click();
   const row = (text: string) => page.locator(".ide-bottom .marker-row", { hasText: text });
   await row("never closed").click();
   await expect(page.locator(`.tab.active[title^="${SUPPLIER}"]`)).toBeVisible();
   const inCode = page.locator(".cm-content .marker-line");
-  await expect(inCode).toHaveCount(2);
-  await expect(inCode.first()).toContainText("Resources resp.Body is never closed");
+  await expect(inCode).toHaveCount(4);
+  await expect(inCode.filter({ hasText: "Resources" })).toContainText("resp.Body is never closed");
+  await expect(inCode.filter({ hasText: "Nothing uses Ordered" })).toBeVisible();
 
   // A kind that is off leaves the code and the count at once, in all reviews.
   const kind = page.locator(".marker-kinds button", { hasText: "Resources" });
   await kind.click();
-  await expect(inCode).toHaveCount(1);
-  await expect(tab).toHaveText("Markers (1)");
+  await expect(inCode).toHaveCount(3);
+  await expect(tab).toHaveText("Markers (3)");
   await page.reload();
-  await expect(tab).toHaveText("Markers (1)");
+  await expect(tab).toHaveText("Markers (3)");
   await tab.click();
   await kind.click();
-  await expect(tab).toHaveText("Markers (2)");
+  await expect(tab).toHaveText("Markers (4)");
 
   await row("strconv.Atoi").click(); // opens the file again
-  await expect(inCode).toHaveCount(2);
+  await expect(inCode).toHaveCount(4);
 
   // A dismissed one stays away after the page is loaded again, and can come back.
   await row("strconv.Atoi").getByRole("button", { name: "Dismiss" }).click();
-  await expect(inCode).toHaveCount(1);
+  await expect(inCode).toHaveCount(3);
   await page.reload();
-  await expect(tab).toHaveText("Markers (1)");
+  await expect(tab).toHaveText("Markers (3)");
   await tab.click();
   await page.locator(".ide-bottom").getByRole("button", { name: "Dismissed (1)" }).click();
   await row("strconv.Atoi").getByRole("button", { name: "Bring back" }).click();
-  await expect(tab).toHaveText("Markers (2)");
+  await expect(tab).toHaveText("Markers (4)");
 });
 
 test("a marker becomes a comment or a question", async ({ app, review: page }) => {

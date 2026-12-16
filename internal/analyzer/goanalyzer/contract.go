@@ -66,6 +66,17 @@ func (b *declBuilder) funcFacts(d *ast.FuncDecl) []fact {
 	if d.Body == nil {
 		return out
 	}
+	branches := 0
+	ast.Inspect(d.Body, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.CaseClause, *ast.CommClause:
+			branches++
+		}
+		return true
+	})
+	if branches > 0 {
+		out = append(out, fact{factBranches, strconv.Itoa(branches), b.line(d.Pos())})
+	}
 	seen := map[string]bool{}
 	add := func(kind, text string, at token.Pos) {
 		if !seen[kind+text] {

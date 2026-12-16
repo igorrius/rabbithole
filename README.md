@@ -110,8 +110,12 @@ Some things are easily overlooked in a diff, most of all in code written by AI. 
 | Contract | A changed function that promises something else, with the places outside the change that still use it as before: another signature, parameters in another order, a new `nil` or `panic`, an error that is gone. Also changed names in JSON and other formats. |
 | Errors | Errors that are thrown away, replaced by `nil` or skipped, and a swallowed panic. A comment on the line or above it counts as an explanation. |
 | Resources | Answers, rows and files that are never closed, a context that is never cancelled, HTTP clients and servers without a timeout. |
+| Concurrency | Goroutines that write to one variable without a lock or never end, `defer` inside a loop, a new context where the one of the caller is at hand. |
+| Dead and extra | New code that nothing uses, or only tests, branches that can never run, an interface with one implementation next to it. |
+| Tests | Changed logic that no test reaches, not even through other code, tests that check nothing or are always skipped. |
+| Hardcoded | Secrets, addresses, limits and durations in the middle of the code. The text of a marker never shows the secret. |
 
-Rules find them, not a model: they are there as soon as the code is analyzed, cost nothing and are the same every time. Only lines of the change are marked, and generated code is left out. A rule can be wrong, so look at the code before you decide:
+Rules find them, not a model: they are there as soon as the code is analyzed, cost nothing and are the same every time. Only lines of the change are marked, and generated code is left out. Dead code and missing tests need the whole call graph, so they are left out too when a part of the code does not compile. A rule can be wrong, so look at the code before you decide:
 
 - **Ask** lets the guide read the code and say whether it is a real problem. It never runs by itself.
 - **Comment** makes the marker your comment.

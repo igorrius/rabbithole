@@ -1,0 +1,246 @@
+package goanalyzer
+
+import (
+	"fmt"
+	"go/types"
+	"strconv"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+)
+
+// Whether something is used, and whether a test reaches it, is asked of the graph. It
+// has to be complete for that: a missing call would look like dead code.
+
+const (
+	factIface    = "iface"    // a method that some interface asks for, so its callers may be out of sight
+	factBranches = "branches" // how many a function has
+)
+
+// minBranches is how much logic a function needs to deserve a test.
+const minBranches = 2
+
+// noteInterfaces marks methods that code outside the repository may call through an interface.
+func (a *Analyzer) noteInterfaces(loads [][]*packages.Package) {
+	// Package errors asks for these without a named interface.
+	asked := map[string]bool{"Error": true, "Is": true, "As": true, "Unwrap": true, "Timeout": true, "Temporary": true}
+	for _, pkgs := range loads {
+		packages.Visit(pkgs, nil, func(p *packages.Package) {
+			if p.Types == nil {
+				return
+			}
+			scope := p.Types.Scope()
+			for _, n := range scope.Names() {
+				if i, ok := scope.Lookup(n).Type().Underlying().(*types.Interface); ok {
+					for m := range i.Methods() {
+						asked[m.Name()] = true
+					}
+				}
+			}
+		})
+	}
+	for _, d := range a.ix.syms {
+		if _, method, ok := strings.Cut(d.sym.Name, "."); ok && d.sym.Kind == analyzer.KindMethod && asked[method] {
+			d.facts = append(d.facts, fact{kind: factIface})
+		}
+	}
+}
+
+// loneInterfaces finds interfaces of the repository with one implementation, next to
+// them, and no other one in tests.
+func (a *Analyzer) loneInterfaces(loads [][]*packages.Package) []found {
+	impls := map[*decl]map[*decl]bool{}
+	for _, pkgs := range loads {
+		var ifaces, others []*types.Named
+		for _, p := range pkgs {
+			if p.Types == nil {
+				continue
+			}
+			scope := p.Types.Scope()
+			for _, n := range scope.Names() {
+				tn, ok := scope.Lookup(n).(*types.TypeName)
+				if !ok || tn.IsAlias() {
+					continue
+				}
+				named, ok := tn.Type().(*types.Named)
+				if !ok || named.TypeParams().Len() > 0 {
+					continue
+				}
+				if i, ok := named.Underlying().(*types.Interface); !ok {
+					others = append(others, named)
+				} else if i.NumMethods() > 0 && i.IsMethodSet() {
+					ifaces = append(ifaces, named)
+				}
+			}
+		}
+		if len(pkgs) == 0 {
+			continue
+		}
+		fset := pkgs[0].Fset
+		for _, i := range ifaces {
+			d := a.declOf(fset, i.Obj())
+			if d == nil {
+				continue
+			}
+			if impls[d] == nil {
+				impls[d] = map[*decl]bool{}
+			}
+			for _, t := range others {
+				if types.Implements(types.NewPointer(t), i.Underlying().(*types.Interface)) {
+					if x := a.declOf(fset, t.Obj()); x != nil {
+						impls[d][x] = true
+					}
+				}
+			}
+		}
+	}
+	var out []found
+	for i, all := range impls {
+		if len(all) != 1 || i.sym.Test || a.public(i.sym) || a.ix.notes[i.sym.Loc.Path].generated {
+			continue // others may implement a public one
+		}
+		for only := range all {
+			// One in another package may be there to keep the packages apart.
+			if !only.sym.Test && only.sym.Pkg == i.sym.Pkg {
+				out = append(out, found{"unused", i.sym.Loc.Path, i.sym.Loc.Line, fmt.Sprintf("%s has one implementation, %s, and tests have no other: is the interface needed yet?", i.sym.Name, only.sym.Name)})
+			}
+		}
+	}
+	return out
+}
+
+// public reports whether code outside the repository may use a declaration.
+func (a *Analyzer) public(s analyzer.Symbol) bool {
+	f := a.ix.files[s.Loc.Path]
+	return isExported(s) && !strings.Contains("/"+s.Pkg+"/", "/internal/") && f != nil && f.pkgName != "main"
+}
+
+// unused finds new declarations that nothing uses.
+func (a *Analyzer) unused(changed []analyzer.ChangedSymbol) []analyzer.Marker {
+	entry := map[analyzer.SymbolID]bool{}
+	for _, e := range a.entries {
+		entry[e.Symbol] = true
+	}
+	var out []analyzer.Marker
+	unusedType := map[string]bool{}
+	for _, c := range changed {
+		d := a.ix.syms[c.ID]
+		if c.Change != analyzer.Added || c.Test || d == nil || entry[c.ID] || a.public(c.Symbol) || strings.Contains(string(c.ID), "·") {
+			continue
+		}
+		switch c.Kind {
+		case analyzer.KindFunc, analyzer.KindType, analyzer.KindVar:
+		case analyzer.KindMethod:
+			if len(d.factsOf(factIface)) > 0 {
+				continue
+			}
+		default:
+			continue
+		}
+		used, tested := a.usedBy(c.Symbol)
+		if used {
+			continue
+		}
+		text := "Nothing uses " + c.Name
+		if tested {
+			text = "Only tests use " + c.Name
+		}
+		if c.Kind == analyzer.KindType {
+			unusedType[string(c.ID)] = true
+		}
+		out = append(out, analyzer.Marker{Kind: "unused", Path: c.Loc.Path, Line: c.Loc.Line, Text: text})
+	}
+	if len(unusedType) == 0 {
+		return out
+	}
+	// The methods of such a type are not worth a word of their own.
+	kept := out[:0]
+	for _, m := range out {
+		owner, _, isMethod := strings.Cut(m.Text[strings.LastIndexByte(m.Text, ' ')+1:], ".")
+		if !isMethod || !unusedType[a.pkgOf(m.Path)+"."+owner] {
+			kept = append(kept, m)
+		}
+	}
+	return kept
+}
+
+func (a *Analyzer) pkgOf(path string) string { return a.ix.files[path].pkgPath }
+
+// usedBy tells whether production code or tests use a declaration from outside of itself.
+func (a *Analyzer) usedBy(s analyzer.Symbol) (production, tests bool) {
+	locs, _ := a.References(s.ID, maxUses)
+	for _, l := range locs {
+		if l.Path == s.Loc.Path && s.Loc.StartLine <= l.Line && l.Line <= s.Loc.EndLine {
+			continue
+		}
+		if s.Kind == analyzer.KindType && a.receiverAt(s, l) {
+			continue
+		}
+		if strings.HasSuffix(l.Path, "_test.go") {
+			tests = true
+		} else {
+			return true, tests
+		}
+	}
+	for _, e := range a.callers[s.ID] { // also through an interface
+		if from, ok := a.Symbol(e.From); ok && e.From != s.ID && !strings.HasPrefix(string(e.From), s.Pkg+".("+s.Name+").") {
+			if !from.Test {
+				return true, tests
+			}
+			tests = true
+		}
+	}
+	return false, tests
+}
+
+const maxUses = 1000
+
+// receiverAt reports whether a place is in a method of the type itself.
+func (a *Analyzer) receiverAt(s analyzer.Symbol, l analyzer.Location) bool {
+	for _, d := range a.ix.atLine(l.Path, l.Line) {
+		if d.sym.Kind == analyzer.KindMethod && strings.HasPrefix(d.sym.Name, s.Name+".") && d.sym.Pkg == s.Pkg {
+			return true
+		}
+	}
+	return false
+}
+
+// untested finds changed functions with some logic that no test reaches.
+func (a *Analyzer) untested(changed []analyzer.ChangedSymbol) []analyzer.Marker {
+	reached, any := map[analyzer.SymbolID]bool{}, false
+	var next []analyzer.SymbolID
+	for id, d := range a.ix.syms {
+		if d.sym.Test {
+			any = true
+			next = append(next, id)
+		}
+	}
+	if !any {
+		return nil // nobody expects tests here
+	}
+	for len(next) > 0 {
+		id := next[len(next)-1]
+		next = next[:len(next)-1]
+		if !reached[id] {
+			reached[id] = true
+			for _, e := range a.callees[id] {
+				next = append(next, e.To)
+			}
+		}
+	}
+	var out []analyzer.Marker
+	for _, c := range changed {
+		d := a.ix.syms[c.ID]
+		if c.Change == analyzer.Deleted || c.Test || d == nil || reached[c.ID] || c.Kind != analyzer.KindFunc && c.Kind != analyzer.KindMethod {
+			continue
+		}
+		if n := d.factsOf(factBranches); len(n) == 1 {
+			if branches, err := strconv.Atoi(n[0].text); err == nil && branches >= minBranches {
+				out = append(out, analyzer.Marker{Kind: "tests", Path: c.Loc.Path, Line: c.Loc.Line, Text: "No test reaches " + c.Name + ", not even through other code"})
+			}
+		}
+	}
+	return out
+}

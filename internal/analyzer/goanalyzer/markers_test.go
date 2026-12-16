@@ -140,3 +140,85 @@ func TestMarkersOfTheSavedIndex(t *testing.T) {
 		t.Errorf("cached %v, %v, %v", status.Cached, a.found, b.found)
 	}
 }
+
+func TestUnusedAndUntested(t *testing.T) {
+	const base = `
+-- go.mod --
+module m
+
+go 1.24
+-- main.go --
+package main
+
+import "m/internal/svc"
+
+func main() { svc.Run() }
+-- internal/svc/svc.go --
+package svc
+
+func Run() {}
+-- internal/svc/svc_test.go --
+package svc
+
+import "testing"
+
+func TestRun(t *testing.T) { Run(); t.Error() }
+`
+	head := strings.NewReplacer("func Run() {}\n", `import "fmt"
+
+func Run() { used(1); fmt.Println(stringer{}); var s store = disk{}; s.save(); reached(1) }
+
+func used(n int) int {
+	if n > 1 {
+		return 1
+	}
+	for range n {
+	}
+	return n
+}
+
+func reached(n int) {}
+
+func forgotten() {}
+
+func onlyTested() {}
+
+type stringer struct{}
+
+func (stringer) String() string { return "" }
+
+type lonely struct{}
+
+func (l lonely) help() lonely { return l }
+
+type store interface{ save() }
+
+type disk struct{}
+
+func (disk) save() {}
+
+type sink interface{ drop() }
+
+type a struct{}
+type b struct{}
+
+func (a) drop() {}
+func (b) drop() {}
+
+var _, _ sink = a{}, b{}
+`, "Run(); t.Error()", "onlyTested(); reached(1); t.Error()").Replace(base)
+	var got []string
+	for _, m := range markers(t, base, head) {
+		got = append(got, m)
+	}
+	want := []string{
+		"tests internal/svc/svc.go:7 No test reaches used, not even through other code",
+		"unused internal/svc/svc.go:18 Nothing uses forgotten",
+		"unused internal/svc/svc.go:20 Only tests use onlyTested",
+		"unused internal/svc/svc.go:26 Nothing uses lonely",
+		"unused internal/svc/svc.go:30 store has one implementation, disk, and tests have no other: is the interface needed yet?",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}

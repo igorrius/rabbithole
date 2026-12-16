@@ -64,6 +64,9 @@ func (a *Analyzer) detect(loads [][]*packages.Package) []found {
 			}
 		}
 	}
+	for _, x := range a.loneInterfaces(loads) {
+		all[x] = true
+	}
 	return slices.SortedFunc(maps.Keys(all), func(x, y found) int {
 		return cmp.Or(cmp.Compare(x.path, y.path), cmp.Compare(x.line, y.line), cmp.Compare(x.kind, y.kind), cmp.Compare(x.text, y.text))
 	})
@@ -92,8 +95,18 @@ func linesOf(files []diffparse.FileDiff) addedLines {
 func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, changed []analyzer.ChangedSymbol) ([]analyzer.Marker, error) {
 	added := linesOf(files)
 	var out []analyzer.Marker
+	limits := map[*decl]bool{} // functions with one already
 	for _, f := range a.found {
 		if added[f.path][f.line] {
+			if strings.HasPrefix(f.text, detect.LimitText) {
+				// Checks of input are full of them: one word about a function is enough.
+				if ds := a.ix.atLine(f.path, f.line); len(ds) > 0 {
+					if limits[ds[0]] {
+						continue
+					}
+					limits[ds[0]] = true
+				}
+			}
 			out = append(out, analyzer.Marker{Kind: f.kind, Path: f.path, Line: f.line, Text: f.text})
 		}
 	}
@@ -102,6 +115,10 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 		return nil, err
 	}
 	out = append(out, a.contract(base, changed, added)...)
+	if a.status.Mode == analyzer.ModeFull {
+		out = append(out, a.unused(changed)...)
+		out = append(out, a.untested(changed)...)
+	}
 	slices.SortStableFunc(out, func(x, y analyzer.Marker) int {
 		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line))
 	})

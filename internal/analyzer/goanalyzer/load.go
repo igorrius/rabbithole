@@ -93,6 +93,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		stage(analyzer.StageCache)
 	}
 	if st, ok := a.reuse(ctx, src); ok {
+		a.status = st
 		return st, nil
 	}
 	if ctx.Err() != nil {
@@ -113,6 +114,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			a.indexNames(pkgs)
 		}
 	})
+	a.noteInterfaces(loads)
 	names.Go(func() { a.found = a.detect(loads) })
 	for _, pkgs := range loads {
 		if ctx.Err() == nil {

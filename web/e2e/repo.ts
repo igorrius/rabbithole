@@ -148,7 +148,7 @@ const HEAD: Record<string, string | null> = {
   "internal/interface/http/handlers/handlers.go": handlers("2"),
   "internal/interface/http/handlers/a_file_with_a_rather_long_name_that_does_not_fit.go": "package handlers\n\n// Version of the API.\nconst Version = 2\n",
   "internal/domain/stock/stock.go": stock("9"),
-  // Two things the rules find.
+  // Four things the rules find: two in the code, and that neither code nor tests use it.
   "internal/domain/stock/supplier.go": `package stock
 
 import (

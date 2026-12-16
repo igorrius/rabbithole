@@ -16,7 +16,9 @@ type Detector struct {
 }
 
 // All lists the detectors in the order people see them.
-func All() []Detector { return []Detector{errorsDetector, resourcesDetector} }
+func All() []Detector {
+	return []Detector{errorsDetector, resourcesDetector, concurrencyDetector, unusedDetector, testsDetector, hardcodeDetector}
+}
 
 // Found is a place worth a look.
 type Found struct {
