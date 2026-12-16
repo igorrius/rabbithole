@@ -84,8 +84,10 @@ type Settings struct {
 	Runner   guide.Runner
 	Access   guide.Access
 	Provider string
-	Model    string
-	Language string // BCP 47 tag
+	// ProviderName is for people.
+	ProviderName string
+	Model        string
+	Language     string // BCP 47 tag
 }
 
 // Deps of a Service.

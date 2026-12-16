@@ -1,6 +1,6 @@
 import { baseName } from "../nav/symbols";
 import { quote } from "../pick/fragment";
-import { idle, type Answer } from "./answer";
+import { byText, idle, type Answer } from "./answer";
 import { AnswerView, Cost } from "./AnswerView";
 import { Composer } from "./Composer";
 import type { CodeLinks, Near } from "./names";
@@ -46,7 +46,7 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
         <button className={`thread-title${t.kind === "explain" ? " thread-code" : ""}`} onClick={onToggle} aria-expanded={!t.closed} title={t.title}>
           <span className="thread-arrow">{t.closed ? "▸" : "▾"}</span> {t.title}
         </button>
-        {busy && t.closed && <span className="guide-wait">…</span>}
+        {busy && t.closed && <span className="guide-wait" title={byText(live.by)}>…</span>}
         <button className="guide-small" onClick={() => onRead(!t.read)} title={t.read ? "Return from the archive" : "Mark as read and move to the archive"}>
           {t.read ? "Return" : "✓ Read"}
         </button>

@@ -96,8 +96,11 @@ func ask(t *testing.T, f *fixture, ts *httptest.Server, body string) (int, []gui
 func TestGuideStreamsAnAnswer(t *testing.T) {
 	f, ts, tools := guideFixture(t, answering{}, "opus")
 	code, ev := ask(t, f, ts, `{"kind": "overview"}`)
-	if code != 200 || len(ev) != 4 || ev[0].Kind != "tool" || ev[1].Text != "Це " || ev[3].Kind != "done" || ev[3].Text != "Це зміна" {
+	if code != 200 || len(ev) != 5 || ev[1].Kind != "tool" || ev[2].Text != "Це " || ev[4].Kind != "done" || ev[4].Text != "Це зміна" {
 		t.Errorf("%d %+v", code, ev)
+	}
+	if len(ev) == 0 || ev[0].Kind != "by" || ev[0].By == nil || *ev[0].By != (answerer{Provider: "Claude", Model: "opus"}) {
+		t.Errorf("who answers is not told first: %+v", ev)
 	}
 	if *tools != 200 {
 		t.Errorf("the tools answered %d", *tools)
@@ -126,7 +129,7 @@ func TestGuideProblems(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f, ts, _ := guideFixture(t, answering{err: tt.err}, tt.model)
 			code, ev := ask(t, f, ts, `{"kind": "overview"}`)
-			if code != 200 || len(ev) != 1 || ev[0].Kind != "error" || ev[0].Problem != tt.want || ev[0].Text == "" {
+			if code != 200 || len(ev) != 2 || ev[1].Kind != "error" || ev[1].Problem != tt.want || ev[1].Text == "" {
 				t.Errorf("%d %+v", code, ev)
 			}
 		})

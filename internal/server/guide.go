@@ -28,15 +28,23 @@ type guideReq struct {
 // guideEvent is one SSE message of an answer. The last one is "done" with the
 // whole text, "none" when nothing is cached, or "error".
 type guideEvent struct {
-	Kind    string  `json:"kind"` // "text" | "tool" | "cost" | "done" | "none" | "error"
+	Kind    string  `json:"kind"` // "by" | "text" | "tool" | "cost" | "done" | "none" | "error"
 	Text    string  `json:"text,omitempty"`
 	Tool    string  `json:"tool,omitempty"`
 	Cost    float64 `json:"cost,omitempty"`    // US dollars
 	Problem string  `json:"problem,omitempty"` // see guideProblem
+	// By comes first, before anybody is asked.
+	By *answerer `json:"by,omitempty"`
 	// Hints come with the overview.
 	Hints []guidance.Hint `json:"hints,omitempty"`
 	// Outdated says what has changed since an earlier answer was made, except the code.
 	Outdated []string `json:"outdated,omitempty"`
+}
+
+// answerer is who answers a question, named for people.
+type answerer struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
 }
 
 // StartGuide makes the guide available. url is where this server is reached: the
@@ -129,6 +137,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		done(answer.Text, answer.Outdated)
 		return
 	}
+	send(guideEvent{Kind: "by", By: &answerer{Provider: set.ProviderName, Model: set.Model}})
 	answer, err := s.guide.Ask(ctx, in.Question, set, func(e guide.Event) {
 		if e.Kind == guide.EventText {
 			text(e.Text)
@@ -196,9 +205,18 @@ func (s *Server) guideSettings(ctx context.Context, k guidance.Kind) (guidance.S
 		if access.Method == "" {
 			break
 		}
-		return guidance.Settings{Runner: p, Access: access, Provider: p.ID(), Model: model, Language: eff.ExplainLanguage}, nil
+		return guidance.Settings{Runner: p, Access: access, Provider: p.ID(), ProviderName: p.Name(), Model: model, Language: eff.ExplainLanguage}, nil
 	}
 	return guidance.Settings{}, errNotSetUp
+}
+
+// handleWho tells who answers questions of a kind now, with empty names if nobody can.
+func (s *Server) handleWho(w http.ResponseWriter, r *http.Request) {
+	set, err := s.guideSettings(r.Context(), guidance.Kind(r.URL.Query().Get("kind")))
+	if err != nil {
+		set = guidance.Settings{} // the question itself will tell what is wrong
+	}
+	writeJSON(w, http.StatusOK, answerer{Provider: set.ProviderName, Model: set.Model})
 }
 
 // guideProblem names an error for the UI, which knows what to advise.

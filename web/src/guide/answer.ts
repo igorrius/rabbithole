@@ -1,9 +1,11 @@
-import type { GuideEvent, Hint } from "../types";
+import type { Answerer, GuideEvent, Hint } from "../types";
 
 /** An answer on its way or finished. */
 export interface Answer {
   state: "idle" | "running" | "done" | "error";
   text: string;
+  /** Who is answering, while that is so. */
+  by: Answerer | null;
   /** What the guide looks up right now. */
   tool: string | null;
   problem: string;
@@ -15,10 +17,12 @@ export interface Answer {
   cost: number;
 }
 
-export const idle: Answer = { state: "idle", text: "", tool: null, problem: "", detail: "", hints: [], outdated: [], cost: 0 };
+export const idle: Answer = { state: "idle", text: "", by: null, tool: null, problem: "", detail: "", hints: [], outdated: [], cost: 0 };
 
 export function apply(a: Answer, e: GuideEvent): Answer {
   switch (e.kind) {
+    case "by":
+      return { ...a, by: e.by ?? null };
     case "text":
       return { ...a, tool: null, text: a.text + (e.text ?? "") };
     case "tool":
@@ -64,7 +68,11 @@ export function madeWith(outdated: string[]): string {
   return causes.length ? `Made with ${causes.join(" and ")}. The code is the same.` : "";
 }
 
-export const lookingUp = (tool: string | null) => (tool === null ? "Thinking…" : (LOOKUPS[tool] ?? "Reading the code…"));
+/** "Grok Build · grok-5", or "". */
+export const byText = (by: Answerer | null): string => (by ? [by.provider, by.model].filter(Boolean).join(" · ") : "");
+
+/** writing: a part of the answer is there already. */
+export const lookingUp = (tool: string | null, writing = false) => (tool === null ? (writing ? "Writing…" : "Thinking…") : (LOOKUPS[tool] ?? "Reading the code…"));
 
 /** Problems that stay until the settings change: there is no guide to ask. */
 export const cannotAnswer = (problem: string) => ["not-set-up", "no-model", "not-installed"].includes(problem);

@@ -350,6 +350,12 @@ func TestFastModelOfAnotherProvider(t *testing.T) {
 	if err != nil || fast.Provider != "fake" || fast.Model != "fake/small" || fast.Access.Secret != "fake-key" || fast.Runner.(guide.Provider).ID() != "fake" {
 		t.Errorf("fast: %s %s, %v", fast.Provider, fast.Model, err)
 	}
+	for kind, want := range map[string]answerer{"overview": {"Claude", "opus"}, "chat": {"Fake AI", "fake/small"}} {
+		var by answerer
+		if code := f.get(t, "/api/guide/who?kind="+kind, &by); code != 200 || by != want {
+			t.Errorf("%s is answered by %+v, %d", kind, by, code)
+		}
+	}
 	// One that does not work does not stop the other.
 	if err := config.Update(dir, func(c *config.Config) { delete(c.Providers, "fake") }); err != nil {
 		t.Fatal(err)
@@ -359,6 +365,10 @@ func TestFastModelOfAnotherProvider(t *testing.T) {
 	}
 	if _, err := f.srv.guideSettings(t.Context(), guidance.KindExplain); !errors.Is(err, errNotSetUp) {
 		t.Errorf("err = %v", err)
+	}
+	by := answerer{Provider: "left over"}
+	if code := f.get(t, "/api/guide/who?kind=chat", &by); code != 200 || by != (answerer{}) {
+		t.Errorf("nobody can answer, but: %+v, %d", by, code)
 	}
 }
 

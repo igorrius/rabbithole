@@ -25,7 +25,7 @@ func TestProbesAreOfProviders(t *testing.T) {
 	}
 }
 
-func TestOnlyClaudeIsNotExperimental(t *testing.T) {
+func TestExperimentalProviders(t *testing.T) {
 	var proven []string
 	all := providers(config.Config{Providers: map[string]config.Provider{"api-home": {Auth: "none", Name: "Home", URL: "http://localhost:1"}}})
 	for _, p := range all {
@@ -33,7 +33,8 @@ func TestOnlyClaudeIsNotExperimental(t *testing.T) {
 			proven = append(proven, p.ID())
 		}
 	}
-	if !slices.Equal(proven, []string{"claude"}) || len(all) != 7 {
+	slices.Sort(proven)
+	if !slices.Equal(proven, []string{"claude", "grok"}) || len(all) != 7 {
 		t.Errorf("proven: %v of %d", proven, len(all))
 	}
 }
