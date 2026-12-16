@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Answerer, Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Answerer, Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, UpdateState, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -82,6 +82,9 @@ export function createApi(token: string) {
     news: () => call<News>("GET", "/api/news"),
     /** Serves the version with this head from now on; the page has to be loaded again. */
     switchTo: (head: string) => call<void>("POST", "/api/news", { head }),
+    update: () => call<UpdateState>("GET", "/api/update"),
+    /** Installs the latest release; rabbithole then starts again at the same address. */
+    startUpdate: () => call<void>("POST", "/api/update", undefined, true),
     /** The guide tells which comments the new commits have settled. */
     checkComments: () => call<{ comments: Comment[]; problem?: string; detail?: string }>("POST", "/api/comments/check"),
     settleComment: (id: number, settled: boolean) => call<void>("PUT", `/api/comments/${id}/settled`, { settled }),

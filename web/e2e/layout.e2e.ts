@@ -65,6 +65,23 @@ for (const { spacing, ...size } of SIZES) {
       await page.getByRole("tab", { name: /^Changed/ }).click();
     });
 
+    test("a new release, and what can go wrong with it", async ({ review: page }) => {
+      let state: object = {};
+      await page.route("**/api/update", (r) => r.fulfill({ json: { version: "dev", latest: "v10.20.30", stage: "", percent: 0, ...state } }));
+      const bar = page.locator(".update");
+      for (const [what, s] of [
+        ["a new release", {}],
+        ["an update on its way", { stage: "installing", percent: 40 }],
+        ["a failed update", { error: "replace /usr/local/bin/rabbithole: open /usr/local/bin/.rabbithole-123456: permission denied" }],
+        ["another version runs", { version: "v10.20.30" }],
+      ] as const) {
+        state = s;
+        await page.reload();
+        await bar.waitFor();
+        await look(page, ".ide-header", what);
+      }
+    });
+
     test("code with notes, a picked piece and a comment", async ({ review: page }) => {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".ctx-callers").first().waitFor();

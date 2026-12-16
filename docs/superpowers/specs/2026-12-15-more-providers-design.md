@@ -143,6 +143,17 @@
 - Проба — `rabbithole probe copilot`. Перевірено без моделей акаунта: три моделі-сценарії отримали лише наш інструмент, а без обмежень той самий `copilot` запускає команду, читає файл, виконує хук, розширення й MCP-сервер з пасток (`RABBITHOLE_TEST_COPILOT=1 go test -run Real ./internal/guide/copilot`).
 - Лишилося перевірити: відповідь справжньої моделі, вхід зі сховища ключів, зокрема на macOS з іншим `HOME`, повідомлення про заборону від організації. Провайдер випущено як експериментальний.
 
+### Етап 8. Google (додано 2026-12-16)
+
+Ігор попросив провайдера Google, не знаючи, який шлях можливий: Antigravity чи API.
+
+- Беремо **Gemini API** з ключем Google AI Studio (`guide/gemini`). Його Google сам радить для сторонніх програм. У моделі є лише наші інструменти, тож проба ізоляції не потрібна.
+- **Antigravity CLI (`agy`) не беремо.** Запускати незмінений `agy -p` з інших програм умови дозволяють, але в документації немає способу прибрати вбудовані інструменти, задати MCP-сервер на один запуск чи не читати налаштувань, плагінів і хуків людини. Заборони (`read_file(*)`, `command(*)`) є, але чи зникають від них інструменти, не сказано. Код програми закритий. Сам `agy` не запускали. Повернутися до нього варто, якщо зʼявляться такі прапорці.
+- Запитання йдуть до частини API, схожої на OpenAI (`/v1beta/openai`), через `guide/chatapi`. Gemini підписує виклики інструментів (`extra_content`) і відмовляє, якщо підпис не повернути; рушій тепер повертає його, тож Gemini працює і як «будь-який API».
+- Список моделей беремо з рідного `/v1beta/models`: там є обсяг контексту. Цін Google не повідомляє.
+- Без оплати Google може використовувати надісланий код і показувати його людям. Про це кажуть `init` і README.
+- Не перевірено зі справжнім ключем: вхід, відповідь моделі, поле підпису (воно відоме зі сторонніх клієнтів, не з документації).
+
 **Чому такий порядок.** Етап 1 потрібен усім. Етапи 2–4 спираються на нього і мають мало ризику. Етапи 5–7 незалежні між собою; Cursor перший за рішенням Ігоря.
 
 **Звʼязок з #26.** Стратегії теж вибирають моделі. Якщо в YAML модель записувати разом із провайдером, після етапу 3 формат не доведеться міняти.
@@ -153,4 +164,5 @@
 - Codex: [запуск без людини](https://developers.openai.com/codex/noninteractive), [налаштування](https://developers.openai.com/codex/config-reference), [app-server](https://developers.openai.com/codex/app-server)
 - Copilot: [команди CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference), [вхід](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli), [SDK для Go](https://github.com/github/copilot-sdk/tree/main/go)
 - Grok Build: [оголошення](https://grok.com/news/cursor-is-now-grok-build), [CLI](https://docs.grok.com/build/cli/reference), [MCP](https://docs.grok.com/build/features/mcp-servers)
+- Google: [API, схожий на OpenAI](https://ai.google.dev/gemini-api/docs/openai), [підписи](https://ai.google.dev/gemini-api/docs/thought-signatures), [умови API](https://ai.google.dev/gemini-api/terms), [Antigravity без людини](https://antigravity.google/docs/cli/headless/), [що дозволено](https://antigravity.google/docs/faq/)
 - GitLab Duo: [CLI](https://docs.gitlab.com/user/gitlab_duo_cli/use/)

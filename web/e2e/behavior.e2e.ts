@@ -812,6 +812,33 @@ test("a dismissed note goes into a list and can be brought back", async ({ app, 
   expect((await app.api("PUT", "/api/hints/done", { hint, done: "" })).status).toBe(204);
 });
 
+test("a new release is installed on request and the page goes on with it", async ({ review: page }) => {
+  let state = { version: "dev", latest: "v9.0.0", stage: "", percent: 0 };
+  let asked = 0;
+  await page.route("**/api/update", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: state });
+    asked++;
+    state = { ...state, stage: "installing", percent: 40 };
+    return r.fulfill({ status: 202, body: "" });
+  });
+  await page.reload();
+  const bar = page.locator(".update");
+  await expect(bar).toContainText("rabbithole v9.0.0 is out");
+  await bar.getByRole("button", { name: "Update" }).click();
+  await expect(bar).toContainText("Downloading v9.0.0: 40%");
+  expect(asked).toBe(1);
+  await page.evaluate(() => Object.assign(window, { old: true }));
+  state = { version: "v9.0.0", latest: "", stage: "", percent: 0 };
+  await page.waitForFunction(() => !("old" in window)); // loaded again by itself
+  state = { version: "dev", latest: "v9.0.0", stage: "", percent: 0 };
+  await page.reload();
+  await bar.getByRole("button", { name: "Later" }).click();
+  await expect(bar).toHaveCount(0);
+  await page.reload();
+  await page.locator(".route-row").first().waitFor();
+  await expect(bar).toHaveCount(0);
+});
+
 test("after new commits the guide checks open comments by itself, once", async ({ app, review: page }) => {
   const saved = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 13, hunkId: "h", kind: "blocker", body: "Negative orders pass." })).json()) as { id: number };
   let asked = 0;

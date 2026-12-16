@@ -337,6 +337,7 @@ func (a *Analyzer) loadPackages(ctx context.Context, c *checker, g loadGroup) ([
 	if len(roots) == 0 {
 		return nil, errNoPackages
 	}
+	dropForeignFiles(roots)
 	if err := c.check(ctx, roots, a.ownPackage); err != nil {
 		return nil, err
 	}
@@ -348,6 +349,20 @@ func (a *Analyzer) loadPackages(ctx context.Context, c *checker, g loadGroup) ([
 	})
 	return pkgs, nil
 }
+
+// dropForeignFiles undoes a guess of go/packages: for a package that cannot be found
+// it takes the position of the error, which is in an importer, for a file of the
+// package. The importer would be checked a second time under the wrong name.
+func dropForeignFiles(roots []*packages.Package) {
+	packages.Visit(roots, nil, func(p *packages.Package) {
+		if notFound(p) {
+			p.GoFiles, p.CompiledGoFiles = nil, nil
+		}
+	})
+}
+
+// notFound reports whether go list knows no directory for a package, only an error.
+func notFound(p *packages.Package) bool { return p.Dir == "" && len(p.Errors) > 0 }
 
 // ownPackage reports whether a package is code of the repository, vendored copies excluded.
 func (a *Analyzer) ownPackage(p *packages.Package) bool {
@@ -374,12 +389,26 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 			if len(p.Errors) == 0 || seen[p.PkgPath] {
 				return
 			}
+			if notFound(p) && !slices.Contains(pkgs, p) {
+				// Once here instead of in every package that imports it.
+				seen[p.PkgPath] = true
+				msg := explainMissing(strings.TrimSpace(p.Errors[0].Msg))
+				if pos := p.Errors[0].Pos; pos != "" && pos != "-" {
+					msg = pos + ": " + msg
+				}
+				st.Problems = append(st.Problems, analyzer.Problem{Package: p.PkgPath, Message: a.cleanMessage(msg)})
+				return
+			}
 			if !slices.Contains(pkgs, p) && len(p.CompiledGoFiles) == 0 {
-				return // a missing package: reported where it is imported
+				return // no files for this platform: reported where it is imported
 			}
 			seen[p.PkgPath] = true
-			e := p.Errors[0]
-			for _, x := range p.Errors {
+			errs := slices.DeleteFunc(slices.Clone(p.Errors), func(e packages.Error) bool { return importsMissing(p, e) })
+			if len(errs) == 0 {
+				return
+			}
+			e := errs[0]
+			for _, x := range errs {
 				if x.Kind == packages.TypeError || x.Kind == packages.ParseError {
 					e = x // more precise than go list's summary
 					break
@@ -414,6 +443,31 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 	if len(st.Problems) > maxProblems {
 		st.Problems = st.Problems[:maxProblems]
 	}
+}
+
+// importsMissing reports whether an error of p only says that an import was not found.
+func importsMissing(p *packages.Package, e packages.Error) bool {
+	for path, dep := range p.Imports {
+		if notFound(dep) && strings.HasPrefix(e.Msg, "could not import "+path+" (") {
+			return true
+		}
+	}
+	return false
+}
+
+// explainMissing adds what to do when Go could not download a module. Other reasons,
+// such as a missing line in go.mod, already say it.
+func explainMissing(reason string) string {
+	for _, sign := range []string{
+		"unrecognized import path", "exit status", "dial tcp", "reading http", "unknown revision", "no secure protocol found",
+		"could not read Username", "Permission denied",
+	} {
+		if strings.Contains(reason, sign) {
+			return reason + "\nGo could not download this module. Run `go mod download` in the repository, then start rabbithole again. " +
+				"A private module needs its host in GOPRIVATE (`go env -w GOPRIVATE=…`) and git access to it without a password prompt."
+		}
+	}
+	return reason
 }
 
 // cleanMessage hides the temporary export directory.

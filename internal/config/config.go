@@ -75,6 +75,8 @@ type Config struct {
 	ModulesOff []string `json:"modulesOff,omitempty"`
 	// MarkersOff are the IDs of the kinds of markers that are not shown; new ones are on.
 	MarkersOff []string `json:"markersOff,omitempty"`
+	// NoUpdateCheck turns off looking for new releases while a review is open.
+	NoUpdateCheck bool `json:"noUpdateCheck,omitempty"`
 	// Looks are the subjects the user lets the guide look at, besides the built-in ones.
 	Looks []looks.Look `json:"looks,omitempty"`
 }
