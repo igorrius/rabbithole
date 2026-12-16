@@ -8,6 +8,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guidance"
+	"github.com/igorrius/rabbithole/internal/outside"
 )
 
 type markingAnalyzer struct{ stubAnalyzer }
@@ -39,14 +40,15 @@ func TestMarkers(t *testing.T) {
 		}
 		return out
 	}
-	if got := get(); len(got.Kinds) != 0 || len(got.Markers) != 0 {
+	if got := get(); len(got.Kinds) != len(outside.Kinds()) || len(got.Markers) != 0 {
 		t.Errorf("an analyzer without markers: %+v", got)
 	}
 
 	f.srv.WaitAnalysis()
 	f.srv.d.Analyzer = markingAnalyzer{}
+	f.srv.markers = nil // an analyzer is never replaced otherwise
 	got := get()
-	if len(got.Kinds) != 2 || !got.Kinds[0].On || len(got.Markers) != 2 {
+	if len(got.Kinds) != 2+len(outside.Kinds()) || !got.Kinds[0].On || len(got.Markers) != 2 {
 		t.Fatalf("%+v", got)
 	}
 	m, other := got.Markers[0], got.Markers[1]

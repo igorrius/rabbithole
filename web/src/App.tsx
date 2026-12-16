@@ -139,7 +139,7 @@ export function App() {
   const analysis = useAnalysis(api);
   const files = useFiles(api, review, active, fail, analysis.state === "ready");
   const { ensure } = files;
-  const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers } = useMarkers(api, analysis.state === "ready", fail);
+  const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers } = useMarkers(api, analysis.state !== "running", fail);
   const start = useStart(api, analysis.state === "ready", markers.length, fail);
 
   const [behavior, setBehavior] = useState<Behavior | null>(null);
@@ -987,7 +987,7 @@ export function App() {
                 <MarkersPanel
                   all={allMarkers}
                   open={markers}
-                  waiting={markersLoaded ? "" : analysis.state === "running" || analysis.state === "ready" ? "The code is being analyzed…" : "Markers need the code analysis, and there is none for this review."}
+                  waiting={markersLoaded ? "" : "The code is being analyzed…"}
                   missed={notChecked(analysis)}
                   onJump={(m) => open(m.path, { side: "new", line: m.line })}
                   onToggle={toggleMarkers}

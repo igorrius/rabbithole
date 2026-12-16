@@ -42,7 +42,13 @@ type markersResp struct {
 }
 
 func (s *Server) markerRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/markers", s.whenReady(s.handleMarkers))
+	mux.HandleFunc("GET /api/markers", func(w http.ResponseWriter, r *http.Request) {
+		if st, _ := s.an.get(); st.State == "running" {
+			http.Error(w, "analysis is running", http.StatusConflict)
+			return
+		}
+		s.handleMarkers(w, r)
+	})
 	mux.HandleFunc("PUT /api/markers", s.handleSetMarkers)
 }
 
@@ -58,18 +64,14 @@ func (s *Server) handleMarkers(w http.ResponseWriter, r *http.Request) {
 // markersAsTheyAre returns all markers with what became of them.
 func (s *Server) markersAsTheyAre(ctx context.Context) (markersResp, error) {
 	resp := markersResp{Kinds: []markerKind{}, Markers: []marker{}}
-	m, ok := s.d.Analyzer.(analyzer.Marking)
-	if !ok {
-		return resp, nil
-	}
 	c, err := config.Load(s.d.ConfigDir)
 	if err != nil {
 		return resp, err
 	}
-	for _, k := range m.MarkerKinds() {
+	for _, k := range s.markerKinds() {
 		resp.Kinds = append(resp.Kinds, markerKind{k, !slices.Contains(c.MarkersOff, k.ID)})
 	}
-	all, err := s.allMarkers(ctx, m)
+	all, err := s.allMarkers(ctx)
 	if err != nil {
 		return resp, err
 	}
@@ -107,16 +109,25 @@ func (s *Server) currentMarkers(ctx context.Context) ([]namedMarker, error) {
 }
 
 // allMarkers finds the markers when they are asked for first; the commit never changes.
-func (s *Server) allMarkers(ctx context.Context, m analyzer.Marking) ([]marker, error) {
+func (s *Server) allMarkers(ctx context.Context) ([]marker, error) {
 	s.markersMu.Lock()
 	defer s.markersMu.Unlock()
 	if s.markers != nil {
 		return s.markers, nil
 	}
-	list, err := m.Markers(ctx, s.files, s.an.symbols)
+	var list []analyzer.Marker
+	st, _ := s.an.get()
+	if m, ok := s.d.Analyzer.(analyzer.Marking); ok && st.State == "ready" {
+		var err error
+		if list, err = m.Markers(ctx, s.files, s.an.symbols); err != nil {
+			return nil, fmt.Errorf("find markers: %w", err)
+		}
+	}
+	aside, err := s.outsideMarkers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find markers: %w", err)
 	}
+	list = append(list, aside...)
 	hunks := s.hunksByLine()
 	out := make([]marker, 0, len(list))
 	for _, x := range list {
@@ -159,10 +170,8 @@ func (s *Server) handleSetMarkers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := []string{}
-	if m, ok := s.d.Analyzer.(analyzer.Marking); ok {
-		for _, k := range m.MarkerKinds() {
-			known = append(known, k.ID)
-		}
+	for _, k := range s.markerKinds() {
+		known = append(known, k.ID)
 	}
 	for _, id := range in.Off {
 		if !slices.Contains(known, id) {

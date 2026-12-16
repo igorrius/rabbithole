@@ -137,6 +137,14 @@ Some things are easily overlooked in a diff, most of all in code written by AI. 
 | Tests | Changed logic that no test reaches, not even through other code, tests that check nothing or are always skipped. |
 | Hardcoded | Secrets, addresses, limits and durations in the middle of the code. The text of a marker never shows the secret. |
 
+Next to the code, rabbithole looks at what is often the riskiest part of a change. These need no code analysis:
+
+| Kind | What it points to |
+|---|---|
+| Migrations | In `.sql` files of a directory such as `migrations`: dropped and renamed tables and columns, `NOT NULL` without a default, uniqueness that old rows may not have, changes of every row, locks of whole tables (PostgreSQL), and a change of a migration that exists already. What a migration makes itself, or undoes on the way back, is left out. |
+| Dependencies | New direct dependencies, other major versions, steps back, `replace`, and a newer Go in `go.mod`; also `dependencies` in `package.json`. |
+| Settings | Environment variables that new Go code reads and no other file of the repository mentions, if the repository writes such variables down at all. |
+
 Rules find them, not a model: they are there as soon as the code is analyzed, cost nothing and are the same every time. Only lines of the change are marked, and generated code is left out. Dead code, missing tests and neighbors need the whole call graph, so they are left out too when a part of the code does not compile on your computer; the tab says so. A rule can be wrong, so look at the code before you decide:
 
 - **Ask** lets the guide read the code and say whether it is a real problem. It never runs by itself.
