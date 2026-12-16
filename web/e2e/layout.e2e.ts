@@ -86,6 +86,11 @@ for (const { spacing, ...size } of SIZES) {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".ctx-callers").first().waitFor();
       await look(page, ".ide-center", "code");
+      await page.locator(".whole-file").click();
+      await expect(page.locator(".cm-l-del")).toHaveCount(0);
+      await look(page, ".ide-center", "the whole file");
+      await page.locator(".whole-file").click();
+      await expect(page.locator(".cm-l-del")).not.toHaveCount(0);
       for (const t of await page.locator(".ctx-toggle").all()) if (await t.isVisible()) await t.click();
       await look(page, ".ide-center", "opened blocks");
       await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();

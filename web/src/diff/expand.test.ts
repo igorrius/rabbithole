@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FileDiff, Line } from "../types";
 import { diffDoc, type DiffDoc } from "./diffDoc";
-import { docEdits, expandDoc } from "./expand";
+import { docEdits, expandDoc, sameLine, wholeDoc } from "./expand";
 
 const ctx = (oldNo: number, newNo: number, text: string): Line => ({ kind: "ctx", oldNo, newNo, text });
 const add = (newNo: number, text: string): Line => ({ kind: "add", oldNo: 0, newNo, text });
@@ -90,5 +90,46 @@ describe("docEdits", () => {
   });
   it("refuses unrelated documents", () => {
     expect(docEdits(diffDoc(fd), expandDoc(null, text, []))).toBeNull();
+  });
+});
+
+describe("wholeDoc", () => {
+  it("has every line of the file once, with the new ones marked", () => {
+    const d = wholeDoc(fd, text);
+    expect(d.text + "\n").toBe(text);
+    expect(d.lineMeta.map((m) => m.newNo)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(d.lineMeta.flatMap((m) => (m.kind === "add" ? [m.newNo] : []))).toEqual([4]);
+  });
+  it("leads to the first changed line, or to the one after what was deleted", () => {
+    const d = wholeDoc(fd, text);
+    expect(d.hunkStarts.map((i) => d.lineMeta[i].newNo)).toEqual([4, 14]);
+  });
+  it("stays inside a file whose end was deleted", () => {
+    const end: FileDiff = { ...fd, hunks: [{ id: "h", header: "@@", oldStart: 1, oldLines: 2, newStart: 1, newLines: 1, lines: [ctx(1, 1, "n1"), del(2, "gone")] }] };
+    expect(wholeDoc(end, "n1\n").hunkStarts).toEqual([0]);
+    const empty: FileDiff = { ...fd, hunks: [{ id: "h", header: "@@", oldStart: 1, oldLines: 1, newStart: 0, newLines: 0, lines: [del(1, "gone")] }] };
+    expect(wholeDoc(empty, "")).toMatchObject({ text: "", lineMeta: [], hunkStarts: [] });
+  });
+  it("turns into the diff and back by edits", () => {
+    const [diff, whole] = [diffDoc(fd), wholeDoc(fd, text)];
+    const apply = (from: DiffDoc, to: DiffDoc) => docEdits(from, to)!.reduceRight((s, e) => s.slice(0, e.from) + e.insert + s.slice(e.to), from.text);
+    expect(apply(diff, whole)).toBe(whole.text);
+    expect(apply(whole, diff)).toBe(diff.text);
+  });
+});
+
+describe("sameLine", () => {
+  const [diff, whole] = [diffDoc(fd), wholeDoc(fd, text)];
+  const to = (i: number) => {
+    const { index, exact } = sameLine(diff, i, whole);
+    return [whole.lineMeta[index].newNo, exact];
+  };
+  it("finds the line itself", () => expect(to(2)).toEqual([4, true]));
+  it("goes on with the next line from a header or a deleted line", () => {
+    expect(to(0)).toEqual([3, false]);
+    expect(to(6)).toEqual([14, false]);
+  });
+  it("goes back when nothing follows", () => {
+    expect(diff.lineMeta[sameLine(whole, 19, diff).index].newNo).toBe(14);
   });
 });

@@ -12,8 +12,10 @@ export interface LineMeta {
 export interface DiffDoc {
   text: string;
   lineMeta: LineMeta[];
-  /** 0-based document line index of each hunk separator. */
+  /** 0-based document line index of each hunk separator, or of the first changed line where there are none. */
   hunkStarts: number[];
+  /** The file as it is now, from its first line to the last: nothing deleted, no separators. */
+  whole?: true;
 }
 
 /** Flattens a file diff into one unified document; hunk headers become separator lines. */

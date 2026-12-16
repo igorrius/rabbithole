@@ -63,6 +63,35 @@ export function expandDoc(fd: FileDiff | null, newText: string, ranges: LineRang
   return { text: lines.join("\n"), lineMeta, hunkStarts };
 }
 
+/**
+ * The file as it is now: every line of it once, the new ones still marked as
+ * added. A change that only deletes starts at the line that has moved up.
+ */
+export function wholeDoc(fd: FileDiff, newText: string): DiffDoc {
+  const all = expandDoc(fd, newText, [{ from: 1, to: Infinity }]);
+  const texts = all.text.split("\n");
+  const lines: string[] = [];
+  const lineMeta: LineMeta[] = [];
+  const starts = new Set<number>();
+  let waiting = false; // the first change of this hunk is still to come
+  all.lineMeta.forEach((m, i) => {
+    if (m.kind === "hunk") {
+      waiting = true;
+      return;
+    }
+    if (waiting && (m.kind === "add" || m.kind === "del")) {
+      starts.add(lines.length);
+      waiting = false;
+    }
+    if (m.kind === "del") return;
+    lines.push(texts[i]);
+    lineMeta.push(m);
+  });
+  const last = lines.length - 1; // the end of the file may be what was deleted
+  const hunkStarts = last < 0 ? [] : [...new Set([...starts].map((s) => Math.min(s, last)))];
+  return { text: lines.join("\n"), lineMeta, hunkStarts, whole: true };
+}
+
 export interface DocEdit {
   from: number;
   to: number;
@@ -71,6 +100,19 @@ export interface DocEdit {
 
 /** Identity of a document line across expansions; separators are never kept. */
 export const lineKey = (m: LineMeta) => (m.kind === "gap" ? null : `${m.kind}:${m.oldNo}:${m.newNo}:${m.hunkId}`);
+
+/**
+ * Where a line of one document is in another: the line itself, else the next
+ * one both have, else the one before. -1 if they share nothing.
+ */
+export function sameLine(a: DiffDoc, index: number, b: DiffDoc): { index: number; exact: boolean } {
+  const at = new Map(b.lineMeta.map((m, i) => [lineKey(m), i]));
+  at.delete(null);
+  const find = (i: number) => at.get(lineKey(a.lineMeta[i])) ?? -1;
+  for (let i = index; i < a.lineMeta.length; i++) if (find(i) >= 0) return { index: find(i), exact: i === index };
+  for (let i = Math.min(index, a.lineMeta.length) - 1; i >= 0; i--) if (find(i) >= 0) return { index: find(i), exact: false };
+  return { index: -1, exact: false };
+}
 
 /** Edits that turn one document of a file into another, or null if they share nothing. */
 export function docEdits(a: DiffDoc, b: DiffDoc): DocEdit[] | null {

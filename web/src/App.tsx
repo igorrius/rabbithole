@@ -6,7 +6,7 @@ import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
 import { arrive, keep, noTabs, passing, shut, use } from "./files/tabs";
-import { useFiles } from "./files/useFiles";
+import { onlyOneView, useFiles } from "./files/useFiles";
 import { type DiffViewProps, DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
 import { restorePlace, type Place } from "./nav/place";
@@ -19,7 +19,7 @@ import { RouteTree } from "./routes/RouteTree";
 import { AnalysisStatus } from "./nav/AnalysisStatus";
 import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
-import { useEditorComments, type CommentHandlers } from "./comments/editorComments";
+import { useEditorComments, writingOnDeleted, type CommentHandlers } from "./comments/editorComments";
 import { useEditorContext, type ContextHandlers } from "./context/editorContext";
 import { CommentsPanel } from "./comments/CommentsPanel";
 import { toConfirm } from "./comments/checks";
@@ -63,7 +63,7 @@ function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; review
   const { state, text } = fileMark(file.hunks, reviewed);
   return (
     <button className={`file-reviewed ${state}`} onClick={onClick} title={`${state === "done" ? "Unmark the whole file" : "Mark the whole file and open the next one"} (${keysOf("fileReviewed")}); ${keysOf("reviewed")} marks one change`}>
-      {state === "done" ? "✓ File reviewed" : `Mark file reviewed${state === "part" ? ` (${text})` : ""}`}
+      {state === "done" ? "✓ File reviewed" : <>Mark <span className="reviewed-word">file </span>reviewed{state === "part" && ` (${text})`}</>}
     </button>
   );
 }
@@ -143,7 +143,10 @@ export function App() {
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
   const active = stack[stack.length - 1]?.path ?? null;
   const analysis = useAnalysis(api);
-  const files = useFiles(api, review, active, fail, analysis.state === "ready");
+  /** Files shown as they are now instead of as a diff; each on its own, so that no deletion is overlooked in the next one. */
+  const [wholeFiles, setWholeFiles] = useState<ReadonlySet<string>>(new Set());
+  const asDiff = useCallback((path: string) => setWholeFiles((w) => (w.has(path) ? new Set([...w].filter((p) => p !== path)) : w)), []);
+  const files = useFiles(api, review, active, fail, analysis.state === "ready", !!active && wholeFiles.has(active));
   const { ensure } = files;
   const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers, reload: reloadMarkers } = useMarkers(api, analysis.state !== "running", fail);
   const start = useStart(api, analysis.state === "ready", markers.length, fail);
@@ -210,6 +213,7 @@ export function App() {
     (f: Frame, r?: Reveal) => {
       setTabs((t) => arrive(t, f.path, isDone.current));
       ensure(f.path, { ranges: f.range ? [f.range] : [] });
+      if (r?.side === "old") asDiff(f.path); // only the diff has deleted lines
       visit.current++;
       cursor.current = { line: f.line, col: f.col ?? 1 };
       setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line, col: f.col } : null));
@@ -218,7 +222,7 @@ export function App() {
       setHint(null);
       setFlow((f) => (f === "front" ? "behind" : f));
     },
-    [ensure],
+    [ensure, asDiff],
   );
 
   // The guide follows the cursor once it rests.
@@ -301,7 +305,7 @@ export function App() {
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...opened], overviewClosed };
+  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...opened], whole: [...wholeFiles], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savePlace = useCallback(() => {
@@ -323,7 +327,7 @@ export function App() {
     if (p && restored.current) await api.setPlace({ ...p, v: 1, stack: navReducer(p, { type: "cursor", ...cursor.current }).stack, blocks: [...openBlocks.current] }).catch(() => {});
     return true;
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, opened, overviewClosed]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, opened, wholeFiles, overviewClosed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -340,6 +344,7 @@ export function App() {
         setBottom(p.bottom);
         if (p.filesMode === "all") setFilesMode("all");
         setOverviewClosed(p.overviewClosed === true);
+        setWholeFiles(new Set(p.whole ?? []));
         setOldDismissed(new Set(p.dismissed ?? []));
         setOpened((o) => new Set([...(p.opened ?? []), ...o]));
         navigate({ type: "restore", nav: p });
@@ -704,6 +709,20 @@ export function App() {
   );
 
   const activeFile = review?.files.find((f) => f.path === active);
+  const isWhole = !!files.view.doc?.whole;
+  const toggleWhole = () => {
+    if (!active) return;
+    const say = (text: string) => setNotice({ text, x: window.innerWidth - 440, y: 80 });
+    if (isWhole) {
+      const { line } = cursor.current;
+      if (line > 0) ensure(active, { ranges: [{ from: line - 3, to: line + 3 }] }); // the line being read stays
+      return asDiff(active);
+    }
+    const why = files.tooLarge ? "This file is too large to show all of it" : onlyOneView(activeFile);
+    if (why) return say(why);
+    if (writingOnDeleted()) return say("Save or close the comment on the deleted line first");
+    setWholeFiles((w) => new Set([...w, active]));
+  };
   const changedPaths = useMemo(() => new Set(review?.files.map((f) => f.path)), [review]);
   const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
   const leaveFlow = () => {
@@ -733,6 +752,7 @@ export function App() {
       else guideCommands.current?.ask();
     }
     else if ((id === "wider" || id === "narrower") && picked) setPicked({ ...picked, level: Math.max(0, Math.min(picked.levels.length - 1, picked.level + (id === "wider" ? 1 : -1))) });
+    else if (id === "whole") flow !== "front" && toggleWhole();
     else if (id === "fileReviewed") activeFile?.hunks.length && finishFile(activeFile);
     else if (id === "comment" || id === "reviewed") !isLibrary(active) && editor.run(id);
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
@@ -901,6 +921,11 @@ export function App() {
                 {forkMap && active.endsWith(".go") && !isLibrary(active) && (
                   <NextButton next={step} at={forkAt} forks={forks} left={unopened} total={forkMap.order.length} onNext={goDeeper} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onOpen={openFunction} />
                 )}
+                {doc && !files.tooLarge && !onlyOneView(activeFile) && (
+                  <button className="whole-file" aria-pressed={isWhole} onClick={() => (toggleWhole(), editor.focus())} title={`${isWhole ? "Back to the change, with what was deleted" : "The file as it is now: new lines are marked, deleted ones are left out"} (${keysOf("whole")})`}>
+                    Whole<span className="whole-word"> file</span>
+                  </button>
+                )}
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
             {!active && (
@@ -935,7 +960,7 @@ export function App() {
                 commands={editorCommands}
                 explain={explain}
                 same={same}
-                whole={files.whole}
+                whole={files.all}
                 onGo={({ side, line, col }) => {
                   if (side === "new") ensure(active, { ranges: [{ from: line - 3, to: line + 3 }] });
                   setReveal({ side, line, col });

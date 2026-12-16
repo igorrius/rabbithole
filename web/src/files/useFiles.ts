@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "../api";
 import { diffDoc, type DiffDoc } from "../diff/diffDoc";
-import { expandDoc, type LineRange } from "../diff/expand";
+import { expandDoc, wholeDoc, type LineRange } from "../diff/expand";
 import { isLibrary } from "../nav/library";
-import type { FileDiff, Review } from "../types";
+import type { FileDiff, FileSummary, Review } from "../types";
 
 export interface FileView {
   fd?: FileDiff;
@@ -12,8 +12,19 @@ export interface FileView {
   empty?: "large" | "no-text" | "binary" | "too-large";
 }
 
-/** Loads diffs and file contents on demand and builds the document of the active file. */
-export function useFiles(api: Api, review: Review | null, active: string | null, onError: (e: unknown) => void, ready: boolean) {
+/** Why there is no other way to look at a file than the one it has; "" if it can be shown whole. */
+export function onlyOneView(f: FileSummary | undefined): string {
+  if (!f || f.hunks.length === 0) return "This file has no changed lines: all of it is here already";
+  if (f.status === "added") return "This file is new: all of it is here already";
+  if (f.status === "deleted") return "This file was deleted: there is no new version of it";
+  return "";
+}
+
+/**
+ * Loads diffs and file contents on demand and builds the document of the
+ * active file: its diff, or if whole is set, the new version from top to bottom.
+ */
+export function useFiles(api: Api, review: Review | null, active: string | null, onError: (e: unknown) => void, ready: boolean, whole: boolean) {
   const [diffs, setDiffs] = useState<Record<string, FileDiff>>({});
   const [contents, setContents] = useState<Record<string, string>>({});
   const [skipped, setSkipped] = useState<Record<string, "binary" | "large">>({});
@@ -67,6 +78,11 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
     if (ready && isLibrary(active)) loadContent(active!);
   }, [ready, active, loadContent]);
 
+  const asWhole = whole && !!active && !onlyOneView(changed.get(active));
+  useEffect(() => {
+    if (asWhole) loadContent(active!);
+  }, [asWhole, active, loadContent]);
+
   const fd = active ? diffs[active] : undefined;
   const content = active ? contents[active] : undefined;
   const visible = active ? ranges[active] : undefined;
@@ -82,11 +98,12 @@ export function useFiles(api: Api, review: Review | null, active: string | null,
       if (content !== undefined) return { fd, doc: expandDoc(null, content, []) };
       return { fd, doc: null, ...(fd.status === "renamed" || fd.status === "mode" ? {} : { empty: "no-text" as const }) };
     }
+    if (asWhole && content !== undefined) return { fd, doc: wholeDoc(fd, content) };
     return { fd, doc: visible && content !== undefined ? expandDoc(fd, content, visible) : diffDoc(fd) };
-  }, [why, isChanged, fd, content, visible]);
+  }, [why, isChanged, fd, content, visible, asWhole]);
 
-  /** The whole file with the change in it; null while its text is not loaded. */
-  const whole = useCallback(() => (content === undefined ? null : expandDoc(fd?.hunks.length ? fd : null, content, [{ from: 1, to: Infinity }])), [fd, content]);
+  /** All of the file, the way it is shown now; null while its text is not loaded. */
+  const all = useCallback(() => (view.doc?.whole ? view.doc : content === undefined ? null : expandDoc(fd?.hunks.length ? fd : null, content, [{ from: 1, to: Infinity }])), [view, fd, content]);
 
-  return { view, ensure, whole };
+  return { view, ensure, all, tooLarge: !!why };
 }

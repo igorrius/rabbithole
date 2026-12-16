@@ -159,6 +159,8 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .mark-toggle { align-self: stretch; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
 .mark-toggle:hover { color: var(--add-fg); background: var(--bg); }
 .file-reviewed { flex: none; font-family: var(--sans); padding: 0 8px; white-space: nowrap; }
+.whole-file { flex: none; font-family: var(--sans); padding: 0 8px; white-space: nowrap; }
+.whole-file[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .file-reviewed.done { color: var(--add-fg); }
 
 .tabs { display: flex; background: var(--bg2); border-bottom: 1px solid var(--border); overflow-x: auto; min-height: 30px; }
@@ -228,9 +230,11 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .cm-l-add { background: var(--add-bg); }
 .cm-l-del { background: var(--del-bg); }
 .cm-l-grey { background: var(--grey-bg); }
+.diff-host.whole .cm-l-grey { background: none; } /* nothing but the new lines stands out */
+.diff-host.whole .cm-gutters .cm-gutter.cm-num-old { display: none !important; } /* the editor insists on its own display */
 .cm-l-gap { color: var(--fg2); background: var(--grey-bg); }
 .cm-l-hunk { background: var(--hunk-bg); color: var(--fg2); font-style: italic; }
-.cm-l-hunk.cm-l-reviewed::after { content: "  ✓ reviewed"; color: var(--add-fg); font-style: normal; }
+.cm-l-reviewed::after { content: "  ✓ reviewed"; color: var(--add-fg); font-style: normal; }
 .diff-host .cm-activeLine { outline: 1px solid var(--bg3); }
 .diff-host .cm-cursor { border-left-color: var(--fg); }
 .diff-host .cm-content { caret-color: var(--fg); }
@@ -364,7 +368,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .next-go { max-width: 260px; overflow: hidden; text-overflow: ellipsis; border-radius: 4px 0 0 4px; }
 .next .next-left { flex: none; padding: 0 6px; border-left: 0; border-radius: 0 4px 4px 0; color: var(--fg2); }
 @container breadcrumb (max-width: 800px) { .next-name { display: none; } }
+@container breadcrumb (max-width: 640px) { .whole-word { display: none; } .whole-file { padding: 0 5px; } }
 @container breadcrumb (max-width: 520px) { .next-word { display: none; } .next button { padding: 0 5px; } .crumbs { min-width: 30px; } .file-reviewed { padding: 0 5px; } }
+@container breadcrumb (max-width: 440px) { .reviewed-word, .crumb-path, .crumb-gap { display: none; } .crumbs { flex-grow: 1; } }
 .next-done { flex: none; color: var(--fg2); font-family: var(--sans); white-space: nowrap; }
 .next-menu { position: absolute; z-index: 15; top: 100%; right: 0; width: min(440px, 80vw); max-height: 60vh; margin-top: 4px; padding: 6px 0; overflow: auto; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); font-family: var(--sans); white-space: normal; }
 .next-menu .panel-title { padding: 6px 12px 2px; }

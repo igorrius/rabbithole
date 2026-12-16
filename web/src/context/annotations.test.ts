@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandDoc } from "../diff/expand";
+import { expandDoc, wholeDoc } from "../diff/expand";
 import type { CodeSymbol, FileContext, FileDiff, LinkedSymbol } from "../types";
 import { annotationsFor, foldsFor } from "./annotations";
 
@@ -79,4 +79,8 @@ describe("foldsFor", () => {
     const a = annotationsFor({ symbols: [{ symbol: sym("A", 1, 40), change: "added", callers: [], callersTotal: 0, calls: [], similar: like }] }, whole);
     expect(a.map((x) => [x.kind, x.similar])).toEqual([["similar", like]]);
   });
+});
+
+it("folds nothing in a file shown whole", () => {
+  expect(foldsFor(wholeDoc(fd, text), new Set(), new Set())).toEqual([]);
 });
