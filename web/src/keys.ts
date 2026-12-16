@@ -2,6 +2,9 @@
 
 export type CommandId = "deeper" | "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "whole" | "locate" | "help";
 
+/** Two quick taps. Not a combination: keymap.ts watches for it, commandFor never finds it. */
+export const DOUBLE_SHIFT = "Shift Shift";
+
 export interface Command {
   id: CommandId;
   label: string;
@@ -18,7 +21,7 @@ export const COMMANDS: Command[] = [
   { id: "forward", label: "Forward again", group: "Navigate", keys: ["Alt+ArrowRight"] },
   { id: "flow", label: "Show the code at the cursor in Flow, and back", group: "Navigate", keys: ["F"] },
   { id: "only", label: "Hold: only the lines with the highlighted name", group: "Navigate", keys: ["H"] },
-  { id: "files", label: "Go to file, also by a pasted path:line or link", group: "Navigate", keys: ["Mod+P"] },
+  { id: "files", label: "Go to file, also by a pasted path:line or link", group: "Navigate", keys: ["Mod+P", DOUBLE_SHIFT] },
   { id: "locate", label: "Show the file among all files of the project", group: "Navigate", keys: ["L"] },
   { id: "routes", label: "Find a route", group: "Navigate", keys: ["S"] },
   { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },
@@ -71,10 +74,12 @@ const SYMBOLS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", A
 
 export function keyLabel(key: string, mac = isMac): string {
   const names: Record<string, string> = mac ? { Mod: "⌘", Alt: "⌥", Shift: "⇧" } : { Mod: "Ctrl" };
-  return key
-    .split("+")
-    .map((p) => names[p] ?? SYMBOLS[p] ?? p)
-    .join(mac ? "" : "+");
+  const combination = (k: string) =>
+    k
+      .split("+")
+      .map((p) => names[p] ?? SYMBOLS[p] ?? p)
+      .join(mac ? "" : "+");
+  return key.split(" ").map(combination).join(" ");
 }
 
 /** All keys of a command, for tooltips. */
