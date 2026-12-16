@@ -279,6 +279,20 @@ type Marking interface {
 	Markers(ctx context.Context, files []diffparse.FileDiff, changed []ChangedSymbol) ([]Marker, error)
 }
 
+// Measure tells how much there is to a declaration.
+type Measure struct {
+	Branches int
+	// Untested: no test reaches it. It is false if that cannot be told.
+	Untested bool
+	// Touches are sensitive subjects, such as "money".
+	Touches []string
+}
+
+// Measuring is an Analyzer that can measure changed declarations.
+type Measuring interface {
+	Measures(changed []ChangedSymbol) map[SymbolID]Measure
+}
+
 // Prober is an Analyzer that can try entry point modules.
 type Prober interface {
 	// Probe type-checks the head commit again: after Load nothing is left to

@@ -66,6 +66,9 @@ func (b *declBuilder) funcFacts(d *ast.FuncDecl) []fact {
 	if d.Body == nil {
 		return out
 	}
+	for _, t := range b.touches(d) {
+		out = append(out, fact{factTouch, t, b.line(d.Pos())})
+	}
 	branches := 0
 	ast.Inspect(d.Body, func(n ast.Node) bool {
 		switch n.(type) {

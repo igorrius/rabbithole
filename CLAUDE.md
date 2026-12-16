@@ -18,6 +18,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - `internal/...` — Go packages (one responsibility per package)
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
     - `goanalyzer/detect` — rules for markers, one file per kind; they say nothing when not certain. `contract.go` next to it compares a change with its base
+  - `risk` — which changed functions to read first, and why; `history` — files that usually change together
   - `entries` — how modules find entry points: interests, facts, found; one package per built-in module. Modules never see the code
   - `modules` — built-in entry point modules and those of the user (JavaScript), which are on
   - `modrt` — QuickJS sandbox for them, derived from homelander-bot

@@ -47,24 +47,31 @@ func (s *Server) markerRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) handleMarkers(w http.ResponseWriter, r *http.Request) {
-	resp := markersResp{Kinds: []markerKind{}, Markers: []marker{}}
-	m, ok := s.d.Analyzer.(analyzer.Marking)
-	if !ok {
-		writeJSON(w, http.StatusOK, resp)
-		return
-	}
-	c, err := config.Load(s.d.ConfigDir)
+	resp, err := s.markersAsTheyAre(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// markersAsTheyAre returns all markers with what became of them.
+func (s *Server) markersAsTheyAre(ctx context.Context) (markersResp, error) {
+	resp := markersResp{Kinds: []markerKind{}, Markers: []marker{}}
+	m, ok := s.d.Analyzer.(analyzer.Marking)
+	if !ok {
+		return resp, nil
+	}
+	c, err := config.Load(s.d.ConfigDir)
+	if err != nil {
+		return resp, err
 	}
 	for _, k := range m.MarkerKinds() {
 		resp.Kinds = append(resp.Kinds, markerKind{k, !slices.Contains(c.MarkersOff, k.ID)})
 	}
-	all, err := s.allMarkers(r.Context(), m)
+	all, err := s.allMarkers(ctx, m)
 	if err != nil {
-		writeErr(w, err)
-		return
+		return resp, err
 	}
 	resp.Markers = append(resp.Markers, all...)
 	if s.guide != nil {
@@ -72,11 +79,31 @@ func (s *Server) handleMarkers(w http.ResponseWriter, r *http.Request) {
 		for i, x := range all {
 			hints[i] = guidance.Hint{ID: x.ID, Path: x.Path, Line: x.Line, HunkID: x.HunkID, Kind: guidance.KindMarker, Text: x.Text}
 		}
-		for i, h := range s.guide.Finished(r.Context(), hints) {
+		for i, h := range s.guide.Finished(ctx, hints) {
 			resp.Markers[i].Done = h.Done
 		}
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp, nil
+}
+
+type namedMarker struct {
+	marker
+	name string // of its kind
+}
+
+// currentMarkers are those the reviewer still has to look at.
+func (s *Server) currentMarkers(ctx context.Context) ([]namedMarker, error) {
+	all, err := s.markersAsTheyAre(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []namedMarker
+	for _, m := range all.Markers {
+		if i := slices.IndexFunc(all.Kinds, func(k markerKind) bool { return k.ID == m.Kind }); i >= 0 && all.Kinds[i].On && m.Done == "" {
+			out = append(out, namedMarker{m, all.Kinds[i].Name})
+		}
+	}
+	return out, nil
 }
 
 // allMarkers finds the markers when they are asked for first; the commit never changes.

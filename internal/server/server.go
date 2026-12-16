@@ -22,6 +22,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/history"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -71,6 +72,9 @@ type Server struct {
 
 	an        *analysis
 	analyzing sync.WaitGroup
+
+	companionsMu sync.Mutex
+	together     []history.Companion // see companions
 
 	markersMu sync.Mutex
 	markers   []marker // see allMarkers
@@ -148,6 +152,7 @@ func (s *Server) Handler() http.Handler {
 	s.lookRoutes(api)
 	s.moduleRoutes(api)
 	s.markerRoutes(api)
+	s.startRoutes(api)
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/who", s.handleWho)

@@ -231,6 +231,24 @@ export interface Marker {
   done?: Hint["done"];
 }
 
+/** A changed function with its place in the order to read. */
+export interface RatedFunction extends CodeSymbol {
+  change: Change;
+  hunkIds: string[];
+  level: "high" | "medium" | "low";
+  /** Why it is there, the weightiest first. */
+  reasons: string[];
+}
+
+/** A file that usually changes with one of the change, but has not this time. */
+export interface Companion {
+  path: string;
+  /** The changed file; in together of its of earlier changes path changed too. */
+  with: string;
+  together: number;
+  of: number;
+}
+
 /** A line where an entry point is registered, or the function it runs. */
 export interface EntryMark {
   kind: string;
