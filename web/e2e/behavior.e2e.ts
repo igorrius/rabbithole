@@ -16,14 +16,15 @@ const READY = { program: "", version: "", problem: "", detail: "", fix: "" };
 /** Settings kept by the test instead of the server; returns what was sent. */
 async function fakeSettings(page: Page, recent: { provider: string; id: string }[] = []): Promise<unknown[]> {
   const none = { provider: "", model: "", fastProvider: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
-  const defaults = { ...none, provider: "claude", model: "opus", explainLanguage: "uk", reportLanguage: "en" };
+  let defaults = { ...none, provider: "claude", model: "opus", explainLanguage: "uk", reportLanguage: "en" };
   const sent: unknown[] = [];
   await page.route("**/api/settings", async (r) => {
     let review = none;
     if (r.request().method() === "PUT") {
-      const body = r.request().postDataJSON() as { review: typeof none };
+      const body = r.request().postDataJSON() as { review: typeof none; makeDefault: boolean };
       sent.push(body);
       ({ review } = body);
+      if (body.makeDefault) defaults = review;
     }
     const set = Object.fromEntries(Object.entries(review).filter(([, v]) => v));
     await r.fulfill({ json: { review, defaults, effective: { ...defaults, ...set }, languages: ["uk", "en"], recent } });
@@ -94,6 +95,36 @@ test("questions are answered by a model of another provider", async ({ review: p
 
   await settings.getByRole("button", { name: "Check again" }).click();
   await expect.poll(() => asked).toEqual(["", "?refresh=1"]);
+});
+
+test("a saved choice can be kept for new reviews afterwards", async ({ review: page }) => {
+  await page.route("**/api/providers*", (r) =>
+    r.fulfill({ json: [{ id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus" }, { id: "sonnet", name: "Sonnet" }], status: READY }] }),
+  );
+  const sent = await fakeSettings(page);
+  const settings = await openSettings(page);
+  const save = settings.getByRole("button", { name: "Save" });
+  const usual = settings.getByRole("checkbox", { name: "Use for new reviews" });
+  // What new reviews use already is told, and there is nothing to choose.
+  await expect(usual).toBeChecked();
+  await expect(usual).toBeDisabled();
+
+  await settings.getByRole("button", { name: "Model for the overview: thorough" }).click();
+  await page.keyboard.type("sonnet");
+  await page.keyboard.press("Enter");
+  await expect(usual).not.toBeChecked();
+  await save.click();
+  await expect(settings).toContainText("✓ Saved");
+  await expect(save).toBeDisabled();
+
+  await usual.check();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(settings).toContainText("✓ Saved");
+  expect(sent.map((s) => (s as { makeDefault: boolean }).makeDefault)).toEqual([false, true]);
+  await expect(save).toBeDisabled();
+  await expect(usual).toBeChecked();
+  await expect(usual).toBeDisabled();
 });
 
 test("a model is tried with one click", async ({ review: page }) => {

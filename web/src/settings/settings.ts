@@ -14,6 +14,9 @@ export const differs = (draft: ReviewSettings, from: ReviewSettings): boolean =>
 
 export const changed = (draft: ReviewSettings, s: SettingsInfo): boolean => differs(draft, s.effective);
 
+/** Whether new reviews use the values of a draft already, so there is nothing to keep for them. */
+export const atDefault = (draft: ReviewSettings, s: SettingsInfo): boolean => !!s.defaults.model && !differs(draft, s.defaults);
+
 /** Whether a draft can be saved: the name of a model may still have to be typed. */
 export const complete = (draft: ReviewSettings, s: SettingsInfo): boolean => !!draft.fastModel.trim() && (!!draft.model.trim() || !s.effective.model);
 
