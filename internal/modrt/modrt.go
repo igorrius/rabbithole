@@ -24,9 +24,6 @@ import (
 	"github.com/igorrius/qjs"
 )
 
-// Shared is one engine for everybody: compiling QuickJS takes half a second, once.
-var Shared = sync.OnceValues(New)
-
 // Output gets what the module prints (print, console.log,
 // std.out): level is "info" for stdout and "error" for stderr, one line at a
 // time.

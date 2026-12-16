@@ -120,7 +120,7 @@ func TestStore(t *testing.T) {
 		t.Errorf("%d usable", n)
 	}
 	// Facts of another version: the module stays, but does not run.
-	meta := filepath.Join(dir, id, "module.json")
+	meta := filepath.Join(dir, id, metaFile)
 	raw, _ := json.Marshal(Meta{Facts: 99, Version: 1})
 	if err := os.WriteFile(meta, raw, 0o600); err != nil {
 		t.Fatal(err)
