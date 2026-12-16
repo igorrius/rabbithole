@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Frame } from "../nav/nav";
 import type { RatedFunction, RouteNode, RouteTree } from "../types";
-import { forksOf, functionAt, mapOf, neverOpened, nextStep } from "./forks";
+import { forksOf, functionAt, mapOf, neverOpened, nextStep, stepText, whyText } from "./forks";
 
 const loc = (name: string) => ({ path: `${name}.go`, line: 5, col: 6, startLine: 4, endLine: 20 });
 const sym = (name: string) => ({ id: `m.${name}`, name, pkg: "m", signature: "", kind: "func" as const, loc: loc(name) });
@@ -75,4 +75,12 @@ it("finds the function around a line", () => {
 
 it("knows what was never opened, the riskiest first", () => {
   expect(neverOpened(map, names(["handle"]), { save: true }).map((f) => f.symbol.name)).toEqual(["pay", "check", "alone"]);
+});
+
+it("says in a sentence where a step leads and why", () => {
+  const text = (stack: string[], opened: string[]) => stepText(nextStep(map, stack.map(frame), `m.${stack[stack.length - 1]}`, names(opened), {})!);
+  expect(text(["handle"], ["handle"])).toMatch(/^mid is called here, line \d+, and leads to changed code$/);
+  expect(text(["handle", "mid", "pay"], ["handle", "pay"])).toMatch(/^save is changed and is called back in mid, line \d+$/);
+  expect(text(["alone"], [])).toBe("pay is the riskiest changed function you have not opened yet");
+  expect(forksOf(map, "m.handle", new Set(), {}).map(whyText)).toEqual(["leads to pay: touches money", "changed"]);
 });

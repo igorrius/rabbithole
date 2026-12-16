@@ -11,7 +11,7 @@ export interface Command {
 }
 
 export const COMMANDS: Command[] = [
-  { id: "deeper", label: "Deeper into the change, or on to what is left", group: "Navigate", keys: ["G"] },
+  { id: "deeper", label: "Next changed function: deeper from here, or what is left", group: "Navigate", keys: ["G"] },
   { id: "definition", label: "Go to definition", group: "Navigate", keys: ["D", "Mod+B", "F12"] },
   { id: "usages", label: "Find usages", group: "Navigate", keys: ["U", "Shift+F12"] },
   { id: "back", label: "Back, one level up", group: "Navigate", keys: ["Alt+ArrowLeft"] },
