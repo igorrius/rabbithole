@@ -13,7 +13,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/entries"
 )
 
-// SymbolID identifies a declaration: "<pkgpath>.Func", "<pkgpath>.(Recv).Method" or "<pkgpath>.Name".
+// SymbolID identifies a declaration. Those of Go are "<pkgpath>.Func",
+// "<pkgpath>.(Recv).Method" or "<pkgpath>.Name"; all others begin with the ID of
+// their language: "ts:web/src/api.ts#load".
 type SymbolID string
 
 // Kind of a symbol.
@@ -141,6 +143,8 @@ const (
 	ModeFull    Mode = "full"
 	ModePartial Mode = "partial" // some packages do not type-check
 	ModeAST     Mode = "ast"     // declarations only, no graph
+	// ModeStructure: no more than declarations is known of the languages of the change.
+	ModeStructure Mode = "structure"
 )
 
 // Problem explains an incomplete analysis.
@@ -159,6 +163,15 @@ type Status struct {
 	// Failed are entry point modules that did not finish, with the reason.
 	Failed map[EntryKind]string `json:"failed,omitempty"`
 	Cached bool                 `json:"cached,omitempty"` // taken from an earlier run
+	// Languages are those of the change that have been analyzed.
+	Languages []LanguageStatus `json:"languages,omitempty"`
+}
+
+// LanguageStatus is the outcome for one language of a change that may have several.
+type LanguageStatus struct {
+	ID    string `json:"id"` // see package lang
+	Mode  Mode   `json:"mode"`
+	Error string `json:"error,omitempty"` // nothing is known of its files then
 }
 
 // Stages of Load, in order. StageCache may be missing, or the only one. With several modules Load and Check alternate.
@@ -180,8 +193,16 @@ type Progress struct {
 type Source interface {
 	// Export writes the head commit into dir.
 	Export(ctx context.Context, dir string) error
-	// BaseFiles returns .go files located directly in dir of the base commit, by repo-relative path.
-	BaseFiles(ctx context.Context, dir string) (map[string][]byte, error)
+	// Files returns files of the head commit by repo-relative path.
+	Files(ctx context.Context, want func(path string) bool) (map[string][]byte, error)
+	// BaseFiles returns files located directly in dir of the base commit, by repo-relative path.
+	BaseFiles(ctx context.Context, dir string, want func(path string) bool) (map[string][]byte, error)
+}
+
+// Selective is an Analyzer that leaves out languages a change does not touch. It is
+// told of the change before Load.
+type Selective interface {
+	Touched(files []diffparse.FileDiff)
 }
 
 // TreeSource is a Source that can tell what the head commit contains.
@@ -228,8 +249,8 @@ type Analyzer interface {
 	// near may be empty. Several results are equally good matches.
 	Resolve(name string, near SymbolID) []Symbol
 	// Fragments returns the whole pieces of syntax around a place or a selection in
-	// a source, the smallest first. It does not need Load.
-	Fragments(src []byte, from, to Place) []Fragment
+	// a source, the smallest first. The path tells the language. It does not need Load.
+	Fragments(path string, src []byte, from, to Place) []Fragment
 	EntryPoints() []Entry
 	Callers(id SymbolID) []Edge
 	Callees(id SymbolID) []Edge
@@ -243,7 +264,7 @@ type Analyzer interface {
 	Library(path string) (file string, ok bool)
 	// Declared finds the declaration whose name is on a line of a source. It does
 	// not need Load.
-	Declared(src []byte, line int) (Declared, bool)
+	Declared(path string, src []byte, line int) (Declared, bool)
 	// Occurrences returns every place of the file that names the same thing as the
 	// identifier at a position, that one and the declaration included, in order.
 	Occurrences(path string, line, col int) []Span

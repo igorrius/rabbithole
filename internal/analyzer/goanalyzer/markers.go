@@ -16,6 +16,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer/gone"
 	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
 )
 
 // Markers come from two sources. Detectors look at single files while the syntax is
@@ -132,7 +133,7 @@ func (a *Analyzer) gone(ctx context.Context, files []diffparse.FileDiff) ([]anal
 			continue
 		}
 		read[dir] = true
-		m, err := a.src.BaseFiles(ctx, dir)
+		m, err := a.src.BaseFiles(ctx, dir, lang.Go.Has)
 		if err != nil {
 			return nil, fmt.Errorf("base files of %s: %w", dir, err)
 		}

@@ -90,7 +90,11 @@ func (source) Export(_ context.Context, dir string) error {
 	return nil
 }
 
-func (source) BaseFiles(_ context.Context, dir string) (map[string][]byte, error) {
+func (source) Files(context.Context, func(string) bool) (map[string][]byte, error) {
+	return nil, nil
+}
+
+func (source) BaseFiles(_ context.Context, dir string, _ func(string) bool) (map[string][]byte, error) {
 	if dir != "repo" {
 		return nil, nil
 	}

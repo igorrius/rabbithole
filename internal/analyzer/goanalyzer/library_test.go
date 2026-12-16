@@ -24,7 +24,7 @@ func TestLibrary(t *testing.T) {
 	if line := strings.Split(string(src), "\n")[s.Loc.Line-1]; !strings.HasPrefix(line, "func ToUpper(") {
 		t.Errorf("line %d is %q", s.Loc.Line, line)
 	}
-	if d, ok := a.Declared(src, s.Loc.Line); !ok || !strings.HasPrefix(d.Doc, "ToUpper returns") || d.From >= s.Loc.Line || d.To <= s.Loc.Line {
+	if d, ok := a.Declared("a.go", src, s.Loc.Line); !ok || !strings.HasPrefix(d.Doc, "ToUpper returns") || d.From >= s.Loc.Line || d.To <= s.Loc.Line {
 		t.Errorf("declared: %+v, %v", d, ok)
 	}
 	for _, p := range []string{"lib:std/os/file.go", "lib:../../etc/passwd", file, "a/a.go", ""} { // nothing the code does not refer to
@@ -91,12 +91,12 @@ func F() {
 		from, to int
 		doc      string
 	}{4: {3, 8, "T is a type."}, 6: {5, 6, "A counts."}, 7: {7, 7, "B too"}, 13: {12, 13, "One is first."}, 14: {14, 14, ""}, 19: {17, 22, "F does\nthings."}} {
-		d, ok := a.Declared([]byte(src), line)
+		d, ok := a.Declared("a.go", []byte(src), line)
 		if !ok || d.From != want.from || d.To != want.to || d.Doc != want.doc {
 			t.Errorf("line %d: %+v %v, want %+v", line, d, ok, want)
 		}
 	}
-	if d, ok := a.Declared([]byte(src), 20); ok {
+	if d, ok := a.Declared("a.go", []byte(src), 20); ok {
 		t.Errorf("a local variable: %+v", d)
 	}
 }

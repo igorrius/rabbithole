@@ -20,6 +20,8 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
+	"github.com/igorrius/rabbithole/internal/analyzer/several"
+	"github.com/igorrius/rabbithole/internal/analyzer/structure"
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/console"
@@ -212,11 +214,11 @@ func run() error {
 			}
 			deps.Modules = modules.Enabled(modules.Usable(list), c.ModulesOff)
 			refresh := *reindex && first
-			analyze := func() *goanalyzer.Analyzer {
+			analyze := func() *several.Analyzer {
 				an := goanalyzer.New(cache)
 				an.Modules = deps.Modules
 				an.Cache = &goanalyzer.Cache{Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }}
-				return an
+				return languages(an)
 			}
 			deps.Analyzer, deps.Source = analyze(), gitSource{g, res}
 			deps.Base = func() (analyzer.Analyzer, analyzer.Source) {
@@ -360,6 +362,8 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 			step.Fail("Indexing stopped")
 		case st.State == "failed":
 			step.Fail("The code could not be indexed, only the diff is available: %s", st.Error)
+		case st.State == "ready" && st.Mode == analyzer.ModeStructure:
+			step.Done("Read the code in %.1f s: changed functions are ready, calls of these languages are not known yet", took)
 		case st.State == "ready" && st.Cached && st.Mode == analyzer.ModeFull:
 			step.Done("The code is already indexed, loaded in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready" && st.Cached:
@@ -385,6 +389,18 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 	}
 }
 
+// languages joins the analyzers of all languages. Those without one of their own are
+// read by their syntax.
+func languages(an *goanalyzer.Analyzer) *several.Analyzer {
+	parts := []several.Part{{Language: lang.Go, Analyzer: an}}
+	for _, l := range lang.All() {
+		if l.Level == lang.LevelStructure {
+			parts = append(parts, several.Part{Language: l, Analyzer: structure.New(l)})
+		}
+	}
+	return several.New(parts...)
+}
+
 // gitSource gives the analyzer the two commits of the review.
 type gitSource struct {
 	g   *gitx.Runner
@@ -401,12 +417,21 @@ func (s gitSource) Tree(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func (s gitSource) BaseFiles(ctx context.Context, dir string) (map[string][]byte, error) {
+func (s gitSource) Files(ctx context.Context, want func(string) bool) (map[string][]byte, error) {
+	paths, err := s.g.AllFiles(ctx, s.res.HeadSHA)
+	if err != nil {
+		return nil, err
+	}
+	paths = slices.DeleteFunc(paths, func(p string) bool { return !want(p) })
+	return s.g.ShowAll(ctx, s.res.HeadSHA, paths)
+}
+
+func (s gitSource) BaseFiles(ctx context.Context, dir string, want func(string) bool) (map[string][]byte, error) {
 	paths, err := s.g.ListFiles(ctx, s.res.MergeBaseSHA, dir)
 	if err != nil {
 		return nil, err
 	}
-	paths = slices.DeleteFunc(paths, func(p string) bool { return !lang.Go.Has(p) })
+	paths = slices.DeleteFunc(paths, func(p string) bool { return !want(p) })
 	return s.g.ShowAll(ctx, s.res.MergeBaseSHA, paths)
 }
 

@@ -104,6 +104,16 @@ func Of(path string) (Language, bool) {
 	return Language{}, false
 }
 
+// OfSymbol returns the language of a symbol by its ID; see analyzer.SymbolID.
+func OfSymbol(id string) Language {
+	for _, l := range all {
+		if l.ID != Go.ID && strings.HasPrefix(id, l.ID+":") {
+			return l
+		}
+	}
+	return Go
+}
+
 // Known reports whether the language of a file is known.
 func Known(path string) bool {
 	_, ok := Of(path)

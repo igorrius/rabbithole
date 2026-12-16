@@ -102,7 +102,7 @@ func (stubAnalyzer) Resolve(name string, near analyzer.SymbolID) []analyzer.Symb
 	}
 	return nil
 }
-func (stubAnalyzer) Fragments(src []byte, from, to analyzer.Place) []analyzer.Fragment {
+func (stubAnalyzer) Fragments(_ string, src []byte, from, to analyzer.Place) []analyzer.Fragment {
 	return []analyzer.Fragment{{Kind: "name", From: from, To: analyzer.Place{Line: to.Line, Col: to.Col + 1}, Name: from}}
 }
 func (stubAnalyzer) Similar(id analyzer.SymbolID, _ int) []analyzer.Similar {
@@ -113,7 +113,7 @@ func (stubAnalyzer) Similar(id analyzer.SymbolID, _ int) []analyzer.Similar {
 }
 func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
 func (stubAnalyzer) Library(string) (string, bool)      { return "", false }
-func (stubAnalyzer) Declared(src []byte, line int) (analyzer.Declared, bool) {
+func (stubAnalyzer) Declared(_ string, src []byte, line int) (analyzer.Declared, bool) {
 	return analyzer.Declared{From: line - 1, To: line, Doc: "Up is up."}, line > 1
 }
 func (stubAnalyzer) Occurrences(path string, line, col int) []analyzer.Span {
@@ -132,7 +132,11 @@ func (stubAnalyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Loca
 type stubSource struct{}
 
 func (stubSource) Export(context.Context, string) error { return nil }
-func (stubSource) BaseFiles(context.Context, string) (map[string][]byte, error) {
+func (stubSource) Files(context.Context, func(string) bool) (map[string][]byte, error) {
+	return nil, nil
+}
+
+func (stubSource) BaseFiles(context.Context, string, func(string) bool) (map[string][]byte, error) {
 	return nil, nil
 }
 

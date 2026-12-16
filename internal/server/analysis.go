@@ -41,6 +41,7 @@ type AnalysisState struct {
 	Problems  []analyzer.Problem            `json:"problems"`
 	Unseen    []analyzer.Entry              `json:"unseen"` // see analyzer.Status
 	Failed    map[analyzer.EntryKind]string `json:"failed,omitempty"`
+	Languages []analyzer.LanguageStatus     `json:"languages"` // of the change, see analyzer.Status
 	Error     string                        `json:"error"`
 }
 
@@ -57,7 +58,7 @@ type analysis struct {
 }
 
 func newAnalysis() *analysis {
-	return &analysis{state: AnalysisState{State: "off", Problems: []analyzer.Problem{}, Unseen: []analyzer.Entry{}}, changed: make(chan struct{})}
+	return &analysis{state: AnalysisState{State: "off", Problems: []analyzer.Problem{}, Unseen: []analyzer.Entry{}, Languages: []analyzer.LanguageStatus{}}, changed: make(chan struct{})}
 }
 
 func (a *analysis) get() (AnalysisState, <-chan struct{}) {
@@ -69,6 +70,9 @@ func (a *analysis) get() (AnalysisState, <-chan struct{}) {
 func (a *analysis) set(st AnalysisState) {
 	if st.Problems == nil {
 		st.Problems = []analyzer.Problem{}
+	}
+	if st.Languages == nil {
+		st.Languages = []analyzer.LanguageStatus{}
 	}
 	if st.Unseen == nil {
 		st.Unseen = []analyzer.Entry{}
@@ -99,7 +103,7 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 			s.an.set(end)
 			return
 		}
-		end.State, end.Mode, end.Problems, end.Unseen, end.Failed, end.Cached = "ready", st.Mode, st.Problems, st.Unseen, st.Failed, st.Cached
+		end.State, end.Mode, end.Problems, end.Unseen, end.Failed, end.Cached, end.Languages = "ready", st.Mode, st.Problems, st.Unseen, st.Failed, st.Cached, st.Languages
 		s.an.set(end)
 		if k, ok := s.d.Analyzer.(analyzer.Keeper); ok {
 			// Nobody waits for this, but stopping right after the analysis must not lose it.
@@ -159,6 +163,9 @@ func (s *Server) analyze(ctx context.Context, started time.Time) (st analyzer.St
 	}()
 	ctx, cancel := context.WithTimeoutCause(ctx, analysisTimeout, fmt.Errorf("analysis took longer than %s", analysisTimeout))
 	defer cancel()
+	if a, ok := s.d.Analyzer.(analyzer.Selective); ok {
+		a.Touched(s.files)
+	}
 	st, err = s.d.Analyzer.Load(ctx, s.d.Source, s.reporter(started))
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -383,7 +390,7 @@ func (s *Server) libraryBlock(w http.ResponseWriter, r *http.Request, sym analyz
 		http.NotFound(w, r)
 		return
 	}
-	d, ok := s.d.Analyzer.Declared(src, sym.Loc.Line)
+	d, ok := s.d.Analyzer.Declared(sym.Loc.Path, src, sym.Loc.Line)
 	if !ok {
 		http.NotFound(w, r)
 		return

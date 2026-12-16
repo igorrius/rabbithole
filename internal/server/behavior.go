@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/behavior"
+	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
 )
 
 // behaviorState is what the entry points do differently. It comes after everything
@@ -64,6 +67,15 @@ func (s *Server) compareBehavior(ctx context.Context) {
 	base, ok := a.(behavior.Side)
 	if !ok {
 		return
+	}
+	// Languages without entry points have nothing to compare.
+	if files := slices.DeleteFunc(slices.Clone(s.files), func(f diffparse.FileDiff) bool {
+		l, ok := lang.Of(f.Path())
+		return !ok || l.Level < lang.LevelHole
+	}); len(files) == 0 {
+		return
+	} else if t, ok := a.(analyzer.Selective); ok {
+		t.Touched(files)
 	}
 	ctx, cancel := context.WithTimeoutCause(ctx, analysisTimeout, fmt.Errorf("analysis of the base took longer than %s", analysisTimeout))
 	defer cancel()

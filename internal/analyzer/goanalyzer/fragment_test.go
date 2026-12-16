@@ -81,7 +81,7 @@ func TestFragments(t *testing.T) {
 			if tt.to != "" {
 				to = place(t, fragmentSrc, tt.to)
 			}
-			got := a.Fragments([]byte(fragmentSrc), from, to)
+			got := a.Fragments("a.go", []byte(fragmentSrc), from, to)
 			if tt.want == nil && len(got) != 0 {
 				t.Fatalf("got %q", cut(fragmentSrc, got[0]))
 			}
@@ -100,7 +100,7 @@ func TestFragments(t *testing.T) {
 func TestFragmentNames(t *testing.T) {
 	a := New("")
 	at := place(t, fragmentSrc, "Must[app.|Service]")
-	l := a.Fragments([]byte(fragmentSrc), at, at)
+	l := a.Fragments("a.go", []byte(fragmentSrc), at, at)
 	// What "definition" means for each level.
 	if l[0].Name != at {
 		t.Errorf("selector: %+v", l[0])
@@ -118,12 +118,12 @@ func TestFragmentsOfBrokenCode(t *testing.T) {
 	a := New("")
 	src := "package p\n\nfunc f() {\n\tx := foo.Bar(1\n}\n"
 	at := place(t, src, "foo.B|ar")
-	if l := a.Fragments([]byte(src), at, at); len(l) == 0 || cut(src, l[0]) != "foo.Bar" {
+	if l := a.Fragments("a.go", []byte(src), at, at); len(l) == 0 || cut(src, l[0]) != "foo.Bar" {
 		t.Errorf("%+v", l)
 	}
 	for _, p := range []analyzer.Place{{}, {Line: 99, Col: 1}, {Line: 1, Col: 999}, {Line: -1, Col: -1}} {
-		a.Fragments([]byte(src), p, p)
-		a.Fragments(bytes.Repeat([]byte("{"), 10), p, at)
+		a.Fragments("a.go", []byte(src), p, p)
+		a.Fragments("a.go", bytes.Repeat([]byte("{"), 10), p, at)
 	}
-	a.Fragments(nil, at, at)
+	a.Fragments("a.go", nil, at, at)
 }

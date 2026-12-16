@@ -2,6 +2,7 @@ package codeindex
 
 import (
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,10 +144,17 @@ func (ix *Decls) AtLine(p string, line int) []*Decl {
 	var out []*Decl
 	for _, d := range f.Decls {
 		if d.Sym.Loc.StartLine <= line && line <= d.Sym.Loc.EndLine {
+			// A method says more than the class it is written in.
+			out = slices.DeleteFunc(out, func(o *Decl) bool { return o.holds(d) })
 			out = append(out, d)
 		}
 	}
 	return out
+}
+
+// holds reports whether another declaration is a part of this one.
+func (d *Decl) holds(o *Decl) bool {
+	return d.Start <= o.Start && o.End <= d.End && o.End-o.Start < d.End-d.Start
 }
 
 // Named returns the declaration whose name is at the given position.
