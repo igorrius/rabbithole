@@ -1,13 +1,11 @@
-// The current route as a graph: from left to right for the wide and low panel, and
-// also from top to bottom where there is height.
+// The current route as a graph, always from left to right: boxes are wide and low, so
+// the arrows to many of them spread. From top to bottom they would lie on each other.
 import { symbolLabel } from "../nav/symbols";
 import type { EdgeKind, Location, Route, RouteNode } from "../types";
 
 export interface FlowNode {
   id: string;
   label: string;
-  /** The package, in a line of its own when there is room. */
-  sub: string;
   node: RouteNode;
   /** Child indexes from the root of the route to where it is expanded. */
   path: number[];
@@ -35,21 +33,18 @@ export interface Flow {
   edges: FlowEdge[];
   width: number;
   height: number;
-  /** From top to bottom. */
-  down: boolean;
   /** Nodes left out because the route is too large. */
   hidden: number;
 }
 
-/** Low boxes for the panel below the editor, roomy ones for the whole editor area. */
-const SIZES = { small: { height: 24, row: 40 }, large: { height: 40, row: 62 } };
+const HEIGHT = 24;
+const ROW = 40;
 const CHAR = 7;
 const MAX_CHARS = 34;
 const MAX_WHEN = 26;
 const GAP = 46;
 const PAD = 12;
-const BELOW = 54; // between the rows of a picture from top to bottom
-const SIDE = 30; // between boxes of a row
+const SPREAD = 200; // the most that is added between columns for arrows that go far up or down
 export const MAX_NODES = 60;
 
 export const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -109,20 +104,9 @@ function backEdges(root: string, out: Map<string, string[]>): Set<string> {
   return back;
 }
 
-/** "svc.Service.Create" as a name and its package, unless it is a route. */
-function split(label: string, n: RouteNode): [string, string] {
-  const pkg = n.symbol.pkg.split("/").pop() ?? "";
-  return label.startsWith(pkg + ".") ? [label.slice(pkg.length + 1), pkg] : [label, pkg];
-}
-
-export function layout(route: Route, size: keyof typeof SIZES = "small", down = false): Flow {
-  const { height: h, row: ROW } = SIZES[size];
+export function layout(route: Route): Flow {
   const d = collect(route);
-  const texts = new Map([...d.nodes].map(([id, n]) => [id, size === "large" ? split(n.label, n.node) : ([n.label, ""] as [string, string])]));
-  const chars = (id: string) => {
-    const t = texts.get(id);
-    return t ? Math.max(cut(t[0], MAX_CHARS).length, cut(t[1], MAX_CHARS).length) : 0;
-  };
+  const chars = (id: string) => cut(d.nodes.get(id)?.label ?? "", MAX_CHARS).length;
   const ids = [...d.nodes.keys()];
   const out = new Map<string, string[]>();
   for (const e of d.edges.values()) out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
@@ -172,45 +156,28 @@ export function layout(route: Route, size: keyof typeof SIZES = "small", down = 
   const rows = Math.max(...columns.map((c) => c.length));
   const nodes = new Map<string, FlowNode>();
   const pass = new Map<string, FlowEdge["through"][number]>();
-  const place = (id: string, x: number, y: number) => {
-    const n = d.nodes.get(id)!;
-    const [name, pkg] = texts.get(id)!;
-    nodes.set(id, { id, label: cut(name, MAX_CHARS), sub: cut(pkg, MAX_CHARS), node: n.node, path: n.path, x, y, w: chars(id) * CHAR + 34, h });
-  };
+  const top = new Map(columns.flatMap((c) => c.map((id, k) => [id, PAD + ((rows - c.length) / 2 + k) * ROW] as const)));
   const edges = (): FlowEdge[] =>
     [...d.edges.values()].map((e) => ({
       from: nodes.get(e.from)!, to: nodes.get(e.to)!, when: e.always ? "" : e.when.join(" or "), via: e.via, site: e.site, back: back.has(`${e.from}\n${e.to}`),
       through: (passes.get(`${e.from}\n${e.to}`) ?? []).map((id) => pass.get(id)!),
     }));
 
-  if (down) {
-    const widthOf = (id: string) => (d.nodes.has(id) ? chars(id) * CHAR + 34 : 16);
-    const line = (c: string[]) => c.reduce((n, id) => n + widthOf(id) + SIDE, -SIDE);
-    const width = Math.max(...columns.map(line));
-    columns.forEach((c, i) => {
-      const y = PAD + i * (h + BELOW);
-      let x = PAD + (width - line(c)) / 2;
-      for (const id of c) {
-        if (d.nodes.has(id)) place(id, x, y);
-        else pass.set(id, { x1: x + 8, y1: y, x2: x + 8, y2: y + h });
-        x += widthOf(id) + SIDE;
-      }
-    });
-    return { nodes: [...nodes.values()], edges: edges(), width: width + PAD * 2 + (back.size ? 40 : 0), height: PAD * 2 + columns.length * (h + BELOW) - BELOW, down, hidden: d.hidden.size };
-  }
-
   let x = PAD;
   columns.forEach((c, i) => {
     const wide = Math.max(...c.map(chars)) * CHAR + 34;
-    c.forEach((id, k) => {
-      const y = PAD + ((rows - c.length) / 2 + k) * ROW;
-      if (d.nodes.has(id)) place(id, x, y);
-      else pass.set(id, { x1: x, y1: y + h / 2, x2: x + wide, y2: y + h / 2 });
-    });
+    for (const id of c) {
+      const y = top.get(id)!;
+      const n = d.nodes.get(id);
+      if (n) nodes.set(id, { id, label: cut(n.label, MAX_CHARS), node: n.node, path: n.path, x, y, w: chars(id) * CHAR + 34, h: HEIGHT });
+      else pass.set(id, { x1: x, y1: y + HEIGHT / 2, x2: x + wide, y2: y + HEIGHT / 2 });
+    }
     const labels = forward.filter((e) => column.get(e.from) === i && !e.always).map((e) => shortWhen(e.when.join(" or ")).length * 6);
-    x += wide + GAP + Math.max(0, ...labels);
+    const inColumn = new Set(c);
+    const far = Math.max(0, ...steps.filter((e) => inColumn.has(e.from)).map((e) => Math.abs(top.get(e.to)! - top.get(e.from)!)));
+    x += wide + GAP + Math.max(0, ...labels, Math.min(SPREAD, far / 2));
   });
-  return { nodes: [...nodes.values()], edges: edges(), width: x - GAP + PAD, height: PAD * 2 + rows * ROW - (ROW - h) + (back.size ? 24 : 0), down, hidden: d.hidden.size };
+  return { nodes: [...nodes.values()], edges: edges(), width: x - GAP + PAD, height: PAD * 2 + rows * ROW - (ROW - HEIGHT) + (back.size ? 24 : 0), hidden: d.hidden.size };
 }
 
 const contains = (n: RouteNode, id: string): boolean => n.symbol.id === id || !!n.children?.some((c) => contains(c, id));
@@ -250,15 +217,10 @@ interface Size {
   height: number;
 }
 
-const ratio = (flow: Size, box: Size) => Math.min(box.width / flow.width, box.height / flow.height);
-
-/** The scale at which a picture fits, as long as it can still be read. */
-export const fitScale = (flow: Size, box: Size) => Math.min(1.2, Math.max(0.75, ratio(flow, box)));
-
-/** The picture that can be shown larger: from left to right, or from top to bottom. */
-export function bestLayout(route: Route, box: Size): Flow {
-  const [across, down] = [layout(route, "large"), layout(route, "large", true)];
-  return ratio(down, box) > ratio(across, box) ? down : across;
+/** The scale at which the whole picture is seen, if it can be read then; else its own size, to scroll through. */
+export function fitScale(flow: Size, box: Size): number {
+  const ratio = Math.min(box.width / flow.width, box.height / flow.height);
+  return ratio < 0.75 ? 1 : Math.min(1.2, ratio);
 }
 
 export interface Label {
@@ -278,7 +240,7 @@ const LETTER = 6.4; // width of a letter of a condition
 const LINE = 13;
 
 /** Puts each text on its arrow so that none covers another or a box. Without room the text is shortened, then left out: the tooltip has it. */
-export function placeLabels(items: (Stretch | null)[], flow: Pick<Flow, "nodes" | "down">): (Label | null)[] {
+export function placeLabels(items: (Stretch | null)[], flow: Pick<Flow, "nodes">): (Label | null)[] {
   type Box = { x1: number; x2: number; y1: number; y2: number };
   const taken: Box[] = flow.nodes.map((n) => ({ x1: n.x, x2: n.x + n.w, y1: n.y, y2: n.y + n.h }));
   const boxOf = (l: Label): Box => ({ x1: l.x - (l.text.length * LETTER) / 2 - 3, x2: l.x + (l.text.length * LETTER) / 2 + 3, y1: l.y - LINE + 3, y2: l.y + 3 });
@@ -288,11 +250,11 @@ export function placeLabels(items: (Stretch | null)[], flow: Pick<Flow, "nodes" 
     for (const length of [s.text.length, 18, 12]) {
       if (length > s.text.length) continue;
       const text = cut(s.text, length);
-      for (const t of flow.down ? [0.62, 0.8, 0.45, 0.3] : [0.5, 0.65, 0.35]) {
-        // The arrow is a bend, not a straight line: across it goes fastest in the middle.
+      for (const t of [0.5, 0.65, 0.35]) {
+        // The arrow is a bend, not a straight line: up and down it goes fastest in the middle.
         const bend = t * t * (3 - 2 * t);
-        const x = s.from.x + (s.to.x - s.from.x) * (flow.down ? bend : t);
-        const y = s.from.y + (s.to.y - s.from.y) * (flow.down ? t : bend) + (flow.down ? 4 : -4);
+        const x = s.from.x + (s.to.x - s.from.x) * t;
+        const y = s.from.y + (s.to.y - s.from.y) * bend - 4;
         const label = { text, x, y };
         if (!free(boxOf(label))) continue;
         taken.push(boxOf(label));

@@ -985,6 +985,31 @@ test("back leads from the flow to the code one came from", async ({ review: page
   await expect(page.locator(".crumb")).toHaveCount(1);
 });
 
+test("a wide route goes from left to right and begins at its entry point", async ({ review: page }) => {
+  await page.route("**/api/routes", async (r) => {
+    const response = await r.fetch();
+    const tree = await response.json();
+    const root = tree.routes?.[0]?.root;
+    if (!root?.children?.length) return r.fulfill({ response });
+    const leaf = root.children[0];
+    const call = (name: string, children: unknown[] = []) => ({ ...leaf, children, symbol: { ...leaf.symbol, id: name, name }, when: name.endsWith("3") ? "if err != nil" : "" });
+    root.children = Array.from({ length: 24 }, (_, i) => call(`step${i}`, i % 6 ? [] : Array.from({ length: 7 }, (_, k) => call(`part${i}of${k}`))));
+    tree.routes = [tree.routes[0]];
+    return r.fulfill({ json: tree });
+  });
+  await page.reload();
+  await page.locator('.tree-file[title="README.md"]').click(); // not on a way to the change
+  await expect(page.locator(".crumb-path")).toContainText("README.md");
+  await page.keyboard.press("f");
+  const nodes = page.locator(".flow.large .flow-node");
+  await expect(nodes).toHaveCount(53);
+  await expect(nodes.first()).toBeInViewport({ ratio: 1 });
+  const root = (await nodes.first().boundingBox())!;
+  const step = (await nodes.nth(1).boundingBox())!;
+  expect(step.x).toBeGreaterThan(root.x + root.width + 100);
+  await page.screenshot({ path: "e2e/out/wide-flow.png" });
+});
+
 test("dragging the flow past its edge moves the flow and nothing else", async ({ review: page }) => {
   await open(page, CHECKOUT);
   await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();

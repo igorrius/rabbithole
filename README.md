@@ -99,7 +99,7 @@ The button **Next** beside the path of your dive, or `G`, leads through the whol
 
 ![Flow of POST /orders: boxes for functions, arrows for calls with their conditions](docs/images/flow.png)
 
-**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow, and `Alt+←` or `Esc` leads back to the code.
+**Flow**, the tab below the editor, draws the route you are on: from the entry point to the change, with the conditions of calls on the arrows, such as `if err != nil` or `defer`. It follows the cursor; a click on a box or an arrow leads to the code. Press `F` or **Open large** to see it next to the files, with the whole editor area: the same picture, zoom with Ctrl+wheel, drag to move. A quiet `⇢` at the end of a line says that the line is on a way to the change; a click shows its place in Flow, and `Alt+←` or `Esc` leads back to the code.
 
 ### Reading the code
 
