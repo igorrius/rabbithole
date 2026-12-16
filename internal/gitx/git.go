@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -192,4 +193,20 @@ func (r *Runner) ShowAll(ctx context.Context, sha string, paths []string) (map[s
 		files[p], out = rest[:size:size], rest[size+1:]
 	}
 	return files, nil
+}
+
+// Grep returns the matches of an extended regular expression in the files of a
+// commit that the pathspecs select, each once.
+func (r *Runner) Grep(ctx context.Context, sha, expr string, pathspecs ...string) ([]string, error) {
+	out, err := r.Run(ctx, append([]string{"grep", "-I", "-h", "-o", "-E", "-e", expr, sha, "--"}, pathspecs...)...)
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return nil, nil // nothing found
+		}
+		return nil, err
+	}
+	found := strings.Split(strings.TrimSpace(string(out)), "\n")
+	slices.Sort(found)
+	return slices.Compact(found), nil
 }
