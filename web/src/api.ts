@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SettingsInfo, Side, UpdateState, Usages } from "./types";
+import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, Discussion, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SettingsInfo, Side, UpdateState, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -65,6 +65,8 @@ export function createApi(token: string) {
     updateComment: (id: number, kind: CommentKind, body: string) =>
       call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
     deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
+    /** What people have written in the merge request; off: there is none to ask about. */
+    discussions: () => call<{ discussions: Discussion[]; off?: boolean; problem?: string }>("GET", "/api/discussions"),
     modules: () => call<ModuleInfo[]>("GET", "/api/modules"),
     addModule: (code: string) => call<{ id: string }>("POST", "/api/modules", { code }),
     changeModule: (id: string, code: string) => call<{ id: string }>("PUT", `/api/modules/${id}`, { code }),

@@ -106,3 +106,41 @@ func TestDetails(t *testing.T) {
 		t.Errorf("over http: %v", err)
 	}
 }
+
+func TestDiscussions(t *testing.T) {
+	plain := `{"id":"p","notes":[{"id":1,"body":"general","author":{"name":"Ann Lee","username":"ann"}}]}`
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.EscapedPath() != "/api/v4/projects/team%2Fshop/merge_requests/7/discussions" {
+			t.Errorf("%s %s", r.Method, r.URL)
+		}
+		if r.URL.Query().Get("page") == "1" { // a full page: there may be more
+			_, _ = w.Write([]byte("[" + strings.Repeat(plain+",", 99) + plain + "]"))
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"id":"s","notes":[{"id":2,"system":true,"body":"added 1 commit"}]},
+			{"id":"new","notes":[
+				{"id":3,"body":"Why?","author":{"username":"ann"},"created_at":"2026-12-16T10:00:00Z","resolvable":true,"resolved":false,"position":{"position_type":"text","head_sha":"abc","old_path":"a.go","new_path":"b.go","old_line":4,"new_line":5}},
+				{"id":4,"body":"Because","author":{"name":"Bob"},"resolvable":true,"resolved":false}]},
+			{"id":"old","notes":[{"id":5,"body":"Keep it","resolvable":true,"resolved":true,"position":{"position_type":"text","head_sha":"abc","old_path":"a.go","new_path":"b.go","old_line":9,"new_line":null}}]},
+			{"id":"file","notes":[{"id":6,"body":"Split it","position":{"position_type":"file","head_sha":"abc","old_path":"a.go","new_path":"b.go"}}]}]`))
+	}))
+	defer s.Close()
+	got, err := Client{Site: s.URL, Token: "tok", HTTP: s.Client()}.Discussions(t.Context(), "team/shop", 7)
+	if err != nil || len(got) != 103 {
+		t.Fatalf("%d discussions, %v", len(got), err)
+	}
+	if d := got[0]; d.Path != "" || d.Notes[0].Author != "Ann Lee" || d.Notes[0].Link != s.URL+"/team/shop/-/merge_requests/7#note_1" {
+		t.Errorf("a general one: %+v", d)
+	}
+	d := got[100]
+	if d.ID != "new" || d.Path != "b.go" || d.Side != "new" || d.Line != 5 || d.Commit != "abc" || d.Resolved || len(d.Notes) != 2 || d.Notes[0].Author != "ann" || d.Notes[0].CreatedAt.IsZero() || d.Notes[1].Body != "Because" {
+		t.Errorf("on a line: %+v", d)
+	}
+	if d := got[101]; d.Side != "old" || d.Line != 9 || !d.Resolved {
+		t.Errorf("on a deleted line: %+v", d)
+	}
+	if d := got[102]; d.Path != "b.go" || d.Line != 0 {
+		t.Errorf("on a file: %+v", d)
+	}
+}

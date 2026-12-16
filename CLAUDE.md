@@ -33,7 +33,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
   - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` of the changed kind when prompts change)
   - `looks` — subjects the guide looks at more closely on request, built-in and of the user
   - `codetools` — read-only answers about the code for the model; `mcpserver` serves them with per-question tokens
-  - `gitlab`, `github` — links to merge and pull requests and reading them, never writing; `forge` — what they share; tokens go to their own host only
+  - `gitlab`, `github` — links to merge and pull requests and reading them and their discussions, never writing; `forge` — what they share; tokens go to their own host only
   - `appdir`, `config` — application directory, `config.json`, `credentials.json` (secrets never leave it)
   - `store` — reviews in SQLite; released migrations never change
 - `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`

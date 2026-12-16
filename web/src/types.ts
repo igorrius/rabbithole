@@ -148,6 +148,27 @@ export interface Comment {
   check: CommentCheck | null;
 }
 
+/** What people have written about one place of the merge request, or about all of it. */
+export interface Discussion {
+  id: string;
+  /** Empty for a general one. */
+  path: string;
+  side: Side;
+  /** 0 if there is no line for it. */
+  line: number;
+  outdated: boolean;
+  resolved: boolean;
+  /** The first message and the replies. */
+  notes: DiscussionNote[];
+}
+
+export interface DiscussionNote {
+  author: string;
+  body: string;
+  createdAt: string;
+  link: string;
+}
+
 export interface NewComment {
   path: string;
   side: Side;

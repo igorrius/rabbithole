@@ -3,13 +3,16 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/forge"
 )
@@ -78,7 +81,8 @@ func (p PR) Match(remote string) forge.Match { return forge.MatchRemote(p.Host()
 
 // Client asks one GitHub. Without a token only public repositories can be read.
 type Client struct {
-	API   string // its address
+	Web   string // its address, for links
+	API   string // that of its API
 	Token string
 	HTTP  *http.Client // nil: the default one
 }
@@ -89,7 +93,7 @@ func NewClient(site, token string) Client {
 	if host, ok := strings.CutPrefix(site, "https://"); ok && (site == Site || strings.HasSuffix(host, ".ghe.com")) {
 		api = "https://api." + host
 	}
-	return Client{API: api, Token: token}
+	return Client{Web: site, API: api, Token: token}
 }
 
 func (c Client) get(ctx context.Context, path string, into any) error {
@@ -123,6 +127,86 @@ func (c Client) Details(ctx context.Context, project string, number int) (forge.
 		out.MergedInto = d.Base.SHA
 	}
 	return out, nil
+}
+
+// Discussions reads what people have written in a pull request. Whether a discussion is
+// resolved is not known: this API does not tell.
+func (c Client) Discussions(ctx context.Context, project string, number int) ([]forge.Discussion, error) {
+	type comment struct {
+		ID   int64  `json:"id"`
+		Body string `json:"body"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		CreatedAt   time.Time `json:"created_at"`
+		SubmittedAt time.Time `json:"submitted_at"` // of a review
+		State       string    `json:"state"`        // of a review
+		Path        string    `json:"path"`
+		Side        string    `json:"side"`
+		Line        int       `json:"line"` // none if it has changed since
+		Commit      string    `json:"commit_id"`
+		FirstLine   int       `json:"original_line"`
+		FirstCommit string    `json:"original_commit_id"`
+		ReplyTo     int64     `json:"in_reply_to_id"`
+		Subject     string    `json:"subject_type"`
+	}
+	read := func(what string) ([]comment, error) {
+		return forge.All[comment](fmt.Sprintf("/repos/%s/%s", (&url.URL{Path: project}).EscapedPath(), what),
+			func(path string, into any) error { return c.get(ctx, path, into) })
+	}
+	link := PR{Site: c.Web, Project: project, Number: number}.Link()
+	note := func(x comment, anchor string) forge.Note {
+		at := x.CreatedAt
+		if at.IsZero() {
+			at = x.SubmittedAt
+		}
+		// GitHub itself calls a deleted account so.
+		return forge.Note{Author: cmp.Or(x.User.Login, "ghost"), Body: x.Body, CreatedAt: at, Link: fmt.Sprintf("%s#%s%d", link, anchor, x.ID)}
+	}
+
+	onLines, err := read(fmt.Sprintf("pulls/%d/comments", number))
+	if err != nil {
+		return nil, err
+	}
+	var out []forge.Discussion
+	first := map[int64]int{}
+	for _, x := range onLines {
+		n := note(x, "discussion_r")
+		if i, ok := first[x.ReplyTo]; ok {
+			out[i].Notes = append(out[i].Notes, n)
+			continue
+		}
+		d := forge.Discussion{ID: strconv.FormatInt(x.ID, 10), Path: x.Path, Side: "new", Line: x.Line, Commit: x.Commit, Notes: []forge.Note{n}}
+		if x.Line == 0 {
+			d.Line, d.Commit = x.FirstLine, x.FirstCommit
+		}
+		if x.Side == "LEFT" {
+			d.Side = "old"
+		}
+		if x.Subject == "file" {
+			d.Line = 0
+		}
+		first[x.ID] = len(out)
+		out = append(out, d)
+	}
+
+	var general []forge.Discussion
+	for _, from := range []struct{ what, anchor string }{
+		{fmt.Sprintf("pulls/%d/reviews", number), "pullrequestreview-"},
+		{fmt.Sprintf("issues/%d/comments", number), "issuecomment-"},
+	} {
+		list, err := read(from.what)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range list {
+			if strings.TrimSpace(x.Body) != "" && x.State != "PENDING" {
+				general = append(general, forge.Discussion{ID: from.anchor + strconv.FormatInt(x.ID, 10), Notes: []forge.Note{note(x, from.anchor)}})
+			}
+		}
+	}
+	slices.SortStableFunc(general, func(a, b forge.Discussion) int { return a.Notes[0].CreatedAt.Compare(b.Notes[0].CreatedAt) })
+	return append(out, general...), nil
 }
 
 // User returns the name of the owner of the token: a way to check it.
