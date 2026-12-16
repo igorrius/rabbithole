@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
+import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
@@ -14,7 +14,7 @@ import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
-import { panelMessage } from "./routes/routeState";
+import { framesTo, panelMessage } from "./routes/routeState";
 import { RouteTree } from "./routes/RouteTree";
 import { AnalysisStatus } from "./nav/AnalysisStatus";
 import { useAnalysis } from "./nav/useAnalysis";
@@ -41,6 +41,7 @@ import { useMarkers } from "./markers/useMarkers";
 import { ForkBar } from "./forks/ForkBar";
 import { forksOf, functionAt, mapOf, neverOpened, nextStep, type Fn } from "./forks/forks";
 import { NeverOpened } from "./forks/NeverOpened";
+import { BehaviorPanel } from "./behavior/BehaviorPanel";
 import { StartPanel } from "./start/StartPanel";
 import { framesOf } from "./start/start";
 import { useStart } from "./start/useStart";
@@ -140,6 +141,12 @@ export function App() {
   const { ensure } = files;
   const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers } = useMarkers(api, analysis.state === "ready", fail);
   const start = useStart(api, analysis.state === "ready", markers.length, fail);
+
+  const [behavior, setBehavior] = useState<Behavior | null>(null);
+  const [noBehavior, setNoBehavior] = useState("");
+  useEffect(() => {
+    if (analysis.state === "ready") api.behavior().then(setBehavior, (e) => setNoBehavior(`The two versions could not be compared: ${(e as Error).message ?? e}`));
+  }, [analysis.state]);
 
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
 
@@ -355,6 +362,17 @@ export function App() {
       show(frames[frames.length - 1]);
     },
     [show],
+  );
+
+  /** The entry point of a difference, and from there to a place. */
+  const openBehavior = useCallback(
+    ({ entry }: BehaviorRoute, to?: Frame) => {
+      const route = tree?.routes.find((r) => r.entry.kind === entry.kind && r.entry.label === entry.label);
+      const { site, label } = entry;
+      const first = route ? framesTo(route, []) : [{ path: site.path, line: site.line, col: site.col, label, range: { from: site.line - 5, to: site.line + 5 } }];
+      openRoute(to ? [...first, to] : first);
+    },
+    [openRoute, tree],
   );
 
   /** Goes one level deeper, remembering where the cursor was, or the line the way down started from. */
@@ -732,6 +750,8 @@ export function App() {
     <StartPanel
       start={start}
       reviewed={reviewed}
+      differently={behavior?.routes.length ?? 0}
+      onBehavior={() => setBottom("behavior")}
       message={panelMessage(analysis, tree, review.files.some((f) => f.path.endsWith(".go")))}
       onRead={(f) => openRoute(framesOf(tree, f))}
       onFile={(p) => open(p)}
@@ -934,6 +954,9 @@ export function App() {
               <div className={`tab${bottom === "start" ? " active" : ""}`} onClick={() => setBottom("start")} title="What to read first, and why">
                 Start here
               </div>
+              <div className={`tab${bottom === "behavior" ? " active" : ""}`} onClick={() => setBottom("behavior")} title="What entry points read, write and call now, and did not before">
+                Behavior{behavior && ` (${behavior.routes.length})`}
+              </div>
               <div className={`tab${bottom === "comments" ? " active" : ""}`} onClick={() => setBottom("comments")}>
                 Comments ({comments.length})
                 {toSettle > 0 && <span className="tab-news" title="The guide thinks these may be dealt with"> · {toSettle} to confirm</span>}
@@ -953,6 +976,13 @@ export function App() {
                 <FlowPanel tree={tree} current={atCursor?.id ?? null} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} onLarge={() => openFlow(null)} />
               ) : bottom === "start" ? (
                 startPanel
+              ) : bottom === "behavior" ? (
+                <BehaviorPanel
+                  behavior={behavior}
+                  waiting={noBehavior || (analysis.state === "running" || analysis.state === "ready" ? "Comparing with the code before the change…" : "This needs the code analysis, and there is none for this review.")}
+                  onRoute={(r) => openBehavior(r)}
+                  onEffect={(r, e) => openBehavior(r, { ...symbolFrame(e.at), line: e.line, col: 1 })}
+                />
               ) : bottom === "markers" ? (
                 <MarkersPanel
                   all={allMarkers}

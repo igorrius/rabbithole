@@ -40,6 +40,8 @@ type Deps struct {
 	// Analyzer is optional; without it the review has no routes and navigation.
 	Analyzer analyzer.Analyzer
 	Source   analyzer.Source
+	// Base makes an analyzer for the commit the change is compared with; it may be nil.
+	Base func() (analyzer.Analyzer, analyzer.Source)
 	// ConfigDir is the application directory with the settings.
 	ConfigDir string
 	Providers func(config.Config) []guide.Provider
@@ -72,6 +74,8 @@ type Server struct {
 
 	an        *analysis
 	analyzing sync.WaitGroup
+
+	behavior behaviorState
 
 	companionsMu sync.Mutex
 	together     []history.Companion // see companions
@@ -113,7 +117,7 @@ func New(d Deps) (*Server, error) {
 		d.Models = &guide.ModelCache{}
 	}
 	s := &Server{
-		d: d, token: d.Token, files: files, byPath: map[string]int{}, an: newAnalysis(),
+		d: d, token: d.Token, files: files, byPath: map[string]int{}, an: newAnalysis(), behavior: newBehavior(),
 		key: store.ReviewKey{BaseRef: d.Res.BaseRef, HeadRef: d.Res.HeadRef},
 	}
 	for i, f := range files {
@@ -153,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	s.moduleRoutes(api)
 	s.markerRoutes(api)
 	s.startRoutes(api)
+	s.behaviorRoutes(api)
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/who", s.handleWho)

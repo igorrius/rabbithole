@@ -240,6 +240,29 @@ export interface RatedFunction extends CodeSymbol {
   reasons: string[];
 }
 
+/** Something code does outside of the program, such as "writes orders". */
+export interface Effect {
+  kind: string;
+  text: string;
+  /** The function that does it, and the line. */
+  at: CodeSymbol;
+  line: number;
+}
+
+/** An entry point that does something else than before the change. */
+export interface BehaviorRoute {
+  entry: { symbol: string; kind: string; tag: string; label: string; site: Location };
+  status: "changed" | "new" | "gone";
+  gained: Effect[];
+  /** Places are those of the base. */
+  lost: Effect[];
+}
+
+export interface Behavior {
+  routes: BehaviorRoute[];
+  partial: boolean;
+}
+
 /** A file that usually changes with one of the change, but has not this time. */
 export interface Companion {
   path: string;

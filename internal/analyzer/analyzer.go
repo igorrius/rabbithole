@@ -294,6 +294,24 @@ type Measuring interface {
 	Measures(changed []ChangedSymbol) map[SymbolID]Measure
 }
 
+// Effect is something a piece of code does outside of the program, such as "writes orders".
+type Effect struct {
+	// Kind is "database", "service", "message", "cache", "file", "program", "setting",
+	// "mail" or "library".
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+	// At is the function that does it, Line the place in it.
+	At   Symbol `json:"at"`
+	Line int    `json:"line"`
+}
+
+// Reaching is an Analyzer that knows what code does outside of the program.
+type Reaching interface {
+	// Effects returns what a function does itself and through the code it calls, the
+	// nearest first, each once.
+	Effects(id SymbolID) []Effect
+}
+
 // Prober is an Analyzer that can try entry point modules.
 type Prober interface {
 	// Probe type-checks the head commit again: after Load nothing is left to

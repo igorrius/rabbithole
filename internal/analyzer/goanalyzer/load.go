@@ -58,6 +58,9 @@ type Analyzer struct {
 	likeOnce sync.Once
 	like     *likeness // see likeness
 
+	entryOnce sync.Once
+	isEntry   map[analyzer.SymbolID]bool // see Effects
+
 	namesOnce sync.Once
 	names     map[string][]analyzer.SymbolID // see byName
 }
@@ -67,6 +70,7 @@ var (
 	_ analyzer.Keeper    = (*Analyzer)(nil)
 	_ analyzer.Marking   = (*Analyzer)(nil)
 	_ analyzer.Measuring = (*Analyzer)(nil)
+	_ analyzer.Reaching  = (*Analyzer)(nil)
 )
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
@@ -116,6 +120,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		}
 	})
 	a.noteInterfaces(loads)
+	a.noteEffects(loads)
 	names.Go(func() { a.found = a.detect(loads) })
 	for _, pkgs := range loads {
 		if ctx.Err() == nil {

@@ -9,6 +9,9 @@ const SHOWN = 8;
 interface Props {
   start: Start;
   reviewed: Record<string, boolean>;
+  /** How many entry points do something else than before. */
+  differently: number;
+  onBehavior: () => void;
   /** Why there is no list of functions, if not only because it is loading. */
   message: string | null;
   onRead: (f: RatedFunction) => void;
@@ -16,7 +19,7 @@ interface Props {
 }
 
 /** The way into a change: what to read first and why, and what may be missing in it. */
-export function StartPanel({ start: { functions, companions }, reviewed, message, onRead, onFile }: Props) {
+export function StartPanel({ start: { functions, companions }, reviewed, differently, onBehavior, message, onRead, onFile }: Props) {
   const [all, setAll] = useState(false);
   const next = functions ? nextToRead(functions, reviewed) : undefined;
   const done = functions?.filter((f) => isReviewed(f, reviewed)).length ?? 0;
@@ -36,6 +39,12 @@ export function StartPanel({ start: { functions, companions }, reviewed, message
           </button>
         )}
       </div>
+      {differently > 0 && (
+        <button className="start-row start-behavior" onClick={onBehavior}>
+          <span className="start-name">⇄ {differently === 1 ? "1 entry point does" : `${differently} entry points do`} something else than before</span>
+          <span className="start-why">what they read, write and call now</span>
+        </button>
+      )}
       {!functions && <div className="empty">{message ?? "Looking for the best place to begin…"}</div>}
       {functions?.length === 0 && <div className="empty">This change has no functions to put in an order.</div>}
       {shown?.map((f) => (
