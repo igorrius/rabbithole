@@ -656,7 +656,6 @@ button.primary:disabled { opacity: 0.5; }
 .flow.large .flow-box { cursor: grab; }
 .flow.large .flow-box:active { cursor: grabbing; }
 .flow.large .flow-edge text { stroke: var(--bg); }
-.flow .flow-sub { fill: var(--fg2); font-size: 11px; }
 .flow-tab { color: var(--accent); }
 .cm-flow-mark { margin-left: 10px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; line-height: 1; opacity: 0.45; cursor: pointer; }
 .cm-flow-mark:hover { opacity: 1; }

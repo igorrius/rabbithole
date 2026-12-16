@@ -4,7 +4,7 @@ import { hintsIn } from "../guide/hints";
 import type { Frame } from "../nav/nav";
 import { framesTo, nodeStatus } from "../routes/routeState";
 import type { Hint, RouteTree } from "../types";
-import { bestLayout, fitScale, layout, placeLabels, routeKey, routesWith, shortWhen, type Flow, type FlowEdge, type Label } from "./flow";
+import { fitScale, layout, placeLabels, routeKey, routesWith, shortWhen, type Flow, type FlowEdge, type FlowNode, type Label } from "./flow";
 
 interface Props {
   tree: RouteTree | null;
@@ -21,43 +21,46 @@ interface Props {
   onLarge?: () => void;
 }
 
-/** A bend from one point to another that leaves and arrives along the direction of the picture. */
-const curve = (x1: number, y1: number, x2: number, y2: number, down: boolean) => {
-  if (down) {
-    const bend = Math.max(14, (y2 - y1) / 2);
-    return `C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`;
-  }
+/** A bend from one point to another that leaves and arrives level. */
+const curve = (x1: number, y1: number, x2: number, y2: number) => {
   const bend = Math.max(18, (x2 - x1) / 2);
   return `C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
 };
 
-const start = (e: FlowEdge, down: boolean) => (down ? { x: e.from.x + e.from.w / 2, y: e.from.y + e.from.h } : { x: e.from.x + e.from.w, y: e.from.y + e.from.h / 2 });
-const end = (e: FlowEdge, down: boolean) => (down ? { x: e.to.x + e.to.w / 2, y: e.to.y } : { x: e.to.x, y: e.to.y + e.to.h / 2 });
+const start = (e: FlowEdge) => ({ x: e.from.x + e.from.w, y: e.from.y + e.from.h / 2 });
+const end = (e: FlowEdge) => ({ x: e.to.x, y: e.to.y + e.to.h / 2 });
 
 function line(e: FlowEdge, flow: Flow): string {
-  let { x, y } = start(e, flow.down);
-  const to = end(e, flow.down);
+  let { x, y } = start(e);
+  const to = end(e);
   if (e.back) {
-    const far = flow.down ? flow.width - 6 : flow.height - 6;
-    return flow.down ? `M${x},${y} C${far},${y + 30} ${far},${to.y - 30} ${to.x},${to.y}` : `M${x},${y} C${x + 30},${far} ${to.x - 30},${far} ${to.x},${to.y}`;
+    const far = flow.height - 6;
+    return `M${x},${y} C${x + 30},${far} ${to.x - 30},${far} ${to.x},${to.y}`;
   }
   let d = `M${x},${y} `;
   for (const p of e.through) {
-    d += `${curve(x, y, p.x1, p.y1, flow.down)} L${p.x2},${p.y2} `;
+    d += `${curve(x, y, p.x1, p.y1)} L${p.x2},${p.y2} `;
     [x, y] = [p.x2, p.y2];
   }
-  return d + curve(x, y, to.x, to.y, flow.down);
+  return d + curve(x, y, to.x, to.y);
 }
 
 /** The first stretch of an arrow: from its box to the next point it goes through. */
-function stretch(e: FlowEdge, down: boolean) {
-  const next = e.through[0] ? { x: e.through[0].x1, y: e.through[0].y1 } : end(e, down);
-  return { from: start(e, down), to: next };
+function stretch(e: FlowEdge) {
+  const next = e.through[0] ? { x: e.through[0].x1, y: e.through[0].y1 } : end(e);
+  return { from: start(e), to: next };
+}
+
+/** The scroll bars belong to the box, as the empty space around the picture does. */
+function onBars(box: HTMLElement | null, e: { target: EventTarget; clientX: number; clientY: number }): boolean {
+  if (!box || e.target !== box) return false;
+  const { left, top } = box.getBoundingClientRect();
+  return e.clientX - left >= box.clientWidth || e.clientY - top >= box.clientHeight;
 }
 
 /** The conditions, each where it covers no other; shortened where there is no room. */
 function labels(flow: Flow): (Label | null)[] {
-  return placeLabels(flow.edges.map((e) => (e.when && !e.back ? { text: shortWhen(e.when), ...stretch(e, flow.down) } : null)), flow);
+  return placeLabels(flow.edges.map((e) => (e.when && !e.back ? { text: shortWhen(e.when), ...stretch(e) } : null)), flow);
 }
 
 /** The current route at a glance, with conditions on the arrows. Read-only; a click leads to the code. */
@@ -72,7 +75,7 @@ export function FlowPanel({ tree, current, entry, reviewed, hints, onDive, large
   // The one that was chosen, then the one the reviewer came by, then the first that fits.
   const route = here.find((r) => routeKey(r) === chosen) ?? here.find((r) => r.entry.label === entry) ?? here[0];
   const [room, setRoom] = useState({ width: 1000, height: 700 });
-  const flow = useMemo(() => route && (large ? bestLayout(route, room) : layout(route)), [route, large, room]);
+  const flow = useMemo(() => route && layout(route), [route]);
   const [zoom, setZoom] = useState<number | null>(null); // null: as it fits
   const scale = large && flow ? (zoom ?? fitScale(flow, room)) : 1;
   const shown = !!flow;
@@ -105,14 +108,17 @@ export function FlowPanel({ tree, current, entry, reviewed, hints, onDive, large
   /** Drags the picture; a short move is still a click. */
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
 
-  useEffect(() => {
-    const at = flow?.nodes.find((n) => n.id === current);
+  const show = (n: FlowNode | undefined) => {
     const b = box.current;
-    if (!at || !b) return;
-    const [x, y, w, h] = [at.x * scale, at.y * scale, at.w * scale, at.h * scale];
+    if (!n || !b) return;
+    const [x, y, w, h] = [n.x * scale, n.y * scale, n.w * scale, n.h * scale];
     if (x < b.scrollLeft || x + w > b.scrollLeft + b.clientWidth) b.scrollLeft = x - b.clientWidth / 3;
     if (y < b.scrollTop || y + h > b.scrollTop + b.clientHeight) b.scrollTop = y - b.clientHeight / 3;
-  }, [flow, current, scale]);
+  };
+  // Not when the zoom changes: the reviewer looks at some other place then. The entry point
+  // stands in the middle of a high picture, so a new one would begin with nothing to see.
+  useEffect(() => show(flow?.nodes[0]), [flow, room]);
+  useEffect(() => show(flow?.nodes.find((n) => n.id === current)), [flow, current, room]);
 
   if (!route || !flow) return <div className="empty">{tree ? "No routes lead to this change." : "The flow appears when the code is indexed."}</div>;
   return (
@@ -156,10 +162,10 @@ export function FlowPanel({ tree, current, entry, reviewed, hints, onDive, large
         className="flow-box"
         ref={box}
         // The browser would begin to select text, also outside of the flow.
-        onMouseDown={(e) => e.target !== box.current && e.preventDefault()}
+        onMouseDown={(e) => !onBars(box.current, e) && e.preventDefault()}
         onPointerDown={(e) => {
           const b = box.current;
-          if (e.button === 0 && b && e.target !== b) drag.current = { x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop, moved: false };
+          if (e.button === 0 && b && !onBars(b, e)) drag.current = { x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop, moved: false };
         }}
         onPointerMove={(e) => {
           const [d, b] = [drag.current, box.current];
@@ -205,11 +211,6 @@ export function FlowPanel({ tree, current, entry, reviewed, hints, onDive, large
                 <text x={10} y={16}>
                   {n.label}
                 </text>
-                {n.sub && (
-                  <text x={10} y={32} className="flow-sub">
-                    {n.sub}
-                  </text>
-                )}
                 <text x={n.w - 8} y={16} textAnchor="end" className={hinted ? "flow-hint" : "flow-mark"}>
                   {hinted ? "⚠" : status === "reviewed" ? "✓" : status === "changed" ? "●" : ""}
                 </text>
