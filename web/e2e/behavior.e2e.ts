@@ -651,9 +651,12 @@ test.describe("the whole file as it is now", () => {
     await page.locator(`.tree-file[title="${STOCK}"]`).click();
     await expect(line(page, "const Shelves = 9")).toBeVisible();
   };
+  /** Back to the diff, also for the tests that come later: they share the review and its saved place. */
   const asDiff = async (page: Page) => {
-    if ((await button(page).getAttribute("aria-pressed")) === "true") await button(page).click();
+    const saved = page.waitForRequest((r) => r.url().endsWith("/api/place") && r.method() !== "GET" && !(r.postDataJSON() as { whole?: string[] }).whole?.length);
+    await button(page).click();
     await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+    await (await saved).response();
   };
 
   test("has no deleted lines, marks the new ones, and keeps the place on the way back", async ({ review: page }) => {
@@ -690,7 +693,6 @@ test.describe("the whole file as it is now", () => {
     await page.reload();
     await expect(button(page)).toHaveAttribute("aria-pressed", "true");
     await asDiff(page);
-    await page.waitForTimeout(600);
   });
 
   test("leads to changes and definitions, and H works in it", async ({ review: page }) => {
