@@ -72,5 +72,7 @@ describe("keyLabel", () => {
     expect(keyLabel("Mod+B", true)).toBe("⌘B");
     expect(keyLabel("Alt+ArrowLeft", false)).toBe("Alt+←");
     expect(keyLabel("Shift+F12", true)).toBe("⇧F12");
+    expect(keyLabel("Shift Shift", false)).toBe("Shift Shift");
+    expect(keyLabel("Shift Shift", true)).toBe("⇧ ⇧");
   });
 });

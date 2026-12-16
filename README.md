@@ -192,7 +192,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `U` or `Shift+F12` | Find usages; type to filter the list |
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
-| `Ctrl/Cmd+P` or **+** beside the tabs | Go to file by name, pasted path with a line, or link |
+| `Ctrl/Cmd+P`, `Shift` twice or **+** beside the tabs | Go to file by name, pasted path with a line, or link |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |
 | Hold `H` | Show only the lines with the highlighted name; a click goes there |

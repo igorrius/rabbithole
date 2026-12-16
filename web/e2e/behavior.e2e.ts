@@ -820,6 +820,23 @@ test("any file of the project can be opened", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("Shift twice opens the search of files", async ({ review: page }) => {
+  const search = page.locator(".qo input");
+  await page.keyboard.press("Shift");
+  await page.keyboard.press("Shift");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("runner");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".crumb-path")).toContainText("consumergroup/runner.go");
+
+  // Not with a click in between.
+  await page.keyboard.press("Shift");
+  await page.mouse.click(5, 5);
+  await page.keyboard.press("Shift");
+  await page.waitForTimeout(100);
+  await expect(search).toHaveCount(0);
+});
+
 test("a pasted path or link opens the file at its line", async ({ review: page }) => {
   const go = async (text: string) => {
     await page.getByRole("button", { name: "Open a file" }).click();
