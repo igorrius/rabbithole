@@ -185,3 +185,44 @@ func TestSend(t *testing.T) {
 		t.Errorf("sent:\n%s", strings.Join(sent, "\n"))
 	}
 }
+
+func TestResolveAndReply(t *testing.T) {
+	var got []string
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch {
+		case r.URL.Path == "/api/v3/repos/ann/shop/pulls/7/comments" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[{"id":1,"body":"a","path":"a.go","line":5,"commit_id":"x"},{"id":2,"body":"b","path":"a.go","line":6,"commit_id":"x"}]`))
+		case r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/api/graphql" && strings.Contains(string(body), "reviewThreads"):
+			if strings.Contains(string(body), `"after":null`) {
+				_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"next"},"nodes":[{"id":"T1","isResolved":true,"comments":{"nodes":[{"databaseId":1}]}}]}}}}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":"T2","isResolved":false,"comments":{"nodes":[{"databaseId":2}]}}]}}}}}`))
+		case r.URL.Path == "/api/graphql" && strings.Contains(string(body), "no rights"):
+			_, _ = w.Write([]byte(`{"data":null,"errors":[{"type":"FORBIDDEN","message":"not by this token"}]}`))
+		default:
+			got = append(got, r.URL.Path+" "+string(body))
+			_, _ = w.Write([]byte(`{"data":{}}`))
+		}
+	}))
+	defer s.Close()
+	c := Client{Web: Site, API: s.URL + "/api/v3", Token: "tok", HTTP: s.Client()}
+	list, err := c.Discussions(t.Context(), "ann/shop", 7)
+	if err != nil || len(list) != 2 || !list[0].Resolved || list[0].Thread != "T1" || list[1].Resolved || list[1].Thread != "T2" {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	if err := errors.Join(c.Resolve(t.Context(), "ann/shop", 7, list[1], true), c.Resolve(t.Context(), "ann/shop", 7, list[0], false), c.Reply(t.Context(), "ann/shop", 7, list[0], "Yes"), c.Reply(t.Context(), "ann/shop", 7, forge.Discussion{ID: "issuecomment-5"}, "Thanks")); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{`{ resolveReviewThread(`, `unresolveReviewThread(`, `/api/v3/repos/ann/shop/pulls/7/comments/1/replies {"body":"Yes"}`, `/api/v3/repos/ann/shop/issues/7/comments {"body":"Thanks"}`} {
+		if !strings.Contains(got[i], want) {
+			t.Errorf("%d: %s", i, got[i])
+		}
+	}
+	if err := c.Resolve(t.Context(), "", 0, forge.Discussion{Thread: "no rights"}, true); !errors.Is(err, forge.ErrNoAccess) {
+		t.Errorf("an error in an answer that looks fine: %v", err)
+	}
+}

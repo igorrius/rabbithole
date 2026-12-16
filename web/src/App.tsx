@@ -172,9 +172,10 @@ export function App() {
     if (analysis.state === "ready") api.behavior().then(setBehavior, (e) => setNoBehavior(`The two versions could not be compared: ${(e as Error).message ?? e}`));
   }, [analysis.state]);
 
-  const discussions = useDiscussions(api);
-  const openTalks = discussions.list.filter((d) => !d.resolved).length;
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
+  const discussions = useDiscussions(api, useCallback(() => void reloadComments().catch(() => {}), [reloadComments]));
+  const openTalks = discussions.list.filter((d) => !d.resolved).length;
+  const openThere = useMemo(() => new Set([...discussions.ofComment].filter(([, d]) => d.resolvable && !d.resolved).map(([id]) => id)), [discussions.ofComment]);
 
   useEffect(() => {
     api.review().then(setReview).catch(fail);
@@ -183,6 +184,22 @@ export function App() {
   }, [reloadComments, fail]);
 
   const settle = useCallback((c: Comment, settled: boolean) => void api.settleComment(c.id, settled).then(reloadComments).catch(fail), [reloadComments, fail]);
+
+  const { ofComment, resolve: resolveTalk, reply: replyToTalk } = discussions;
+  /** There first: what is refused there stays open here. Reading the answer then settles it here. */
+  const resolveComment = useCallback(
+    async (c: Comment) => {
+      const d = ofComment.get(c.id);
+      try {
+        if (d) await resolveTalk(d, true);
+        await api.settleComment(c.id, true);
+        await reloadComments();
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [ofComment, resolveTalk, reloadComments, fail],
+  );
 
   /** The note goes, or comes back, at once; the server remembers it for later commits. */
   const finishHint = useCallback(
@@ -337,7 +354,7 @@ export function App() {
   }, []);
   /** Before the page is loaded again: the place is saved now, an unfinished comment stops it. */
   const leave = useCallback(async () => {
-    const texts = [...document.querySelectorAll<HTMLTextAreaElement>(".comment-box textarea")];
+    const texts = [...document.querySelectorAll<HTMLTextAreaElement>(".comment-box textarea, .talk-actions textarea")];
     if (texts.some((t) => t.value.trim())) return false;
     clearTimeout(saving.current);
     const p = here.current;
@@ -624,12 +641,16 @@ export function App() {
       openPlace,
       finishHint,
       settle,
+      openThere,
+      resolveComment: (c) => void resolveComment(c),
+      resolve: resolveTalk,
+      reply: replyToTalk,
       toggleReviewed: (hunkId) => {
         mark([hunkId], !marks.current[hunkId]);
         if (active) setTabs((t) => use(t, active));
       },
     }),
-    [active, reloadComments, mark, links, openPlace, finishHint, settle],
+    [active, reloadComments, mark, links, openPlace, finishHint, settle, openThere, resolveComment, resolveTalk, replyToTalk],
   );
 
   const toSettle = comments.filter(toConfirm).length;
@@ -1082,7 +1103,7 @@ export function App() {
                     check={check}
                     onSettle={settle}
                   />
-                  <DiscussionsList name={review.headRef} discussions={discussions} links={links} onOpen={openPlace} onJump={(d) => open(d.path, { side: d.side, line: d.line })} />
+                  <DiscussionsList name={review.headRef} discussions={discussions} links={links} onOpen={openPlace} onJump={(d) => open(d.path, { side: d.side, line: d.line })} canCheck={canCheck} />
                 </>
               ) : (
                 <>
@@ -1160,7 +1181,7 @@ export function App() {
           </div>
         </div>
       )}
-      {sending && <SendWindow api={api} comments={comments} request={review.headRef} translated={sending.translated} onSent={() => (void reloadComments().catch(fail), discussions.refresh())} onClose={() => setSending(null)} />}
+      {sending && <SendWindow api={api} comments={comments} request={review.headRef} translated={sending.translated} onSent={() => (void reloadComments().catch(fail), void discussions.refresh())} onClose={() => setSending(null)} />}
       {help && <KeyHelp onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen

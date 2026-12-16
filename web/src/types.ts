@@ -160,8 +160,12 @@ export interface Discussion {
   line: number;
   outdated: boolean;
   resolved: boolean;
-  /** It began with a comment sent from this review. */
-  mine?: boolean;
+  /** It can be resolved, and opened again. */
+  resolvable: boolean;
+  /** The comment of this review it began with. */
+  comment?: number;
+  /** What the guide says about it for this commit. */
+  check?: CommentCheck;
   /** The first message and the replies. */
   notes: DiscussionNote[];
 }

@@ -38,6 +38,8 @@ type client interface {
 	Details(ctx context.Context, project string, number int) (forge.Details, error)
 	Discussions(ctx context.Context, project string, number int) ([]forge.Discussion, error)
 	Send(ctx context.Context, project string, number int, m forge.Message) (string, error)
+	Resolve(ctx context.Context, project string, number int, d forge.Discussion, resolved bool) error
+	Reply(ctx context.Context, project string, number int, d forge.Discussion, body string) error
 	User(ctx context.Context) (string, error)
 }
 
@@ -237,24 +239,40 @@ func (l linked) FileLink(commit, path string, line int) string {
 	return l.mr.FileLink(commit, path, line)
 }
 
-// Send writes a comment with the token for writing. Without one the others are tried:
+func (l linked) Send(ctx context.Context, m forge.Message) (link string, err error) {
+	err = l.write(ctx, func(c client, project string, number int) error {
+		link, err = c.Send(ctx, project, number, m)
+		return err
+	})
+	return link, err
+}
+
+func (l linked) Resolve(ctx context.Context, d forge.Discussion, resolved bool) error {
+	return l.write(ctx, func(c client, project string, number int) error { return c.Resolve(ctx, project, number, d, resolved) })
+}
+
+func (l linked) Reply(ctx context.Context, d forge.Discussion, body string) error {
+	return l.write(ctx, func(c client, project string, number int) error { return c.Reply(ctx, project, number, d, body) })
+}
+
+// write does something with the token for writing. Without one the others are tried:
 // some may write, and the service refuses those that may not.
-func (l linked) Send(ctx context.Context, m forge.Message) (string, error) {
+func (l linked) write(ctx context.Context, do func(c client, project string, number int) error) error {
 	site := l.mr.Address()
 	token, err := config.LoadSecret(l.home, l.svc.writeSecret(site))
 	if err == nil && token == "" {
 		token, err = config.LoadSecret(l.home, l.svc.secret(site))
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
-	link, err := ask(ctx, l.mergeRequest, token, func(c client, ctx context.Context, project string, number int) (string, error) {
-		return c.Send(ctx, project, number, m)
+	_, err = ask(ctx, l.mergeRequest, token, func(c client, _ context.Context, project string, number int) (struct{}, error) {
+		return struct{}{}, do(c, project, number)
 	})
 	if errors.Is(err, forge.ErrNoAccess) {
-		return "", fmt.Errorf("%w. A token that can write is needed: run `rabbithole init --write %s %s`", err, l.svc.id, site)
+		return fmt.Errorf("%w. A token that can write is needed: run `rabbithole init --write %s %s`", err, l.svc.id, site)
 	}
-	return link, err
+	return err
 }
 
 // beforeMerge compares with the target branch as it was before the merge: the one of

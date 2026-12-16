@@ -69,6 +69,9 @@ type MergeRequest interface {
 	Discussions(ctx context.Context) ([]forge.Discussion, error)
 	// Send writes one comment there and returns a link to it.
 	Send(ctx context.Context, m forge.Message) (string, error)
+	// Resolve closes a discussion or opens it again; Reply adds a message to it.
+	Resolve(ctx context.Context, d forge.Discussion, resolved bool) error
+	Reply(ctx context.Context, d forge.Discussion, body string) error
 	// FileLink leads to a line of a file in a commit.
 	FileLink(commit, path string, line int) string
 }
@@ -166,7 +169,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/reviewed/{hunk}", s.handleSetReviewed(false))
 	api.HandleFunc("GET /api/place", s.handlePlace)
 	api.HandleFunc("PUT /api/place", s.handleSetPlace)
-	api.HandleFunc("GET /api/discussions", s.handleDiscussions)
+	s.discussionRoutes(api)
 	s.sendRoutes(api)
 	s.reportRoutes(api)
 	s.analysisRoutes(api)

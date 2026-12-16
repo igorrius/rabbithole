@@ -9,9 +9,9 @@ const note = (author: string, body: string) => ({ author, body, createdAt: "2026
 const discussions = {
   discussions: [
     { id: "g", path: "", side: "new", line: 0, outdated: false, resolved: false, notes: [note("Olena Kovalenko", "## Looks good\n\nTwo questions about the limits below.")] },
-    { id: "a", path: CHECKOUT, side: "new", line: 13, outdated: false, resolved: false, notes: [note("Olena Kovalenko", LONG), note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", "Good point, `ValidateAndCalculateTotals` should return an error:\n\n```go\nif quantity > Limit { return 0 } // a line of code that is longer than the panel, so it scrolls inside of its own block\n```")] },
-    { id: "b", path: CHECKOUT, side: "new", line: 14, outdated: true, resolved: false, notes: [note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", LONG), note("ann", "Yes"), note("ann", "Done")] },
-    { id: "c", path: CHECKOUT, side: "new", line: 11, outdated: false, resolved: true, notes: [note("ann", "Is this exported on purpose?")] },
+    { id: "a", path: CHECKOUT, side: "new", line: 13, outdated: false, resolved: false, resolvable: true, check: { status: "partly", reason: `${CHECKOUT}:14 refuses them, but the caller in internal/interface/http/handlers/handlers.go:11 still cannot tell why.`, by: "guide" }, notes: [note("Olena Kovalenko", LONG), note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", "Good point, `ValidateAndCalculateTotals` should return an error:\n\n```go\nif quantity > Limit { return 0 } // a line of code that is longer than the panel, so it scrolls inside of its own block\n```")] },
+    { id: "b", path: CHECKOUT, side: "new", line: 14, outdated: true, resolved: false, resolvable: true, check: { status: "fixed", reason: "", by: "guide" }, notes: [note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", LONG), note("ann", "Yes"), note("ann", "Done")] },
+    { id: "c", path: CHECKOUT, side: "new", line: 11, outdated: false, resolved: true, resolvable: true, notes: [note("ann", "Is this exported on purpose?")] },
   ],
 };
 
@@ -275,6 +275,7 @@ for (const { spacing, ...size } of SIZES) {
       await page.locator(".bottom-body").evaluate((e) => e.scrollTo(0, e.scrollHeight));
       await look(page, ".ide-bottom", "discussions in the panel");
       await page.locator(".talks .talk-line").first().click();
+      await page.locator(".talks").getByRole("button", { name: "Reply", exact: true }).click();
       await look(page, ".ide-bottom", "an unfolded discussion in the panel");
       await page.unroute("**/api/discussions");
       await page.route("**/api/discussions", (r) => r.fulfill({ json: { discussions: [], problem: "GitLab gives no access (401 Unauthorized). A token that can read is needed: run `rabbithole init gitlab https://gitlab.example.com`" } }));

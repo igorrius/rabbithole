@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Discussion } from "../types";
-import { beginning, fromOthers, inCode, plain, replies } from "./discussions";
+import { beginning, fromOthers, inCode, plain, replies, toCheck } from "./discussions";
 
-const d = (o: Partial<Discussion>): Discussion => ({ id: "1", path: "a.go", side: "new", line: 3, outdated: false, resolved: false, notes: [{ author: "ann", body: "Why?", createdAt: "", link: "" }], ...o });
+const d = (o: Partial<Discussion>): Discussion => ({ id: "1", path: "a.go", side: "new", line: 3, outdated: false, resolved: false, resolvable: true, notes: [{ author: "ann", body: "Why?", createdAt: "", link: "" }], ...o });
 
 describe("discussions", () => {
   it("shows open ones that have a line in the code", () => {
@@ -27,7 +27,12 @@ describe("discussions", () => {
 
   it("does not repeat a comment that was sent until somebody answers", () => {
     const n = d({}).notes[0];
-    expect(fromOthers([d({}), d({ id: "2", mine: true }), d({ id: "3", mine: true, notes: [n, n] })]).map((x) => x.id)).toEqual(["1", "3"]);
+    expect(fromOthers([d({}), d({ id: "2", comment: 7 }), d({ id: "3", comment: 8, notes: [n, n] })]).map((x) => x.id)).toEqual(["1", "3"]);
+  });
+
+  it("asks about open ones once", () => {
+    const list = [d({}), d({ id: "2", resolved: true }), d({ id: "3", resolvable: false }), d({ id: "4", check: { status: "open", reason: "", by: "guide" } })];
+    expect(toCheck(list).map((x) => x.id)).toEqual(["1"]);
   });
 
   it("counts replies", () => {

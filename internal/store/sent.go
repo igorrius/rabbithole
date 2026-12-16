@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -47,4 +48,56 @@ func (s *Store) fillSent(ctx context.Context, list []Comment) error {
 		}
 	}
 	return nil
+}
+
+// SeeResolved keeps whether the discussion of a sent comment is resolved in the merge
+// request, and tells whether that has changed since it was last seen.
+func (s *Store) SeeResolved(ctx context.Context, comment int64, resolved bool) (changed bool, err error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE sent SET resolved = ? WHERE comment_id = ? AND resolved <> ?`, resolved, comment, resolved)
+	if err != nil {
+		return false, fmt.Errorf("save what was resolved: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// DiscussionState names a discussion of the merge request with a number of messages: a new
+// one may change what was found out about it.
+type DiscussionState struct {
+	ID    string
+	Notes int
+}
+
+// CheckDiscussion keeps what the guide says about a discussion for a head commit.
+func (s *Store) CheckDiscussion(ctx context.Context, key ReviewKey, d DiscussionState, head string, c Check) error {
+	if !slices.Contains(statuses, c.Status) {
+		return fmt.Errorf("%w: status %q", ErrInvalid, c.Status)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO discussion_checks (base_ref, head_ref, discussion, notes, head_sha, status, reason) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		key.BaseRef, key.HeadRef, d.ID, d.Notes, head, c.Status, c.Reason); err != nil {
+		return fmt.Errorf("save check: %w", err)
+	}
+	return nil
+}
+
+// DiscussionChecks returns what is known about the discussions for a head commit.
+func (s *Store) DiscussionChecks(ctx context.Context, key ReviewKey, head string) (map[DiscussionState]*Check, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT discussion, notes, status, reason FROM discussion_checks WHERE base_ref = ? AND head_ref = ? AND head_sha = ?`, key.BaseRef, key.HeadRef, head)
+	if err != nil {
+		return nil, fmt.Errorf("read checks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[DiscussionState]*Check{}
+	for rows.Next() {
+		var d DiscussionState
+		c := Check{By: ByGuide}
+		if err := rows.Scan(&d.ID, &d.Notes, &c.Status, &c.Reason); err != nil {
+			return nil, fmt.Errorf("read checks: %w", err)
+		}
+		out[d] = &c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read checks: %w", err)
+	}
+	return out, nil
 }

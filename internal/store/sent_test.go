@@ -32,3 +32,39 @@ func TestSent(t *testing.T) {
 		t.Errorf("an edit is not seen: %v", err)
 	}
 }
+
+func TestResolvedIsSeenOnce(t *testing.T) {
+	s, _ := open(t)
+	c, err := s.AddComment(ctx, Comment{Key: key1, HeadSHA: "h1", Path: "a.go", Side: "new", Line: 1, Kind: "remark", Body: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := s.SeeResolved(ctx, c.ID, true); err != nil || changed {
+		t.Errorf("never sent: %v, %v", changed, err)
+	}
+	if err := s.MarkSent(ctx, c.ID, "x", c.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	for i, x := range []struct{ resolved, changed bool }{{false, false}, {true, true}, {true, false}, {false, true}} {
+		if changed, err := s.SeeResolved(ctx, c.ID, x.resolved); err != nil || changed != x.changed {
+			t.Errorf("%d: %v, %v", i, changed, err)
+		}
+	}
+}
+
+func TestDiscussionChecks(t *testing.T) {
+	s, _ := open(t)
+	d := DiscussionState{"d", 1}
+	if err := s.CheckDiscussion(ctx, key1, d, "h1", Check{Status: StatusFixed, Reason: "a.go:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckDiscussion(ctx, key1, d, "h1", Check{Status: "nice"}); err == nil {
+		t.Error("an unknown status is kept")
+	}
+	if got, err := s.DiscussionChecks(ctx, key1, "h1"); err != nil || got[d] == nil || *got[d] != (Check{StatusFixed, "a.go:1", ByGuide}) || got[DiscussionState{"d", 2}] != nil {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if got, _ := s.DiscussionChecks(ctx, key1, "h2"); len(got) != 0 {
+		t.Errorf("for another commit: %+v", got)
+	}
+}
