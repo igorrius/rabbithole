@@ -3,7 +3,7 @@ import type { Api } from "../api";
 import type { ModelRef, ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
 import { ModelChoice } from "./ModelChoice";
 import { ProviderList } from "./ProviderList";
-import { SAME, changed, complete, differs, draftOf, languageName, payload } from "./settings";
+import { SAME, atDefault, changed, complete, differs, draftOf, languageName, payload } from "./settings";
 
 /** Providers, models and languages of this review, with an option to keep them for all. */
 export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void }) {
@@ -69,12 +69,13 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
     setDraft({ ...draft, ...change });
     setSaved(false);
   };
+  const usual = atDefault(draft, info);
   const savable = complete(draft, info) && (changed(draft, info) || (makeDefault && differs(draft, info.defaults)));
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      accept(await api.setSettings(payload(draft, info, makeDefault)));
+      accept(await api.setSettings(payload(draft, info, makeDefault && !usual)));
       setMakeDefault(false);
       setSaved(true);
       onSaved();
@@ -113,8 +114,8 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
       />
       <Choice label="Explanations in" value={draft.explainLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(explainLanguage) => set({ explainLanguage })} />
       <Choice label="Report in" value={draft.reportLanguage} options={info.languages} name={languageName} hint="Language tag, e.g. pt-BR" onChange={(reportLanguage) => set({ reportLanguage })} />
-      <label className="settings-check">
-        <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} /> Use for new reviews
+      <label className="settings-check" title={usual ? "New reviews use these settings already" : undefined}>
+        <input type="checkbox" checked={usual || makeDefault} disabled={usual} onChange={(e) => setMakeDefault(e.target.checked)} /> Use for new reviews
       </label>
       <div className="settings-actions">
         <button type="submit" disabled={!savable || busy}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderInfo, ReviewSettings, SettingsInfo } from "../types";
-import { SAME, changed, complete, draftOf, languageName, payload, providerAdvice, plainLanguage, providerState } from "./settings";
+import { SAME, atDefault, changed, complete, draftOf, languageName, payload, providerAdvice, plainLanguage, providerState } from "./settings";
 
 const defaults: ReviewSettings = { provider: "claude", model: "opus", fastProvider: "", fastModel: "", explainLanguage: "uk", reportLanguage: "en" };
 const none: ReviewSettings = { provider: "", model: "", fastProvider: "", fastModel: "", explainLanguage: "", reportLanguage: "" };
@@ -26,6 +26,18 @@ describe("draft", () => {
     expect(changed(draftOf(i), i)).toBe(false);
     expect(changed({ ...draftOf(i), model: "haiku" }, i)).toBe(true);
     expect(changed({ ...draftOf(i), model: " opus " }, i)).toBe(false);
+  });
+});
+
+describe("atDefault", () => {
+  it("tells whether new reviews use the same already", () => {
+    const i = info({ model: "sonnet" });
+    expect(atDefault(draftOf(i), i)).toBe(false);
+    expect(atDefault({ ...draftOf(i), model: "opus" }, i)).toBe(true);
+  });
+  it("is never so while no default model is chosen", () => {
+    const i = { ...info(), defaults: { ...defaults, model: "" }, effective: { ...defaults, model: "" } };
+    expect(atDefault(draftOf(i), i)).toBe(false);
   });
 });
 

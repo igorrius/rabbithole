@@ -170,7 +170,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 ## The guide
 
-The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the [AI provider](#ai-providers) and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. They may come from different providers.
+The right panel explains the change in your language. Set it up once with `rabbithole init`: it asks for the [AI provider](#ai-providers) and then for the way to sign in. Then choose the models in the settings of the panel: a thorough one for the overview, such as Opus, and a fast one for explanations and questions, such as Haiku. They may come from different providers. Tick **Use for new reviews** to keep the choice for other reviews too; it is ticked and grey when they use it already.
 
 ![A question about a picked piece of code and the answer in the right panel](docs/images/ask.png)
 
