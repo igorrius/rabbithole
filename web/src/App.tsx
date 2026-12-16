@@ -6,6 +6,7 @@ import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
 import { arrive, keep, noTabs, passing, shut, use } from "./files/tabs";
+import { ViewModes } from "./files/ViewModes";
 import { onlyOneView, useFiles } from "./files/useFiles";
 import { type DiffViewProps, DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
@@ -107,6 +108,13 @@ export function App() {
   const [wantedRoute, setWantedRoute] = useState<{ index: number } | null>(null);
   const [filesMode, setFilesMode] = useState<"changed" | "all">("changed");
   const [inTree, setInTree] = useState<{ path: string } | null>(null);
+  const [located, setLocated] = useState(false);
+  useEffect(() => {
+    if (!inTree) return;
+    setLocated(true);
+    const t = setTimeout(() => setLocated(false), 1200);
+    return () => clearTimeout(t);
+  }, [inTree]);
   const [allFiles, setAllFiles] = useState<string[] | null>(null);
   useEffect(() => {
     // At once, so that Ctrl+P and Enter in one go find any file.
@@ -124,7 +132,8 @@ export function App() {
   useEffect(countDrafts, [countDrafts]);
   /** What to ask the guide for when it is about a module. */
   const [wish, setWish] = useState<{ title: string; module?: string; rule?: boolean } | null>(null);
-  const editorCommands = useRef<((id: CommandId) => void) | null>(null);
+  const editorCommands = useRef<((id: CommandId, byMouse?: boolean) => void) | null>(null);
+  const [only, setOnly] = useState(false); // the file is squeezed to the highlighted name
   const underMouse = useRef<((what: "definition" | "usages" | "ask") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
   const [hint, setHint] = useState<(Explained & { at: HintAt; held: boolean }) | null>(null);
@@ -711,16 +720,16 @@ export function App() {
 
   const activeFile = review?.files.find((f) => f.path === active);
   const isWhole = !!files.view.doc?.whole;
+  const noWhole = files.tooLarge ? "This file is too large to show all of it" : onlyOneView(activeFile);
+  const say = (text: string) => setNotice({ text, x: window.innerWidth - 440, y: 80 });
   const toggleWhole = () => {
     if (!active) return;
-    const say = (text: string) => setNotice({ text, x: window.innerWidth - 440, y: 80 });
     if (isWhole) {
       const { line } = cursor.current;
       if (line > 0) ensure(active, { ranges: [{ from: line - 3, to: line + 3 }] }); // the line being read stays
       return asDiff(active);
     }
-    const why = files.tooLarge ? "This file is too large to show all of it" : onlyOneView(activeFile);
-    if (why) return say(why);
+    if (noWhole) return say(noWhole);
     if (writingOnDeleted()) return say("Save or close the comment on the deleted line first");
     setWholeFiles((w) => new Set([...w, active]));
   };
@@ -728,7 +737,7 @@ export function App() {
   /** Points at the file on screen among all files of the project. */
   const locate = () => {
     if (!active) return;
-    if (isLibrary(active)) return setNotice({ text: "Code of a library is not among the files of the project", x: window.innerWidth - 440, y: 80 });
+    if (isLibrary(active)) return say("Code of a library is not among the files of the project");
     setFilesMode("all");
     setInTree({ path: active });
   };
@@ -877,6 +886,7 @@ export function App() {
         files={<FileTree files={review.files} all={allFiles} mode={filesMode} onMode={setFilesMode} active={active} wanted={inTree} reviewed={reviewed} hints={hints} markers={markers} onOpen={(p) => (open(p), editor.focus())} onKeep={(p) => setTabs((all) => keep(all, p))} onToggleReviewed={markFile} />}
         center={
           <>
+            <div className="tabs-bar">
             <div className="tabs">
               {tabs.open.map((t) => (
                 <div
@@ -926,14 +936,19 @@ export function App() {
               <button className="tab-add" aria-label="Open a file" title={`Open a file by its name, path or link (${keysOf("files")})`} onClick={() => setQuickOpen(true)}>
                 +
               </button>
-              {active && !isLibrary(active) && (
-                <button className="tab-locate" aria-label="Show in all files" title={`Show this file among all files of the project (${keysOf("locate")})`} onClick={locate}>
-                  <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-                    <circle cx="8" cy="8" r="5" />
-                    <path d="M8 1v4M8 11v4M1 8h4M11 8h4" />
-                  </svg>
-                </button>
-              )}
+            </div>
+            {active && !isLibrary(active) && flow !== "front" && (
+              <ViewModes
+                whole={isWhole}
+                noWhole={noWhole}
+                only={only}
+                noOnly={active.endsWith(".go") ? "" : "Names are known in Go files only"}
+                located={located}
+                onWhole={toggleWhole}
+                onOnly={() => (active.endsWith(".go") ? editorCommands.current?.("only", true) : say("Names are known in Go files only"))}
+                onLocate={locate}
+              />
+            )}
             </div>
             {flow === "front" && (
               <div className="flow-over">
@@ -943,16 +958,6 @@ export function App() {
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
                 {forkMap && active.endsWith(".go") && !isLibrary(active) && (
                   <NextButton next={step} at={forkAt} forks={forks} left={unopened} total={forkMap.order.length} onNext={goDeeper} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onOpen={openFunction} />
-                )}
-                {doc && !files.tooLarge && !onlyOneView(activeFile) && (
-                  <span className="segments view-mode" role="group" aria-label="How to show the file">
-                    <button className="as-diff" aria-pressed={!isWhole} onClick={() => (isWhole && toggleWhole(), editor.focus())} title={`The change, with what was deleted (${keysOf("whole")})`}>
-                      Diff
-                    </button>
-                    <button className="whole-file" aria-pressed={isWhole} onClick={() => (toggleWhole(), editor.focus())} title={`${isWhole ? "Back to the change, with what was deleted" : "The file as it is now: new lines are marked, deleted ones are left out"} (${keysOf("whole")})`}>
-                      Whole<span className="whole-word"> file</span>
-                    </button>
-                  </span>
                 )}
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
@@ -986,6 +991,7 @@ export function App() {
                 onDefinition={onDefinition}
                 onUsages={onUsages}
                 commands={editorCommands}
+                onOnly={setOnly}
                 explain={explain}
                 same={same}
                 whole={files.all}

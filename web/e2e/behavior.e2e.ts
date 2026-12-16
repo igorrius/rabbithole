@@ -285,8 +285,8 @@ test.describe("a row shown whole, because it does not fit", () => {
       await page.mouse.click(...(await center(page.locator(".row-full .mark"))));
       await expect(row.locator(".mark-done")).toHaveCount(done ? 1 : 0);
     }
-    await page.locator(".ide-center > .tabs .tab", { hasText: "checkout.go" }).click({ button: "middle" }); // the next test starts without it
-    await expect(page.locator(".ide-center > .tabs .tab", { hasText: "checkout.go" })).toHaveCount(0);
+    await page.locator(".ide-center > .tabs-bar .tab", { hasText: "checkout.go" }).click({ button: "middle" }); // the next test starts without it
+    await expect(page.locator(".ide-center > .tabs-bar .tab", { hasText: "checkout.go" })).toHaveCount(0);
   });
 
   test("it leaves with the mouse and does not stop the wheel or the splitter", async ({ review: page }) => {
@@ -436,7 +436,7 @@ test("test files have a background of their own", async ({ review: page }) => {
 
 test("a file that was only looked at leaves no tab", async ({ app, review: page }) => {
   const file = (path: string) => page.locator(`.tree-file[title="${path}"]`);
-  const tabs = page.locator(".ide-center > .tabs .tab");
+  const tabs = page.locator(".ide-center > .tabs-bar .tab");
   const closeAll = async () => {
     for (let n = await tabs.count(); n > 0; n--) {
       await tabs.first().locator(".close").click();
@@ -481,7 +481,7 @@ test("a file that was only looked at leaves no tab", async ({ app, review: page 
 
 test("marking a file reviewed opens the next one", async ({ app, review: page }) => {
   const current = page.locator(".breadcrumb .crumb.current");
-  const tabs = page.locator(".ide-center > .tabs .tab");
+  const tabs = page.locator(".ide-center > .tabs-bar .tab");
   const clear = async () => {
     for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
   };
@@ -586,6 +586,44 @@ test("holding H squeezes the file to the highlighted name", async ({ review: pag
   await expect(page.locator(".cm-activeLine", { hasText: "quantity > Limit" })).toBeVisible();
 });
 
+test("the button of H switches it on and off and is lit meanwhile", async ({ review: page }) => {
+  await open(page, CHECKOUT);
+  const only = page.locator(".only-same");
+  const button = page.getByRole("button", { name: "Only the highlighted name" });
+  await page.locator(".cm-line", { hasText: "// Limit is the largest order" }).click(); // no name here
+  await expect(page.locator(".cm-same")).toHaveCount(0);
+  await button.click();
+  await expect(page.locator(".notice")).toContainText("Click a name first");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await word(page, "const Limit = 20", "Limit").click();
+  await expect(page.locator(".cm-same")).toHaveCount(2);
+
+  for (const end of [() => button.click(), () => page.keyboard.press("Escape"), () => page.keyboard.press("h"), () => page.locator(".whole-file").click()]) {
+    await button.click();
+    await expect(only).toHaveCount(1);
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await end();
+    await expect(only).toHaveCount(0);
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    await page.waitForTimeout(250);
+    await expect(only).toHaveCount(0);
+  }
+  await page.locator(".whole-file").click(); // the last of them has also switched the view
+  await expect(page.locator(".whole-file")).toHaveAttribute("aria-pressed", "false");
+
+  await page.keyboard.down("h");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.up("h");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+
+  await button.click();
+  await only.locator(".cm-line", { hasText: "quantity > Limit" }).click();
+  await expect(only).toHaveCount(0);
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".cm-activeLine", { hasText: "quantity > Limit" })).toBeVisible();
+  await page.waitForTimeout(500); // the view is saved for the next test
+});
+
 test("only a held H squeezes the file, not a tap or the mouse", async ({ review: page }) => {
   await open(page, CHECKOUT);
   // Counts every time the file was squeezed, however short.
@@ -676,7 +714,7 @@ test.describe("the whole file as it is now", () => {
     await page.keyboard.press("Control+End");
     await line(page, "return Shelves - 1").click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Diff", exact: true }).click();
+    await button(page).click();
     await expect(line(page, "const Shelves = 8")).toHaveCount(1);
     await expect(page.locator(".cm-activeLine", { hasText: "return Shelves - 1" })).toBeInViewport();
   });
@@ -772,7 +810,10 @@ test.describe("the whole file as it is now", () => {
   test("says why there is nothing to switch", async ({ review: page }) => {
     await page.locator('.tree-file[title$="that_does_not_fit.go"]').click({ force: true });
     await expect(line(page, "const Version = 2")).toBeVisible();
-    await expect(button(page)).toHaveCount(0);
+    await expect(button(page)).toHaveAttribute("aria-disabled", "true");
+    await button(page).click({ force: true });
+    await expect(page.locator(".notice")).toContainText("This file is new");
+    await page.locator(".notice").click();
     await page.keyboard.press("w");
     await expect(page.locator(".notice")).toContainText("This file is new");
   });
@@ -802,7 +843,7 @@ test("code of a library opens read-only and looks different", async ({ review: p
   await expect(page.locator(".crumb-path")).toContainText("std/context/context.go");
   await expect(page.locator(".library-note")).toHaveText("standard library");
   await expect(page.locator(".cm-activeLine")).toContainText("type Context interface");
-  await expect(page.locator(".ide-center > .tabs .tab.library")).toHaveText(/context\.go/);
+  await expect(page.locator(".ide-center > .tabs-bar .tab.library")).toHaveText(/context\.go/);
   expect(await background()).not.toBe(ours);
 
   // Nothing to comment on or to mark, and no way further in.

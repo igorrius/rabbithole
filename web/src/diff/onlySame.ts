@@ -135,8 +135,14 @@ export function holdOnlySame({ over, doc: whole, places, line, look, onGo }: Opt
 /** How long to hold the key before the file is squeezed, in ms: a tap must not make it flicker. */
 const DELAY = 200;
 
-/** Runs start once the key has been held for a while, and its answer when it is released. */
+/**
+ * Runs start once the key has been held for a while, and its answer when it is
+ * released. Without a key it is switched on and off.
+ */
 export class Hold {
+  private latched = false;
+  /** onChange hears whether the file is squeezed now. */
+  constructor(private readonly onChange: (on: boolean) => void) {}
   private end: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stop: AbortController | null = null;
@@ -147,13 +153,45 @@ export class Hold {
     const { signal } = this.stop;
     window.addEventListener("blur", this.release, { signal }); // it may be released in another window
     window.addEventListener("keyup", (e) => holds("only", e) && this.release(), { capture: true, signal });
-    this.timer = setTimeout(() => (this.end = start()), DELAY);
+    this.timer = setTimeout(() => this.begin(start), DELAY);
+  }
+  toggle(start: () => (() => void) | null) {
+    if (this.stop) return this.release();
+    this.stop = new AbortController();
+    this.latched = true;
+    // Any key means the code again; Esc and the key of the mode itself mean nothing else.
+    const onKey = (e: KeyboardEvent) => {
+      if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return;
+      if (e.key === "Escape" || holds("only", e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      this.release();
+    };
+    window.addEventListener("keydown", onKey, { capture: true, signal: this.stop.signal });
+    // So does a click beside it; the button itself comes back here.
+    const onDown = (e: MouseEvent) => !(e.target instanceof Element && e.target.closest(".only-same, .only-name")) && this.release();
+    window.addEventListener("mousedown", onDown, { capture: true, signal: this.stop.signal });
+    this.begin(start);
+    if (!this.end) this.release();
+  }
+  private begin(start: () => (() => void) | null) {
+    this.end = start();
+    if (this.end) this.onChange(true);
+  }
+  /** The reader went to a line, which has ended it; a key may still be down and must not start it again. */
+  left() {
+    this.onChange(false);
+    if (this.latched) this.release();
   }
   release = () => {
     clearTimeout(this.timer);
     this.stop?.abort();
     this.stop = null;
-    this.end?.();
+    this.latched = false;
+    if (!this.end) return;
+    this.end();
     this.end = null;
+    this.onChange(false);
   };
 }
