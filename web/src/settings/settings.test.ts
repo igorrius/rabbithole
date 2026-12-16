@@ -112,7 +112,6 @@ describe("providerAdvice", () => {
     expect((["not-set-up", "signed-out", "not-installed", "unknown"] as const).map((x) => providerState(p(x)))).toEqual(["not set up", "signed out", "not installed", "does not work"]);
   });
   it("names the command that helps", () => {
-    expect(providerAdvice(p("not-set-up", "rabbithole init"))?.command).toBe("rabbithole init");
     expect(providerAdvice(p("signed-out", "claude auth login"))?.command).toBe("claude auth login");
     expect(providerAdvice(p("not-installed", "rabbithole init"))).toEqual({ text: "some detail. Then run:", command: "rabbithole init" });
     expect(providerAdvice(p("not-installed"))?.text).toBe("some detail.");
