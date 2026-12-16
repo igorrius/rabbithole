@@ -44,6 +44,82 @@ func TestMissingImportReasonIsShown(t *testing.T) {
 	}
 }
 
+// When a missing package is imported in several places, go list names the file of
+// one of them in a way that go/packages takes for a file of the missing package.
+// It was then checked as that package, which hid why the package is missing.
+func TestMissingPackageDoesNotGetFilesOfItsImporter(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+	a, st := load(t, `
+-- go.mod --
+module m
+
+go 1.24
+-- a/a.go --
+package a
+
+import "m/b"
+
+func A() { b.B() }
+-- b/b.go --
+package b
+
+import "m/configuration"
+
+func B() { configuration.Load() }
+-- configuration/load.go --
+package configuration
+
+import (
+	"example.org/private/sdk/model"
+	"context"
+)
+
+var P model.Param
+
+func Load() { use(context.Background()) }
+func use(context.Context) {}
+-- ratio/ratio.go --
+package ratio
+
+import paramSDK "example.org/private/sdk/model"
+
+var R paramSDK.Ratio
+`)
+	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 {
+		t.Fatalf("one cause, one problem: %+v", st)
+	}
+	p := st.Problems[0]
+	if p.Package != "example.org/private/sdk/model" || !strings.Contains(p.Message, "no required module provides package") {
+		t.Errorf("problem = %+v", p)
+	}
+	wantEdges(t, a, "m/b.B", "call configuration.Load")
+	wantEdges(t, a, "m/configuration.Load", "call configuration.use")
+}
+
+// The cause of a missing package must not hide what else is wrong with its importer.
+func TestOtherErrorsOfAnImporterAreShown(t *testing.T) {
+	t.Setenv("GOPROXY", "off")
+	_, st := load(t, "-- go.mod --\nmodule m\n\ngo 1.24\n-- a.go --\npackage m\n\nimport \"example.org/private/lib\"\n\nvar X = lib.X\nvar Y = nowhere\n")
+	if len(st.Problems) != 2 || st.Problems[0].Package != "example.org/private/lib" || !strings.Contains(st.Problems[1].Message, "undefined: nowhere") {
+		t.Errorf("problems = %+v", st.Problems)
+	}
+}
+
+func TestFailedDownloadIsExplained(t *testing.T) {
+	for reason, want := range map[string]bool{
+		`unrecognized import path "git.example.org/x": https fetch: dial tcp: no such host`:                                                                       true,
+		"git.example.org/x@v1.0.0: invalid version: git ls-remote -q origin in /c: exit status 128:\n\tfatal: could not read Username: terminal prompts disabled": true,
+		"no required module provides package example.org/x; to add it:\n\tgo get example.org/x":                                                                   false,
+		"missing go.sum entry for module providing package example.org/x":                                                                                         false,
+		"module lookup disabled by GOPROXY=off":                                                                                                                   false,
+	} {
+		got := explainMissing(reason)
+		if !strings.HasPrefix(got, reason) || strings.Contains(got, "GOPRIVATE") != want {
+			t.Errorf("explainMissing(%q) = %q", reason, got)
+		}
+	}
+}
+
 const vendored = `
 -- go.mod --
 module m
