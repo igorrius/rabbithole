@@ -30,6 +30,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/server"
 	"github.com/igorrius/rabbithole/internal/store"
+	"github.com/igorrius/rabbithole/internal/upgrade"
 	"github.com/igorrius/rabbithole/web"
 )
 
@@ -88,6 +89,14 @@ func run() error {
 	if flag.NArg() > 1 {
 		usage()
 		return errors.New("expected at most one range argument")
+	}
+
+	before, err := takeOver()
+	if err != nil {
+		return err
+	}
+	if before != nil { // the page is open already, and this is not a fresh start
+		*noOpen, *reindex = true, false
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -169,14 +178,14 @@ func run() error {
 		}
 	}
 	own := modules.NewStore(filepath.Join(home, "modules"))
-	token, err := server.NewToken()
-	if err != nil {
-		return err
+	if before == nil {
+		if before, err = listen(*port); err != nil {
+			return err
+		}
+	} else {
+		con.Print("rabbithole %s goes on where the previous version has stopped", version)
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
-	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
+	ln, token := before.ln, before.token
 	var pull func(context.Context) error
 	if mr.git != nil {
 		pull = mr.pull
@@ -223,7 +232,12 @@ func run() error {
 	}
 
 	host.Start()
-	hs := &http.Server{Handler: host.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	updated := make(chan string, 1)
+	up, exe := newUpgrade(ctx, home, host, updated, con)
+	mux := http.NewServeMux()
+	mux.Handle("/", host.Handler())
+	mux.Handle("/api/update", server.RequireToken(token, up.Handler()))
+	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
 	if !*noOpen {
@@ -232,24 +246,65 @@ func run() error {
 		}
 	}
 
+	var sock *os.File // set if rabbithole starts again: the port stays open meanwhile
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
+	case tag := <-updated:
+		if sock, err = ln.(*net.TCPListener).File(); err != nil {
+			return fmt.Errorf("restart: %w", err)
+		}
+		con.Print("Starting rabbithole %s", tag)
+		stop()
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := hs.Shutdown(shutdownCtx); err != nil {
+	if err := hs.Shutdown(shutdownCtx); err != nil && sock == nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	// Let the analysis remove its temporary files; leftovers are cleaned up by a later run.
 	stopped := make(chan struct{})
-	go func() { host.Wait(); close(stopped) }()
+	go func() { up.Wait(); host.Wait(); close(stopped) }()
 	select {
 	case <-stopped:
 	case <-shutdownCtx.Done():
 	}
+	if sock != nil {
+		_ = st.Close() // every change is already on disk
+		return restart(exe, sock, token)
+	}
 	return nil
+}
+
+// listen opens a port for a new review.
+func listen(port int) (*handover, error) {
+	token, err := server.NewToken()
+	if err != nil {
+		return nil, err
+	}
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return nil, fmt.Errorf("listen: %w", err)
+	}
+	return &handover{ln: ln, token: token}, nil
+}
+
+// newUpgrade offers new releases in the page; updated gets the version that was
+// installed as exe and is to be started.
+func newUpgrade(ctx context.Context, home string, host *live.Host, updated chan<- string, con *console.Console) (up *upgrade.Service, exe string) {
+	c := upgrade.Config{
+		Version: version, Updater: *newUpdater(), Log: con.Print, Ready: host.SameBranch,
+		Off: func() bool {
+			c, err := config.Load(home)
+			return err != nil || c.NoUpdateCheck
+		},
+	}
+	exe, err := executable()
+	if err == nil && canRestart {
+		c.Target, c.Restart = exe, func(tag string) { updated <- tag }
+	}
+	return upgrade.New(ctx, c), exe
 }
 
 // opened is the review of one head commit.

@@ -107,6 +107,16 @@ export interface ModuleDraft {
 }
 
 /** New commits in the repository. */
+/** What is known about newer releases of rabbithole, and how far an update is. */
+export interface UpdateState {
+  version: string;
+  /** A newer release, or "". */
+  latest: string;
+  stage: "" | "installing" | "restarting";
+  percent: number;
+  error?: string;
+}
+
 export interface News {
   /** Commit of the review that is served. */
   head: string;

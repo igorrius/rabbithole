@@ -17,6 +17,30 @@ import (
 	"github.com/igorrius/rabbithole/internal/selfupdate"
 )
 
+// releases is where new versions come from; tests build a program with another address.
+var releases = selfupdate.DefaultBaseURL
+
+func newUpdater() *selfupdate.Updater {
+	return &selfupdate.Updater{
+		BaseURL: releases,
+		Client:  &http.Client{Timeout: 5 * time.Minute},
+		GOOS:    runtime.GOOS,
+		GOARCH:  runtime.GOARCH,
+	}
+}
+
+// executable is the file this program was started from.
+func executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("locate binary: %w", err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return "", fmt.Errorf("locate binary: %w", err)
+	}
+	return exe, nil
+}
+
 // runUpdate implements "rabbithole update [--check]".
 func runUpdate(args []string) error {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
@@ -40,12 +64,7 @@ func runUpdate(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	u := &selfupdate.Updater{
-		BaseURL: selfupdate.DefaultBaseURL,
-		Client:  &http.Client{Timeout: 5 * time.Minute},
-		GOOS:    runtime.GOOS,
-		GOARCH:  runtime.GOARCH,
-	}
+	u := newUpdater()
 	con := console.ForFile(os.Stdout)
 	step := con.Start("Looking for a newer version")
 	latest, err := u.Latest(ctx)
@@ -67,12 +86,9 @@ func runUpdate(args []string) error {
 		con.Print("Run: rabbithole update")
 		return nil
 	}
-	exe, err := os.Executable()
+	exe, err := executable()
 	if err != nil {
-		return fmt.Errorf("locate binary: %w", err)
-	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
-		return fmt.Errorf("locate binary: %w", err)
+		return err
 	}
 	if err := install(ctx, con, u, latest, exe); err != nil {
 		return err
