@@ -10,6 +10,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/report"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -33,6 +34,8 @@ type reviewResp struct {
 	Head      string        `json:"head"`
 	Warnings  []string      `json:"warnings"`
 	Files     []fileSummary `json:"files"`
+	// Languages are those whose code is analyzed.
+	Languages []lang.Language `json:"languages"`
 }
 
 type diffResp struct {
@@ -91,7 +94,7 @@ func (s *Server) handleReview(w http.ResponseWriter, _ *http.Request) {
 		Version: s.d.Version,
 		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadName(), Link: s.d.Res.About.Link,
 		MergeBase: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA,
-		Warnings: append([]string{}, s.d.Res.AllWarnings()...), Files: []fileSummary{},
+		Warnings: append([]string{}, s.d.Res.AllWarnings()...), Files: []fileSummary{}, Languages: lang.All(),
 	}
 	for _, f := range s.files {
 		ids := make([]string, len(f.Hunks))

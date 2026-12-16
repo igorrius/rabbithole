@@ -1,3 +1,5 @@
+import { isTest } from "../languages";
+
 export interface TreeNode {
   name: string; // display name; collapsed chains show "a/b"
   path: string; // full path (file) or folder prefix
@@ -53,4 +55,4 @@ export function above(path: string): string[] {
 }
 
 /** The class of a row about a place in test code: it needs less attention. */
-export const testClass = (path: string) => (path.endsWith("_test.go") ? " test-code" : "");
+export const testClass = (path: string) => (isTest(path) ? " test-code" : "");

@@ -26,6 +26,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/guide"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/live"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/rules"
@@ -349,7 +350,7 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 	srv.FollowAnalysis(ctx, func(st server.AnalysisState) {
 		if step == nil {
 			if st.State == "off" {
-				return // turned off, or no Go files in the change
+				return // turned off, or no code in the change
 			}
 			step = con.Start("Indexing the code")
 		}
@@ -405,7 +406,7 @@ func (s gitSource) BaseFiles(ctx context.Context, dir string) (map[string][]byte
 	if err != nil {
 		return nil, err
 	}
-	paths = slices.DeleteFunc(paths, func(p string) bool { return !strings.HasSuffix(p, ".go") })
+	paths = slices.DeleteFunc(paths, func(p string) bool { return !lang.Go.Has(p) })
 	return s.g.ShowAll(ctx, s.res.MergeBaseSHA, paths)
 }
 

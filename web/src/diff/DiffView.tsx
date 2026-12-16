@@ -5,11 +5,12 @@ import {
   type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
+import { isCode } from "../languages";
+import { editorLanguage } from "./colors";
 import type { NameSpan } from "../types";
 import { sameNames } from "./sameNames";
 import { commentHover } from "./commentHover";
 import { ideHighlight } from "./highlight";
-import { go } from "@codemirror/lang-go";
 import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
 import type { CommandId } from "../keys";
@@ -194,10 +195,10 @@ export function DiffView(props: DiffViewProps) {
       numberGutter(of, "old"),
       numberGutter(of, "new"),
       lineClasses(of, () => live.current.reviewed),
-      path.endsWith(".go") ? go() : [],
+      editorLanguage(path),
       syntaxHighlighting(ideHighlight),
     ];
-    const names = path.endsWith(".go") ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : null;
+    const names = isCode(path) ? sameNames(getDoc, (line, col) => live.current.same(path, line, col)) : null;
     const hold = new Hold((on) => live.current.onOnly(on));
     const view = new EditorView({
       parent: host.current,

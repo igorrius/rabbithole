@@ -54,21 +54,21 @@
 ### Task 3: `internal/lang`
 
 **Files:**
-- Create: `internal/lang/lang.go`, `internal/lang/lang_test.go`, `internal/lang/guard_test.go`, `web/src/languages.ts`
-- Modify: `internal/server/{analysis,api,fragment,outside}.go`, `internal/outside/settings.go`, `internal/guidance/prompts.go`, `internal/codetools/codetools.go`, `cmd/rabbithole/main.go`, the files of `web/src` that mention `.go`
+- Create: `internal/lang/lang.go`, `internal/lang/lang_test.go` (with the guard), `web/src/languages.ts`, `web/src/diff/colors.ts`
+- Modify: `internal/server/{analysis,api,fragment,outside}.go`, `internal/outside/settings.go`, `cmd/rabbithole/main.go`, the files of `web/src` that mention `.go`
 
 **Interfaces (produces):**
-- `type Language struct { ID, Name string; Extensions, Tests []string; Analyzed bool; ReadsSetting string }`
-- `func Of(path string) (Language, bool)`, `func All() []Language`, `func (Language) IsTest(path string) bool`
-- `GET /api/review` gets `languages`; `web/src/languages.ts` has `languageOf(path)` and `isTest(path)`
+- `type Language struct { ID, Name string; Extensions, Tests []string; Settings string }`
+- `func Of(path string) (Language, bool)`, `func Known(path string) bool`, `func All() []Language`, `func (Language) Has(path string) bool`, `func (Language) IsTest(path string) bool`
+- `GET /api/review` gets `languages`; `web/src/languages.ts` has `languageOf(path)`, `isCode(path)` and `isTest(path)`
 
-- [ ] Test `Of` and `IsTest`; the guard test fails when `server`, `guidance`, `routes`, `behavior` or `risk` contain `".go"`.
-- [ ] Replace the comparisons, in Go and in the page.
-- [ ] `go test ./...`, `npm test`, `make build`, `npm run e2e`.
+- [x] Test `Of` and `IsTest`; the guard test fails when `server`, `guidance`, `routes`, `behavior` or `risk` contain `".go"`.
+- [x] Replace the comparisons, in Go and in the page.
+- [x] `go test ./...`, `npm test`, `make build`, `npm run e2e`.
 
 ### Task 4: Compare and release
 
-- [ ] The reference of all three repositories is identical; the time of indexing is within 10 %.
+- [x] The reference of all three repositories is identical; the time of indexing is within 10 %.
 - [ ] Pull request, merge, next free version.
 
-One analyzer for several languages at once (§5.5) comes with the second language in stage 2: with Go alone nothing could prove it right.
+One analyzer for several languages at once (§5.5) comes with the second language in stage 2: with Go alone nothing could prove it right. So do the names of languages in the prompts of the guide.

@@ -17,6 +17,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - `cmd/rabbithole` — entrypoint/wiring
 - `internal/...` — Go packages (one responsibility per package)
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
+  - `lang` — languages as data: their files, tests and how they read settings. The server and the page ask it (`web/src/languages.ts`); a test fails when other packages compare with `.go`
   - `codeindex` — what a language has read of a commit, as plain data, and every answer that needs no more: navigation, search, similar code, effects, unused and untested code, contracts, neighbors, the saved index. It must not know any language; `goanalyzer` embeds it
     - `goanalyzer/detect` — rules for markers, one file per kind; they say nothing when not certain. `contract.go` next to it notes what others rely on; `goanalyzer/gone` finds protection that a change has deleted, from the syntax alone
   - `outside` — markers next to the Go code: migrations, dependencies, settings; needs no analyzer

@@ -52,7 +52,7 @@ export function SymbolHint({ symbol, renamed, at, held, loadBlock }: Props) {
   const code = useMemo(() => {
     if (!held || !hasCode(shown) || !loaded || loaded.id !== id) return null;
     const { text, more } = peek(loaded.text);
-    return { parts: pieces(text, 1), more };
+    return { parts: pieces(text, 1, shown.loc.path), more };
   }, [loaded, id, held, shown]);
   const doc = !code && loaded?.id === id ? loaded?.doc : undefined;
 

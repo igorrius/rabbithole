@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/outside"
 )
 
@@ -81,17 +82,22 @@ func (s *Server) usesPostgres(ctx context.Context) (bool, error) {
 }
 
 // unknownSettings returns the names that were not read before the change and that no
-// file but Go code mentions. Where nothing of the kind is written down at all, the
+// file but code mentions. Where nothing of the kind is written down at all, the
 // settings are kept elsewhere, and there is nothing to tell.
 func (s *Server) unknownSettings(ctx context.Context, names []string) (map[string]bool, error) {
 	reads := func(sha string) (map[string]bool, error) {
-		found, err := s.d.Git.Grep(ctx, sha, outside.ReadsSetting, "*.go", ":!*_test.go")
-		if err != nil {
-			return nil, fmt.Errorf("look for settings: %w", err)
-		}
 		out := map[string]bool{}
-		for _, n := range outside.NamesIn(strings.Join(found, "\n")) {
-			out[n] = true
+		for _, l := range lang.All() {
+			if l.Settings == "" {
+				continue
+			}
+			found, err := s.d.Git.Grep(ctx, sha, l.Settings, append(globs("*", l.Extensions), globs(":!*", l.Tests)...)...)
+			if err != nil {
+				return nil, fmt.Errorf("look for settings: %w", err)
+			}
+			for _, n := range outside.NamesIn(l, strings.Join(found, "\n")) {
+				out[n] = true
+			}
 		}
 		return out, nil
 	}
@@ -109,7 +115,11 @@ func (s *Server) unknownSettings(ctx context.Context, names []string) (map[strin
 	}
 	written := map[string]bool{}
 	if len(all) > 0 {
-		found, err := s.d.Git.Grep(ctx, s.d.Res.HeadSHA, "(^|[^A-Za-z0-9_])("+strings.Join(all, "|")+")($|[^A-Za-z0-9_])", ".", ":!*.go")
+		elsewhere := []string{"."}
+		for _, l := range lang.All() {
+			elsewhere = append(elsewhere, globs(":!*", l.Extensions)...)
+		}
+		found, err := s.d.Git.Grep(ctx, s.d.Res.HeadSHA, "(^|[^A-Za-z0-9_])("+strings.Join(all, "|")+")($|[^A-Za-z0-9_])", elsewhere...)
 		if err != nil {
 			return nil, fmt.Errorf("look for settings: %w", err)
 		}
@@ -129,4 +139,13 @@ func (s *Server) unknownSettings(ctx context.Context, names []string) (map[strin
 		}
 	}
 	return out, nil
+}
+
+// globs puts a pattern of git in front of endings of file names.
+func globs(before string, ends []string) []string {
+	var out []string
+	for _, e := range ends {
+		out = append(out, before+e)
+	}
+	return out
 }

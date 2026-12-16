@@ -1,3 +1,4 @@
+import { languageNames } from "../languages";
 import type { Frame } from "../nav/nav";
 import { hasWord, wordsOf } from "../nav/filterRows";
 import { symbolFrame, symbolLabel } from "../nav/symbols";
@@ -75,8 +76,8 @@ export function withAncestors(expanded: Set<string>, key: string): Set<string> {
 }
 
 /** Why the panel is empty, or null when there is something to show. */
-export function panelMessage(a: Analysis, t: RouteTree | null, hasGoFiles: boolean): string | null {
-  if (!hasGoFiles) return "No Go files in this change, so there are no routes.";
+export function panelMessage(a: Analysis, t: RouteTree | null, hasCode: boolean): string | null {
+  if (!hasCode) return `No ${languageNames()} files in this change, so there are no routes.`;
   switch (a.state) {
     case "running":
       return "Indexing the code. Routes and navigation appear when it ends; the diff is ready to read.";
