@@ -159,6 +159,8 @@ func (a *Analyzer) doesItself(id, step analyzer.SymbolID) bool {
 }
 
 // leavesOut finds the steps nearly all neighbors of a function take and it does not.
+// A function may be in several circles, such as the handlers of a part of the API and
+// the methods of a type: a step is told once, of the circle that agrees on it most.
 func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 	var out []missing
 	for _, c := range circles {
@@ -187,10 +189,16 @@ func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 			out = append(out, missing{step, of, takers, c.what})
 		}
 	}
-	slices.SortFunc(out, func(x, y missing) int {
+	// Stable, so that equal circles stay in their order.
+	slices.SortStableFunc(out, func(x, y missing) int {
 		return cmp.Or(cmp.Compare(len(y.by)*100/y.of, len(x.by)*100/x.of), cmp.Compare(len(y.by), len(x.by)), cmp.Compare(x.step, y.step))
 	})
-	return out
+	told := map[analyzer.SymbolID]bool{}
+	return slices.DeleteFunc(out, func(m missing) bool {
+		again := told[m.step]
+		told[m.step] = true
+		return again
+	})
 }
 
 // maxMissing is how many steps are told of one function.

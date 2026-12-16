@@ -127,3 +127,46 @@ func main() {
 		}
 	}
 }
+
+// Handlers of one part of the API are often methods of one type as well: a step that
+// both groups take is told once, and does not push out another one.
+func TestNeighborsInTwoGroups(t *testing.T) {
+	code := `
+-- go.mod --
+module m
+
+go 1.24
+-- main.go --
+package main
+
+import "net/http"
+
+type Handler struct{}
+
+func (h *Handler) allow() { println(1) }
+func (h *Handler) audit() { println(2) }
+
+func (h *Handler) ListRules(w http.ResponseWriter, r *http.Request)  { h.allow(); h.audit() }
+func (h *Handler) GetLimits(w http.ResponseWriter, r *http.Request)  { h.allow(); h.audit() }
+func (h *Handler) GetOwners(w http.ResponseWriter, r *http.Request)  { h.allow(); h.audit() }
+func (h *Handler) GetHistory(w http.ResponseWriter, r *http.Request) { h.allow(); h.audit() }
+
+func main() {
+	h := &Handler{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /guardrails/rules", h.ListRules)
+	mux.HandleFunc("GET /guardrails/limits", h.GetLimits)
+	mux.HandleFunc("GET /guardrails/owners", h.GetOwners)
+	mux.HandleFunc("GET /guardrails/history", h.GetHistory)
+	//routes
+	_ = http.ListenAndServe(":0", mux)
+}
+`
+	head := strings.Replace(code, "//routes", `mux.HandleFunc("GET /guardrails/rule", h.GetRule)`, 1) + "\nfunc (h *Handler) GetRule(w http.ResponseWriter, r *http.Request) { println(3) }\n"
+	const places = " <main.go:10 <main.go:11 <main.go:12 <main.go:13"
+	want := "main.go:26 4 of 4 other handlers of reads under /guardrails call Handler.allow, Handler.GetRule does not" + places +
+		"\nmain.go:26 4 of 4 other handlers of reads under /guardrails call Handler.audit, Handler.GetRule does not" + places
+	if got := neighborMarkers(t, code, head); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
