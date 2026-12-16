@@ -66,7 +66,12 @@ export function createApi(token: string) {
       call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
     deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
     /** What people have written in the merge request; off: there is none to ask about. */
-    discussions: () => call<{ discussions: Discussion[]; off?: boolean; problem?: string }>("GET", "/api/discussions"),
+    discussions: () => call<{ discussions: Discussion[]; off?: boolean; problem?: string; settled?: boolean }>("GET", "/api/discussions"),
+    /** The guide tells which open discussions are dealt with; this costs tokens. */
+    checkDiscussions: () => call<{ problem?: string; detail?: string }>("POST", "/api/discussions/check"),
+    /** In the merge request itself. */
+    resolveDiscussion: (id: string, resolved: boolean) => call<void>("PUT", `/api/discussions/${encodeURIComponent(id)}/resolved`, { resolved }),
+    replyToDiscussion: (id: string, body: string) => call<void>("POST", `/api/discussions/${encodeURIComponent(id)}/replies`, { body }),
     /** The comments of the report as they would be in the merge request; nothing is sent. */
     outgoing: (translated: boolean) => call<Outgoing[]>("GET", `/api/send${translated ? "?translated=1" : ""}`),
     /** Writes comments to the merge request. Only after the reviewer has seen and confirmed them. */

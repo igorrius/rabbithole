@@ -140,7 +140,7 @@ func (c Client) Details(ctx context.Context, project string, number int) (forge.
 }
 
 // Discussions reads what people have written in a pull request. Whether a discussion is
-// resolved is not known: this API does not tell.
+// resolved is known only with a token.
 func (c Client) Discussions(ctx context.Context, project string, number int) ([]forge.Discussion, error) {
 	type comment struct {
 		ID   int64  `json:"id"`
@@ -200,6 +200,16 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 		out = append(out, d)
 	}
 
+	if c.Token != "" && len(out) > 0 {
+		// Without the state they are still worth reading.
+		if threads, err := c.threads(ctx, project, number); err == nil {
+			for i := range out {
+				t := threads[out[i].ID]
+				out[i].Thread, out[i].Resolved = t.ID, t.Resolved
+			}
+		}
+	}
+
 	var general []forge.Discussion
 	for _, from := range []struct{ what, anchor string }{
 		{fmt.Sprintf("pulls/%d/reviews", number), "pullrequestreview-"},
@@ -217,6 +227,106 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 	}
 	slices.SortStableFunc(general, func(a, b forge.Discussion) int { return a.Notes[0].CreatedAt.Compare(b.Notes[0].CreatedAt) })
 	return append(out, general...), nil
+}
+
+type thread struct {
+	ID       string `json:"id"`
+	Resolved bool   `json:"isResolved"`
+	Comments struct {
+		Nodes []struct {
+			ID int64 `json:"databaseId"`
+		} `json:"nodes"`
+	} `json:"comments"`
+}
+
+// threads returns the discussions on lines by the ID of their first comment. Only the
+// other API of GitHub knows whether they are resolved.
+func (c Client) threads(ctx context.Context, project string, number int) (map[string]thread, error) {
+	owner, name, _ := strings.Cut(project, "/")
+	out := map[string]thread{}
+	after := any(nil)
+	for range 20 {
+		var got struct {
+			Repository struct {
+				PullRequest struct {
+					ReviewThreads struct {
+						PageInfo struct {
+							HasNextPage bool   `json:"hasNextPage"`
+							EndCursor   string `json:"endCursor"`
+						} `json:"pageInfo"`
+						Nodes []thread `json:"nodes"`
+					} `json:"reviewThreads"`
+				} `json:"pullRequest"`
+			} `json:"repository"`
+		}
+		err := c.graph(ctx, `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+			repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100, after: $after) {
+				pageInfo { hasNextPage endCursor } nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }`,
+			map[string]any{"owner": owner, "name": name, "number": number, "after": after}, &got)
+		if err != nil {
+			return nil, err
+		}
+		page := got.Repository.PullRequest.ReviewThreads
+		for _, t := range page.Nodes {
+			if len(t.Comments.Nodes) > 0 {
+				out[strconv.FormatInt(t.Comments.Nodes[0].ID, 10)] = t
+			}
+		}
+		if !page.PageInfo.HasNextPage {
+			break
+		}
+		after = page.PageInfo.EndCursor
+	}
+	return out, nil
+}
+
+// graph asks the GraphQL API, which reports errors in an answer that looks fine.
+func (c Client) graph(ctx context.Context, query string, variables map[string]any, into any) error {
+	q := c.question("")
+	q.URL = strings.TrimSuffix(c.API, "/v3") + "/graphql"
+	var got struct {
+		Data   any `json:"data"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	got.Data = into
+	if err := forge.Post(ctx, q, map[string]any{"query": query, "variables": variables}, &got); err != nil {
+		return err
+	}
+	if len(got.Errors) == 0 {
+		return nil
+	}
+	kind := forge.ErrRefused
+	switch e := got.Errors[0]; e.Type {
+	case "FORBIDDEN", "INSUFFICIENT_SCOPES", "NOT_FOUND":
+		kind = forge.ErrNoAccess
+	case "RATE_LIMITED":
+		kind = forge.ErrLimit
+	}
+	return fmt.Errorf("GitHub: %w: %s", kind, got.Errors[0].Message)
+}
+
+// Resolve closes a discussion or opens it again.
+func (c Client) Resolve(ctx context.Context, _ string, _ int, d forge.Discussion, resolved bool) error {
+	do := "resolveReviewThread"
+	if !resolved {
+		do = "unresolveReviewThread"
+	}
+	var ignored any
+	return c.graph(ctx, fmt.Sprintf("mutation($id: ID!) { %s(input: {threadId: $id}) { thread { id } } }", do), map[string]any{"id": d.Thread}, &ignored)
+}
+
+// Reply adds a message to a discussion. A general comment has no replies on GitHub, so
+// the message becomes the next one.
+func (c Client) Reply(ctx context.Context, project string, number int, d forge.Discussion, body string) error {
+	path := fmt.Sprintf("/repos/%s/issues/%d/comments", (&url.URL{Path: project}).EscapedPath(), number)
+	if d.Path != "" {
+		path = fmt.Sprintf("/repos/%s/pulls/%d/comments/%s/replies", (&url.URL{Path: project}).EscapedPath(), number, d.ID)
+	}
+	var ignored any
+	return forge.Post(ctx, c.question(path), map[string]any{"body": body}, &ignored)
 }
 
 // Send writes a comment of the reviewer and returns a link to it.

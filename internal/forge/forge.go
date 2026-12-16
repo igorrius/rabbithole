@@ -35,9 +35,11 @@ type Discussion struct {
 	// Outdated: the line has changed since, or cannot be found.
 	Outdated bool `json:"outdated"`
 	Resolved bool `json:"resolved"`
-	// Mine: it began with a comment sent from this review.
-	Mine  bool   `json:"mine,omitempty"`
-	Notes []Note `json:"notes"` // the first one and the replies
+	// Thread names it when it is resolved or opened again; empty if that cannot be done.
+	Thread string `json:"-"`
+	// Comment is the one of this review it began with, or 0.
+	Comment int64  `json:"comment,omitempty"`
+	Notes   []Note `json:"notes"` // the first one and the replies
 }
 
 // Note is one message of a discussion.
@@ -115,12 +117,21 @@ type Question struct {
 // Post sends something and reads the answer. It is tried once: after a failure on the
 // way it is not known whether it has arrived.
 func Post(ctx context.Context, q Question, body, into any) error {
+	return write(ctx, http.MethodPost, q, body, into)
+}
+
+// Put changes something and reads the answer.
+func Put(ctx context.Context, q Question, body, into any) error {
+	return write(ctx, http.MethodPut, q, body, into)
+}
+
+func write(ctx context.Context, method string, q Question, body, into any) error {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("ask %s: %w", q.Service, err)
 	}
 	q.Follow = false
-	return do(ctx, http.MethodPost, q, b, into)
+	return do(ctx, method, q, b, into)
 }
 
 // Get reads the answer to a question.

@@ -1578,3 +1578,85 @@ test("a review without a merge request offers no sending", async ({ app, review:
   await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
   await app.api("DELETE", `/api/comments/${id}`);
 });
+
+test("a discussion is checked, answered and resolved in the merge request", async ({ review: page }) => {
+  const note = (author: string, body: string) => ({ author, body, createdAt: "2026-12-15T09:30:00Z", link: "https://gitlab.example.com/x#note_1" });
+  const d = { id: "d/1", path: CHECKOUT, side: "new", line: 13, outdated: false, resolvable: true, resolved: false, check: undefined as object | undefined, notes: [note("Ann", "Why not an error?")] };
+  const calls: string[] = [];
+  let refuse = "";
+  await page.route("**/api/discussions", (r) => r.fulfill({ json: { discussions: [d] } }));
+  await page.route("**/api/discussions/**", (r) => {
+    const what = new URL(r.request().url()).pathname.replace("/api/discussions/", "");
+    calls.push(`${what} ${r.request().postData() ?? ""}`.trim());
+    if (refuse) return r.fulfill({ status: 502, body: refuse });
+    if (what === "check") {
+      d.check = { status: "fixed", reason: "It returns an error now.", by: "guide" };
+      return r.fulfill({ json: {} });
+    }
+    const body = r.request().postDataJSON() as { body?: string; resolved?: boolean };
+    if (body.body) d.notes.push(note("Me", body.body));
+    else d.resolved = !!body.resolved;
+    return r.fulfill({ status: 204 });
+  });
+  await page.route("**/api/providers*", (r) => r.fulfill({ json: [{ id: "claude", name: "Claude", models: [{ id: "opus", name: "Opus" }], status: READY }] }));
+  await fakeSettings(page);
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` }));
+  await page.reload();
+  await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+  await page.locator(".talk-place").click();
+  const card = page.locator(".cm-comment-widget .talk-card");
+  await expect(card).toHaveCount(1);
+  expect(calls).toEqual([]); // the texts of others go to the model only on request
+
+  const talks = page.locator(".talks");
+  await talks.getByRole("button", { name: "Check what is fixed" }).click();
+  await expect(card).toContainText("Fixed");
+  await expect(talks.getByRole("button", { name: "Check what is fixed" })).toHaveCount(0);
+  await card.locator(".talk-line").click();
+  await expect(card).toContainText("It returns an error now.");
+
+  await card.getByRole("button", { name: "Reply" }).click();
+  await page.keyboard.type("Thanks, wrc"); // no letter is a command of the editor
+  refuse = "GitLab gives no access";
+  await page.keyboard.press("Control+Enter");
+  await expect(card).toContainText("GitLab gives no access");
+  await expect(card.locator("textarea")).toHaveValue("Thanks, wrc");
+  refuse = "";
+  await card.getByRole("button", { name: "Send reply" }).click();
+  await expect(card.locator(".talk-by")).toHaveCount(2);
+  await expect(card.locator("textarea")).toHaveCount(0);
+
+  await card.getByRole("button", { name: "Resolve" }).click();
+  await expect(card).toHaveCount(0);
+  await talks.getByRole("button", { name: /Resolved \(1\)/ }).click();
+  await talks.locator(".talk-line").click();
+  await talks.getByRole("button", { name: "Reopen" }).click();
+  await expect(card).toHaveCount(1);
+  expect(calls).toEqual(["check", 'd%2F1/replies {"body":"Thanks, wrc"}', 'd%2F1/replies {"body":"Thanks, wrc"}', 'd%2F1/resolved {"resolved":true}', 'd%2F1/resolved {"resolved":false}']);
+});
+
+test("a sent comment is settled together with its discussion", async ({ app, review: page }) => {
+  const c = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 13, hunkId: "h", kind: "blocker", body: "Negative" })).json()) as { id: number };
+  const link = "https://gitlab.example.com/x#note_1";
+  let resolved = false;
+  await page.route("**/api/comments", async (r) => {
+    const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number }[];
+    await r.fulfill({ json: all.filter((x) => x.id === c.id).map((x) => ({ ...x, sent: { link, changed: false } })) });
+  });
+  await page.route("**/api/discussions", (r) => r.fulfill({ json: { discussions: [{ id: "d", comment: c.id, path: CHECKOUT, side: "new", line: 13, outdated: false, resolvable: true, resolved, notes: [{ author: "Me", body: "**Blocker:** Negative", createdAt: "2026-12-15T09:30:00Z", link }] }] } }));
+  await page.route("**/api/discussions/d/resolved", (r) => {
+    ({ resolved } = r.request().postDataJSON() as { resolved: boolean });
+    return r.fulfill({ status: 204 });
+  });
+  await page.reload();
+  await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+  await page.locator(".comments-panel .cp-row").click();
+  const card = page.locator(".comment-card");
+  await expect(card.getByRole("link", { name: "sent" })).toHaveAttribute("href", link);
+  await expect(page.locator(".talk-card")).toHaveCount(0); // the same text is not shown twice
+  await card.getByRole("button", { name: "Resolve" }).click();
+  await expect(card).toHaveCount(0);
+  expect(resolved).toBe(true);
+  expect(((await (await app.api("GET", "/api/comments")).json()) as { id: number; settled: boolean }[]).find((x) => x.id === c.id)!.settled).toBe(true);
+  await app.api("DELETE", `/api/comments/${c.id}`);
+});

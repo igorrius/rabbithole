@@ -3,6 +3,7 @@ import type { CodeLinks } from "../guide/names";
 import { PathText } from "../nav/PathText";
 import type { Discussion } from "../types";
 import { DiscussionCard } from "./DiscussionCard";
+import { toCheck } from "./discussions";
 import type { Discussions } from "./useDiscussions";
 
 interface Props {
@@ -12,10 +13,12 @@ interface Props {
   links: CodeLinks;
   onOpen: (path: string, line: number) => void;
   onJump: (d: Discussion) => void;
+  /** Whether the guide can check them. */
+  canCheck: boolean;
 }
 
 /** All discussions of the merge request by file, general ones first. */
-export function DiscussionsList({ name, discussions: { on, list, problem, busy, refresh }, links, onOpen, onJump }: Props) {
+export function DiscussionsList({ name, discussions: { on, list, problem, busy, refresh, check, checking, checkProblem, resolve, reply }, links, onOpen, onJump, canCheck }: Props) {
   const [showResolved, setShowResolved] = useState(false);
   if (!on) return null;
   const open = list.filter((d) => !d.resolved);
@@ -37,7 +40,7 @@ export function DiscussionsList({ name, discussions: { on, list, problem, busy, 
               ) : (
                 <span />
               )}
-              <DiscussionCard d={d} links={links} onOpen={onOpen} />
+              <DiscussionCard d={d} links={links} onOpen={onOpen} onResolve={resolve} onReply={reply} />
             </div>
           ))}
       </div>
@@ -49,13 +52,25 @@ export function DiscussionsList({ name, discussions: { on, list, problem, busy, 
         <span className="panel-title">
           Discussions in {name} ({open.length})
         </span>
-        <button className="guide-small" onClick={refresh} disabled={busy}>
-          {busy ? "Reading…" : "Refresh"}
-        </button>
+        <span className="talk-tools">
+          {canCheck && (checking || toCheck(list).length > 0) && (
+            <button className="guide-small" onClick={check} disabled={checking} title="The guide reads the open discussions and the code. It only proposes: you resolve.">
+              {checking ? "Checking…" : "Check what is fixed"}
+            </button>
+          )}
+          <button className="guide-small" onClick={() => void refresh()} disabled={busy}>
+            {busy ? "Reading…" : "Refresh"}
+          </button>
+        </span>
       </div>
       {problem && (
         <div className="talk-problem" role="status">
           The discussions could not be read: {problem}
+        </div>
+      )}
+      {checkProblem && (
+        <div className="talk-problem" role="status">
+          {checkProblem}
         </div>
       )}
       {!problem && !busy && list.length === 0 && <div className="talk-none">Nobody has written anything there yet.</div>}

@@ -1,7 +1,10 @@
 import type { Discussion } from "../types";
 
 /** Without those that say only what the reviewer's own comment says. */
-export const fromOthers = (list: Discussion[]) => list.filter((d) => !d.mine || d.notes.length > 1);
+export const fromOthers = (list: Discussion[]) => list.filter((d) => !d.comment || d.notes.length > 1);
+
+/** Those the guide can be asked about. */
+export const toCheck = (list: Discussion[]) => list.filter((d) => d.resolvable && !d.resolved && !d.check);
 
 /** Those shown under their line: somebody still waits for an answer there. */
 export const inCode = (list: Discussion[], path: string | null) => list.filter((d) => d.path === path && d.line > 0 && !d.resolved);

@@ -20,6 +20,12 @@ export interface CommentHandlers {
   toggleReviewed: (hunkId: string) => void;
   finishHint: (h: Hint, done: "dismissed" | "commented") => void;
   settle: (c: Comment, settled: boolean) => void;
+  /** Comments whose discussions in the merge request are open. */
+  openThere: ReadonlySet<number>;
+  /** Settles a comment and resolves its discussion. */
+  resolveComment: (c: Comment) => void;
+  resolve: (d: Discussion, resolved: boolean) => Promise<void>;
+  reply: (d: Discussion, body: string) => Promise<void>;
   links: CodeLinks;
   openPlace: (path: string, line: number) => void;
 }
@@ -114,22 +120,24 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
       for (const d of talks.get(i) ?? [])
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
-          widget: new ReactWidget(`talk${d.id}:${d.outdated}:${d.notes.map((n) => n.body).join("\n")}`, () => (
+          widget: new ReactWidget(`talk${d.id}:${d.outdated}:${d.resolvable}:${d.check?.status}:${d.notes.map((n) => n.body).join("\n")}`, () => (
             <DiscussionCard
               d={d}
               links={live().h.links}
               onOpen={(path, line) => live().h.openPlace(path, line)}
+              onResolve={(x, resolved) => live().h.resolve(x, resolved)}
+              onReply={(x, body) => live().h.reply(x, body)}
               initial={unfolded.has(d.id)}
               onToggle={(open) => (open ? unfolded.add(d.id) : unfolded.delete(d.id))}
             />
           )),
         }));
       for (const c of byLine.get(i) ?? []) {
-        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.check?.status}:${c.sent?.link}`;
+        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.check?.status}:${c.sent?.link}:${h.openThere.has(c.id)}`;
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
           widget: new ReactWidget(key, () => (
-            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} onSettle={(settled) => live().h.settle(c, settled)} />
+            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} onSettle={(settled) => live().h.settle(c, settled)} onResolve={h.openThere.has(c.id) ? () => live().h.resolveComment(c) : undefined} />
           )),
         }));
       }
@@ -192,7 +200,7 @@ export function useEditorComments(comments: Comment[], hints: Hint[], discussion
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
-  }, [comments, hints, discussions]);
+  }, [comments, hints, discussions, h.openThere]);
 
   const extensions = useCallback((getDoc: () => DiffDoc): Extension[] => {
     const openDraft = (i: number) => {

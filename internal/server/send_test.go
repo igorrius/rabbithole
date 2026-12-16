@@ -15,6 +15,8 @@ type fakeRequest struct {
 	discussions func() ([]forge.Discussion, error)
 	sent        []forge.Message
 	fail        map[string]error // by a word of the text
+	done        []string         // what happened to discussions
+	refuse      error
 }
 
 func (f *fakeRequest) Discussions(context.Context) ([]forge.Discussion, error) {
@@ -32,6 +34,16 @@ func (f *fakeRequest) Send(_ context.Context, m forge.Message) (string, error) {
 	}
 	f.sent = append(f.sent, m)
 	return fmt.Sprintf("https://x/7#note_%d", len(f.sent)), nil
+}
+
+func (f *fakeRequest) Resolve(_ context.Context, d forge.Discussion, resolved bool) error {
+	f.done = append(f.done, fmt.Sprintf("%s %v", d.Thread, resolved))
+	return f.refuse
+}
+
+func (f *fakeRequest) Reply(_ context.Context, d forge.Discussion, body string) error {
+	f.done = append(f.done, d.ID+" "+body)
+	return f.refuse
 }
 
 func (f *fakeRequest) FileLink(_, path string, line int) string {
@@ -141,7 +153,7 @@ func TestSendComments(t *testing.T) {
 		}
 	}
 	var there discussionsResp
-	if f.get(t, "/api/discussions", &there); len(there.Discussions) != 1 || !there.Discussions[0].Mine {
+	if f.get(t, "/api/discussions", &there); len(there.Discussions) != 1 || there.Discussions[0].Comment != added {
 		t.Errorf("not known as mine: %+v", there)
 	}
 

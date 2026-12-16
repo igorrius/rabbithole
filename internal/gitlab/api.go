@@ -106,6 +106,9 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 			one.Notes = append(one.Notes, forge.Note{Author: cmp.Or(n.Author.Name, n.Author.Username), Body: n.Body, CreatedAt: n.CreatedAt, Link: fmt.Sprintf("%s#note_%d", link, n.ID)})
 		}
 		one.Resolved = one.Resolved && resolvable
+		if resolvable {
+			one.Thread = d.ID
+		}
 		if len(one.Notes) > 0 {
 			out = append(out, one)
 		}
@@ -156,6 +159,18 @@ func (c Client) Send(ctx context.Context, project string, number int, m forge.Me
 		return MR{Site: c.Site, Project: project, Number: number}.Link(), nil
 	}
 	return link(d.Notes[0].ID), nil
+}
+
+// Resolve closes a discussion or opens it again.
+func (c Client) Resolve(ctx context.Context, project string, number int, d forge.Discussion, resolved bool) error {
+	var ignored any
+	return forge.Put(ctx, c.question(fmt.Sprintf("/projects/%s/merge_requests/%d/discussions/%s", url.PathEscape(project), number, url.PathEscape(d.Thread))), map[string]any{"resolved": resolved}, &ignored)
+}
+
+// Reply adds a message to a discussion.
+func (c Client) Reply(ctx context.Context, project string, number int, d forge.Discussion, body string) error {
+	var ignored any
+	return forge.Post(ctx, c.question(fmt.Sprintf("/projects/%s/merge_requests/%d/discussions/%s/notes", url.PathEscape(project), number, url.PathEscape(d.ID))), map[string]any{"body": body}, &ignored)
 }
 
 // version returns the commits GitLab compares for a head, as a position needs them.

@@ -155,6 +155,18 @@ CREATE TABLE sent (
 	link       TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
+`, `
+ALTER TABLE sent ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE discussion_checks (
+	base_ref   TEXT NOT NULL,
+	head_ref   TEXT NOT NULL,
+	discussion TEXT NOT NULL,
+	notes      INTEGER NOT NULL,
+	head_sha   TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	reason     TEXT NOT NULL,
+	PRIMARY KEY (base_ref, head_ref, discussion, notes, head_sha)
+) WITHOUT ROWID;
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

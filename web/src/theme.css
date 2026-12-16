@@ -367,6 +367,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .talk-by { margin-bottom: 4px; }
 .talk-by a { color: var(--fg2); font-size: 12px; }
 .talk-note pre { white-space: pre; }
+.talk-check { padding-bottom: 6px; }
+.talk-actions { padding: 6px 10px 8px; }
+.talk-actions textarea { width: 100%; margin-bottom: 6px; padding: 4px 6px; resize: vertical; font-family: var(--sans); }
+.talk-buttons, .talk-tools { display: flex; gap: 8px; }
+.talk-tools { flex: none; gap: 14px; }
 .talks { padding-bottom: 12px; }
 .talk-head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding-right: 12px; border-top: 1px solid var(--border); }
 .talk-general { color: var(--fg2); }

@@ -77,10 +77,12 @@ interface CardProps {
   onUpdate: (kind: CommentKind, body: string) => Promise<void>;
   onDelete: () => Promise<void>;
   onSettle: (settled: boolean) => void;
+  /** Settles it and resolves its discussion in the merge request, if there is an open one. */
+  onResolve?: () => void;
 }
 
 /** A saved comment shown inline under its line. */
-export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle }: CardProps) {
+export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, onResolve }: CardProps) {
   const [editing, setEditing] = useState(false);
   if (editing)
     return (
@@ -122,6 +124,11 @@ export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle }: 
               Still open
             </button>
           </>
+        )}
+        {onResolve && (
+          <button onClick={onResolve} title="Settle it here and resolve its discussion in the merge request">
+            Resolve
+          </button>
         )}
         <button onClick={() => setEditing(true)}>Edit</button>
         <button onClick={() => onDelete()}>Delete</button>
