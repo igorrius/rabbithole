@@ -96,8 +96,9 @@ for (const { spacing, ...size } of SIZES) {
       await page.keyboard.press("Enter");
       await page.locator(".cm-route-mark").nth(3).waitFor();
       await look(page, ".ide-center", "registered routes");
-      await page.locator(".route-row .caret", { hasText: "▸" }).first().click();
-      await page.locator(".route-row:not(.entry)").first().click();
+      // force: a row that does not fit is clicked through its copy, see FullRow
+      await page.locator(".route-row .caret", { hasText: "▸" }).first().click({ force: true });
+      await page.locator(".route-row:not(.entry)").first().click({ force: true });
       await look(page, ".breadcrumb", "path of a route");
     });
 
@@ -183,7 +184,7 @@ for (const { spacing, ...size } of SIZES) {
       await page.route("**/api/routes", (r) => r.fulfill({ json: tree }));
       await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
       await page.reload();
-      await page.locator(".route-row.entry").first().click();
+      await page.locator(".route-row.entry").first().click({ force: true });
       await page.locator(".fork").nth(3).waitFor();
       await look(page, ".ide-center", "ways down");
       await page.locator(".fork", { hasText: "+3" }).click();

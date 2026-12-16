@@ -75,7 +75,7 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .splitter { position: relative; z-index: 5; outline: none; touch-action: none; user-select: none; }
 .splitter-y { flex: none; height: 1px; background: var(--border); cursor: row-resize; }
 .splitter-x { width: 1px; cursor: col-resize; }
-.edge-left { grid-area: l; justify-self: end; }
+.edge-left { grid-area: l; justify-self: end; z-index: 14; }
 .edge-right { grid-area: r; justify-self: start; }
 .edge-bottom { grid-area: b; align-self: start; }
 /* The line is thin, the area to grab is not. */
@@ -133,9 +133,9 @@ a.version:hover { color: var(--accent); opacity: 1; }
 .tree-row { display: flex; align-items: center; gap: 6px; height: 22px; padding-right: 8px; cursor: pointer; white-space: nowrap; }
 .tree-row:hover { background: var(--bg3); }
 .tree-row.active { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
-/* See FullRow: clicks go to the real row below. */
+/* See FullRow: above the flow (12), below the line that resizes the panel. */
 .row-full .route-path, .row-full .route-symbol { flex: none !important; }
-.tree-row.row-full { position: fixed; z-index: 10; width: max-content; pointer-events: none; background: var(--bg3); border-radius: 0 4px 4px 0; box-shadow: 4px 2px 10px rgba(0, 0, 0, 0.25); }
+.tree-row.row-full { position: fixed; z-index: 13; width: max-content; background: var(--bg3); border-radius: 0 4px 4px 0; box-shadow: 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-row.row-full.active { box-shadow: inset 2px 0 var(--accent), 4px 2px 10px rgba(0, 0, 0, 0.25); }
 .tree-dir { color: var(--fg2); }
 .dir-name { overflow: hidden; text-overflow: ellipsis; }
