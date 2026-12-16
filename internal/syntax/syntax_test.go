@@ -210,6 +210,7 @@ type T 14-14 | trait T
 method T.t 14-14 | t()
 type Color 15-15 | enum Color
 `},
+		{"a/plugin.php", "<?php\nif ( ! class_exists( 'Old' ) ) :\nclass Old {\n  function go() { return 1; }\n}\nendif;\n", "type Old 3-5 | class Old\nmethod Old.go 4-4 | go()\n"},
 	} {
 		t.Run(tt.path, func(t *testing.T) {
 			if got := list(read(t, tt.path, tt.src)); got != tt.want {

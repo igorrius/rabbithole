@@ -111,3 +111,23 @@ func TestDamagedIndex(t *testing.T) {
 		}
 	}
 }
+
+// A change in a method is not one of the class around it.
+func TestAtLineNested(t *testing.T) {
+	ix := NewDecls(nil)
+	decl := func(name string, from, to int) *Decl {
+		d := &Decl{Start: from * 10, End: to * 10}
+		d.Sym.ID, d.Sym.Name = analyzer.SymbolID("x:a.x#"+name), name
+		d.Sym.Loc = analyzer.Location{Path: "a.x", Line: from, StartLine: from, EndLine: to}
+		return d
+	}
+	ix.Add("a.x", &File{Decls: []*Decl{decl("Class", 1, 9), decl("Class.a", 3, 5), decl("x", 9, 9), decl("y", 9, 9)}})
+	for line, want := range map[int]string{2: "Class", 4: "Class.a", 6: "Class"} {
+		if got := ix.AtLine("a.x", line); len(got) != 1 || got[0].Sym.Name != want {
+			t.Errorf("line %d: %+v", line, got)
+		}
+	}
+	if got := ix.AtLine("a.x", 9); len(got) != 2 { // "var x, y"
+		t.Errorf("two declarations of one place: %d", len(got))
+	}
+}

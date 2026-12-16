@@ -30,7 +30,7 @@ rabbithole
 
 Your current branch opens in the browser, compared with the default branch of the remote.
 
-You need `git`, and `go` on your `PATH` for code analysis. No account, root access or configuration is needed.
+You need `git`, and `go` on your `PATH` for the analysis of Go code. No account, root access or configuration is needed.
 
 ## What you get
 
@@ -300,6 +300,12 @@ If some packages do not compile, routes are built from what could be resolved an
 
 Dependencies come from your Go module cache, or are downloaded by your own `go` with your settings, private modules included. If one cannot be downloaded, the banner says why. Usually it is enough to run `go mod download` in the repository and to start rabbithole again; a private module needs its host in `GOPRIVATE` and git access without a password prompt.
 
+### Other languages
+
+Files in TypeScript, JavaScript, Python, Rust, Java, C# and PHP are read by their syntax, with nothing to install. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. One review can have several languages at once.
+
+What names stand for is not known there yet, so there is no navigation, no routes and no markers about the code, and rabbithole says so instead of guessing. How much is known of each language is shown in the settings of the guide, under **Programming languages**. TypeScript is next. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
+
 ## Install, update, uninstall
 
 The install script puts the latest [release](https://github.com/igorrius/rabbithole/releases) into `~/.local/bin` after checking its SHA-256 checksum. It does not edit your shell configuration; if `~/.local/bin` is not in your `PATH`, it prints the line to add.
@@ -325,7 +331,7 @@ To uninstall, delete `~/.local/bin/rabbithole`. Reviews and settings are kept in
 
 ## Status and plans
 
-rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It analyzes Go only; other files still show up as a plain diff.
+rabbithole is young: expect rough edges, and please [report them](https://github.com/igorrius/rabbithole/issues). It knows Go best; see [other languages](#other-languages) for the rest.
 
 Next: settings kept in a repository. See the [milestones](https://github.com/igorrius/rabbithole/milestones) and the [design document](docs/superpowers/specs/2026-12-15-rabbithole-design.md) (in Ukrainian).
 
