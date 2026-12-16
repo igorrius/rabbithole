@@ -320,10 +320,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .comment-box textarea { width: 100%; margin: 6px 0; padding: 4px 6px; resize: vertical; font-family: var(--sans); }
 .comment-kinds, .comment-actions { display: flex; gap: 6px; }
 .comment-err { color: var(--del-fg); }
-.comment-card { display: flex; gap: 8px; align-items: baseline; border-left: 3px solid var(--fg2); }
+.comment-card { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; border-left: 3px solid var(--fg2); }
 .comment-card.outdated { opacity: 0.55; }
-.comment-body { flex: 1; white-space: pre-wrap; }
-.comment-tools { display: flex; gap: 4px; opacity: 0.3; }
+.comment-body { flex: 1 1 170px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; } /* the buttons go below sooner than the text becomes a column */
+.comment-tools { display: flex; margin-left: auto; gap: 4px; opacity: 0.3; }
 .comment-card:hover .comment-tools { opacity: 1; }
 .kind.on { border-color: var(--accent); background: var(--bg); }
 .kind-badge { font-family: var(--mono); font-size: 11px; padding: 0 5px; border-radius: 3px; background: var(--bg3); }
@@ -503,9 +503,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .guide-ask textarea:focus { outline: none; border-color: var(--accent); }
 .guide-ask button:disabled { opacity: 0.5; cursor: default; }
 
-.hint-card { display: flex; gap: 10px; align-items: baseline; max-width: 760px; padding: 5px 8px; border: 1px dashed var(--warn); border-radius: 4px; background: var(--bg2); }
+.hint-card { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; max-width: 760px; padding: 5px 8px; border: 1px dashed var(--warn); border-radius: 4px; background: var(--bg2); }
 .hint-mark { color: var(--warn); white-space: nowrap; }
-.hint-tools { display: flex; gap: 4px; }
+.hint-tools { display: flex; margin-left: auto; gap: 4px; }
 .flagged { color: var(--fg2); font-size: 11px; white-space: nowrap; }
 .marker-count { flex: none; border: 0; background: none; padding: 0; color: var(--fg2); font-family: var(--mono); }
 .marker-count.some { color: var(--warn); }

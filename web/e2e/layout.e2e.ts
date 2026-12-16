@@ -257,12 +257,15 @@ for (const { spacing, ...size } of SIZES) {
     });
 
     test("discussions of the merge request", async ({ review: page }) => {
+      await page.route("**/api/place", (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 204 }) : r.fallback())); // the next test starts at the top
       await page.route("**/api/discussions", (r) => r.fulfill({ json: discussions }));
       await page.reload();
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
       await page.locator(".talk-place", { hasText: "13" }).click();
       await page.locator(".cm-comment-widget .talk-line").first().waitFor();
+      const texts = await page.locator(".cm-comment-widget .comment-body").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width));
+      expect(Math.min(...texts, 1000), "no text is a narrow column").toBeGreaterThan(150);
       await look(page, ".ide-center", "discussions in the code");
       await page.locator(".cm-comment-widget .talk-line").first().click();
       await page.locator(".cm-comment-widget .talk-note").first().waitFor();
