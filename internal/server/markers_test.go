@@ -43,6 +43,7 @@ func TestMarkers(t *testing.T) {
 		t.Errorf("an analyzer without markers: %+v", got)
 	}
 
+	f.srv.WaitAnalysis()
 	f.srv.d.Analyzer = markingAnalyzer{}
 	got := get()
 	if len(got.Kinds) != 2 || !got.Kinds[0].On || len(got.Markers) != 2 {
