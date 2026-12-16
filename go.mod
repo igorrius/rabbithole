@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/creack/pty v1.1.24
-	github.com/igorrius/qjs v0.1.1
+	github.com/igorrius/qjs v0.1.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
