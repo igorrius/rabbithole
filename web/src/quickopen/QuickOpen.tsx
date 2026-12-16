@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { rank } from "./fuzzy";
+import { byPath, parsePlace, type PastedPlace } from "./place";
 import { testClass } from "../files/buildTree";
 
 interface Props {
   paths: string[];
   changed: Set<string>;
-  onPick: (path: string) => void;
+  /** With the line that was typed or pasted, 0 without one. */
+  onPick: (path: string, at: PastedPlace) => void;
   onClose: () => void;
 }
 
-/** Palette over the files of the project. */
+/** Palette over the files of the project. Also takes a pasted path or link, with a line. */
 export function QuickOpen({ paths, changed, onPick, onClose }: Props) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => rank(q, paths, changed).slice(0, 50), [q, paths, changed]);
+  const at = useMemo(() => parsePlace(q), [q]);
+  const results = useMemo(() => [...new Set([...byPath(at.path, paths, changed), ...rank(at.path, paths, changed)])].slice(0, 50), [at, paths, changed]);
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setSel(0), [q]);
 
@@ -24,7 +27,7 @@ export function QuickOpen({ paths, changed, onPick, onClose }: Props) {
         <input
           ref={input}
           value={q}
-          placeholder="Go to file…"
+          placeholder="File name, or paste a path with a line or a link"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
@@ -34,7 +37,7 @@ export function QuickOpen({ paths, changed, onPick, onClose }: Props) {
               e.preventDefault();
               setSel((s) => Math.max(s - 1, 0));
             } else if (e.key === "Enter" && results[sel]) {
-              onPick(results[sel]);
+              onPick(results[sel], at);
             } else if (e.key === "Escape") {
               e.stopPropagation(); // the same key goes one level up in the editor
               onClose();
@@ -43,8 +46,8 @@ export function QuickOpen({ paths, changed, onPick, onClose }: Props) {
         />
         <div className="qo-list">
           {results.map((p, i) => (
-            <div key={p} className={`qo-row${testClass(p)}${i === sel ? " sel" : ""}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(p)}>
-              <span className="qo-base">{p.split("/").pop()}</span> <span className="qo-dir">{p}</span>
+            <div key={p} className={`qo-row${testClass(p)}${i === sel ? " sel" : ""}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(p, at)}>
+              <span className="qo-base">{p.split("/").pop()}{at.line > 0 && <span className="qo-line">:{at.line}</span>}</span> <span className="qo-dir">{p}</span>
               {changed.has(p) && <span className="qo-changed">changed</span>}
             </div>
           ))}

@@ -101,7 +101,9 @@ Files you only look at leave no tab behind: one in italics closes when you go on
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
-**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P` finds any file too, the changed ones first.
+**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P`, or **+** beside the tabs, finds any file too, the changed ones first.
+
+Paste a place there to go straight to it: `/home/me/shop/svc/create.go:42` from an editor, a line of a stack trace, or a link to a file on GitHub or GitLab with `#L42`. The folder of the repository may be another one, as on the computer of a colleague. The line is taken as it is, in the commit under review.
 
 Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
 
@@ -127,7 +129,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `U` or `Shift+F12` | Find usages; type to filter the list |
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
-| `Ctrl/Cmd+P` | Go to file |
+| `Ctrl/Cmd+P` or **+** beside the tabs | Go to file by name, pasted path with a line, or link |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |
 | Hold `H` | Show only the lines with the highlighted name; a click goes there |

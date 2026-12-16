@@ -544,6 +544,30 @@ test("any file of the project can be opened", async ({ review: page }) => {
   await page.getByRole("tab", { name: /^Changed/ }).click();
 });
 
+test("a pasted path or link opens the file at its line", async ({ review: page }) => {
+  const go = async (text: string) => {
+    await page.getByRole("button", { name: "Open a file" }).click();
+    await page.locator(".qo input").fill(text);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".qo")).toHaveCount(0);
+  };
+  const line = page.locator(".cm-activeLine");
+  const path = page.locator(".crumb-path");
+
+  await go("/home/colleague/work/shop/internal/interface/kafka/consumergroup/runner.go:16");
+  await expect(path).toContainText("consumergroup/runner.go");
+  await expect(line).toContainText("r.Group.Consume");
+
+  // A line of a changed file that the diff does not show.
+  await go("https://github.com/example/shop/blob/feature/checkout-limits/internal/domain/stock/stock.go#L62-L63");
+  await expect(path).toContainText("stock/stock.go");
+  await expect(line).toContainText("n += 11");
+
+  await go("internal/application/checkout/old.go:4"); // deleted
+  await expect(path).toContainText("checkout/old.go");
+  await expect(line).toContainText("func RoundToWholeCents");
+});
+
 test("links of the guide open files that are not changed", async ({ app, review: page }) => {
   const text = "Read `internal/interface/kafka/consumergroup/runner.go:16`, `model.go:4` and `nowhere/else.go:1`.";
   const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };

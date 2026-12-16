@@ -785,6 +785,9 @@ export function App() {
                   </span>
                 </div>
               )}
+              <button className="tab-add" aria-label="Open a file" title={`Open a file by its name, path or link (${keysOf("files")})`} onClick={() => setQuickOpen(true)}>
+                +
+              </button>
             </div>
             {flow === "front" && (
               <div className="flow-over">
@@ -926,9 +929,10 @@ export function App() {
         <QuickOpen
           paths={paths}
           changed={changedPaths}
-          onPick={(p) => {
+          onPick={(p, { line, col }) => {
             setQuickOpen(false);
-            open(p);
+            const deleted = review.files.some((f) => f.path === p && f.status === "deleted");
+            open(p, line > 0 ? { side: deleted ? "old" : "new", line, col } : undefined);
           }}
           onClose={() => setQuickOpen(false)}
         />
