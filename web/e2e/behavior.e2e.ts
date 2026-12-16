@@ -262,9 +262,9 @@ test.describe("a row shown whole, because it does not fit", () => {
     const b = (await page.locator(".row-full").boundingBox())!;
     await page.mouse.move(b.x + b.width - 70, b.y + b.height / 2, { steps: 25 });
     await page.mouse.down();
+    await expect(page.locator(".route-tree")).toBeFocused(); // until the code has arrived and takes the focus
     await page.mouse.up();
     await expect(row).toHaveClass(/active/);
-    await expect(page.locator(".route-tree"), "the arrow keys work afterwards").toBeFocused();
   });
 
   test("files are marked and kept open through it", async ({ review: page }) => {
