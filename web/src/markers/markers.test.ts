@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Marker, MarkerKind } from "../types";
-import { countByKind, countByPath, dismissedMarkers, notChecked, offAfter, questionAbout, toLookAt, withDone } from "./markers";
+import { countByKind, countByPath, dismissedMarkers, notChecked, offAfter, questionAbout, toLookAt, withDone, placesCount } from "./markers";
 
 const kinds: MarkerKind[] = [
   { id: "contract", name: "Contract", about: "", on: true },
@@ -21,7 +21,7 @@ describe("markers", () => {
   it("says what could not be checked, and why", () => {
     const problems = [{ package: "shop", message: "go.mod requires go >= 1.99" }];
     expect(notChecked({ mode: "full", problems: [] })).toBe("");
-    expect(notChecked({ mode: "partial", problems })).toContain("missing tests were not looked for");
+    expect(notChecked({ mode: "partial", problems })).toContain("missing tests and neighbors were not looked at");
     expect(notChecked({ mode: "ast", problems })).toContain("shop: go.mod requires go >= 1.99");
   });
   it("counts by file", () => {
@@ -37,6 +37,11 @@ describe("markers", () => {
   it("tells the guide where the changed thing is used", () => {
     const place = { from: "", to: "", kind: "call" as const, site: { path: "b.go", line: 7, col: 1 }, symbol: { id: "m.B", name: "B", pkg: "m", signature: "", kind: "func" as const, loc: { path: "b.go", line: 5, col: 1 } } };
     expect(questionAbout(marker("1", "contract", { places: [place], total: 3 }))).toContain("x is never closed.\nUsed at: b.go:7 and 2 more places.");
+    expect(questionAbout(marker("1", "neighbors", { places: [place], total: 1 }))).toContain("The others call it at: b.go:7.");
     expect(questionAbout(marker("1", "errors"))).not.toContain("Used at");
+  });
+  it("says what the places are", () => {
+    expect(placesCount(marker("1", "contract", { total: 1 }))).toBe("1 place uses it as before");
+    expect(placesCount(marker("1", "neighbors", { total: 5 }))).toBe("5 to compare with");
   });
 });

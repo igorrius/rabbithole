@@ -33,7 +33,7 @@ type found struct {
 
 // MarkerKinds lists what Markers can find.
 func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
-	out := []analyzer.MarkerKind{contractKind, goneKind}
+	out := []analyzer.MarkerKind{contractKind, goneKind, neighborsKind}
 	for _, d := range detect.All() {
 		out = append(out, analyzer.MarkerKind{ID: d.ID, Name: d.Name, About: d.About})
 	}
@@ -128,6 +128,7 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 	out = append(out, lost...)
 	if a.status.Mode == analyzer.ModeFull {
 		out = append(out, a.unused(changed)...)
+		out = append(out, a.unlikeNeighbors(changed)...)
 		out = append(out, a.untested(changed)...)
 	}
 	slices.SortStableFunc(out, func(x, y analyzer.Marker) int {
