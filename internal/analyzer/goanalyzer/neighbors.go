@@ -146,6 +146,18 @@ func (a *Analyzer) takes(id, step analyzer.SymbolID, depth int) bool {
 	return false
 }
 
+// doesItself reports whether a function calls what a step consists of: it may not need
+// the step for an object that is only being created, for example, but check the same.
+func (a *Analyzer) doesItself(id, step analyzer.SymbolID) bool {
+	own := a.steps(id)
+	for s := range a.steps(step) {
+		if sym, ok := a.Symbol(s); ok && own[s] && !trivial.MatchString(last(sym.Name)) {
+			return true
+		}
+	}
+	return false
+}
+
 // leavesOut finds the steps nearly all neighbors of a function take and it does not.
 func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 	var out []missing
@@ -169,7 +181,7 @@ func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 			if strings.HasSuffix(string(id), "Tx") && strings.HasSuffix(string(step), "Tx") {
 				continue // it is given a transaction by its name
 			}
-			if step == id || len(takers) < minNeighbors || len(takers)*100 < mostOf*of || a.takes(id, step, stepDepth) {
+			if step == id || len(takers) < minNeighbors || len(takers)*100 < mostOf*of || a.takes(id, step, stepDepth) || a.doesItself(id, step) {
 				continue
 			}
 			out = append(out, missing{step, of, takers, c.what})

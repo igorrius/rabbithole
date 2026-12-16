@@ -38,8 +38,8 @@ import { Composer } from "./guide/Composer";
 import { MarkersPanel } from "./markers/MarkersPanel";
 import { kindName, notChecked, questionAbout } from "./markers/markers";
 import { useMarkers } from "./markers/useMarkers";
-import { ForkBar } from "./forks/ForkBar";
 import { forksOf, functionAt, mapOf, neverOpened, nextStep, type Fn } from "./forks/forks";
+import { NextButton } from "./forks/NextButton";
 import { NeverOpened } from "./forks/NeverOpened";
 import { BehaviorPanel } from "./behavior/BehaviorPanel";
 import { StartPanel } from "./start/StartPanel";
@@ -892,11 +892,11 @@ export function App() {
               </div>
             )}
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
+                {forkMap && active.endsWith(".go") && !isLibrary(active) && (
+                  <NextButton next={step} at={forkAt} forks={forks} left={unopened} total={forkMap.order.length} onNext={goDeeper} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onOpen={openFunction} />
+                )}
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
-            {active && forkMap && active.endsWith(".go") && !isLibrary(active) && (
-              <ForkBar at={forkAt} forks={forks} next={step} opened={forkMap.order.length - unopened.length} total={forkMap.order.length} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onNext={goDeeper} />
-            )}
             {!active && (
               <div className="start-page">
                 {startPanel}

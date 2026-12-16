@@ -113,3 +113,17 @@ export function nextStep(map: ForkMap, stack: Frame[], current: string | null, o
 
 /** Changed functions nobody has looked at, the riskiest first. */
 export const neverOpened = (map: ForkMap, opened: ReadonlySet<string>, reviewed: Marks): Fn[] => map.order.map((id) => map.fns.get(id)!).filter((f) => !seen(f, opened, reviewed));
+
+/** Where a step leads and why, in a sentence. */
+export function stepText(s: Step): string {
+  const { name } = s.to.symbol;
+  if (s.kind === "start") return `${name} is the riskiest changed function you have not opened yet`;
+  const where = s.kind === "back" ? `back in ${s.from.symbol.name}, line ${s.site.line}` : `here, line ${s.site.line}`;
+  return s.to.change ? `${name} is changed and is called ${where}` : `${name} is called ${where}, and leads to changed code`;
+}
+
+/** Why a way down is worth going, in plain words. */
+export function whyText(f: Fork): string {
+  if (!f.fn.change) return f.why[0] ?? "leads to changed code";
+  return [f.fn.change === "added" ? "new" : "changed", ...f.why.slice(0, 2)].join(" · ");
+}
