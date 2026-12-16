@@ -89,7 +89,8 @@ package main
 
 type Orders struct{}
 
-func (o *Orders) authorize() {}
+func (o *Orders) authorize() { o.getOrder(); o.require() }
+func (o *Orders) require()   {}
 func (o *Orders) getOrder()  {}
 
 func (o *Orders) Create()      { o.authorize(); o.getOrder() }
@@ -109,13 +110,20 @@ func main() {
 }
 `
 	for method, want := range map[string]string{
-		"Refund": "main.go:24 4 of 4 other methods of Orders that change something call Orders.authorize, Orders.Refund does not <main.go:8 <main.go:9 <main.go:10 <main.go:11",
+		"Refund": "main.go:25 4 of 4 other methods of Orders that change something call Orders.authorize, Orders.Refund does not <main.go:9 <main.go:10 <main.go:11 <main.go:12",
 		"GetAll": "",
 		"Label":  "", // nobody knows what it does
 	} {
 		head := strings.Replace(service, "//more", "o."+method+"()", 1) + "\nfunc (o *Orders) " + method + "() { println(2) }\n"
 		if got := neighborMarkers(t, service, head); got != want {
 			t.Errorf("%s: got  %q\nwant %q", method, got, want)
+		}
+	}
+	// What the step consists of can be done without it; reading the order alone is not a check.
+	for code, quiet := range map[string]bool{"o.require()": true, "o.getOrder()": false} {
+		head := strings.Replace(service, "//more", "o.Refund()", 1) + "\nfunc (o *Orders) Refund() { " + code + " }\n"
+		if got := neighborMarkers(t, service, head); (got == "") != quiet {
+			t.Errorf("%s: got %q", code, got)
 		}
 	}
 }
