@@ -162,8 +162,11 @@ for (const { spacing, ...size } of SIZES) {
       );
       await page.route("**/check", (r) => r.fulfill({ json: { problem: "failed", detail: modelsError, tookMs: 1, cost: 0 } }));
       await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
-      await page.locator(".settings-provider").nth(4).waitFor();
+      await page.locator(".settings-provider").nth(2).waitFor();
       await look(page, ".ide-right", "settings-providers");
+      await page.locator(".settings").getByRole("button", { name: "Connect a provider" }).click();
+      await page.locator(".settings-provider").nth(4).waitFor();
+      await look(page, ".ide-right", "settings-connect");
       await page.locator(".settings").getByRole("button", { name: "Other…" }).first().click();
       await page.getByRole("textbox", { name: "Model for the overview: thorough" }).fill("some-vendor/a-model-with-a-long-name-preview");
       await page.locator(".settings").getByRole("button", { name: "Check", exact: true }).click();

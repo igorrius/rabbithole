@@ -53,14 +53,12 @@ const STATES = { "": "ready", "not-set-up": "not set up", "signed-out": "signed 
 /** The state of a provider in two words. */
 export const providerState = (p: ProviderInfo): string => STATES[p.status.problem];
 
-/** What to do about a provider that cannot be used, or null when it can. */
+/** What to do about a connected provider that cannot be used, or null when it can. */
 export function providerAdvice(p: ProviderInfo): { text: string; command?: string } | null {
   const command = p.status.fix || undefined;
   switch (p.status.problem) {
     case "":
       return null;
-    case "not-set-up":
-      return { text: "To add it, run this in a terminal:", command };
     case "signed-out":
       return { text: "Sign in again in a terminal:", command };
     case "not-installed":
