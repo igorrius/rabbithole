@@ -1108,32 +1108,44 @@ test("one key leads through the whole change", async ({ app, review: page }) => 
   await page.reload();
   await page.locator(".start-page .start-row").first().waitFor();
 
-  // From a handler there is one way down.
+  // From a handler the next step is what it calls.
   await page.keyboard.press("s");
   await page.keyboard.type("refunds");
   await page.keyboard.press("Enter");
-  const bar = page.locator(".forks");
-  await expect(bar.locator(".fork")).toContainText("checkout.ValidateAndCalculateTotals");
-  await expect(bar.locator(".fork-next")).toHaveText("Deeper: checkout.ValidateAndCalculateTotals");
-  await expect(bar.locator(".fork-count")).toContainText(/^1\//);
-  await bar.locator(".fork").click();
+  const go = page.locator(".next-go");
+  const left = page.locator(".next-left");
+  await expect(go).toHaveText("Next: ValidateAndCalculateTotals");
+  await expect(go).toHaveAttribute("title", /is changed and is called here, line \d+/);
+  await expect(left).toHaveText(/^\d+ left/);
+
+  // The list opens on request, says why, and closes without leaving the place.
+  await left.click();
+  const menu = page.locator(".next-menu");
+  await expect(menu).toContainText("Called from RefundsWithAVeryDescriptiveName");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator(".breadcrumb .crumb.current")).toContainText("POST /api/v1");
+  await left.click();
+  await menu.getByRole("menuitem", { name: /^ValidateAndCalculateTotals/ }).click();
+  await expect(menu).toHaveCount(0);
   await expect(page.locator(".breadcrumb .crumb.current")).toContainText("checkout.ValidateAndCalculateTotals");
-  await expect(bar).toContainText("The bottom of this way");
-  await expect(bar.locator(".fork-next")).toContainText("Go on with");
 
   // What is left is named beside the report.
   await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
   await expect(page.locator(".never-opened")).toContainText("stock.Ordered");
 
-  const total = Number((await bar.locator(".fork-count").textContent())!.split("/")[1]);
+  await expect(go).not.toHaveText("Next: ValidateAndCalculateTotals");
   const been = new Set<string>();
-  for (let i = 2; i < total; i++) {
+  let n = Number((await left.textContent())!.split(" ")[0]);
+  const all = n;
+  while (n > 0) {
     await page.keyboard.press("g");
-    await expect(bar.locator(".fork-count")).toHaveText(`${i + 1}/${total}`);
+    n--;
+    if (n > 0) await expect(left).toHaveText(new RegExp(`^${n} left`));
     been.add((await page.locator(".breadcrumb .crumb.current").textContent())!);
   }
-  expect(been.size).toBe(total - 2);
-  await expect(bar.locator(".fork-end")).toBeVisible();
+  expect(been.size).toBe(all);
+  await expect(page.locator(".next-done")).toBeVisible();
   await expect(page.locator(".never-opened")).toHaveCount(0);
   await page.keyboard.press("g");
   await expect(page.locator(".notice")).toContainText("Every changed function was opened");

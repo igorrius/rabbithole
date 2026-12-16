@@ -107,8 +107,7 @@ for (const { spacing, ...size } of SIZES) {
       await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints })}\n\n` }));
       await page.reload();
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
-      await page.locator(".ctx-callers").first().waitFor();
-      await expect(page.locator(".cm-hint-marks i")).toHaveCount(2);
+      await expect(page.locator(".cm-hint-marks i")).toHaveCount(2); // the file may open at a saved place, below its first function
       await look(page, ".ide-center", "notes of the guide");
     });
 
@@ -174,7 +173,7 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "behavior to its end");
     });
 
-    test("ways down from a function", async ({ app, review: page }) => {
+    test("what to read next", async ({ app, review: page }) => {
       type Node = { symbol: { id: string; name: string }; children?: Node[] };
       const tree = (await (await app.api("GET", "/api/routes")).json()) as { routes: { root: Node }[] };
       for (const { root } of tree.routes) {
@@ -185,10 +184,12 @@ for (const { spacing, ...size } of SIZES) {
       await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
       await page.reload();
       await page.locator(".route-row.entry").first().click({ force: true });
-      await page.locator(".fork").nth(3).waitFor();
-      await look(page, ".ide-center", "ways down");
-      await page.locator(".fork", { hasText: "+3" }).click();
-      await look(page, ".ide-center", "all ways down");
+      await page.locator(".next-go").waitFor();
+      await look(page, ".breadcrumb", "the next step");
+      await page.locator(".next-left").click();
+      await page.locator(".next-menu").waitFor();
+      await look(page, ".next-menu", "what is left");
+      await page.keyboard.press("Escape");
       await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
       await page.locator(".never-opened").waitFor();
       await look(page, ".ide-bottom", "what was never opened");

@@ -89,11 +89,11 @@ A diff shows other lines, the **Behavior** tab shows what entry points do differ
 
 The code before the change is analyzed for it in the background, once everything else is ready, and saved like the other index. Calls into libraries are not followed: one that rabbithole does not know is named itself, such as `calls rates.Desk.Ask`. "Nothing else than before" is about what the code reads, writes and calls; what it does with the data may still be different.
 
-### Forks
+### What to read next
 
-Under the path of your dive a line shows where you can go deeper from the function at the cursor, the riskiest way first: `●` changed, `→` leads to a change, `✓` everything there was opened. The button beside it, or `G`, always knows the next step: deeper while there is something below, then back to the nearest way you have left out, then on to the next function of **Start here**. So one key leads through the whole change.
+The button **Next** beside the path of your dive, or `G`, leads through the whole change: to changed code that is called from the function at the cursor, then back to what you have left out on the way, then on to the next function of **Start here**. Rest the mouse on it to see where it leads and why.
 
-`3/12` counts the changed functions you have opened or reviewed. What you have never opened is named above the report, before you take it away. Being opened is not being reviewed: those marks are only yours to set.
+`8 left` beside it counts the changed functions you have not opened yet. A click lists them: first those called from here, with the line of the call, then the others. Those you have never opened are named above the report too, before you take it away. Being opened is not being reviewed: those marks are only yours to set.
 
 ### Flow
 
@@ -179,7 +179,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 
 | Key | Action |
 |---|---|
-| `G` | Deeper into the change, or on to what is left |
+| `G` | Next changed function: deeper from here, or what is left |
 | `D`, `Ctrl/Cmd+B`, `F12` or `Ctrl/Cmd`+click | Go to definition |
 | `U` or `Shift+F12` | Find usages; type to filter the list |
 | `Alt+←` or `Esc` | One level up |
