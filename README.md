@@ -108,6 +108,7 @@ Some things are easily overlooked in a diff, most of all in code written by AI. 
 | Kind | What it points to |
 |---|---|
 | Contract | A changed function that promises something else, with the places outside the change that still use it as before: another signature, parameters in another order, a new `nil` or `panic`, an error that is gone. Also changed names in JSON and other formats. |
+| Gone | Protection the change has taken away, shown where it was: a check that ended a function with an error, a lock, a deferred cleanup, a time limit, recovery from a panic, checks of tests and whole tests. It is silent when the same may have moved elsewhere in the change. |
 | Errors | Errors that are thrown away, replaced by `nil` or skipped, and a swallowed panic. A comment on the line or above it counts as an explanation. |
 | Resources | Answers, rows and files that are never closed, a context that is never cancelled, HTTP clients and servers without a timeout. |
 | Concurrency | Goroutines that write to one variable without a lock or never end, `defer` inside a loop, a new context where the one of the caller is at hand. |
