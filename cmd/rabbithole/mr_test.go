@@ -12,6 +12,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/appdir"
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/gitlab"
 	"github.com/igorrius/rabbithole/internal/gitx"
 )
@@ -57,12 +58,21 @@ func newGitLab(t *testing.T) *codeServer {
 	gitIn(t, s.clone, "config", "url."+s.remote+".insteadOf", "git@git.corp.example:team/shop.git")
 
 	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("PRIVATE-TOKEN") != "good" {
+		if token := r.Header.Get("PRIVATE-TOKEN"); token != "good" && token != "writes" {
 			http.NotFound(w, r)
 			return
 		}
 		if r.URL.Path == "/api/v4/user" {
 			_, _ = w.Write([]byte(`{"username":"ann"}`))
+			return
+		}
+		if r.Method == http.MethodPost {
+			if r.Header.Get("PRIVATE-TOKEN") != "writes" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":5}`))
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/discussions") {
@@ -200,7 +210,7 @@ func TestInitGitLab(t *testing.T) {
 	run := func(address, token string) error {
 		ask := answers()
 		ask.readSecret = func(context.Context, string) (string, error) { return token, nil }
-		return initService(t.Context(), s.opts.home, address, ask, s.svc)
+		return initService(t.Context(), s.opts.home, address, ask, s.svc, false)
 	}
 	if err := run("git.corp.example", "bad"); err == nil || saved() != "" {
 		t.Errorf("a token that does not work: %v, saved %q", err, saved())
@@ -237,5 +247,24 @@ func TestDiscussionsOfAMergeRequest(t *testing.T) {
 	}
 	if list, err := m.discussions(t.Context(), s.opts.home); err != nil || len(list) != 1 || list[0].Notes[0].Body != "Why?" {
 		t.Errorf("got %+v, %v", list, err)
+	}
+}
+
+func TestSendNeedsATokenThatCanWrite(t *testing.T) {
+	s := newGitLab(t)
+	m, _ := s.open(t)
+	l := linked{m, s.opts.home}
+	site := "https://git.corp.example"
+	if err := config.SaveSecret(s.opts.home, gitLab().secret(site), "good"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Send(t.Context(), forge.Message{Body: "x"}); err == nil || !strings.Contains(err.Error(), "rabbithole init --write gitlab "+site) {
+		t.Errorf("a token that only reads: %v", err)
+	}
+	if err := config.SaveSecret(s.opts.home, gitLab().writeSecret(site), "writes"); err != nil {
+		t.Fatal(err)
+	}
+	if link, err := l.Send(t.Context(), forge.Message{Body: "x"}); err != nil || !strings.HasSuffix(link, "/merge_requests/7#note_5") {
+		t.Errorf("%q, %v", link, err)
 	}
 }

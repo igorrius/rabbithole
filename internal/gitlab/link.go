@@ -1,5 +1,5 @@
 // Package gitlab understands links to merge requests of GitLab on any domain and
-// reads, never writes, what GitLab knows about them.
+// reads what GitLab knows about them; it writes only comments the reviewer sends.
 package gitlab
 
 import (
@@ -48,6 +48,11 @@ func (m MR) Host() string { return forge.Host(m.Site) }
 // Link leads to the merge request.
 func (m MR) Link() string {
 	return fmt.Sprintf("%s/%s/-/merge_requests/%d", m.Site, (&url.URL{Path: m.Project}).EscapedPath(), m.Number)
+}
+
+// FileLink leads to a line of a file in a commit.
+func (m MR) FileLink(commit, path string, line int) string {
+	return fmt.Sprintf("%s/%s/-/blob/%s/%s#L%d", m.Site, (&url.URL{Path: m.Project}).EscapedPath(), commit, forge.EscapePath(path), line)
 }
 
 // Name is how people write it: project!123.

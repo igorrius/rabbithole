@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -23,7 +22,7 @@ func TestDiscussions(t *testing.T) {
 	on := func(id, path, side string, line int, commit string) forge.Discussion {
 		return forge.Discussion{ID: id, Path: path, Side: side, Line: line, Commit: commit, Notes: []forge.Note{{Author: "ann", Body: id}}}
 	}
-	f.srv.d.Discussions = func(context.Context) ([]forge.Discussion, error) {
+	f.srv.d.Request = &fakeRequest{discussions: func() ([]forge.Discussion, error) {
 		return []forge.Discussion{
 			on("now", "a.go", "new", 3, head),
 			on("followed", "a.go", "new", 1, base),
@@ -34,7 +33,7 @@ func TestDiscussions(t *testing.T) {
 			on("deleted line", "a.go", "old", 3, base),
 			{ID: "general", Notes: []forge.Note{{Author: "bob", Body: "Nice"}}},
 		}, nil
-	}
+	}}
 	if code := f.get(t, "/api/discussions", &got); code != 200 || got.Off || got.Problem != "" || got.Discussions[0].ID != "general" {
 		t.Fatalf("%d, %+v", code, got)
 	}
@@ -55,7 +54,7 @@ func TestDiscussions(t *testing.T) {
 		t.Error("the answer of the server became an option of git")
 	}
 
-	f.srv.d.Discussions = func(context.Context) ([]forge.Discussion, error) { return nil, errors.New("no token") }
+	f.srv.d.Request = &fakeRequest{discussions: func() ([]forge.Discussion, error) { return nil, errors.New("no token") }}
 	if code := f.get(t, "/api/discussions", &got); code != 200 || got.Problem != "no token" {
 		t.Errorf("a failure: %d, %+v", code, got)
 	}

@@ -146,6 +146,8 @@ export interface Comment {
   settled: boolean;
   /** What is known about it for the current head. */
   check: CommentCheck | null;
+  /** Where it is in the merge request; changed: edited here since. */
+  sent?: { link: string; changed: boolean };
 }
 
 /** What people have written about one place of the merge request, or about all of it. */
@@ -158,6 +160,8 @@ export interface Discussion {
   line: number;
   outdated: boolean;
   resolved: boolean;
+  /** It began with a comment sent from this review. */
+  mine?: boolean;
   /** The first message and the replies. */
   notes: DiscussionNote[];
 }
@@ -167,6 +171,20 @@ export interface DiscussionNote {
   body: string;
   createdAt: string;
   link: string;
+}
+
+/** A comment as it would be in the merge request. */
+export interface Outgoing {
+  id: number;
+  body: string;
+  /** Its line is not in the diff. */
+  general: boolean;
+}
+
+export interface SendResult {
+  id: number;
+  link?: string;
+  error?: string;
 }
 
 export interface NewComment {

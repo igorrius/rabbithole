@@ -1,5 +1,6 @@
 // Package github understands links to pull requests of GitHub, also of GitHub
-// Enterprise, and reads, never writes, what GitHub knows about them.
+// Enterprise, and reads what GitHub knows about them; it writes only comments the
+// reviewer sends.
 package github
 
 import (
@@ -68,6 +69,11 @@ func (p PR) Link() string {
 	return fmt.Sprintf("%s/%s/pull/%d", p.Site, (&url.URL{Path: p.Project}).EscapedPath(), p.Number)
 }
 
+// FileLink leads to a line of a file in a commit.
+func (p PR) FileLink(commit, path string, line int) string {
+	return fmt.Sprintf("%s/%s/blob/%s/%s#L%d", p.Site, (&url.URL{Path: p.Project}).EscapedPath(), commit, forge.EscapePath(path), line)
+}
+
 // Name is how people write it: repository#123.
 func (p PR) Name() string {
 	return fmt.Sprintf("%s#%d", p.Project[strings.LastIndex(p.Project, "/")+1:], p.Number)
@@ -96,13 +102,17 @@ func NewClient(site, token string) Client {
 	return Client{Web: site, API: api, Token: token}
 }
 
-func (c Client) get(ctx context.Context, path string, into any) error {
+func (c Client) question(path string) forge.Question {
 	h := http.Header{"Accept": {"application/vnd.github+json"}, "X-Github-Api-Version": {"2022-11-28"}}
 	if c.Token != "" {
 		h.Set("Authorization", "Bearer "+c.Token)
 	}
 	// A renamed repository is answered with a redirect on the same server.
-	return forge.Get(ctx, forge.Question{Service: "GitHub", URL: c.API + path, Header: h, Secret: c.Token != "", Follow: true, HTTP: c.HTTP}, into)
+	return forge.Question{Service: "GitHub", URL: c.API + path, Header: h, Secret: c.Token != "", Follow: true, HTTP: c.HTTP}
+}
+
+func (c Client) get(ctx context.Context, path string, into any) error {
+	return forge.Get(ctx, c.question(path), into)
 }
 
 // Details reads a pull request.
@@ -207,6 +217,27 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 	}
 	slices.SortStableFunc(general, func(a, b forge.Discussion) int { return a.Notes[0].CreatedAt.Compare(b.Notes[0].CreatedAt) })
 	return append(out, general...), nil
+}
+
+// Send writes a comment of the reviewer and returns a link to it.
+func (c Client) Send(ctx context.Context, project string, number int, m forge.Message) (string, error) {
+	repo := "/repos/" + (&url.URL{Path: project}).EscapedPath()
+	path, anchor := fmt.Sprintf("%s/issues/%d/comments", repo, number), "issuecomment-"
+	body := map[string]any{"body": m.Body}
+	if l := m.Line; l != nil {
+		path, anchor = fmt.Sprintf("%s/pulls/%d/comments", repo, number), "discussion_r"
+		body["commit_id"], body["path"], body["line"], body["side"] = l.Head, l.NewPath, l.NewNo, "RIGHT"
+		if l.NewNo == 0 {
+			body["line"], body["side"] = l.OldNo, "LEFT"
+		}
+	}
+	var got struct {
+		ID int64 `json:"id"`
+	}
+	if err := forge.Post(ctx, c.question(path), body, &got); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s#%s%d", PR{Site: c.Web, Project: project, Number: number}.Link(), anchor, got.ID), nil
 }
 
 // User returns the name of the owner of the token: a way to check it.

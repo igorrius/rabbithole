@@ -2,8 +2,10 @@ package github
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,5 +151,37 @@ func TestDiscussions(t *testing.T) {
 	}
 	if got[3].Notes[0].Body != "Two questions" || got[4].Notes[0].Body != "Nice" || got[3].Notes[0].Link != "https://github.com/ann/shop/pull/7#pullrequestreview-6" || got[4].Notes[0].Link != "https://github.com/ann/shop/pull/7#issuecomment-5" {
 		t.Errorf("general ones: %+v", got[3:])
+	}
+}
+
+func TestSend(t *testing.T) {
+	var sent []string
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent = append(sent, r.Method+" "+r.URL.Path+" "+string(body))
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":9}`))
+	}))
+	defer s.Close()
+	c := Client{Web: Site, API: s.URL, Token: "tok", HTTP: s.Client()}
+	for _, x := range []struct {
+		m      forge.Message
+		anchor string
+	}{
+		{forge.Message{Body: "a", Line: &forge.Line{Head: "h", OldPath: "a.go", NewPath: "b.go", OldNo: 4, NewNo: 5}}, "discussion_r9"},
+		{forge.Message{Body: "b", Line: &forge.Line{Head: "h", OldPath: "a.go", NewPath: "b.go", OldNo: 4}}, "discussion_r9"},
+		{forge.Message{Body: "c", Thread: true}, "issuecomment-9"},
+	} {
+		if link, err := c.Send(t.Context(), "ann/shop", 7, x.m); err != nil || link != "https://github.com/ann/shop/pull/7#"+x.anchor {
+			t.Errorf("%q, %v", link, err)
+		}
+	}
+	want := []string{
+		`POST /repos/ann/shop/pulls/7/comments {"body":"a","commit_id":"h","line":5,"path":"b.go","side":"RIGHT"}`,
+		`POST /repos/ann/shop/pulls/7/comments {"body":"b","commit_id":"h","line":4,"path":"b.go","side":"LEFT"}`,
+		`POST /repos/ann/shop/issues/7/comments {"body":"c"}`,
+	}
+	if !slices.Equal(sent, want) {
+		t.Errorf("sent:\n%s", strings.Join(sent, "\n"))
 	}
 }

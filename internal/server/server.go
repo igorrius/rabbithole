@@ -55,12 +55,22 @@ type Deps struct {
 	OwnModules *modules.Store
 	// OwnRules are agreements of the team the user has added, for all reviews.
 	OwnRules *rules.Store
-	// Discussions reads what people have written in the merge request; nil if there is none to ask about.
-	Discussions func(context.Context) ([]forge.Discussion, error)
+	// Request is the merge request under review; nil if there is none to ask about.
+	Request MergeRequest
 	// Version of rabbithole, shown in the UI.
 	Version string
 	// Token is the secret of the API; empty means a new one.
 	Token string
+}
+
+// MergeRequest is the one of GitLab or GitHub the review was opened with.
+type MergeRequest interface {
+	// Discussions reads what people have written there.
+	Discussions(ctx context.Context) ([]forge.Discussion, error)
+	// Send writes one comment there and returns a link to it.
+	Send(ctx context.Context, m forge.Message) (string, error)
+	// FileLink leads to a line of a file in a commit.
+	FileLink(commit, path string, line int) string
 }
 
 // Server serves one review.
@@ -77,6 +87,7 @@ type Server struct {
 	deltasMu sync.Mutex
 	deltas   map[string][]diffparse.FileDiff // see since
 	checking sync.Mutex
+	sending  sync.Mutex
 
 	an        *analysis
 	analyzing sync.WaitGroup
@@ -156,6 +167,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/place", s.handlePlace)
 	api.HandleFunc("PUT /api/place", s.handleSetPlace)
 	api.HandleFunc("GET /api/discussions", s.handleDiscussions)
+	s.sendRoutes(api)
 	s.reportRoutes(api)
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)

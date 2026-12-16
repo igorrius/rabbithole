@@ -149,6 +149,12 @@ CREATE TABLE dismissals (
 	created_at INTEGER NOT NULL,
 	UNIQUE (base_ref, head_ref, head_sha, note_id)
 );
+`, `
+CREATE TABLE sent (
+	comment_id INTEGER PRIMARY KEY,
+	link       TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

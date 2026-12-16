@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Discussion } from "../types";
-import { beginning, inCode, plain, replies } from "./discussions";
+import { beginning, fromOthers, inCode, plain, replies } from "./discussions";
 
 const d = (o: Partial<Discussion>): Discussion => ({ id: "1", path: "a.go", side: "new", line: 3, outdated: false, resolved: false, notes: [{ author: "ann", body: "Why?", createdAt: "", link: "" }], ...o });
 
@@ -23,6 +23,11 @@ describe("discussions", () => {
     expect(beginning("> quoted\n\nanswer")).toBe("quoted");
     expect(beginning("```suggestion\nreturn nil\n```")).toBe("return nil");
     expect(beginning("```\n```")).toBe("(code)");
+  });
+
+  it("does not repeat a comment that was sent until somebody answers", () => {
+    const n = d({}).notes[0];
+    expect(fromOthers([d({}), d({ id: "2", mine: true }), d({ id: "3", mine: true, notes: [n, n] })]).map((x) => x.id)).toEqual(["1", "3"]);
   });
 
   it("counts replies", () => {

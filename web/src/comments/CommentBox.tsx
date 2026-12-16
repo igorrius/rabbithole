@@ -107,6 +107,11 @@ export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle }: 
       <span className="comment-body">
         <CommentText c={c} links={links} onOpen={onOpen} />
       </span>
+      {c.sent && (
+        <a className="sent" href={c.sent.link} target="_blank" rel="noreferrer" title={c.sent.changed ? "It was sent to the merge request before you edited it here" : "Open it in the merge request"}>
+          {c.sent.changed ? "sent, edited since" : "sent"}
+        </a>
+      )}
       <span className="comment-tools">
         {toConfirm(c) && (
           <>

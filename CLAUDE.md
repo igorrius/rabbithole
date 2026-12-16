@@ -8,7 +8,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 - Milestones: M0 IDE shell → M1 Go analyzer ("rabbit hole") → M2 AI guide (`claude -p` + MCP) → M3 Flow/strategies.
 
 ## Non-negotiables (from the design)
-- The tool never modifies the user's repo or working tree and never publishes anywhere.
+- The tool never modifies the user's repo or working tree and publishes nothing but the comments the reviewer has chosen and confirmed in the window that shows them (`internal/server/send.go`).
 - IDE first, not a canvas. Diff and navigation must work instantly without AI; AI never blocks the UI.
 - Go-only analysis behind the `Analyzer` interface; AI behind the `Provider` interface.
 - Server binds 127.0.0.1 only, random port, one-time token.
@@ -33,7 +33,7 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
   - `guidance` — questions to the guide: prompts, queue, cache (raise `promptVersion` of the changed kind when prompts change)
   - `looks` — subjects the guide looks at more closely on request, built-in and of the user
   - `codetools` — read-only answers about the code for the model; `mcpserver` serves them with per-question tokens
-  - `gitlab`, `github` — links to merge and pull requests and reading them and their discussions, never writing; `forge` — what they share; tokens go to their own host only
+  - `gitlab`, `github` — links to merge and pull requests and reading them and their discussions, sending confirmed comments; `forge` — what they share; tokens go to their own host only
   - `appdir`, `config` — application directory, `config.json`, `credentials.json` (secrets never leave it)
   - `store` — reviews in SQLite; released migrations never change
 - `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`

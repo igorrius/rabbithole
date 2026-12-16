@@ -22,13 +22,22 @@ type discussionsResp struct {
 // handleDiscussions returns what people have written in the merge request, at its
 // places in this version. A failure is an answer, too: the review goes on without them.
 func (s *Server) handleDiscussions(w http.ResponseWriter, r *http.Request) {
-	resp := discussionsResp{Discussions: []forge.Discussion{}, Off: s.d.Discussions == nil}
-	if s.d.Discussions != nil {
-		list, err := s.d.Discussions(r.Context())
+	resp := discussionsResp{Discussions: []forge.Discussion{}, Off: s.d.Request == nil}
+	if s.d.Request != nil {
+		list, err := s.d.Request.Discussions(r.Context())
 		if err != nil {
 			resp.Problem = err.Error()
 		}
+		mine := map[string]bool{}
+		if own, err := s.d.Store.ListComments(r.Context(), s.key, s.d.Res.HeadSHA); err == nil {
+			for _, c := range own {
+				if c.Sent != nil {
+					mine[c.Sent.Link] = true
+				}
+			}
+		}
 		for _, d := range list {
+			d.Mine = mine[d.Notes[0].Link]
 			s.placeDiscussion(r.Context(), &d)
 			resp.Discussions = append(resp.Discussions, d)
 		}

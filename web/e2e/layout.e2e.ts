@@ -284,6 +284,23 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "no access to the discussions");
     });
 
+    test("comments on their way to the merge request", async ({ app, review: page }) => {
+      await page.route("**/api/discussions", (r) => r.fulfill({ json: discussions }));
+      const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number; kind: string; body: string }[];
+      await page.route("**/api/comments", (r) => r.fulfill({ json: all.map((c, i) => (i === 1 ? { ...c, sent: { link: "https://gitlab.example.com/x#note_1", changed: true } } : c)) }));
+      await page.route("**/api/send", (r) => r.fulfill({ json: r.request().method() === "GET" ? all.map((c, i) => ({ id: c.id, general: i === 2, body: `**${c.kind}:** ${c.body}` })) : all.map((c) => ({ id: c.id, error: "GitLab gives no access (403 Forbidden). A token that can write is needed: run `rabbithole init --write gitlab https://gitlab.example.com`" })) }));
+      await page.reload();
+      await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
+      await page.getByRole("button", { name: /^Send to/ }).waitFor();
+      await look(page, ".ide-bottom", "report that can be sent");
+      await page.getByRole("button", { name: /^Send to/ }).click();
+      await page.locator(".send-item").first().waitFor();
+      await look(page, ".send", "what would be sent");
+      await page.getByRole("button", { name: /^Send \d/ }).click();
+      await page.locator(".send-error").first().waitFor();
+      await look(page, ".send", "what could not be sent");
+    });
+
     test("comments the guide takes for dealt with, and dismissed notes", async ({ app, review: page }) => {
       const all = ((await (await app.api("GET", "/api/comments")).json()) as { kind: string }[]).map((c) => (c.kind === "note" ? c : { ...c, headSha: "earlier", check: { status: c.kind === "blocker" ? "partly" : "fixed", reason: `${CHECKOUT}:14 refuses them, but the caller in internal/interface/http/handlers/handlers.go:11 still cannot tell why.`, by: "guide" } }));
       await page.route("**/api/comments", (r) => r.fulfill({ json: all }));
