@@ -75,6 +75,13 @@ for (const { spacing, ...size } of SIZES) {
       await page.getByRole("tab", { name: /^Changed/ }).click();
     });
 
+    test("languages without calls", async ({ review: page }) => {
+      await page.locator(".route-row", { hasText: "OrdersOfACustomerWithAVeryLongName" }).click({ force: true });
+      await page.locator(".cm-line", { hasText: "Shows the orders" }).waitFor();
+      await look(page, ".ide-left", "code without routes");
+      await look(page, ".ide-center", "code in TypeScript");
+    });
+
     test("a new release, and what can go wrong with it", async ({ review: page }) => {
       let state: object = {};
       await page.route("**/api/update", (r) => r.fulfill({ json: { version: "dev", latest: "v10.20.30", stage: "", percent: 0, ...state } }));
@@ -324,6 +331,8 @@ for (const { spacing, ...size } of SIZES) {
       await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
       await page.locator(".settings label").first().waitFor();
       await look(page, ".ide-right", "settings");
+      await page.locator(".code-languages").scrollIntoViewIfNeeded();
+      await look(page, ".ide-right", "programming languages");
     });
 
     test("settings with providers in every state", async ({ review: page }) => {

@@ -998,7 +998,7 @@ export function App() {
               </div>
             )}
             {active && <Breadcrumb stack={stack} onTo={goTo} onForward={future.length > 0 ? forward : undefined}>
-                {forkMap && hasLinks(active) && !isLibrary(active) && (
+                {forkMap && isCode(active) && !isLibrary(active) && (
                   <NextButton next={step} at={forkAt} forks={forks} left={unopened} total={forkMap.order.length} onNext={goDeeper} onDown={(f, site) => dive(symbolFrame(f.symbol), site.line)} onOpen={openFunction} />
                 )}
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}

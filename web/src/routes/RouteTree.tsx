@@ -249,10 +249,11 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
       {tree && !hits && tree.hiddenEntries > 0 && <div className="route-more">{tree.hiddenEntries} more entry points lead here</div>}
       {tree?.truncated && !hits && <div className="route-more">Long routes are shortened</div>}
       {apart.length > 0 && (!hits || apartHits!.roots.size > 0) && (
-        <div className="tree-row tree-dir route-part" onClick={() => setShowApart((v) => !v)} title="What calls this code is not known yet in these languages, so there are no routes to it">
-          <span className="caret">{apartOpen ? "▾" : "▸"}</span> {structureOnly(analysis.languages)}: no routes yet ({apart.length})
+        <div className="tree-row tree-dir route-part" onClick={() => setShowApart((v) => !v)}>
+          <span className="caret">{apartOpen ? "▾" : "▸"}</span> Without routes ({apart.length})
         </div>
       )}
+      {apartOpen && !apartHits && apart.length > 0 && <div className="route-more">What calls {structureOnly(analysis.languages)} code is not known yet</div>}
       {apartRows.map(renderRow)}
       {tree && tree.tests.length > 0 && (!hits || testHits!.roots.size > 0) && (
         <div className="tree-row tree-dir route-part" onClick={() => setShowTests((v) => !v)}>

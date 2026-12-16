@@ -229,7 +229,7 @@ test("routes are found by path and by a function on the way", async ({ review: p
   await expect(page.locator(".route-row", { hasText: "checkout.ValidateAndCalculateTotals" }).first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".route-search")).toHaveValue("");
-  await expect(page.locator(".route-row.entry")).toHaveCount(11);
+  await expect(page.locator(".route-row.entry")).toHaveCount(13);
 });
 
 test.describe("a row shown whole, because it does not fit", () => {
@@ -470,8 +470,8 @@ test("a file that was only looked at leaves no tab", async ({ app, review: page 
   await file("README.md").click();
   await expect.poll(names).toEqual(["checkout.go", "handlers.go", "README.md"]);
   await tabs.filter({ hasText: "handlers.go" }).click();
-  await page.keyboard.press("Shift+R"); // goes on to README.md
-  await expect.poll(names).toEqual(["checkout.go", "README.md"]);
+  await page.keyboard.press("Shift+R"); // goes on to the next file
+  await expect.poll(names).toEqual(["checkout.go", "monthly_report.py"]);
 
   for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
   for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Why two?") await app.api("DELETE", `/api/comments/${c.id}`);
@@ -509,10 +509,12 @@ test("marking a file reviewed opens the next one", async ({ app, review: page })
 
   await page.locator('.tree-file[title="README.md"]').click();
   await page.keyboard.press("Shift+R");
-  await expect(current).toContainText("handlers.go");
-  await page.keyboard.press("Shift+R");
+  for (const name of ["handlers.go", "monthly_report.py", "OrdersOfACustomer.tsx"]) {
+    await expect(current).toContainText(name);
+    await page.keyboard.press("Shift+R");
+  }
   await expect(page.locator(".notice")).toHaveText("All files are reviewed");
-  await expect(current).toContainText("handlers.go");
+  await expect(current).toContainText("OrdersOfACustomer.tsx");
   await clear();
 });
 
@@ -1661,4 +1663,17 @@ test("a sent comment is settled together with its discussion", async ({ app, rev
   expect(resolved).toBe(true);
   expect(((await (await app.api("GET", "/api/comments")).json()) as { id: number; settled: boolean }[]).find((x) => x.id === c.id)!.settled).toBe(true);
   await app.api("DELETE", `/api/comments/${c.id}`);
+});
+
+test("code in languages without calls is listed, colored, and honest about names", async ({ review: page }) => {
+  const part = page.locator(".route-part", { hasText: "Without routes" });
+  await expect(part).toContainText("Without routes (2)");
+  await expect(page.locator(".route-more", { hasText: "What calls TypeScript/JavaScript and Python code is not known yet" })).toBeVisible();
+  await page.locator(".route-row", { hasText: "MonthlyReport.render" }).click();
+  const line = page.locator(".cm-line", { hasText: "Monthly report" });
+  await expect(line.locator("span").first()).toBeVisible(); // it has colors
+  await page.locator(".cm-line", { hasText: "for r in rows" }).last().getByText("rows").last().click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByText("What names stand for is not known yet in Python")).toBeVisible();
+  await part.click();
+  await expect(page.locator(".route-row", { hasText: "MonthlyReport.render" })).toHaveCount(0);
 });

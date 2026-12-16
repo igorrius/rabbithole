@@ -166,7 +166,7 @@ func TestUsesFollowCallsWithoutRepeats(t *testing.T) {
 			g.edges[i].Kind = analyzer.EdgeUse
 		}
 	}
-	if got := showAll(Build(g, changed("T", "X"), nil).Routes); got != "http:E(a(X*) T*, nil)" {
+	if got := showAll(Build(g, changed("T", "X"), nil).Routes); got != "http:E(a(X*) T*)" {
 		t.Errorf("got %s", got)
 	}
 }
