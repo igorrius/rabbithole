@@ -101,9 +101,19 @@ func linesOf(files []diffparse.FileDiff) addedLines {
 func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, changed []analyzer.ChangedSymbol) ([]analyzer.Marker, error) {
 	added := linesOf(files)
 	var out []analyzer.Marker
+	var dead map[analyzer.SymbolID]bool
+	if a.status.Mode == analyzer.ModeFull {
+		out, dead = a.unused(changed)
+	}
+	isDead := func(f found) bool {
+		return slices.ContainsFunc(a.ix.atLine(f.path, f.line), func(d *decl) bool { return dead[d.sym.ID] })
+	}
 	limits := map[*decl]bool{} // functions with one already
 	for _, f := range a.found {
 		if added[f.path][f.line] {
+			if strings.Contains(f.text, loneText) && isDead(f) {
+				continue // that nothing uses it says more
+			}
 			if strings.HasPrefix(f.text, detect.LimitText) {
 				// Checks of input are full of them: one word about a function is enough.
 				if ds := a.ix.atLine(f.path, f.line); len(ds) > 0 {
@@ -127,9 +137,8 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 	}
 	out = append(out, lost...)
 	if a.status.Mode == analyzer.ModeFull {
-		out = append(out, a.unused(changed)...)
 		out = append(out, a.unlikeNeighbors(changed)...)
-		out = append(out, a.untested(changed)...)
+		out = append(out, a.untested(changed, dead)...)
 	}
 	slices.SortStableFunc(out, func(x, y analyzer.Marker) int {
 		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line))

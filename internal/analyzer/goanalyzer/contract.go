@@ -282,19 +282,32 @@ func signatureChange(old, now *decl) string {
 	return "" // a better name
 }
 
-// renamed tells which names in formats are gone.
+// renamed tells which names in formats are gone. A field often has the same name in
+// several formats: that is one fact.
 func renamed(old, now *decl) []fact {
-	var out []fact
+	type change struct {
+		what string
+		line int
+	}
+	var order []change
+	in := map[change][]string{} // formats
 	gained := news(old, now, factName)
 	for _, gone := range news(now, old, factName) {
 		format, name, _ := strings.Cut(gone.text, " ")
-		text, line := fmt.Sprintf("The %s name %q is gone", format, name), 0
+		to := change{fmt.Sprintf("name %q is gone", name), 0}
 		// One name for another is a new name; more of them cannot be told apart.
 		same := slices.DeleteFunc(slices.Clone(gained), func(f fact) bool { return !strings.HasPrefix(f.text, format+" ") })
 		if len(same) == 1 {
-			text, line = fmt.Sprintf("The %s name %q is now %q", format, name, strings.TrimPrefix(same[0].text, format+" ")), same[0].line
+			to = change{fmt.Sprintf("name %q is now %q", name, strings.TrimPrefix(same[0].text, format+" ")), same[0].line}
 		}
-		out = append(out, fact{factName, text + ": stored data and other programs may still use the old one", line})
+		if in[to] == nil {
+			order = append(order, to)
+		}
+		in[to] = append(in[to], format)
+	}
+	var out []fact
+	for _, c := range order {
+		out = append(out, fact{factName, fmt.Sprintf("The %s %s: stored data and other programs may still use the old one", strings.Join(in[c], " and "), c.what), c.line})
 	}
 	return out
 }

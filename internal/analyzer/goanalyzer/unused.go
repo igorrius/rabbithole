@@ -104,7 +104,7 @@ func (a *Analyzer) loneInterfaces(loads [][]*packages.Package) []found {
 		for only := range all {
 			// One in another package may be there to keep the packages apart.
 			if !only.sym.Test && only.sym.Pkg == i.sym.Pkg {
-				out = append(out, found{"unused", i.sym.Loc.Path, i.sym.Loc.Line, fmt.Sprintf("%s has one implementation, %s, and tests have no other: is the interface needed yet?", i.sym.Name, only.sym.Name)})
+				out = append(out, found{"unused", i.sym.Loc.Path, i.sym.Loc.Line, fmt.Sprintf("%s"+loneText+"%s, and tests have no other: is the interface needed yet?", i.sym.Name, only.sym.Name)})
 			}
 		}
 	}
@@ -117,13 +117,17 @@ func (a *Analyzer) public(s analyzer.Symbol) bool {
 	return isExported(s) && !strings.Contains("/"+s.Pkg+"/", "/internal/") && f != nil && f.pkgName != "main"
 }
 
-// unused finds new declarations that nothing uses.
-func (a *Analyzer) unused(changed []analyzer.ChangedSymbol) []analyzer.Marker {
+// loneText is what is said about an interface with one implementation, after its name.
+const loneText = " has one implementation, "
+
+// unused finds new declarations that nothing uses. dead are all of them, also the
+// methods of an unused type, which have no marker of their own.
+func (a *Analyzer) unused(changed []analyzer.ChangedSymbol) (out []analyzer.Marker, dead map[analyzer.SymbolID]bool) {
 	entry := map[analyzer.SymbolID]bool{}
 	for _, e := range a.entries {
 		entry[e.Symbol] = true
 	}
-	var out []analyzer.Marker
+	dead = map[analyzer.SymbolID]bool{}
 	unusedType := map[string]bool{}
 	for _, c := range changed {
 		d := a.ix.syms[c.ID]
@@ -143,6 +147,7 @@ func (a *Analyzer) unused(changed []analyzer.ChangedSymbol) []analyzer.Marker {
 		if used {
 			continue
 		}
+		dead[c.ID] = true
 		text := "Nothing uses " + c.Name
 		if tested {
 			text = "Only tests use " + c.Name
@@ -153,7 +158,7 @@ func (a *Analyzer) unused(changed []analyzer.ChangedSymbol) []analyzer.Marker {
 		out = append(out, analyzer.Marker{Kind: "unused", Path: c.Loc.Path, Line: c.Loc.Line, Text: text})
 	}
 	if len(unusedType) == 0 {
-		return out
+		return out, dead
 	}
 	// The methods of such a type are not worth a word of their own.
 	kept := out[:0]
@@ -163,7 +168,7 @@ func (a *Analyzer) unused(changed []analyzer.ChangedSymbol) []analyzer.Marker {
 			kept = append(kept, m)
 		}
 	}
-	return kept
+	return kept, dead
 }
 
 func (a *Analyzer) pkgOf(path string) string { return a.ix.files[path].pkgPath }
@@ -259,12 +264,13 @@ func (a *Analyzer) Measures(changed []analyzer.ChangedSymbol) map[analyzer.Symbo
 	return out
 }
 
-// untested finds changed functions with some logic that no test reaches.
-func (a *Analyzer) untested(changed []analyzer.ChangedSymbol) []analyzer.Marker {
+// untested finds changed functions with some logic that no test reaches. It is no
+// news about dead ones.
+func (a *Analyzer) untested(changed []analyzer.ChangedSymbol, dead map[analyzer.SymbolID]bool) []analyzer.Marker {
 	measures := a.Measures(changed)
 	var out []analyzer.Marker
 	for _, c := range changed {
-		if m := measures[c.ID]; m.Untested && m.Branches >= minBranches {
+		if m := measures[c.ID]; !dead[c.ID] && m.Untested && m.Branches >= minBranches {
 			out = append(out, analyzer.Marker{Kind: "tests", Path: c.Loc.Path, Line: c.Loc.Line, Text: "No test reaches " + c.Name + ", not even through other code"})
 		}
 	}

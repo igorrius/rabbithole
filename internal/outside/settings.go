@@ -47,12 +47,11 @@ func SettingNames(files []diffparse.FileDiff) []string {
 	return slices.Compact(out)
 }
 
-func settings(f diffparse.FileDiff, unknown map[string]bool, say func(line int, text string)) {
+func settings(f diffparse.FileDiff, unknown, told map[string]bool, say func(line int, text string)) {
 	if !isCode(f.NewPath) {
 		return
 	}
 	lines := addedLines(f)
-	told := map[string]bool{}
 	for _, n := range sortedLines(lines) {
 		for _, name := range NamesIn(lines[n]) {
 			if unknown[name] && !told[name] {

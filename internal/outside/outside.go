@@ -46,6 +46,7 @@ func Wants(p string) bool {
 // Find returns what is worth a look, ordered by place.
 func Find(c Change) []analyzer.Marker {
 	var out []analyzer.Marker
+	told := map[string]bool{} // settings: where one is read first is enough
 	for _, f := range c.Files {
 		if f.NewPath == "" {
 			continue
@@ -62,7 +63,7 @@ func Find(c Change) []analyzer.Marker {
 		case path.Base(f.NewPath) == "package.json":
 			nodePackage(old, now, func(line int, text string) { say(kindDependencies, line, text) })
 		default:
-			settings(f, c.Unknown, func(line int, text string) { say(kindSettings, line, text) })
+			settings(f, c.Unknown, told, func(line int, text string) { say(kindSettings, line, text) })
 		}
 	}
 	slices.SortStableFunc(out, func(x, y analyzer.Marker) int {

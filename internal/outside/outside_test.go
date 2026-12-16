@@ -143,3 +143,12 @@ func TestSettings(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestSettingReadInTwoFiles(t *testing.T) {
+	a := added("a.go", "package a\n\nvar x = os.Getenv(\"SHOP_KEY\")\n")
+	b := added("b.go", "package a\n\nvar y = os.Getenv(\"SHOP_KEY\")\n")
+	got := said(Change{Files: []diffparse.FileDiff{a, b}, Unknown: map[string]bool{"SHOP_KEY": true}})
+	if want := "settings:3 Reads SHOP_KEY, which no other file of the repository mentions: is it set where this will run?"; got != want {
+		t.Errorf("got\n%s", got)
+	}
+}
