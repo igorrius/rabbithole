@@ -88,6 +88,7 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-center", "code");
       await page.locator(".whole-file").click();
       await expect(page.locator(".cm-l-del")).toHaveCount(0);
+      await expect(page.locator(".tab-whole")).toHaveCount(1);
       await look(page, ".ide-center", "the whole file");
       await page.locator(".whole-file").click();
       await expect(page.locator(".cm-l-del")).not.toHaveCount(0);

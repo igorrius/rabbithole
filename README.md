@@ -109,7 +109,7 @@ Types and functions of libraries are explained with their documentation, and the
 
 A click on a name highlights it everywhere in the file, with marks beside the scrollbar; only the same variable, constant or function counts, not the same text. Hold `H` to squeeze the file to the lines that have it, also those the diff does not show, with two lines around each. Release it and the code is back as it was, or click a line to go there.
 
-Press `W`, or **Whole file** above the code, to read a file as it is now: from the first line to the last, with new lines marked and deleted ones left out. Comments, markers and navigation work there as in the diff. Each file remembers its own view, and the next one opens as a diff, so that no deletion is overlooked.
+Press `W`, or choose **Whole file** above the code, to read a file as it is now: from the first line to the last, with new lines marked and deleted ones left out. Comments, markers and navigation work there as in the diff. The tab says `whole` then. Each file remembers its own view, and the next one opens as a diff, so that no deletion is overlooked.
 
 Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed.
 
@@ -193,6 +193,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
 | `Ctrl/Cmd+P` or **+** beside the tabs | Go to file by name, pasted path with a line, or link |
+| `L` or the crosshair at the right end of the tabs | Show the open file among **All files** |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |
 | Hold `H` | Show only the lines with the highlighted name; a click goes there |

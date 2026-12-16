@@ -622,6 +622,27 @@ test("holding H finds places the diff does not show", async ({ review: page }) =
   await expect(page.locator(".diff-host > .cm-editor .cm-activeLine", { hasText: "return Shelves - 1" })).toBeVisible();
 });
 
+test("the file on screen is found among all files", async ({ review: page }) => {
+  const path = "internal/domain/stock/stock.go";
+  await page.locator(`.tree-file[title="${path}"]`).click();
+  await expect(page.locator(".cm-line", { hasText: "const Shelves = 9" })).toBeVisible();
+  const all = page.getByRole("tab", { name: "All files" });
+  const row = page.locator(`.file-tree .tree-file[title="${path}"]`);
+  await expect(all).toHaveAttribute("aria-selected", "false");
+  await page.getByRole("button", { name: "Show in all files" }).click();
+  await expect(all).toHaveAttribute("aria-selected", "true");
+  await expect(row).toBeInViewport();
+
+  // Also when its folder was closed or scrolled away since.
+  await page.locator(".file-tree .tree-dir", { hasText: "stock" }).click();
+  await expect(row).toHaveCount(0);
+  await page.locator(".cm-line", { hasText: "const Shelves = 9" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await expect(row).toBeInViewport();
+  await page.getByRole("tab", { name: /^Changed/ }).click();
+});
+
 test.describe("the whole file as it is now", () => {
   const STOCK = "internal/domain/stock/stock.go";
   const button = (page: Page) => page.locator(".whole-file");
@@ -638,8 +659,11 @@ test.describe("the whole file as it is now", () => {
   test("has no deleted lines, marks the new ones, and keeps the place on the way back", async ({ review: page }) => {
     await openStock(page);
     await expect(line(page, "const Shelves = 8")).toHaveCount(1);
+    const tab = page.locator(".tab.active", { hasText: "stock.go" });
+    await expect(tab).not.toContainText("whole");
     await page.keyboard.press("w");
     await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(tab).toContainText("whole");
     await expect(line(page, "const Shelves = 8")).toHaveCount(0);
     await expect(page.locator(".cm-l-hunk, .cm-l-del, .cm-l-gap, .ctx-fold")).toHaveCount(0);
     await expect(page.locator(".cm-l-add")).toHaveText([/^const Shelves = 9/]);
@@ -649,7 +673,7 @@ test.describe("the whole file as it is now", () => {
     await page.keyboard.press("Control+End");
     await line(page, "return Shelves - 1").click();
     await page.keyboard.press("Escape");
-    await button(page).click();
+    await page.getByRole("button", { name: "Diff", exact: true }).click();
     await expect(line(page, "const Shelves = 8")).toHaveCount(1);
     await expect(page.locator(".cm-activeLine", { hasText: "return Shelves - 1" })).toBeInViewport();
   });
