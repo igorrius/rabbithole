@@ -1,8 +1,8 @@
 // Package modrt runs a module's JavaScript in QuickJS compiled to WASM, on wazero.
 //
-// The sandbox is the WASM boundary: an instance mounts an empty directory as its
-// file system, has no network, environment or process, and no way to call
-// rabbithole. It gets JSON and returns JSON. Every call runs under a time limit;
+// The sandbox is the WASM boundary: an instance mounts a directory that does not
+// exist as its file system, has no network, environment or process, and no way to
+// call rabbithole. It gets JSON and returns JSON. Every call runs under a time limit;
 // an instance that ran out of time is dead and must be loaded again.
 //
 // Derived from internal/modrt of https://github.com/igorrius/homelander-bot
@@ -15,12 +15,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/fastschema/qjs"
+	"github.com/igorrius/qjs"
 )
 
 // Output gets what the module prints (print, console.log,
@@ -78,9 +79,12 @@ type JSError struct {
 
 func (e *JSError) Error() string { return e.Message }
 
-// Engine loads modules. It keeps the empty directory every instance mounts.
+// Engine loads modules. QuickJS always has its std and os objects, so what
+// instances mount is a path inside an empty directory of the engine that never
+// exists: opening, writing and listing fail, and no module leaves files for another.
 type Engine struct {
-	dir  string
+	root string // the empty directory
+	dir  string // root/none: mounted, never created
 	warm sync.Once
 	werr error
 }
@@ -92,11 +96,11 @@ func New() (*Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("modrt: empty directory: %w", err)
 	}
-	return &Engine{dir: dir}, nil
+	return &Engine{root: dir, dir: filepath.Join(dir, "none")}, nil
 }
 
 // Close removes the engine's directory. Instances must be closed first.
-func (e *Engine) Close() error { return os.RemoveAll(e.dir) }
+func (e *Engine) Close() error { return os.RemoveAll(e.root) }
 
 // Instance is one loaded module.
 type Instance struct {
@@ -282,9 +286,9 @@ func (i *Instance) Call(ctx context.Context, fn string, arg json.RawMessage) (ou
 	if s == "" || s == "undefined" {
 		s = "null"
 	}
-	// QuickJS does not count every allocation against Memory (arrays slip
-	// through), so an instance whose WASM memory grew past four times the
-	// limit is dropped after the call and loaded afresh for the next one.
+	// A safety net under the limit of QuickJS, which counts only its own heap:
+	// an instance whose WASM memory grew past four times the limit is dropped
+	// after the call and loaded afresh for the next one.
 	size := int64(i.rt.Mem().Size())
 	i.memory.Store(size)
 	grown = size > 4*int64(i.limits.Memory)
@@ -322,10 +326,11 @@ func (i *Instance) Close() {
 	i.kill()
 }
 
-// kill closes the runtime; qjs panics on a runtime its context stopped.
+// kill closes the runtime. The context is cancelled only after that: qjs
+// panics on a runtime its context stopped, before it frees the memory.
 func (i *Instance) kill() {
+	defer i.cancel()
 	defer func() { _ = recover() }()
-	i.cancel()
 	if i.rt != nil {
 		rt := i.rt
 		i.rt, i.exports = nil, nil
