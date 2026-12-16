@@ -24,13 +24,14 @@ import (
 	"github.com/igorrius/rabbithole/internal/guide/codex"
 	"github.com/igorrius/rabbithole/internal/guide/compatible"
 	"github.com/igorrius/rabbithole/internal/guide/copilot"
+	"github.com/igorrius/rabbithole/internal/guide/gemini"
 	"github.com/igorrius/rabbithole/internal/guide/grok"
 	"github.com/igorrius/rabbithole/internal/guide/openrouter"
 )
 
 // providers lists every supported provider and the connections of the user.
 func providers(c config.Config) []guide.Provider {
-	all := []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New(), grok.New(c.Providers["grok"].Binary), codex.New(c.Providers["codex"].Binary), copilot.New(c.Providers["copilot"].Binary)}
+	all := []guide.Provider{claude.New(c.Providers["claude"].Binary), openrouter.New(), gemini.New(), grok.New(c.Providers["grok"].Binary), codex.New(c.Providers["codex"].Binary), copilot.New(c.Providers["copilot"].Binary)}
 	other := compatible.New()
 	for _, id := range slices.Sorted(maps.Keys(c.Providers)) {
 		if strings.HasPrefix(id, other.ID()+"-") && connectionID.MatchString(id) {

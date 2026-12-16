@@ -34,14 +34,14 @@ func TestExperimentalProviders(t *testing.T) {
 		}
 	}
 	slices.Sort(proven)
-	if !slices.Equal(proven, []string{"claude", "grok"}) || len(all) != 7 {
+	if !slices.Equal(proven, []string{"claude", "grok"}) || len(all) != 8 {
 		t.Errorf("proven: %v of %d", proven, len(all))
 	}
 }
 
 // Scripts that leave out --provider must not change their meaning.
 func TestWaysToSignInStillFindTheirProvider(t *testing.T) {
-	for method, want := range map[string]string{"token": "claude", "current": "claude", "browser": "openrouter", "account": "grok", "signed-in": "codex", "github": "copilot", "github-token": "copilot"} {
+	for method, want := range map[string]string{"token": "claude", "current": "claude", "browser": "openrouter", "gemini-key": "gemini", "account": "grok", "signed-in": "codex", "github": "copilot", "github-token": "copilot"} {
 		if got := providerWith(method, providers(config.Config{})); got != want {
 			t.Errorf("%s: %q, want %q", method, got, want)
 		}

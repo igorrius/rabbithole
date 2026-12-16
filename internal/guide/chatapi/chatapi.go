@@ -59,6 +59,8 @@ type toolCall struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
 	} `json:"function"`
+	// Extra goes back as it came: Gemini signs its calls there.
+	Extra json.RawMessage `json:"extra_content,omitempty"`
 }
 
 // Run implements guide.Runner.
@@ -300,6 +302,10 @@ func (c *Client) failure(res *http.Response) error {
 		Error  apiError `json:"error"`
 		Detail any      `json:"detail"` // where others have an error
 	}
+	b = bytes.TrimSpace(b)
+	if bytes.HasPrefix(b, []byte("[")) && bytes.HasSuffix(b, []byte("]")) { // Gemini puts an error into a list
+		b = b[1 : len(b)-1]
+	}
 	_ = json.Unmarshal(b, &body) // a proxy may have answered with a page
 	e, status := body.Error, res.StatusCode
 	if status == http.StatusOK {
@@ -321,13 +327,16 @@ func (c *Client) explain(e apiError) error {
 	if c.Key != "" {
 		text = strings.ReplaceAll(text, c.Key, "…")
 	}
+	for _, v := range c.Headers { // one may be a key
+		text = strings.ReplaceAll(text, v, "…")
+	}
 	if r := []rune(text); len(r) > maxMessage {
 		text = string(r[:maxMessage]) + "…"
 	}
 	status, _ := e.Code.(float64)
 	has := func(part string) bool { return strings.Contains(strings.ToLower(text), part) }
 	switch {
-	case status == 401:
+	case status == 401 || (status == 400 && has("api key")): // the latter is Gemini
 		return fmt.Errorf("%w: %s", guide.ErrSignedOut, text)
 	case status == 402 || status == 429 || (status == 403 && e.Metadata.LimitSource != ""):
 		return fmt.Errorf("%w: %s", guide.ErrRateLimited, text)
