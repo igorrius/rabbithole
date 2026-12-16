@@ -152,9 +152,7 @@ func (c *change) gains(k kind, same func(thing) bool) bool {
 }
 
 func (c *change) lost(was, is *function, say saying) {
-	if !was.generated {
-		c.lostChecks(was, is, say)
-	}
+	var calls []string // of functions that protect, and are gone
 	seen := map[string]bool{}
 	once := func(s string) bool {
 		first := !seen[s]
@@ -171,6 +169,7 @@ func (c *change) lost(was, is *function, say saying) {
 				continue
 			}
 			if once(t.text) {
+				calls = append(calls, t.text)
 				say(t.line, "%s does not call %s any more", is.name, t.text)
 			}
 		case lock:
@@ -197,6 +196,16 @@ func (c *change) lost(was, is *function, say saying) {
 			}
 		}
 	}
+	if !was.generated {
+		c.lostChecks(was, is, calls, say)
+	}
+}
+
+// asksOnly reports whether a condition is nothing but a call of one of the functions.
+func asksOnly(cond string, calls []string) bool {
+	cond = strings.TrimPrefix(cond, "!")
+	return strings.HasSuffix(cond, ")") && !strings.Contains(cond, "&&") && !strings.Contains(cond, "||") &&
+		slices.ContainsFunc(calls, func(f string) bool { return strings.HasPrefix(cond, f+"(") })
 }
 
 // checksNow reports whether the function has got a call that checks something: the
@@ -208,14 +217,15 @@ func (c *change) checksNow(f *function) bool {
 // manyChecks in one function are told in one marker.
 const manyChecks = 2
 
-func (c *change) lostChecks(was, is *function, say saying) {
+// calls are gone and told already.
+func (c *change) lostChecks(was, is *function, calls []string, say saying) {
 	instead := map[int]int{} // new conditions in place of old ones, by block
 	for _, t := range is.of(branch) {
 		instead[t.block]++
 	}
 	var gone []thing
 	for _, t := range was.of(check) {
-		if t.block == 0 || is.has(check, t.text) || !is.names[t.root] || c.checksNow(is) {
+		if t.block == 0 || is.has(check, t.text) || !is.names[t.root] || c.checksNow(is) || asksOnly(t.text, calls) {
 			continue
 		}
 		about := func(x thing) bool {

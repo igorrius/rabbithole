@@ -60,6 +60,18 @@ func TestGone(t *testing.T) {
 	}}}
 	return save(r)
 }`, "a.go:4 create does not check r.Qty <= 0 any more"},
+		{"check that is a call", `func create(r *req) error {
+	{{if !authorize(r) {
+		return errDenied
+	}}}
+	return save(r)
+}`, "a.go:4 create does not call authorize any more"},
+		{"check of more than a call", `func create(r *req) error {
+	{{if r.Qty <= 0 || !authorize(r) {
+		return errDenied
+	}}}
+	return save(r)
+}`, "a.go:4 create does not call authorize any more\na.go:4 create does not check r.Qty <= 0 || !authorize(r) any more"},
 		{"check of a handler", `func create(w http.ResponseWriter, r *http.Request) {
 	{{if r.Method != "POST" {
 		http.Error(w, "no", 405)
