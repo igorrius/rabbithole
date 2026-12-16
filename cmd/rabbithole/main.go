@@ -188,14 +188,18 @@ func run() error {
 	}
 	ln, token := before.ln, before.token
 	var pull func(context.Context) error
+	var discussions func(context.Context) ([]forge.Discussion, error)
 	if mr.git != nil {
 		pull = mr.pull
+		if !*noFetch {
+			discussions = func(ctx context.Context) ([]forge.Discussion, error) { return mr.discussions(ctx, home) }
+		}
 	}
 	base := "http://" + ln.Addr().String()
 	first := true
 	models := &guide.ModelCache{}
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Pull: pull, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Models: models, Token: token, Version: version, OwnModules: own, OwnRules: rules.NewStore(filepath.Join(home, "rules"))}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Models: models, Discussions: discussions, Token: token, Version: version, OwnModules: own, OwnRules: rules.NewStore(filepath.Join(home, "rules"))}
 		if !*noAnalysis {
 			c, err := config.Load(home)
 			if err != nil {

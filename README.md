@@ -41,7 +41,7 @@ You need `git`, and `go` on your `PATH` for code analysis. No account, root acce
 - **[An AI guide](#the-guide), if you want one.** What the change does, whether it does what the task asks, where to look with your own eyes, and answers to your questions, with links into the code. It can also [look closer](#the-guide) at one subject, such as security or concurrency. It explains and points out; the decision stays yours.
 - **[Your choice of AI](#ai-providers).** Claude, OpenRouter, Gemini, Grok Build, Codex, GitHub Copilot, or any API like that of OpenAI, also a model on your own computer. Claude and Grok Build have been used with real accounts, the others are experimental.
 - **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
-- **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, read-only.
+- **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, with the discussions of your colleagues next to the code. Read-only.
 - **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository and publishes nothing.
 
@@ -74,6 +74,8 @@ Git does not know the target branch. For a public project GitLab or GitHub tells
 - **GitHub:** if [GitHub CLI](https://cli.github.com) is signed in, there is nothing to do: its token is used when github.com does not answer without one, and is not saved. Otherwise run `rabbithole init github` once and enter a token that can read pull requests. For GitHub Enterprise: `rabbithole init github <address>`.
 
 The title and the description then become the task of the review, too. A token you enter is kept in `credentials.json`, readable only by you, and is sent to that server only, over https. rabbithole never writes to GitLab or GitHub.
+
+**What others have written there** is in the review, too, so you do not repeat it. An open discussion is one folded line under its line of code; click it to read it with the replies. The **Comments** panel lists all of them: general ones, those whose line is gone, and, folded, the resolved ones. They follow their lines after new commits, are never part of your report and are not sent to the AI. GitLab gives discussions only with a token, even for a public project; GitHub does not tell which ones are resolved. With `--no-fetch` they are not asked for.
 
 A request that is merged already is compared with its target branch as it was before the merge.
 

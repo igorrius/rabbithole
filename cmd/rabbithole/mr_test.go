@@ -65,6 +65,10 @@ func newGitLab(t *testing.T) *codeServer {
 			_, _ = w.Write([]byte(`{"username":"ann"}`))
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/discussions") {
+			_, _ = w.Write([]byte(`[{"id":"d","notes":[{"id":1,"body":"Why?","author":{"username":"bob"}}]}]`))
+			return
+		}
 		state := "opened"
 		if strings.HasSuffix(r.URL.Path, "/8") {
 			state = "merged"
@@ -219,4 +223,19 @@ func realPath(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func TestDiscussionsOfAMergeRequest(t *testing.T) {
+	s := newGitLab(t)
+	m, _ := s.open(t)
+	if _, err := m.discussions(t.Context(), s.opts.home); err == nil || !strings.Contains(err.Error(), "rabbithole init gitlab https://git.corp.example") {
+		t.Errorf("without a token: %v", err)
+	}
+	// Entered while the review is open.
+	if err := config.SaveSecret(s.opts.home, gitLab().secret("https://git.corp.example"), "good"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := m.discussions(t.Context(), s.opts.home); err != nil || len(list) != 1 || list[0].Notes[0].Body != "Why?" {
+		t.Errorf("got %+v, %v", list, err)
+	}
 }

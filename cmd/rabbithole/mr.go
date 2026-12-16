@@ -34,6 +34,7 @@ type request interface {
 // client reads what git does not know.
 type client interface {
 	Details(ctx context.Context, project string, number int) (forge.Details, error)
+	Discussions(ctx context.Context, project string, number int) ([]forge.Discussion, error)
 	User(ctx context.Context) (string, error)
 }
 
@@ -159,7 +160,7 @@ func (m *mergeRequest) details(ctx context.Context, o mrOptions) error {
 			return lerr
 		}
 		o.progress("asking %s about %s", m.mr.Host(), m.mr.Name())
-		if d, err = m.ask(ctx, token); err == nil {
+		if d, err = ask(ctx, m, token, client.Details); err == nil {
 			m.task = strings.TrimSpace(d.Title + "\n\n" + d.Description)
 		} else if token != "" {
 			m.about.Notes = append(m.about.Notes, fmt.Sprintf("%s did not tell about %s: %v", m.svc.name, m.mr.Name(), err))
@@ -184,8 +185,8 @@ func (m *mergeRequest) details(ctx context.Context, o mrOptions) error {
 }
 
 // ask tries the saved token, or none, then that of a program that is signed in.
-func (m *mergeRequest) ask(ctx context.Context, token string) (forge.Details, error) {
-	d, err := m.svc.client(m.mr.Address(), token).Details(ctx, m.mr.Path(), m.mr.ID())
+func ask[T any](ctx context.Context, m *mergeRequest, token string, read func(client, context.Context, string, int) (T, error)) (T, error) {
+	d, err := read(m.svc.client(m.mr.Address(), token), ctx, m.mr.Path(), m.mr.ID())
 	if m.svc.signIn == nil || (!errors.Is(err, forge.ErrNoAccess) && !errors.Is(err, forge.ErrLimit)) {
 		return d, err
 	}
@@ -193,10 +194,24 @@ func (m *mergeRequest) ask(ctx context.Context, token string) (forge.Details, er
 	if other == "" || other == token {
 		return d, err
 	}
-	if d, oerr := m.svc.client(m.mr.Address(), other).Details(ctx, m.mr.Path(), m.mr.ID()); oerr == nil {
+	if d, oerr := read(m.svc.client(m.mr.Address(), other), ctx, m.mr.Path(), m.mr.ID()); oerr == nil {
 		return d, nil
 	}
 	return d, err
+}
+
+// discussions reads what people have written in the request. The token is read each
+// time: it may have been entered while the review is open.
+func (m *mergeRequest) discussions(ctx context.Context, home string) ([]forge.Discussion, error) {
+	token, err := config.LoadSecret(home, m.svc.secret(m.mr.Address()))
+	if err != nil {
+		return nil, err
+	}
+	list, err := ask(ctx, m, token, client.Discussions)
+	if errors.Is(err, forge.ErrNoAccess) {
+		return nil, fmt.Errorf("%w. A token that can read is needed: run `rabbithole init %s %s`", err, m.svc.id, m.mr.Address())
+	}
+	return list, err
 }
 
 // beforeMerge compares with the target branch as it was before the merge: the one of
@@ -288,7 +303,7 @@ func initService(ctx context.Context, dir, address string, ask *prompt, svc *cod
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(ask.out, "rabbithole reads %ss of %s with a token: the target branch, the title and the description.\nIt never writes there. %s\n\n", svc.request, site, svc.token(site))
+	fmt.Fprintf(ask.out, "rabbithole reads %ss of %s with a token: the target branch, the title, the description and the discussions.\nIt never writes there. %s\n\n", svc.request, site, svc.token(site))
 	text := "Token (hidden): "
 	if old != "" {
 		text = "New token (hidden; empty removes the saved one): "

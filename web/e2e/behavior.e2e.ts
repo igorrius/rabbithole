@@ -1345,3 +1345,60 @@ export const check = ({ functions }) => functions.flatMap((f) => f.uses.filter((
   await page.keyboard.press("Escape");
   await expect(kind).toHaveCount(0);
 });
+
+test("discussions of the merge request are folded under their lines and listed in the panel", async ({ review: page }) => {
+  const note = (author: string, body: string) => ({ author, body, createdAt: "2026-12-15T09:30:00Z", link: "https://gitlab.example.com/x#note_1" });
+  const on = (id: string, line: number, o: object, ...notes: object[]) => ({ id, path: CHECKOUT, side: "new", line, outdated: false, resolved: false, notes, ...o });
+  let problem = "";
+  let list = [
+    on("general", 0, { path: "" }, note("Ann", "Nice work")),
+    on("open", 13, {}, note("Ann", "<!-- x -->Why `Limit`? <img src=x onerror=alert(1)>"), note("Bob", "Agreed with sales")),
+    on("done", 14, { resolved: true }, note("Ann", "Typo")),
+    on("lost", 0, { outdated: true }, note("Bob", "Where is the test?")),
+  ];
+  await page.route("**/api/discussions", (r) => r.fulfill({ json: problem ? { discussions: [], problem } : { discussions: list } }));
+  await page.reload();
+  await open(page, CHECKOUT);
+
+  const card = page.locator(".cm-comment-widget .talk-card");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("Why `Limit`?");
+  await expect(card).toContainText("1 reply");
+  await expect(card).not.toContainText("sales");
+  await card.locator(".talk-line").click();
+  await expect(card).toContainText("Agreed with sales");
+  await expect(card.locator("img")).toHaveCount(0);
+  await expect(card.getByRole("link").first()).toHaveAttribute("href", "https://gitlab.example.com/x#note_1");
+
+  const tab = page.locator(".bottom-tabs .tab", { hasText: "Comments" });
+  await expect(tab).toContainText(/\(\d+ \+ 3\)/);
+  await tab.click();
+  const panel = page.locator(".talks");
+  await expect(panel.locator(".talk-card")).toHaveCount(3);
+  await expect(panel).toContainText("Where is the test?");
+  await panel.getByRole("button", { name: /Resolved \(1\)/ }).click();
+  await expect(panel).toContainText("Typo");
+
+  // From another file back to the line; what was unfolded stays so.
+  await page.locator('.tree-file[title="README.md"]').click();
+  await expect(card).toHaveCount(0);
+  await panel.getByTitle("Show the line").first().click();
+  await expect(card).toContainText("Agreed with sales");
+
+  // A failure keeps what is known; the next answer replaces it.
+  problem = "no access";
+  await panel.getByRole("button", { name: "Refresh" }).click();
+  await expect(panel).toContainText("could not be read: no access");
+  await expect(card).toHaveCount(1);
+  problem = "";
+  list = list.slice(0, 1);
+  await panel.getByRole("button", { name: "Refresh" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(tab).toContainText(/\(\d+ \+ 1\)/);
+});
+
+test("a review without a merge request says nothing about discussions", async ({ review: page }) => {
+  await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+  await expect(page.locator(".comments-panel, .bottom-body .empty").first()).toBeVisible();
+  await expect(page.locator(".talks")).toHaveCount(0);
+});

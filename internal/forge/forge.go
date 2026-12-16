@@ -22,6 +22,50 @@ type Details struct {
 	MergedInto string
 }
 
+// Discussion is what people have written about one place of a request, or about all of it.
+type Discussion struct {
+	ID string `json:"id"`
+	// Path is empty for a general one; Line is 0 if there is no line for it.
+	Path string `json:"path"`
+	Side string `json:"side"` // "old" or "new"
+	Line int    `json:"line"`
+	// Commit is the head the line belongs to, as the service says: check it before use.
+	Commit string `json:"-"`
+	// Outdated: the line has changed since, or cannot be found.
+	Outdated bool   `json:"outdated"`
+	Resolved bool   `json:"resolved"`
+	Notes    []Note `json:"notes"` // the first one and the replies
+}
+
+// Note is one message of a discussion.
+type Note struct {
+	Author    string    `json:"author"`
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+	Link      string    `json:"link"`
+}
+
+const (
+	pageSize = 100
+	maxPages = 20 // nobody reads more
+)
+
+// All reads a list page by page; path is followed by the parameters of a page.
+func All[T any](path string, get func(path string, into any) error) ([]T, error) {
+	var all []T
+	for page := 1; page <= maxPages; page++ {
+		var got []T
+		if err := get(fmt.Sprintf("%s?per_page=%d&page=%d", path, pageSize, page), &got); err != nil {
+			return nil, err
+		}
+		all = append(all, got...)
+		if len(got) < pageSize {
+			break
+		}
+	}
+	return all, nil
+}
+
 var (
 	// ErrNoAccess means that the project is private, or the token is wrong or has no rights.
 	ErrNoAccess = errors.New("no access")

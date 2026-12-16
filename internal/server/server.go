@@ -19,6 +19,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/entries"
+	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/gitx"
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
@@ -54,6 +55,8 @@ type Deps struct {
 	OwnModules *modules.Store
 	// OwnRules are agreements of the team the user has added, for all reviews.
 	OwnRules *rules.Store
+	// Discussions reads what people have written in the merge request; nil if there is none to ask about.
+	Discussions func(context.Context) ([]forge.Discussion, error)
 	// Version of rabbithole, shown in the UI.
 	Version string
 	// Token is the secret of the API; empty means a new one.
@@ -152,6 +155,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/reviewed/{hunk}", s.handleSetReviewed(false))
 	api.HandleFunc("GET /api/place", s.handlePlace)
 	api.HandleFunc("PUT /api/place", s.handleSetPlace)
+	api.HandleFunc("GET /api/discussions", s.handleDiscussions)
 	s.reportRoutes(api)
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)

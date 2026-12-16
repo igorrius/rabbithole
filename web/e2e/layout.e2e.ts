@@ -5,6 +5,16 @@ import { expectTidy } from "./tidy";
 const CHECKOUT = "internal/application/checkout/checkout.go";
 const LONG = "Why does a negative quantity end as zero here? See internal/interface/http/handlers/handlers.go:11, the caller cannot tell it from an empty order, so the customer sees a free delivery.";
 
+const note = (author: string, body: string) => ({ author, body, createdAt: "2026-12-15T09:30:00Z", link: "https://gitlab.example.com/team/shop/-/merge_requests/7#note_1" });
+const discussions = {
+  discussions: [
+    { id: "g", path: "", side: "new", line: 0, outdated: false, resolved: false, notes: [note("Olena Kovalenko", "## Looks good\n\nTwo questions about the limits below.")] },
+    { id: "a", path: CHECKOUT, side: "new", line: 13, outdated: false, resolved: false, notes: [note("Olena Kovalenko", LONG), note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", "Good point, `ValidateAndCalculateTotals` should return an error:\n\n```go\nif quantity > Limit { return 0 } // a line of code that is longer than the panel, so it scrolls inside of its own block\n```")] },
+    { id: "b", path: CHECKOUT, side: "new", line: 14, outdated: true, resolved: false, notes: [note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", LONG), note("ann", "Yes"), note("ann", "Done")] },
+    { id: "c", path: CHECKOUT, side: "new", line: 11, outdated: false, resolved: true, notes: [note("ann", "Is this exported on purpose?")] },
+  ],
+};
+
 const SIZES = [
   { width: 1600, height: 950 },
   { width: 1280, height: 720 },
@@ -242,6 +252,31 @@ for (const { spacing, ...size } of SIZES) {
       await page.locator(".bottom-tabs .tab", { hasText: "Flow" }).click();
       await page.waitForTimeout(300);
       await look(page, ".ide-bottom", "flow");
+    });
+
+    test("discussions of the merge request", async ({ review: page }) => {
+      await page.route("**/api/discussions", (r) => r.fulfill({ json: discussions }));
+      await page.reload();
+      await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+      await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+      await page.locator(".talk-place", { hasText: "13" }).click();
+      await page.locator(".cm-comment-widget .talk-line").first().waitFor();
+      await look(page, ".ide-center", "discussions in the code");
+      await page.locator(".cm-comment-widget .talk-line").first().click();
+      await page.locator(".cm-comment-widget .talk-note").first().waitFor();
+      await look(page, ".ide-center", "an unfolded discussion");
+      await page.getByRole("button", { name: /Resolved/ }).click();
+      await page.locator(".talks").scrollIntoViewIfNeeded();
+      await page.locator(".bottom-body").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await look(page, ".ide-bottom", "discussions in the panel");
+      await page.locator(".talks .talk-line").first().click();
+      await look(page, ".ide-bottom", "an unfolded discussion in the panel");
+      await page.unroute("**/api/discussions");
+      await page.route("**/api/discussions", (r) => r.fulfill({ json: { discussions: [], problem: "GitLab gives no access (401 Unauthorized). A token that can read is needed: run `rabbithole init gitlab https://gitlab.example.com`" } }));
+      await page.reload();
+      await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+      await page.locator(".bottom-body").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await look(page, ".ide-bottom", "no access to the discussions");
     });
 
     test("comments the guide takes for dealt with, and dismissed notes", async ({ app, review: page }) => {

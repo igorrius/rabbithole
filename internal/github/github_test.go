@@ -109,3 +109,45 @@ func TestDetails(t *testing.T) {
 		t.Errorf("over http: %v", err)
 	}
 }
+
+func TestDiscussions(t *testing.T) {
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("%s: only reading is allowed", r.Method)
+		}
+		switch r.URL.Path {
+		case "/repos/ann/shop/pulls/7/comments":
+			_, _ = w.Write([]byte(`[
+				{"id":1,"body":"Why?","user":{"login":"ann"},"path":"a.go","side":"RIGHT","line":5,"commit_id":"new","original_line":4,"original_commit_id":"first","created_at":"2026-12-16T10:00:00Z"},
+				{"id":2,"body":"Moved","user":{"login":"ann"},"path":"a.go","side":"LEFT","line":null,"commit_id":"new","original_line":9,"original_commit_id":"first"},
+				{"id":3,"body":"Because","user":{"login":"bob"},"path":"a.go","in_reply_to_id":1},
+				{"id":4,"body":"Split it","user":null,"path":"a.go","subject_type":"file","side":"RIGHT","line":1,"commit_id":"new"}]`))
+		case "/repos/ann/shop/issues/7/comments":
+			_, _ = w.Write([]byte(`[{"id":5,"body":"Nice","user":{"login":"bob"},"created_at":"2026-12-16T12:00:00Z"}]`))
+		case "/repos/ann/shop/pulls/7/reviews":
+			_, _ = w.Write([]byte(`[
+				{"id":6,"body":"Two questions","state":"COMMENTED","user":{"login":"ann"},"submitted_at":"2026-12-16T11:00:00Z"},
+				{"id":7,"body":"","state":"APPROVED","user":{"login":"bob"}},
+				{"id":8,"body":"a draft","state":"PENDING","user":{"login":"ann"}}]`))
+		default:
+			t.Errorf("asked for %s", r.URL)
+		}
+	}))
+	defer s.Close()
+	got, err := Client{Web: Site, API: s.URL, HTTP: s.Client()}.Discussions(t.Context(), "ann/shop", 7)
+	if err != nil || len(got) != 5 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if d := got[0]; d.Path != "a.go" || d.Side != "new" || d.Line != 5 || d.Commit != "new" || len(d.Notes) != 2 || d.Notes[1].Author != "bob" || d.Notes[0].Link != "https://github.com/ann/shop/pull/7#discussion_r1" {
+		t.Errorf("on a line: %+v", d)
+	}
+	if d := got[1]; d.Side != "old" || d.Line != 9 || d.Commit != "first" {
+		t.Errorf("on a line that has changed since: %+v", d)
+	}
+	if d := got[2]; d.Line != 0 || d.Path != "a.go" || d.Notes[0].Author != "ghost" {
+		t.Errorf("on a file: %+v", d)
+	}
+	if got[3].Notes[0].Body != "Two questions" || got[4].Notes[0].Body != "Nice" || got[3].Notes[0].Link != "https://github.com/ann/shop/pull/7#pullrequestreview-6" || got[4].Notes[0].Link != "https://github.com/ann/shop/pull/7#issuecomment-5" {
+		t.Errorf("general ones: %+v", got[3:])
+	}
+}

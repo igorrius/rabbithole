@@ -302,6 +302,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cm-comment-gutter .cm-gutterElement:hover .cm-add-comment { opacity: 1; }
 .cm-comment-widget { padding: 4px 8px 6px 24px; font-family: var(--sans); white-space: normal; }
 
+/* A card is not wider than what is seen of the code, however long its lines are. */
+.diff-host { container: code / inline-size; }
+.cm-comment-widget > div { max-width: min(760px, calc(100cqi - 160px)); }
+
 .comment-box, .comment-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; max-width: 760px; }
 .comment-box textarea { width: 100%; margin: 6px 0; padding: 4px 6px; resize: vertical; font-family: var(--sans); }
 .comment-kinds, .comment-actions { display: flex; gap: 6px; }
@@ -323,6 +327,27 @@ button:disabled { opacity: 0.5; cursor: default; }
 .outdated-badge { font-size: 11px; color: var(--fg2); font-style: italic; }
 
 .outdated { opacity: 0.6; }
+
+/* What other people have written in the merge request: one quiet line until it is unfolded. */
+.talk-card { max-width: 760px; min-width: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--bg2); }
+.talk-line { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; width: 100%; padding: 3px 8px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.talk-line:hover { background: var(--bg3); }
+.talk-caret { flex: none; color: var(--fg2); }
+.talk-author { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+.talk-text { flex: 1 1 90px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-more, .talk-line .outdated-badge { flex: none; color: var(--fg2); font-size: 12px; }
+.talk-note { padding: 6px 10px 0; border-top: 1px solid var(--border); }
+.talk-by { margin-bottom: 4px; }
+.talk-by a { color: var(--fg2); font-size: 12px; }
+.talk-note pre { white-space: pre; }
+.talks { padding-bottom: 12px; }
+.talk-head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding-right: 12px; border-top: 1px solid var(--border); }
+.talk-general { color: var(--fg2); }
+.talk-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 0 8px; align-items: start; padding: 2px 12px; }
+.talk-place { padding: 4px 0; border: 0; background: none; }
+.talk-place:hover { color: var(--accent); }
+.talk-problem { padding: 6px 12px; color: var(--warn); overflow-wrap: anywhere; }
+.talk-none { padding: 4px 12px; color: var(--fg2); }
 
 
 .qo-backdrop { position: fixed; z-index: 25; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }

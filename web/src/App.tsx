@@ -22,6 +22,9 @@ import { Layout } from "./layout/Layout";
 import { useEditorComments, writingOnDeleted, type CommentHandlers } from "./comments/editorComments";
 import { useEditorContext, type ContextHandlers } from "./context/editorContext";
 import { CommentsPanel } from "./comments/CommentsPanel";
+import { DiscussionsList } from "./discussions/DiscussionsList";
+import { inCode } from "./discussions/discussions";
+import { useDiscussions } from "./discussions/useDiscussions";
 import { toConfirm } from "./comments/checks";
 import { useCheck } from "./comments/useCheck";
 import { dismissed, toDo, withClicks, type Done } from "./guide/finished";
@@ -157,6 +160,8 @@ export function App() {
     if (analysis.state === "ready") api.behavior().then(setBehavior, (e) => setNoBehavior(`The two versions could not be compared: ${(e as Error).message ?? e}`));
   }, [analysis.state]);
 
+  const discussions = useDiscussions(api);
+  const openTalks = discussions.list.filter((d) => !d.resolved).length;
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
 
   useEffect(() => {
@@ -618,9 +623,10 @@ export function App() {
   const toSettle = comments.filter(toConfirm).length;
   const fileHints = useMemo(() => hints.filter((h) => h.path === active), [hints, active]);
   const fileComments = useMemo(() => comments.filter((c) => c.path === active && !c.settled), [comments, active]);
-  const editor = useEditorComments(fileComments, fileHints, handlers);
+  const fileTalks = useMemo(() => inCode(discussions.list, active), [discussions.list, active]);
+  const editor = useEditorComments(fileComments, fileHints, fileTalks, handlers);
 
-  const commented = useMemo(() => new Set([...fileComments.filter((c) => c.side === "new").map((c) => c.line), ...fileHints.map((h) => h.line)]), [fileComments, fileHints]);
+  const commented = useMemo(() => new Set([...fileComments.filter((c) => c.side === "new").map((c) => c.line), ...fileHints.map((h) => h.line), ...fileTalks.filter((d) => d.side === "new").map((d) => d.line)]), [fileComments, fileHints, fileTalks]);
   /** The source of a declaration; it never changes during a review. */
   const texts = useRef(new Map<string, Promise<Block>>());
   const loadCode = useCallback((id: string) => {
@@ -988,8 +994,9 @@ export function App() {
               <div className={`tab${bottom === "behavior" ? " active" : ""}`} onClick={() => setBottom("behavior")} title="What entry points read, write and call now, and did not before">
                 Behavior{behavior && ` (${behavior.routes.length})`}
               </div>
-              <div className={`tab${bottom === "comments" ? " active" : ""}`} onClick={() => setBottom("comments")}>
-                Comments ({comments.length})
+              <div className={`tab${bottom === "comments" ? " active" : ""}`} onClick={() => setBottom("comments")} title={openTalks > 0 ? `${comments.length} of yours, ${openTalks} open discussions in ${review.headRef}` : undefined}>
+                Comments ({comments.length}
+                {openTalks > 0 && ` + ${openTalks}`})
                 {toSettle > 0 && <span className="tab-news" title="The guide thinks these may be dealt with"> · {toSettle} to confirm</span>}
               </div>
               <div className={`tab${bottom === "markers" ? " active" : ""}`} onClick={() => setBottom("markers")} title="What the rules have found in this change">
@@ -1028,16 +1035,19 @@ export function App() {
                   drafts={ruleDrafts}
                 />
               ) : bottom === "comments" ? (
-                <CommentsPanel
-                  comments={comments}
-                  head={review.head}
-                  canCheck={canCheck}
-                  links={links}
-                  onOpen={openPlace}
-                  onJump={(c) => open(c.path, { side: c.side, line: c.line })}
-                  check={check}
-                  onSettle={settle}
-                />
+                <>
+                  <CommentsPanel
+                    comments={comments}
+                    head={review.head}
+                    canCheck={canCheck}
+                    links={links}
+                    onOpen={openPlace}
+                    onJump={(c) => open(c.path, { side: c.side, line: c.line })}
+                    check={check}
+                    onSettle={settle}
+                  />
+                  <DiscussionsList name={review.headRef} discussions={discussions} links={links} onOpen={openPlace} onJump={(d) => open(d.path, { side: d.side, line: d.line })} />
+                </>
               ) : (
                 <>
                   <NeverOpened functions={unopened} onOpen={openFunction} />
