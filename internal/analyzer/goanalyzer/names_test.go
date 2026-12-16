@@ -148,7 +148,7 @@ func TestResolveLimit(t *testing.T) {
 		fmt.Fprintf(&b, "-- p%d/p.go --\npackage p%d\n\nfunc New() {}\n", i, i)
 	}
 	a, _ := load(t, b.String())
-	if n := len(a.Resolve("New", "")); n != maxNames {
+	if n := len(a.Resolve("New", "")); n != 20 {
 		t.Errorf("%d candidates", n)
 	}
 	if got := a.Resolve("p7.New", ""); len(got) != 1 || got[0].ID != "m/p7.New" {

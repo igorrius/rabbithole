@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/entries"
 )
 
@@ -18,7 +19,7 @@ import (
 type codePlace struct {
 	*source
 	node ast.Node
-	in   *decl // the declaration around it
+	in   *codeindex.Decl // the declaration around it
 }
 
 // source is a type-checked file.
@@ -67,7 +68,7 @@ func (a *Analyzer) collect(loads [][]*packages.Package, modules []entries.Module
 		for _, p := range pkgs {
 			for _, f := range p.Syntax {
 				file, _ := a.position(p.Fset, f.Package)
-				if file == "" || done[file] || strings.HasSuffix(file, "_test.go") || a.ix.files[file] == nil || p.TypesInfo == nil {
+				if file == "" || done[file] || strings.HasSuffix(file, "_test.go") || a.Decls.Files[file] == nil || p.TypesInfo == nil {
 					continue
 				}
 				done[file] = true // test variants repeat the same file
@@ -183,13 +184,13 @@ func (c *collector) table(s *source, module int, key, value ast.Expr, within []e
 
 func (c *collector) fact(s *source, kind entries.FactKind, n ast.Node, within []entries.Call) entries.Fact {
 	p := s.fset.PositionFor(n.Pos(), false)
-	at := codePlace{source: s, node: n, in: c.a.ix.enclosing(s.file, p.Offset)}
+	at := codePlace{source: s, node: n, in: c.a.Decls.Enclosing(s.file, p.Offset)}
 	id := "f" + strconv.Itoa(len(c.code)+1)
 	c.order[id] = len(c.code)
 	c.code[id] = at
 	f := entries.Fact{ID: id, Kind: kind, At: entries.Place{Path: s.file, Line: p.Line, Col: p.Column}, Within: within}
 	if at.in != nil {
-		f.In = string(at.in.sym.ID)
+		f.In = string(at.in.Sym.ID)
 	}
 	return f
 }

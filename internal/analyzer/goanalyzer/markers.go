@@ -14,6 +14,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer/detect"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer/gone"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 )
 
@@ -24,16 +25,9 @@ import (
 var goneKind = analyzer.MarkerKind{ID: "gone", Name: "Gone",
 	About: "Protection the change has taken away: checks, locks, cleanup, time limits, and what tests made sure of. The marker stands where it was."}
 
-// found is what a detector has found.
-type found struct {
-	kind, path string
-	line       int
-	text       string
-}
-
 // MarkerKinds lists what Markers can find.
 func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
-	out := []analyzer.MarkerKind{contractKind, goneKind, neighborsKind}
+	out := []analyzer.MarkerKind{codeindex.ContractKind, goneKind, codeindex.NeighborsKind}
 	for _, d := range detect.All() {
 		out = append(out, analyzer.MarkerKind{ID: d.ID, Name: d.Name, About: d.About})
 	}
@@ -41,8 +35,8 @@ func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
 }
 
 // detect runs the detectors over all files of the repository.
-func (a *Analyzer) detect(loads [][]*packages.Package) []found {
-	all := map[found]bool{} // a file is often a part of several packages: with tests and without
+func (a *Analyzer) detect(loads [][]*packages.Package) []codeindex.Found {
+	all := map[codeindex.Found]bool{} // a file is often a part of several packages: with tests and without
 	for _, pkgs := range loads {
 		for _, p := range pkgs {
 			if p.TypesInfo == nil {
@@ -50,8 +44,8 @@ func (a *Analyzer) detect(loads [][]*packages.Package) []found {
 			}
 			for _, f := range p.Syntax {
 				path, _ := a.position(p.Fset, f.Package)
-				file := a.ix.files[path]
-				notes := a.ix.notes[path]
+				file := a.Decls.Files[path]
+				notes := a.notes[path]
 				if file == nil || notes.generated {
 					continue
 				}
@@ -65,7 +59,7 @@ func (a *Analyzer) detect(loads [][]*packages.Package) []found {
 						return false
 					}}
 				for _, x := range detect.Run(pass) {
-					all[found{x.Kind, path, p.Fset.PositionFor(x.Pos, false).Line, x.Text}] = true
+					all[codeindex.Found{Kind: x.Kind, Path: path, Line: p.Fset.PositionFor(x.Pos, false).Line, Text: x.Text}] = true
 				}
 			}
 		}
@@ -73,72 +67,53 @@ func (a *Analyzer) detect(loads [][]*packages.Package) []found {
 	for _, x := range a.loneInterfaces(loads) {
 		all[x] = true
 	}
-	return slices.SortedFunc(maps.Keys(all), func(x, y found) int {
-		return cmp.Or(cmp.Compare(x.path, y.path), cmp.Compare(x.line, y.line), cmp.Compare(x.kind, y.kind), cmp.Compare(x.text, y.text))
+	return slices.SortedFunc(maps.Keys(all), func(x, y codeindex.Found) int {
+		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line), cmp.Compare(x.Kind, y.Kind), cmp.Compare(x.Text, y.Text))
 	})
-}
-
-// addedLines are the new-side lines a change has written, by file.
-type addedLines map[string]map[int]bool
-
-func linesOf(files []diffparse.FileDiff) addedLines {
-	out := addedLines{}
-	for _, f := range files {
-		lines := map[int]bool{}
-		for _, h := range f.Hunks {
-			for _, l := range h.Lines {
-				if l.Kind == diffparse.KindAdd {
-					lines[l.NewNo] = true
-				}
-			}
-		}
-		out[f.NewPath] = lines
-	}
-	return out
 }
 
 // Markers returns what is worth a look in a change.
 func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, changed []analyzer.ChangedSymbol) ([]analyzer.Marker, error) {
-	added := linesOf(files)
+	added := codeindex.LinesOf(files)
 	var out []analyzer.Marker
 	var dead map[analyzer.SymbolID]bool
-	if a.status.Mode == analyzer.ModeFull {
-		out, dead = a.unused(changed)
+	if a.Status.Mode == analyzer.ModeFull {
+		out, dead = a.Unused(changed)
 	}
-	isDead := func(f found) bool {
-		return slices.ContainsFunc(a.ix.atLine(f.path, f.line), func(d *decl) bool { return dead[d.sym.ID] })
+	isDead := func(f codeindex.Found) bool {
+		return slices.ContainsFunc(a.Decls.AtLine(f.Path, f.Line), func(d *codeindex.Decl) bool { return dead[d.Sym.ID] })
 	}
-	limits := map[*decl]bool{} // functions with one already
-	for _, f := range a.found {
-		if added[f.path][f.line] {
-			if strings.Contains(f.text, loneText) && isDead(f) {
+	limits := map[*codeindex.Decl]bool{} // functions with one already
+	for _, f := range a.Found {
+		if added[f.Path][f.Line] {
+			if strings.Contains(f.Text, loneText) && isDead(f) {
 				continue // that nothing uses it says more
 			}
-			if strings.HasPrefix(f.text, detect.LimitText) {
+			if strings.HasPrefix(f.Text, detect.LimitText) {
 				// Checks of input are full of them: one word about a function is enough.
-				if ds := a.ix.atLine(f.path, f.line); len(ds) > 0 {
+				if ds := a.Decls.AtLine(f.Path, f.Line); len(ds) > 0 {
 					if limits[ds[0]] {
 						continue
 					}
 					limits[ds[0]] = true
 				}
 			}
-			out = append(out, analyzer.Marker{Kind: f.kind, Path: f.path, Line: f.line, Text: f.text})
+			out = append(out, analyzer.Marker{Kind: f.Kind, Path: f.Path, Line: f.Line, Text: f.Text})
 		}
 	}
-	base, err := baseIndex(a.ix.mods, changedGoFiles(files), func(dir string) (map[string][]byte, error) { return a.src.BaseFiles(ctx, dir) })
+	base, err := a.base(ctx, changedGoFiles(files))
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, a.contract(base, changed, added)...)
+	out = append(out, a.Contract(base, changed, added)...)
 	lost, err := a.gone(ctx, files)
 	if err != nil {
 		return nil, err
 	}
 	out = append(out, lost...)
-	if a.status.Mode == analyzer.ModeFull {
-		out = append(out, a.unlikeNeighbors(changed)...)
-		out = append(out, a.untested(changed, dead)...)
+	if a.Status.Mode == analyzer.ModeFull {
+		out = append(out, a.UnlikeNeighbors(changed)...)
+		out = append(out, a.Untested(changed, dead)...)
 	}
 	slices.SortStableFunc(out, func(x, y analyzer.Marker) int {
 		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line))

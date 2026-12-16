@@ -1,4 +1,4 @@
-package goanalyzer
+package codeindex
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 )
 
-// snapshot is everything a loaded Analyzer knows, in a form that is quick to
+// snapshot is everything an index knows, in a form that is quick to
 // write and read: strings are numbered, places in the code are plain numbers.
 type snapshot struct {
 	Status   analyzer.Status
@@ -31,11 +31,11 @@ type snapshot struct {
 }
 
 type fileSnapshot struct {
-	Path, Pkg, Name int
-	CGO             bool
-	Indexed         bool // has names in the navigation index, maybe zero of them
-	Decls           []declSnapshot
-	Idents          []int // see identWidth
+	Path, Pkg int
+	Test      bool
+	Indexed   bool // has names in the navigation index, maybe zero of them
+	Decls     []declSnapshot
+	Idents    []int // see identWidth
 }
 
 type symbolSnapshot struct {
@@ -50,6 +50,8 @@ type declSnapshot struct {
 	Start, End int
 	Features   []uint32
 	Facts      []int // see factWidth
+	Exported   bool
+	Public     bool
 }
 
 const (
@@ -59,9 +61,9 @@ const (
 	factWidth  = 3 // kind, text, line
 )
 
-// encode packs the results of Load.
-func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
-	s := snapshot{Status: st, Entries: a.entries}
+// Encode packs an index for later runs.
+func (ix *Index) Encode() ([]byte, error) {
+	s := snapshot{Status: ix.Status, Entries: ix.Entries}
 	numbers := map[string]int{}
 	num := func(v string) int {
 		n, ok := numbers[v]
@@ -86,59 +88,59 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 		return out
 	}
 
-	for _, m := range a.ix.mods {
-		s.Mods = append(s.Mods, num(m.dir), num(m.path))
+	for _, m := range ix.Decls.Mods {
+		s.Mods = append(s.Mods, num(m.Dir), num(m.Path))
 	}
-	places := map[*decl][2]int{}
-	for i, p := range slices.Sorted(maps.Keys(a.ix.files)) {
-		f := a.ix.files[p]
-		fs := fileSnapshot{Path: num(p), Pkg: num(f.pkgPath), Name: num(f.pkgName), CGO: f.cgo}
-		for j, d := range f.decls {
+	places := map[*Decl][2]int{}
+	for i, p := range slices.Sorted(maps.Keys(ix.Decls.Files)) {
+		f := ix.Decls.Files[p]
+		fs := fileSnapshot{Path: num(p), Pkg: num(f.Pkg), Test: f.Test}
+		for j, d := range f.Decls {
 			places[d] = [2]int{i, j}
-			ds := declSnapshot{Sym: symbol(d.sym), Start: d.start, End: d.end, Features: d.features}
-			for _, f := range d.facts {
-				ds.Facts = append(ds.Facts, num(f.kind), num(f.text), f.line)
+			ds := declSnapshot{Sym: symbol(d.Sym), Start: d.Start, End: d.End, Features: d.Features, Exported: d.Exported, Public: d.Public}
+			for _, f := range d.Facts {
+				ds.Facts = append(ds.Facts, num(f.Kind), num(f.Text), f.Line)
 			}
 			fs.Decls = append(fs.Decls, ds)
 		}
-		idents, indexed := a.nav.idents[p]
+		idents, indexed := ix.Names.Idents[p]
 		fs.Indexed = indexed
 		line := 0
 		for _, id := range idents {
-			size := (id.end - id.col) * 2
-			if id.use {
+			size := (id.End - id.Col) * 2
+			if id.Use {
 				size++
 			}
-			fs.Idents = append(fs.Idents, id.line-line, id.col, size, num(string(id.target)))
-			line = id.line
+			fs.Idents = append(fs.Idents, id.Line-line, id.Col, size, num(string(id.Target)))
+			line = id.Line
 		}
 		s.Files = append(s.Files, fs)
 	}
-	for p := range a.nav.idents {
-		if a.ix.files[p] == nil {
+	for p := range ix.Names.Idents {
+		if ix.Decls.Files[p] == nil {
 			return nil, fmt.Errorf("%s is not indexed", p)
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(a.ix.syms)) {
-		at, ok := places[a.ix.syms[id]]
+	for _, id := range slices.Sorted(maps.Keys(ix.Decls.Syms)) {
+		at, ok := places[ix.Decls.Syms[id]]
 		if !ok {
 			return nil, fmt.Errorf("%s is declared in no file", id)
 		}
 		s.Syms = append(s.Syms, at[0], at[1])
 	}
-	for _, id := range slices.Sorted(maps.Keys(a.nav.extra)) {
-		s.Extra = append(s.Extra, symbol(a.nav.extra[id]))
+	for _, id := range slices.Sorted(maps.Keys(ix.Names.Extra)) {
+		s.Extra = append(s.Extra, symbol(ix.Names.Extra[id]))
 	}
-	for _, id := range slices.Sorted(maps.Keys(a.nav.aliases)) {
-		s.Aliases = append(s.Aliases, num(string(id)), num(string(a.nav.aliases[id])))
+	for _, id := range slices.Sorted(maps.Keys(ix.Names.Aliases)) {
+		s.Aliases = append(s.Aliases, num(string(id)), num(string(ix.Names.Aliases[id])))
 	}
-	for _, p := range slices.Sorted(maps.Keys(a.nav.libs)) {
-		s.Libs = append(s.Libs, num(p), num(a.nav.libs[p]))
+	for _, p := range slices.Sorted(maps.Keys(ix.Names.Libs)) {
+		s.Libs = append(s.Libs, num(p), num(ix.Names.Libs[p]))
 	}
-	for _, f := range a.found {
-		s.Found = append(s.Found, num(f.kind), num(f.path), f.line, num(f.text))
+	for _, f := range ix.Found {
+		s.Found = append(s.Found, num(f.Kind), num(f.Path), f.Line, num(f.Text))
 	}
-	s.Edges, s.TypeUses = edges(a.callees), edges(a.typeUses)
+	s.Edges, s.TypeUses = edges(ix.Out), edges(ix.Types)
 
 	var buf bytes.Buffer
 	zw, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
@@ -154,28 +156,28 @@ func (a *Analyzer) encode(st analyzer.Status) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// restore brings back what encode packed. The analyzer stays as it was on error.
-func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
+// Decode brings back what Encode packed.
+func Decode(data []byte) (ix *Index, err error) {
 	defer func() {
 		if r := recover(); r != nil { // a number that points nowhere
-			err = fmt.Errorf("damaged: %v", r)
+			ix, err = nil, fmt.Errorf("damaged: %v", r)
 		}
 	}()
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
-		return st, err
+		return nil, err
 	}
 	// The checksum is at the very end, so everything is read before anything is used.
 	raw, err := io.ReadAll(zr)
 	if err != nil {
-		return st, err
+		return nil, err
 	}
 	var s snapshot
 	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&s); err != nil {
-		return st, err
+		return nil, err
 	}
 	if s.Status.Mode == "" {
-		return st, errors.New("no status")
+		return nil, errors.New("no status")
 	}
 
 	str := func(n int) string { return s.Strings[n] }
@@ -192,62 +194,58 @@ func (a *Analyzer) restore(data []byte) (st analyzer.Status, err error) {
 		return out
 	}
 
-	var mods []module
+	var mods []Module
 	for m := range slices.Chunk(s.Mods, 2) {
-		mods = append(mods, module{dir: str(m[0]), path: str(m[1])})
+		mods = append(mods, Module{Dir: str(m[0]), Path: str(m[1])})
 	}
-	ix, nav := newIndex(mods), newNavIndex()
+	ix = New(mods)
+	nav := ix.Names
 	for _, fs := range s.Files {
-		f := &fileIndex{pkgPath: str(fs.Pkg), pkgName: str(fs.Name), cgo: fs.CGO}
+		f := &File{Pkg: str(fs.Pkg), Test: fs.Test}
 		for _, d := range fs.Decls {
-			x := &decl{sym: symbol(d.Sym), start: d.Start, end: d.End, features: d.Features}
+			x := &Decl{Sym: symbol(d.Sym), Start: d.Start, End: d.End, Features: d.Features, Exported: d.Exported, Public: d.Public}
 			for v := range slices.Chunk(d.Facts, factWidth) {
-				x.facts = append(x.facts, fact{kind: str(v[0]), text: str(v[1]), line: v[2]})
+				x.Facts = append(x.Facts, Fact{Kind: str(v[0]), Text: str(v[1]), Line: v[2]})
 			}
-			f.decls = append(f.decls, x)
+			f.Decls = append(f.Decls, x)
 		}
 		p := str(fs.Path)
-		ix.files[p] = f
+		ix.Decls.Files[p] = f
 		if !fs.Indexed {
 			continue
 		}
-		list := make([]ident, 0, len(fs.Idents)/identWidth)
+		list := make([]Ident, 0, len(fs.Idents)/identWidth)
 		line := 0
 		for v := range slices.Chunk(fs.Idents, identWidth) {
 			line += v[0]
-			id := ident{line: line, col: v[1], end: v[1] + v[2]/2, use: v[2]%2 == 1, target: analyzer.SymbolID(str(v[3]))}
+			id := Ident{Line: line, Col: v[1], End: v[1] + v[2]/2, Use: v[2]%2 == 1, Target: analyzer.SymbolID(str(v[3]))}
 			list = append(list, id)
-			if id.use {
-				nav.refs[id.target] = append(nav.refs[id.target], analyzer.Location{Path: p, Line: id.line, Col: id.col})
+			if id.Use {
+				nav.Refs[id.Target] = append(nav.Refs[id.Target], analyzer.Location{Path: p, Line: id.Line, Col: id.Col})
 			}
 		}
-		nav.idents[p] = list
+		nav.Idents[p] = list
 	}
 	for v := range slices.Chunk(s.Syms, 2) {
-		d := ix.files[str(s.Files[v[0]].Path)].decls[v[1]]
-		ix.syms[d.sym.ID] = d
+		d := ix.Decls.Files[str(s.Files[v[0]].Path)].Decls[v[1]]
+		ix.Decls.Syms[d.Sym.ID] = d
 	}
 	for _, x := range s.Extra {
-		nav.extra[analyzer.SymbolID(str(x.ID))] = symbol(x)
+		nav.Extra[analyzer.SymbolID(str(x.ID))] = symbol(x)
 	}
 	for v := range slices.Chunk(s.Aliases, 2) {
-		nav.aliases[analyzer.SymbolID(str(v[0]))] = analyzer.SymbolID(str(v[1]))
+		nav.Aliases[analyzer.SymbolID(str(v[0]))] = analyzer.SymbolID(str(v[1]))
 	}
 	for v := range slices.Chunk(s.Libs, 2) {
-		nav.libs[str(v[0])] = str(v[1])
+		nav.Libs[str(v[0])] = str(v[1])
 	}
-	callees, callers := byEnds(edges(s.Edges))
-	typeUses, _ := byEnds(edges(s.TypeUses))
-
-	var marks []found
+	ix.Seal(edges(s.Edges), edges(s.TypeUses))
 	for v := range slices.Chunk(s.Found, foundWidth) {
-		marks = append(marks, found{kind: str(v[0]), path: str(v[1]), line: v[2], text: str(v[3])})
+		ix.Found = append(ix.Found, Found{Kind: str(v[0]), Path: str(v[1]), Line: v[2], Text: str(v[3])})
 	}
-
-	if s.Status.Problems == nil {
-		s.Status.Problems = []analyzer.Problem{} // gob does not keep empty lists
+	ix.Entries, ix.Status = s.Entries, s.Status
+	if ix.Status.Problems == nil {
+		ix.Status.Problems = []analyzer.Problem{} // gob does not keep empty lists
 	}
-	a.ix, a.nav, a.entries, a.found = ix, nav, s.Entries, marks
-	a.callees, a.callers, a.typeUses = callees, callers, typeUses
-	return s.Status, nil
+	return ix, nil
 }

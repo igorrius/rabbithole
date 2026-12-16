@@ -23,6 +23,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/modules"
@@ -42,27 +43,14 @@ type Analyzer struct {
 
 	cacheDir string
 	key      string // of a result worth keeping, or ""
-	status   analyzer.Status
 
-	src      analyzer.Source
-	root     string // export directory, valid during Load
-	ix       *index
-	callees  map[analyzer.SymbolID][]analyzer.Edge
-	typeUses map[analyzer.SymbolID][]analyzer.Edge
-	callers  map[analyzer.SymbolID][]analyzer.Edge
-	entries  []analyzer.Entry
-	regs     map[string][]registration // by file
-	nav      *navIndex
-	found    []found // in the whole commit, see markers.go
+	src   analyzer.Source
+	root  string // export directory, valid during Load
+	notes map[string]fileNotes
+	regs  map[string][]registration // by file
 
-	likeOnce sync.Once
-	like     *likeness // see likeness
-
-	entryOnce sync.Once
-	isEntry   map[analyzer.SymbolID]bool // see Effects
-
-	namesOnce sync.Once
-	names     map[string][]analyzer.SymbolID // see byName
+	// Index is what Load has read; it answers what needs no Go.
+	*codeindex.Index
 }
 
 var (
@@ -76,7 +64,7 @@ var (
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
 func New(cacheDir string) *Analyzer {
-	return &Analyzer{cacheDir: cacheDir, ix: newIndex(nil), nav: newNavIndex(), Modules: modules.Builtin()}
+	return &Analyzer{cacheDir: cacheDir, Index: codeindex.New(nil), Modules: modules.Builtin()}
 }
 
 // Load exports, type-checks and indexes the head commit. Code that does not
@@ -99,7 +87,6 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		stage(analyzer.StageCache)
 	}
 	if st, ok := a.reuse(ctx, src); ok {
-		a.status = st
 		return st, nil
 	}
 	if ctx.Err() != nil {
@@ -111,8 +98,8 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 
 	stage(analyzer.StageGraph)
-	a.ix.prefer(a.typeChecked(loads))
-	a.entries, st.Unseen, st.Failed = a.detectEntries(loads)
+	a.Decls.Prefer(a.typeChecked(loads))
+	a.Entries, st.Unseen, st.Failed = a.detectEntries(loads)
 	gb := newGraphBuilder(a)
 	var names sync.WaitGroup // independent of the graph, so built next to it
 	names.Go(func() {
@@ -122,26 +109,25 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	})
 	a.noteInterfaces(loads)
 	a.noteEffects(loads)
-	names.Go(func() { a.found = a.detect(loads) })
+	names.Go(func() { a.Found = a.detect(loads) })
 	for _, pkgs := range loads {
 		if ctx.Err() == nil {
 			gb.add(pkgs)
 		}
 	}
 	names.Wait()
-	a.ix.notes = nil
 	if ctx.Err() != nil {
 		return analyzer.Status{}, ctx.Err()
 	}
-	a.callees, a.callers, a.typeUses = gb.finish()
+	a.Seal(gb.finish())
 	st.Problems = append(st.Problems, gb.problems...)
 	a.summarize(&st, loads)
-	a.entries = append(a.entries, a.declaredEntries(a.entries, st.Mode != analyzer.ModeAST)...)
-	sortEntries(a.entries)
+	a.Entries = append(a.Entries, a.declaredEntries(a.Entries, st.Mode != analyzer.ModeAST)...)
+	sortEntries(a.Entries)
 	if !repeatable(loads) {
 		a.key = ""
 	}
-	a.status = st
+	a.Status, a.notes = st, nil
 	return st, nil
 }
 
@@ -205,27 +191,18 @@ func (a *Analyzer) typeCheck(ctx context.Context, src analyzer.Source, progress 
 
 // ChangedSymbols maps the diff to declarations.
 func (a *Analyzer) ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]analyzer.ChangedSymbol, error) {
-	return changedSymbols(a.ix, files, func(dir string) (map[string][]byte, error) { return a.src.BaseFiles(ctx, dir) })
-}
-
-// Symbol returns a declaration by ID.
-func (a *Analyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
-	s, ok := a.nav.extra[id]
-	if d := a.ix.syms[id]; d != nil {
-		s, ok = d.sym, true
+	files = changedGoFiles(files)
+	base, err := a.base(ctx, files)
+	if err != nil {
+		return nil, err
 	}
-	s.AliasOf = a.nav.aliases[id]
-	return s, ok
+	return codeindex.Changed(a.Decls, base, files), nil
 }
 
-// Callees returns outgoing edges in source order.
-func (a *Analyzer) Callees(id analyzer.SymbolID) []analyzer.Edge { return a.callees[id] }
-
-// TypeUses returns the types a type declaration mentions, in source order.
-func (a *Analyzer) TypeUses(id analyzer.SymbolID) []analyzer.Edge { return a.typeUses[id] }
-
-// Callers returns incoming edges ordered by call site.
-func (a *Analyzer) Callers(id analyzer.SymbolID) []analyzer.Edge { return a.callers[id] }
+// base holds the declarations of the base around changed files.
+func (a *Analyzer) base(ctx context.Context, goFiles []diffparse.FileDiff) (*codeindex.Decls, error) {
+	return baseIndex(a.Decls.Mods, goFiles, func(dir string) (map[string][]byte, error) { return a.src.BaseFiles(ctx, dir) })
+}
 
 // exportDir creates a fresh directory and removes ones left behind by killed processes.
 func (a *Analyzer) exportDir() (string, error) {
@@ -253,7 +230,7 @@ func (a *Analyzer) exportDir() (string, error) {
 
 // indexTree finds modules and indexes every Go file regardless of build tags.
 func (a *Analyzer) indexTree(ctx context.Context) error {
-	var mods []module
+	var mods []codeindex.Module
 	var goFiles []string
 	err := filepath.WalkDir(a.root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -283,7 +260,7 @@ func (a *Analyzer) indexTree(ctx context.Context) error {
 					a.key = ""
 				}
 				if mp := modfile.ModulePath(b); mp != "" {
-					mods = append(mods, module{dir: path.Dir(rel), path: mp})
+					mods = append(mods, codeindex.Module{Dir: path.Dir(rel), Path: mp})
 				}
 			}
 		case strings.HasSuffix(rel, ".go"):
@@ -294,13 +271,15 @@ func (a *Analyzer) indexTree(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("index sources: %w", err)
 	}
-	a.ix = newIndex(mods)
+	a.Index, a.notes = codeindex.New(mods), map[string]fileNotes{}
 	for _, f := range goFiles {
 		src, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(f)))
 		if err != nil {
 			return fmt.Errorf("index sources: %w", err)
 		}
-		a.ix.addFile(f, src)
+		if notes, ok := addFile(a.Decls, f, src, path.Dir(f)); ok {
+			a.notes[f] = notes
+		}
 	}
 	return nil
 }
@@ -323,8 +302,8 @@ func (a *Analyzer) loadGroups() []loadGroup {
 			g := loadGroup{name: "go.work", dir: ".", gowork: workFile}
 			for _, u := range w.Use {
 				dir := path.Clean(filepath.ToSlash(u.Path))
-				for _, m := range a.ix.mods {
-					if m.dir == dir {
+				for _, m := range a.Decls.Mods {
+					if m.Dir == dir {
 						inWork[dir] = true
 						g.mods = append(g.mods, dir)
 						g.patterns = append(g.patterns, "./"+path.Join(dir, "..."))
@@ -336,9 +315,9 @@ func (a *Analyzer) loadGroups() []loadGroup {
 			}
 		}
 	}
-	for _, m := range a.ix.mods {
-		if !inWork[m.dir] {
-			groups = append(groups, loadGroup{name: m.path, dir: m.dir, patterns: []string{"./..."}, mods: []string{m.dir}, gowork: "off"})
+	for _, m := range a.Decls.Mods {
+		if !inWork[m.Dir] {
+			groups = append(groups, loadGroup{name: m.Path, dir: m.Dir, patterns: []string{"./..."}, mods: []string{m.Dir}, gowork: "off"})
 		}
 	}
 	return groups
@@ -459,9 +438,9 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 		})
 	}
 	var cgo []string
-	for _, f := range a.ix.files {
-		if f.cgo && !slices.Contains(cgo, f.pkgPath) {
-			cgo = append(cgo, f.pkgPath)
+	for p, n := range a.notes {
+		if pkg := a.Decls.Files[p].Pkg; n.cgo && !slices.Contains(cgo, pkg) {
+			cgo = append(cgo, pkg)
 		}
 	}
 	slices.Sort(cgo)
@@ -534,25 +513,25 @@ func (a *Analyzer) position(fset *token.FileSet, pos token.Pos) (string, token.P
 }
 
 // declAt returns the innermost declaration around pos, or nil outside the repository.
-func (a *Analyzer) declAt(fset *token.FileSet, pos token.Pos) *decl {
+func (a *Analyzer) declAt(fset *token.FileSet, pos token.Pos) *codeindex.Decl {
 	file, p := a.position(fset, pos)
 	if file == "" {
 		return nil
 	}
-	return a.ix.enclosing(file, p.Offset)
+	return a.Decls.Enclosing(file, p.Offset)
 }
 
 // declOf returns the declaration an object belongs to. Modules of the repository
 // that import each other are loaded separately and see each other as compiled
 // packages without usable positions; there the name decides.
-func (a *Analyzer) declOf(fset *token.FileSet, obj types.Object) *decl {
+func (a *Analyzer) declOf(fset *token.FileSet, obj types.Object) *codeindex.Decl {
 	if d := a.declAt(fset, obj.Pos()); d != nil {
 		return d
 	}
 	return a.declNamed(obj)
 }
 
-func (a *Analyzer) declNamed(obj types.Object) *decl {
+func (a *Analyzer) declNamed(obj types.Object) *codeindex.Decl {
 	if obj.Pkg() == nil {
 		return nil
 	}
@@ -574,7 +553,7 @@ func (a *Analyzer) declNamed(obj types.Object) *decl {
 	} else if obj.Parent() != obj.Pkg().Scope() {
 		return nil
 	}
-	return a.ix.syms[analyzer.SymbolID(obj.Pkg().Path()+"."+name)]
+	return a.Decls.Syms[analyzer.SymbolID(obj.Pkg().Path()+"."+name)]
 }
 
 // typeChecked lists the repository files that were compiled for this platform.

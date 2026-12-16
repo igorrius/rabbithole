@@ -136,8 +136,8 @@ func TestMarkersOfTheSavedIndex(t *testing.T) {
 	archive := contractCaller + "func Find(a, b string) *T { return nil }\n\nfunc use() { _ = do() }\nfunc do() error { return ErrGone }\n"
 	a, _, _ := launch(t, st, "t", archive)
 	b, status, _ := launch(t, st, "t", archive)
-	if !status.Cached || len(a.found) == 0 || len(a.found) != len(b.found) || len(b.ix.syms["m/internal/svc.Find"].facts) == 0 {
-		t.Errorf("cached %v, %v, %v", status.Cached, a.found, b.found)
+	if !status.Cached || len(a.Found) == 0 || len(a.Found) != len(b.Found) || len(b.Decls.Syms["m/internal/svc.Find"].Facts) == 0 {
+		t.Errorf("cached %v, %v, %v", status.Cached, a.Found, b.Found)
 	}
 }
 

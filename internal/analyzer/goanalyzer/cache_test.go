@@ -107,15 +107,15 @@ func TestSecondLaunchUsesTheSavedIndex(t *testing.T) {
 	}
 	sb.Cached = false
 	for name, pair := range map[string][2]any{
-		"status": {sa, sb}, "index": {a.ix, b.ix}, "nav": {a.nav.idents, b.nav.idents}, "extra": {a.nav.extra, b.nav.extra},
-		"aliases": {a.nav.aliases, b.nav.aliases}, "callees": {a.callees, b.callees}, "callers": {a.callers, b.callers},
-		"type uses": {a.typeUses, b.typeUses}, "found": {a.found, b.found}, "entries": {a.EntryPoints(), b.EntryPoints()},
+		"status": {sa, sb}, "index": {a.Decls, b.Decls}, "nav": {a.Names.Idents, b.Names.Idents}, "extra": {a.Names.Extra, b.Names.Extra},
+		"aliases": {a.Names.Aliases, b.Names.Aliases}, "callees": {a.Out, b.Out}, "callers": {a.In, b.In},
+		"type uses": {a.Types, b.Types}, "found": {a.Found, b.Found}, "entries": {a.EntryPoints(), b.EntryPoints()},
 	} {
 		if !reflect.DeepEqual(pair[0], pair[1]) {
 			t.Errorf("%s differ:\n%+v\n%+v", name, pair[0], pair[1])
 		}
 	}
-	for id := range a.nav.refs {
+	for id := range a.Names.Refs {
 		la, ta := a.References(id, 100)
 		lb, tb := b.References(id, 100)
 		if ta != tb || !slices.Equal(la, lb) {

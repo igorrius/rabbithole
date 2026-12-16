@@ -1,4 +1,4 @@
-package goanalyzer
+package codeindex
 
 import (
 	"cmp"
@@ -38,7 +38,7 @@ type missing struct {
 	what string
 }
 
-func (a *Analyzer) circles() []circle {
+func (ix *Index) circles() []circle {
 	groups := map[string]*circle{}
 	put := func(key, what string, id analyzer.SymbolID) {
 		c := groups[key]
@@ -50,12 +50,12 @@ func (a *Analyzer) circles() []circle {
 			c.members = append(c.members, id)
 		}
 	}
-	for _, e := range a.entries {
+	for _, e := range ix.Entries {
 		switch e.Kind {
 		case analyzer.EntryMain, analyzer.EntryExported, analyzer.EntryUnreached, analyzer.EntryTest:
 			continue
 		}
-		if s, ok := a.Symbol(e.Symbol); ok && !s.Test {
+		if s, ok := ix.Symbol(e.Symbol); ok && !s.Test {
 			verb, area := routeOf(e.Label)
 			what := fmt.Sprintf("other %s handlers", e.Tag)
 			if area != "" {
@@ -64,21 +64,21 @@ func (a *Analyzer) circles() []circle {
 			put(strings.Join([]string{"entry", string(e.Kind), s.Pkg, verb, area}, " "), what, e.Symbol)
 		}
 	}
-	for id, d := range a.ix.syms {
-		if d.sym.Test || d.sym.Kind != analyzer.KindMethod {
+	for id, d := range ix.Decls.Syms {
+		if d.Sym.Test || d.Sym.Kind != analyzer.KindMethod {
 			continue
 		}
-		recv, name, _ := strings.Cut(d.sym.Name, ".")
-		if isExported(d.sym) {
+		recv, name, _ := strings.Cut(d.Sym.Name, ".")
+		if d.Exported {
 			switch {
 			case changers.MatchString(name):
-				put("type changes "+d.sym.Pkg+"."+recv, "other methods of "+recv+" that change something", id)
+				put("type changes "+d.Sym.Pkg+"."+recv, "other methods of "+recv+" that change something", id)
 			case readers.MatchString(name):
-				put("type reads "+d.sym.Pkg+"."+recv, "other methods of "+recv+" that read", id)
+				put("type reads "+d.Sym.Pkg+"."+recv, "other methods of "+recv+" that read", id)
 			}
 		}
-		if len(d.factsOf(factIface)) > 0 {
-			put("impl "+name+" "+d.sym.Signature[strings.Index(d.sym.Signature, ")")+1:], "other implementations of "+name, id)
+		if len(d.FactsOf(FactInterface)) > 0 {
+			put("impl "+name+" "+d.Sym.Signature[strings.Index(d.Sym.Signature, ")")+1:], "other implementations of "+name, id)
 		}
 	}
 	var out []circle
@@ -123,9 +123,9 @@ var (
 var trivial = regexp.MustCompile(`^(?i:null|get|list|find|load|fetch|lookup|parse|format|fmt|scan|new|to|from|write|map|wrap|must|is|has|encode|decode|trim|string|len|ptr|deref|render|respond|json|log|now)([A-Z0-9_].*)?$|(?i)(err|error|json|key|string|time)$`)
 
 // steps are the functions a function calls itself.
-func (a *Analyzer) steps(id analyzer.SymbolID) map[analyzer.SymbolID]bool {
+func (ix *Index) steps(id analyzer.SymbolID) map[analyzer.SymbolID]bool {
 	out := map[analyzer.SymbolID]bool{}
-	for _, e := range a.callees[id] {
+	for _, e := range ix.Out[id] {
 		if (e.Kind == analyzer.EdgeCall || e.Kind == analyzer.EdgeDynamic) && e.To != id {
 			out[e.To] = true
 		}
@@ -134,12 +134,12 @@ func (a *Analyzer) steps(id analyzer.SymbolID) map[analyzer.SymbolID]bool {
 }
 
 // takes reports whether a function gets to a step, also through other code.
-func (a *Analyzer) takes(id, step analyzer.SymbolID, depth int) bool {
+func (ix *Index) takes(id, step analyzer.SymbolID, depth int) bool {
 	if depth == 0 {
 		return false
 	}
-	for s := range a.steps(id) {
-		if s == step || a.takes(s, step, depth-1) {
+	for s := range ix.steps(id) {
+		if s == step || ix.takes(s, step, depth-1) {
 			return true
 		}
 	}
@@ -148,10 +148,10 @@ func (a *Analyzer) takes(id, step analyzer.SymbolID, depth int) bool {
 
 // doesItself reports whether a function calls what a step consists of: it may not need
 // the step for an object that is only being created, for example, but check the same.
-func (a *Analyzer) doesItself(id, step analyzer.SymbolID) bool {
-	own := a.steps(id)
-	for s := range a.steps(step) {
-		if sym, ok := a.Symbol(s); ok && own[s] && !trivial.MatchString(last(sym.Name)) {
+func (ix *Index) doesItself(id, step analyzer.SymbolID) bool {
+	own := ix.steps(id)
+	for s := range ix.steps(step) {
+		if sym, ok := ix.Symbol(s); ok && own[s] && !trivial.MatchString(last(sym.Name)) {
 			return true
 		}
 	}
@@ -161,7 +161,7 @@ func (a *Analyzer) doesItself(id, step analyzer.SymbolID) bool {
 // leavesOut finds the steps nearly all neighbors of a function take and it does not.
 // A function may be in several circles, such as the handlers of a part of the API and
 // the methods of a type: a step is told once, of the circle that agrees on it most.
-func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
+func (ix *Index) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 	var out []missing
 	for _, c := range circles {
 		if !slices.Contains(c.members, id) {
@@ -170,20 +170,20 @@ func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 		by := map[analyzer.SymbolID][]analyzer.SymbolID{}
 		for _, m := range c.members {
 			if m != id {
-				for s := range a.steps(m) {
+				for s := range ix.steps(m) {
 					by[s] = append(by[s], m)
 				}
 			}
 		}
 		of := len(c.members) - 1
 		for step, takers := range by {
-			if sym, ok := a.Symbol(step); !ok || sym.Test || trivial.MatchString(last(sym.Name)) {
+			if sym, ok := ix.Symbol(step); !ok || sym.Test || trivial.MatchString(last(sym.Name)) {
 				continue
 			}
 			if strings.HasSuffix(string(id), "Tx") && strings.HasSuffix(string(step), "Tx") {
 				continue // it is given a transaction by its name
 			}
-			if step == id || len(takers) < minNeighbors || len(takers)*100 < mostOf*of || a.takes(id, step, stepDepth) || a.doesItself(id, step) {
+			if step == id || len(takers) < minNeighbors || len(takers)*100 < mostOf*of || ix.takes(id, step, stepDepth) || ix.doesItself(id, step) {
 				continue
 			}
 			out = append(out, missing{step, of, takers, c.what})
@@ -204,11 +204,11 @@ func (a *Analyzer) leavesOut(id analyzer.SymbolID, circles []circle) []missing {
 // maxMissing is how many steps are told of one function.
 const maxMissing = 2
 
-var neighborsKind = analyzer.MarkerKind{ID: "neighbors", Name: "Neighbors",
+var NeighborsKind = analyzer.MarkerKind{ID: "neighbors", Name: "Neighbors",
 	About: "New code that leaves out a step nearly all similar code around it takes, such as a check of access in the handlers beside it."}
 
-// unlikeNeighbors compares the new functions of a change with similar ones.
-func (a *Analyzer) unlikeNeighbors(changed []analyzer.ChangedSymbol) []analyzer.Marker {
+// UnlikeNeighbors compares the new functions of a change with similar ones.
+func (ix *Index) UnlikeNeighbors(changed []analyzer.ChangedSymbol) []analyzer.Marker {
 	var out []analyzer.Marker
 	var circles []circle
 	for _, c := range changed {
@@ -216,12 +216,12 @@ func (a *Analyzer) unlikeNeighbors(changed []analyzer.ChangedSymbol) []analyzer.
 			continue
 		}
 		if circles == nil {
-			circles = a.circles()
+			circles = ix.circles()
 		}
-		all := a.leavesOut(c.ID, circles)
+		all := ix.leavesOut(c.ID, circles)
 		for _, m := range all[:min(len(all), maxMissing)] {
-			step, _ := a.Symbol(m.step)
-			out = append(out, analyzer.Marker{Kind: neighborsKind.ID, Path: c.Loc.Path, Line: c.Loc.Line, Places: a.calls(m.by, m.step),
+			step, _ := ix.Symbol(m.step)
+			out = append(out, analyzer.Marker{Kind: NeighborsKind.ID, Path: c.Loc.Path, Line: c.Loc.Line, Places: ix.calls(m.by, m.step),
 				Text: fmt.Sprintf("%d of %d %s call %s, %s does not", len(m.by), m.of, m.what, step.Name, c.Name)})
 		}
 	}
@@ -229,11 +229,11 @@ func (a *Analyzer) unlikeNeighbors(changed []analyzer.ChangedSymbol) []analyzer.
 }
 
 // calls lists where functions call step, one place for each.
-func (a *Analyzer) calls(from []analyzer.SymbolID, step analyzer.SymbolID) []analyzer.Edge {
+func (ix *Index) calls(from []analyzer.SymbolID, step analyzer.SymbolID) []analyzer.Edge {
 	var out []analyzer.Edge
 	for _, id := range from {
-		if i := slices.IndexFunc(a.callees[id], func(e analyzer.Edge) bool { return e.To == step }); i >= 0 {
-			out = append(out, a.callees[id][i])
+		if i := slices.IndexFunc(ix.Out[id], func(e analyzer.Edge) bool { return e.To == step }); i >= 0 {
+			out = append(out, ix.Out[id][i])
 		}
 	}
 	slices.SortFunc(out, func(x, y analyzer.Edge) int {

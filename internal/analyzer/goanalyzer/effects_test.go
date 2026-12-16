@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 func TestSQLEffects(t *testing.T) {
@@ -21,7 +22,7 @@ func TestSQLEffects(t *testing.T) {
 		"Update the order":                                                                            "",
 		"orders":                                                                                      "",
 	} {
-		if got := strings.Join(sqlEffects(sql), ", "); got != want {
+		if got := strings.Join(codeindex.SQLEffects(sql), ", "); got != want {
 			t.Errorf("%s: %q, want %q", sql, got, want)
 		}
 	}

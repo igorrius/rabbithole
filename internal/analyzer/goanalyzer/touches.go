@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
-// factTouch is a sensitive subject a function deals with, in words for people.
-const factTouch = "touch"
-
+// Sensitive subjects a function deals with, in words for people.
 const (
 	touchMoney    = "money"
 	touchAccess   = "access rights"
@@ -59,14 +59,14 @@ func importNames(f *ast.File) map[string]string {
 // uses and its SQL.
 func (b *declBuilder) touches(d *ast.FuncDecl) []string {
 	found := map[string]bool{}
-	named := words(d.Name.Name)
-	named = append(named, words(path.Base(strings.TrimSuffix(b.pkg, "_test")))...)
+	named := codeindex.Words(d.Name.Name)
+	named = append(named, codeindex.Words(path.Base(strings.TrimSuffix(b.pkg, "_test")))...)
 	if d.Recv != nil && len(d.Recv.List) > 0 {
-		named = append(named, words(recvName(d.Recv.List[0].Type))...)
+		named = append(named, codeindex.Words(recvName(d.Recv.List[0].Type))...)
 	}
 	for _, p := range d.Type.Params.List {
 		for _, n := range p.Names {
-			named = append(named, words(n.Name)...)
+			named = append(named, codeindex.Words(n.Name)...)
 		}
 	}
 	for _, w := range named {

@@ -33,12 +33,6 @@ func libraryDirs(roots []*packages.Package) map[string]string {
 	return dirs
 }
 
-// Library returns the file behind a library path.
-func (a *Analyzer) Library(path string) (string, bool) {
-	file, ok := a.nav.libs[path]
-	return file, ok
-}
-
 // Declared finds the declaration whose name is on a line, also a field or an
 // interface method inside of a type.
 func (a *Analyzer) Declared(src []byte, line int) (analyzer.Declared, bool) {

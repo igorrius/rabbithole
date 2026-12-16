@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 const alike = `
@@ -126,7 +127,7 @@ func TestSimilar(t *testing.T) {
 
 func TestWords(t *testing.T) {
 	for name, want := range map[string]string{"parseHTTPHeader": "parse http header", "readRows": "read rows", "ID": "id", "snake_case": "snake case", "x": ""} {
-		if got := strings.Join(words(name), " "); got != want {
+		if got := strings.Join(codeindex.Words(name), " "); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
