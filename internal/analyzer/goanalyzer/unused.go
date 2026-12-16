@@ -207,19 +207,21 @@ func (a *Analyzer) receiverAt(s analyzer.Symbol, l analyzer.Location) bool {
 	return false
 }
 
-// untested finds changed functions with some logic that no test reaches.
-func (a *Analyzer) untested(changed []analyzer.ChangedSymbol) []analyzer.Marker {
-	reached, any := map[analyzer.SymbolID]bool{}, false
+// tested returns what tests reach, directly or through other code; nil if that cannot be told.
+func (a *Analyzer) tested() map[analyzer.SymbolID]bool {
+	if a.status.Mode != analyzer.ModeFull {
+		return nil
+	}
 	var next []analyzer.SymbolID
 	for id, d := range a.ix.syms {
 		if d.sym.Test {
-			any = true
 			next = append(next, id)
 		}
 	}
-	if !any {
+	if len(next) == 0 {
 		return nil // nobody expects tests here
 	}
+	reached := map[analyzer.SymbolID]bool{}
 	for len(next) > 0 {
 		id := next[len(next)-1]
 		next = next[:len(next)-1]
@@ -230,16 +232,40 @@ func (a *Analyzer) untested(changed []analyzer.ChangedSymbol) []analyzer.Marker 
 			}
 		}
 	}
-	var out []analyzer.Marker
+	return reached
+}
+
+func (d *decl) branches() int {
+	for _, f := range d.factsOf(factBranches) {
+		if n, err := strconv.Atoi(f.text); err == nil {
+			return n
+		}
+	}
+	return 0
+}
+
+// Measures tells how much there is to the changed declarations.
+func (a *Analyzer) Measures(changed []analyzer.ChangedSymbol) map[analyzer.SymbolID]analyzer.Measure {
+	reached := a.tested()
+	out := map[analyzer.SymbolID]analyzer.Measure{}
 	for _, c := range changed {
 		d := a.ix.syms[c.ID]
-		if c.Change == analyzer.Deleted || c.Test || d == nil || reached[c.ID] || c.Kind != analyzer.KindFunc && c.Kind != analyzer.KindMethod {
+		if c.Change == analyzer.Deleted || d == nil {
 			continue
 		}
-		if n := d.factsOf(factBranches); len(n) == 1 {
-			if branches, err := strconv.Atoi(n[0].text); err == nil && branches >= minBranches {
-				out = append(out, analyzer.Marker{Kind: "tests", Path: c.Loc.Path, Line: c.Loc.Line, Text: "No test reaches " + c.Name + ", not even through other code"})
-			}
+		isFunc := c.Kind == analyzer.KindFunc || c.Kind == analyzer.KindMethod
+		out[c.ID] = analyzer.Measure{Branches: d.branches(), Touches: texts(d.factsOf(factTouch)), Untested: isFunc && !c.Test && reached != nil && !reached[c.ID]}
+	}
+	return out
+}
+
+// untested finds changed functions with some logic that no test reaches.
+func (a *Analyzer) untested(changed []analyzer.ChangedSymbol) []analyzer.Marker {
+	measures := a.Measures(changed)
+	var out []analyzer.Marker
+	for _, c := range changed {
+		if m := measures[c.ID]; m.Untested && m.Branches >= minBranches {
+			out = append(out, analyzer.Marker{Kind: "tests", Path: c.Loc.Path, Line: c.Loc.Line, Text: "No test reaches " + c.Name + ", not even through other code"})
 		}
 	}
 	return out

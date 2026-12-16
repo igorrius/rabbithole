@@ -14,6 +14,7 @@ import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
+import { panelMessage } from "./routes/routeState";
 import { RouteTree } from "./routes/RouteTree";
 import { AnalysisStatus } from "./nav/AnalysisStatus";
 import { useAnalysis } from "./nav/useAnalysis";
@@ -37,6 +38,9 @@ import { Composer } from "./guide/Composer";
 import { MarkersPanel } from "./markers/MarkersPanel";
 import { kindName, notChecked, questionAbout } from "./markers/markers";
 import { useMarkers } from "./markers/useMarkers";
+import { StartPanel } from "./start/StartPanel";
+import { framesOf } from "./start/start";
+import { useStart } from "./start/useStart";
 import { useFlowMarks } from "./flow/editorFlow";
 import { placesOf } from "./flow/flow";
 import { FlowPanel } from "./flow/FlowPanel";
@@ -132,6 +136,7 @@ export function App() {
   const files = useFiles(api, review, active, fail, analysis.state === "ready");
   const { ensure } = files;
   const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers } = useMarkers(api, analysis.state === "ready", fail);
+  const start = useStart(api, analysis.state === "ready", markers.length, fail);
 
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
 
@@ -691,6 +696,15 @@ export function App() {
   if (error && !review) return <div className="fatal">rabbithole: {error}</div>;
   if (!review) return <div className="loading">Loading review…</div>;
 
+  const startPanel = (
+    <StartPanel
+      start={start}
+      reviewed={reviewed}
+      message={panelMessage(analysis, tree, review.files.some((f) => f.path.endsWith(".go")))}
+      onRead={(f) => openRoute(framesOf(tree, f))}
+      onFile={(p) => open(p)}
+    />
+  );
   const reportName = `review-${review.headRef.replace(/[^A-Za-z0-9._-]+/g, "-")}.md`;
   const totalHunks = review.files.reduce((n, f) => n + f.hunks.length, 0);
   const filesToReview = review.files.filter((f) => f.hunks.length > 0);
@@ -829,8 +843,11 @@ export function App() {
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
             {!active && (
-              <div className="empty">
-                Pick a route or a file on the left, or press {keysOf("files")}. Press {keysOf("help")} to see all keys.
+              <div className="start-page">
+                {startPanel}
+                <div className="empty">
+                  Or pick a route or a file on the left, or press {keysOf("files")}. Press {keysOf("help")} to see all keys.
+                </div>
               </div>
             )}
             {active && !doc && !empty && <div className="empty">Loading…</div>}
@@ -879,6 +896,9 @@ export function App() {
         bottom={
           <>
             <div className="tabs bottom-tabs">
+              <div className={`tab${bottom === "start" ? " active" : ""}`} onClick={() => setBottom("start")} title="What to read first, and why">
+                Start here
+              </div>
               <div className={`tab${bottom === "comments" ? " active" : ""}`} onClick={() => setBottom("comments")}>
                 Comments ({comments.length})
                 {toSettle > 0 && <span className="tab-news" title="The guide thinks these may be dealt with"> · {toSettle} to confirm</span>}
@@ -896,6 +916,8 @@ export function App() {
             <div className="bottom-body">
               {bottom === "flow" ? (
                 <FlowPanel tree={tree} current={atCursor?.id ?? null} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} onLarge={() => openFlow(null)} />
+              ) : bottom === "start" ? (
+                startPanel
               ) : bottom === "markers" ? (
                 <MarkersPanel
                   all={allMarkers}

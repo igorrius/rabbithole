@@ -137,6 +137,22 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "markers of code that does not compile");
     });
 
+    test("start here", async ({ app, review: page }) => {
+      const real = (await (await app.api("GET", "/api/start")).json()) as object[];
+      const more = Array.from({ length: 9 }, (_, i) => ({ ...real[0], id: `x${i}`, name: `AFunctionWithAVeryLongNameThatDoesNotFitAnywhere${i}`, level: ["high", "medium", "low"][i % 3], hunkIds: [`x${i}`], reasons: ["used in 14 other places", "120 new lines", "no test reaches it", "touches money and access rights", "⚑ Contract, Resources", "runs from POST /api/v1/organizations/{organization}/refunds/{id}/actions and 3 more"] }));
+      await page.route("**/api/start", (r) => r.fulfill({ json: [...more, ...real] }));
+      await page.route("**/api/companions", (r) => r.fulfill({ json: [{ path: "internal/interface/http/handlers/a_file_with_a_rather_long_name_that_does_not_fit_anywhere_test.go", with: CHECKOUT, together: 8, of: 10 }] }));
+      await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
+      await page.reload();
+      await page.locator(".start-page .start-row").nth(7).waitFor();
+      await look(page, ".ide-center", "start page");
+      await page.locator(".start-page").getByRole("button", { name: /^Show all/ }).click();
+      await page.locator(".start-page").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await look(page, ".ide-center", "start page to its end");
+      await page.locator(".bottom-tabs .tab", { hasText: "Start here" }).click();
+      await look(page, ".ide-bottom", "start in a tab");
+    });
+
     test("a file squeezed to one name", async ({ review: page }) => {
       await page.locator('.tree-file[title="internal/domain/stock/stock.go"]').click();
       await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).first().click();

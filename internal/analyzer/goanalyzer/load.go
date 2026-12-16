@@ -63,9 +63,10 @@ type Analyzer struct {
 }
 
 var (
-	_ analyzer.Analyzer = (*Analyzer)(nil)
-	_ analyzer.Keeper   = (*Analyzer)(nil)
-	_ analyzer.Marking  = (*Analyzer)(nil)
+	_ analyzer.Analyzer  = (*Analyzer)(nil)
+	_ analyzer.Keeper    = (*Analyzer)(nil)
+	_ analyzer.Marking   = (*Analyzer)(nil)
+	_ analyzer.Measuring = (*Analyzer)(nil)
 )
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.

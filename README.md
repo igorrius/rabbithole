@@ -101,6 +101,14 @@ Files you only look at leave no tab behind: one in italics closes when you go on
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
+### Start here
+
+While no file is open, rabbithole suggests where to begin: the changed functions in the order in which they deserve attention, each with the reasons, such as `used in 14 other places · no test reaches it · touches money`. A click takes you there along the route from its entry point, so `Alt+←` leads back up. The **Start here** tab below keeps the list at hand, with a button for the next function that is not reviewed yet.
+
+Rules make the order, not a model: how much has changed, how many branches there are, who uses it outside of the change, whether tests reach it, its markers, and sensitive subjects such as money, access rights, stored data or cryptography. It is an order to read in, not a verdict.
+
+Below the list are files that were **usually changed together** with those of the change, but not this time. They come from the last 1000 changes of the base branch, where a merged branch counts as one: a file is named if it was there in at least 70% of them.
+
 ### Markers
 
 Some things are easily overlooked in a diff, most of all in code written by AI. rabbithole points to them with a quiet line under the code, such as `⚑ Resources resp.Body is never closed`, and lists them all in the **Markers** tab below. They appear by themselves once the code is indexed; **⚑** in the header says how many there are and opens the list, and files that have some are flagged in the tree:

@@ -983,3 +983,37 @@ test("a marker becomes a comment or a question", async ({ app, review: page }) =
   await app.api("DELETE", `/api/comments/${mine!.id}`);
   for (const t of (await (await app.api("GET", "/api/threads")).json()) as { id: string }[]) await app.api("DELETE", `/api/threads/${t.id}`);
 });
+
+test("the start page leads into the change", async ({ app, review: page }) => {
+  const clear = async () => {
+    for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
+  };
+  await clear();
+  await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
+  await page.route("**/api/companions", (r) => r.fulfill({ json: [{ path: "internal/domain/orders/model.go", with: CHECKOUT, together: 8, of: 10 }] }));
+  await page.reload();
+  const start = page.locator(".start-page");
+  const total = start.locator(".start-head .ctx-dim");
+  await expect(total).toContainText(/^0 of \d+ read/);
+  await expect(start.locator(".start-row", { hasText: "stock.Ordered" })).toContainText("⚑");
+
+  // A function is opened with the way down to it from its entry point.
+  await start.getByRole("button", { name: /^Show all/ }).click();
+  await start.locator(".start-row", { hasText: "checkout.ValidateAndCalculateTotals" }).click();
+  await expect(page.locator(".breadcrumb .crumb.current")).toContainText("checkout.ValidateAndCalculateTotals");
+  await expect(page.locator(".breadcrumb .crumb").first()).toContainText("POST /api/v1");
+
+  // The list stays at hand, and goes on with what is left.
+  await page.locator(".bottom-tabs .tab", { hasText: "Start here" }).click();
+  const panel = page.locator(".ide-bottom .start");
+  const next = panel.locator(".start-next");
+  const first = (await next.textContent())!;
+  await next.click();
+  await page.keyboard.press("Shift+R");
+  await expect(next).not.toHaveText(first);
+  await expect(next).toContainText("Go on with");
+
+  await panel.locator(".start-row", { hasText: "internal/domain/orders/model.go" }).click();
+  await expect(page.locator(".breadcrumb .crumb.current")).toContainText("model.go");
+  await clear();
+});

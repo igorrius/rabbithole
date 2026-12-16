@@ -338,6 +338,21 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cm-context-widget a:hover { color: var(--accent); text-decoration: underline; }
 .ctx-dim { color: var(--fg2); }
 .ctx-callers { padding: 1px 0; }
+.start-page { flex: 1; min-height: 0; overflow: auto; }
+.start { max-width: 860px; padding-bottom: 12px; }
+.start .panel-title { padding: 12px 12px 4px; }
+.start-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; }
+.start-head .panel-title { padding: 0; }
+.start-next { margin-left: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-row { display: block; width: calc(100% - 24px); margin: 0 12px 4px; padding: 5px 10px; border: 0; border-left: 3px solid var(--border); border-radius: 0; background: none; text-align: left; }
+.start-row:hover { background: var(--bg3); }
+.start-row.level-high { border-left-color: var(--del-fg); }
+.start-row.level-medium { border-left-color: var(--warn); }
+.start-row.done { opacity: 0.6; }
+.start-name { display: block; font-family: var(--mono); overflow-wrap: anywhere; }
+.start-why { display: block; color: var(--fg2); font-size: 12px; overflow-wrap: anywhere; }
+.start-more { margin: 4px 12px; }
+
 /* What the rules have found: as quiet as the notes around it, but with a sign of its own. */
 .marker-line { display: flex; gap: 12px; align-items: baseline; padding: 1px 0; }
 .marker-text { min-width: 0; overflow-wrap: anywhere; }
