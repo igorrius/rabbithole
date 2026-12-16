@@ -66,6 +66,10 @@ func newGitLab(t *testing.T) *codeServer {
 			_, _ = w.Write([]byte(`{"username":"ann"}`))
 			return
 		}
+		if r.URL.Path == "/api/v4/personal_access_tokens/self" {
+			_, _ = w.Write([]byte(map[string]string{"good": `{"scopes":["read_api"]}`, "writes": `{"scopes":["api"]}`}[r.Header.Get("PRIVATE-TOKEN")]))
+			return
+		}
 		if r.Method == http.MethodPost {
 			if r.Header.Get("PRIVATE-TOKEN") != "writes" {
 				w.WriteHeader(http.StatusForbidden)
@@ -119,7 +123,7 @@ func TestMergeRequestWithoutAToken(t *testing.T) {
 	s := newGitLab(t)
 	before := gitIn(t, s.clone, "branch", "-a") + gitIn(t, s.clone, "status", "--porcelain")
 	m, res := s.open(t)
-	if res.HeadSHA != s.head || res.BaseRef != "origin/main" || m.task != "" || m.about.Name != "shop!7" || m.about.Link != "https://git.corp.example/team/shop/-/merge_requests/7" {
+	if res.HeadSHA != s.head || res.BaseRef != "origin/main" || m.task != "" || m.about.Name != "shop!7" || m.about.Service != "GitLab" || m.about.Link != "https://git.corp.example/team/shop/-/merge_requests/7" {
 		t.Errorf("got %+v, %+v", res, m)
 	}
 	if len(m.about.Notes) != 1 || !strings.Contains(m.about.Notes[0], "--base") {
@@ -210,7 +214,7 @@ func TestInitGitLab(t *testing.T) {
 	run := func(address, token string) error {
 		ask := answers()
 		ask.readSecret = func(context.Context, string) (string, error) { return token, nil }
-		return initService(t.Context(), s.opts.home, address, ask, s.svc, false)
+		return initService(t.Context(), s.opts.home, address, ask, s.svc)
 	}
 	if err := run("git.corp.example", "bad"); err == nil || saved() != "" {
 		t.Errorf("a token that does not work: %v, saved %q", err, saved())
@@ -250,21 +254,52 @@ func TestDiscussionsOfAMergeRequest(t *testing.T) {
 	}
 }
 
-func TestSendNeedsATokenThatCanWrite(t *testing.T) {
+func TestOneTokenForAll(t *testing.T) {
 	s := newGitLab(t)
 	m, _ := s.open(t)
 	l := linked{m, s.opts.home}
 	site := "https://git.corp.example"
-	if err := config.SaveSecret(s.opts.home, gitLab().secret(site), "good"); err != nil {
-		t.Fatal(err)
+	save := func(key, token string) {
+		t.Helper()
+		if err := config.SaveSecret(s.opts.home, key, token); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := l.Send(t.Context(), forge.Message{Body: "x"}); err == nil || !strings.Contains(err.Error(), "rabbithole init --write gitlab "+site) {
+	save(gitLab().secret(site), "good")
+	if _, err := l.Send(t.Context(), forge.Message{Body: "x"}); err == nil || !strings.Contains(err.Error(), "`rabbithole init gitlab "+site+"`") {
 		t.Errorf("a token that only reads: %v", err)
 	}
-	if err := config.SaveSecret(s.opts.home, gitLab().writeSecret(site), "writes"); err != nil {
-		t.Fatal(err)
-	}
+
+	// The second token of v0.53 does everything, also where the first one is no good.
+	save(gitLab().oldWriteSecret(site), "writes")
+	save(gitLab().secret(site), "expired")
 	if link, err := l.Send(t.Context(), forge.Message{Body: "x"}); err != nil || !strings.HasSuffix(link, "/merge_requests/7#note_5") {
 		t.Errorf("%q, %v", link, err)
+	}
+	if list, err := l.Discussions(t.Context()); err != nil || len(list) != 1 {
+		t.Errorf("%+v, %v", list, err)
+	}
+	save(gitLab().oldWriteSecret(site), "expired")
+	save(gitLab().secret(site), "good")
+	if list, err := l.Discussions(t.Context()); err != nil || len(list) != 1 {
+		t.Errorf("the other one is not tried: %+v, %v", list, err)
+	}
+
+	// A new one replaces both.
+	var out strings.Builder
+	ask := &prompt{out: &out, terminal: true, readSecret: func(context.Context, string) (string, error) { return "writes", nil }}
+	if err := initService(t.Context(), s.opts.home, site, ask, s.svc); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := gitLab().tokens(s.opts.home, site); err != nil || len(got) != 1 || got[0] != "writes" {
+		t.Errorf("saved %q, %v", got, err)
+	}
+	if !strings.Contains(out.String(), "scopes=api") || strings.Contains(out.String(), "can only read:") {
+		t.Errorf("printed %s", out.String())
+	}
+	out.Reset()
+	ask.readSecret = func(context.Context, string) (string, error) { return "good", nil }
+	if err := initService(t.Context(), s.opts.home, site, ask, s.svc); err != nil || !strings.Contains(out.String(), "can only read:") {
+		t.Errorf("%v, printed %s", err, out.String())
 	}
 }

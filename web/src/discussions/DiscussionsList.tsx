@@ -9,6 +9,7 @@ import type { Discussions } from "./useDiscussions";
 interface Props {
   /** What people call the merge request. */
   name: string;
+  service: string;
   discussions: Discussions;
   links: CodeLinks;
   onOpen: (path: string, line: number) => void;
@@ -18,7 +19,7 @@ interface Props {
 }
 
 /** All discussions of the merge request by file, general ones first. */
-export function DiscussionsList({ name, discussions: { on, list, problem, busy, refresh, check, checking, checkProblem, resolve, reply }, links, onOpen, onJump, canCheck }: Props) {
+export function DiscussionsList({ name, service, discussions: { on, list, problem, busy, refresh, check, checking, checkProblem, resolve, reply }, links, onOpen, onJump, canCheck }: Props) {
   const [showResolved, setShowResolved] = useState(false);
   if (!on) return null;
   const open = list.filter((d) => !d.resolved);
@@ -40,7 +41,7 @@ export function DiscussionsList({ name, discussions: { on, list, problem, busy, 
               ) : (
                 <span />
               )}
-              <DiscussionCard d={d} links={links} onOpen={onOpen} onResolve={resolve} onReply={reply} />
+              <DiscussionCard d={d} service={service} links={links} onOpen={onOpen} onResolve={resolve} onReply={reply} />
             </div>
           ))}
       </div>

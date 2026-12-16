@@ -41,6 +41,8 @@ type client interface {
 	Resolve(ctx context.Context, project string, number int, d forge.Discussion, resolved bool) error
 	Reply(ctx context.Context, project string, number int, d forge.Discussion, body string) error
 	User(ctx context.Context) (string, error)
+	// OnlyReads tells that the token surely cannot write.
+	OnlyReads(ctx context.Context) bool
 }
 
 // codeHost is GitLab or GitHub.
@@ -51,19 +53,16 @@ type codeHost struct {
 	client  func(site, token string) client
 	// signIn returns the token of another program that is signed in, or ""; it may be nil.
 	signIn func(ctx context.Context, site string) string
-	// token tells how to create one that can read, or write too.
-	token func(site string, write bool) string
+	// token tells how to create one that can read, and send what the reviewer confirms.
+	token func(site string) string
 }
 
 func gitLab() *codeHost {
 	return &codeHost{
 		name: "GitLab", id: "gitlab", request: "merge request",
 		client: func(site, token string) client { return gitlab.Client{Site: site, Token: token} },
-		token: func(site string, write bool) string {
-			if write {
-				return fmt.Sprintf("Create a token with the scope api, the only one that can write comments:\n\n  %s/-/user_settings/personal_access_tokens?name=rabbithole-write&scopes=api", site)
-			}
-			return fmt.Sprintf("Create a token with the scope read_api only:\n\n  %s/-/user_settings/personal_access_tokens?name=rabbithole&scopes=read_api", site)
+		token: func(site string) string {
+			return fmt.Sprintf("Create a token with the scope api (with read_api only reading works):\n\n  %s/-/user_settings/personal_access_tokens?name=rabbithole&scopes=api", site)
 		},
 	}
 }
@@ -73,11 +72,8 @@ func gitHub() *codeHost {
 		name: "GitHub", id: "github", request: "pull request",
 		client: func(site, token string) client { return github.NewClient(site, token) },
 		signIn: ghToken,
-		token: func(site string, write bool) string {
-			if write {
-				return fmt.Sprintf("Create a token that can read and write pull requests and nothing else, and choose the owner and the repositories there:\n\n  %s/settings/personal-access-tokens/new?name=rabbithole-write&pull_requests=write", site)
-			}
-			return fmt.Sprintf("Create a token that can only read pull requests, and choose the owner and the repositories there:\n\n  %s/settings/personal-access-tokens/new?name=rabbithole&pull_requests=read", site)
+		token: func(site string) string {
+			return fmt.Sprintf("Create a token that can read and write pull requests and nothing else, and choose the owner and the repositories there:\n\n  %s/settings/personal-access-tokens/new?name=rabbithole&pull_requests=write", site)
 		},
 	}
 }
@@ -141,7 +137,7 @@ type mrOptions struct {
 // openMergeRequest finds the clone of a merge request and gets its commits.
 func openMergeRequest(ctx context.Context, mr request, svc *codeHost, o mrOptions) (*mergeRequest, error) {
 	var err error
-	m := &mergeRequest{mr: mr, svc: svc, about: gitx.About{Name: mr.Name(), Link: mr.Link()}}
+	m := &mergeRequest{mr: mr, svc: svc, about: gitx.About{Name: mr.Name(), Link: mr.Link(), Service: svc.name}}
 	if m.git, m.remote, err = findClone(ctx, mr, o); err != nil {
 		return nil, err
 	}
@@ -166,14 +162,14 @@ func (m *mergeRequest) details(ctx context.Context, o mrOptions) error {
 	var d forge.Details
 	var err error
 	if o.fetch {
-		token, lerr := config.LoadSecret(o.home, m.svc.secret(m.mr.Address()))
+		tokens, lerr := m.svc.tokens(o.home, m.mr.Address())
 		if lerr != nil {
 			return lerr
 		}
 		o.progress("asking %s about %s", m.mr.Host(), m.mr.Name())
-		if d, err = ask(ctx, m, token, client.Details); err == nil {
+		if d, err = ask(ctx, m, tokens, client.Details); err == nil {
 			m.task = strings.TrimSpace(d.Title + "\n\n" + d.Description)
-		} else if token != "" {
+		} else if len(tokens) > 0 {
 			m.about.Notes = append(m.about.Notes, fmt.Sprintf("%s did not tell about %s: %v", m.svc.name, m.mr.Name(), err))
 		}
 	}
@@ -195,30 +191,49 @@ func (m *mergeRequest) details(ctx context.Context, o mrOptions) error {
 	return nil
 }
 
-// ask tries the saved token, or none, then that of a program that is signed in.
-func ask[T any](ctx context.Context, m *mergeRequest, token string, read func(client, context.Context, string, int) (T, error)) (T, error) {
-	d, err := read(m.svc.client(m.mr.Address(), token), ctx, m.mr.Path(), m.mr.ID())
-	if m.svc.signIn == nil || (!errors.Is(err, forge.ErrNoAccess) && !errors.Is(err, forge.ErrLimit)) {
-		return d, err
+// ask tries the saved tokens, or none, then that of a program that is signed in. Another
+// one is tried only if the one before was turned away, so nothing is done twice.
+func ask[T any](ctx context.Context, m *mergeRequest, tokens []string, read func(client, context.Context, string, int) (T, error)) (T, error) {
+	var first error
+	var none T
+	tried := map[string]bool{}
+	try := func(token string) (T, bool) {
+		tried[token] = true
+		got, err := read(m.svc.client(m.mr.Address(), token), ctx, m.mr.Path(), m.mr.ID())
+		if err != nil && first == nil {
+			first = err
+		}
+		if err == nil {
+			first = nil
+		}
+		return got, err == nil || (!errors.Is(err, forge.ErrNoAccess) && !errors.Is(err, forge.ErrLimit))
 	}
-	other := m.svc.signIn(ctx, m.mr.Address())
-	if other == "" || other == token {
-		return d, err
+	if len(tokens) == 0 {
+		tokens = []string{""}
 	}
-	if d, oerr := read(m.svc.client(m.mr.Address(), other), ctx, m.mr.Path(), m.mr.ID()); oerr == nil {
-		return d, nil
+	for _, t := range tokens {
+		if got, done := try(t); done {
+			return got, first
+		}
 	}
-	return d, err
+	if m.svc.signIn != nil {
+		if t := m.svc.signIn(ctx, m.mr.Address()); t != "" && !tried[t] {
+			if got, done := try(t); done {
+				return got, first
+			}
+		}
+	}
+	return none, first
 }
 
 // discussions reads what people have written in the request. The token is read each
 // time: it may have been entered while the review is open.
 func (m *mergeRequest) discussions(ctx context.Context, home string) ([]forge.Discussion, error) {
-	token, err := config.LoadSecret(home, m.svc.secret(m.mr.Address()))
+	tokens, err := m.svc.tokens(home, m.mr.Address())
 	if err != nil {
 		return nil, err
 	}
-	list, err := ask(ctx, m, token, client.Discussions)
+	list, err := ask(ctx, m, tokens, client.Discussions)
 	if errors.Is(err, forge.ErrNoAccess) {
 		return nil, fmt.Errorf("%w. A token that can read is needed: run `rabbithole init %s %s`", err, m.svc.id, m.mr.Address())
 	}
@@ -255,22 +270,18 @@ func (l linked) Reply(ctx context.Context, d forge.Discussion, body string) erro
 	return l.write(ctx, func(c client, project string, number int) error { return c.Reply(ctx, project, number, d, body) })
 }
 
-// write does something with the token for writing. Without one the others are tried:
-// some may write, and the service refuses those that may not.
+// write changes something in the request.
 func (l linked) write(ctx context.Context, do func(c client, project string, number int) error) error {
 	site := l.mr.Address()
-	token, err := config.LoadSecret(l.home, l.svc.writeSecret(site))
-	if err == nil && token == "" {
-		token, err = config.LoadSecret(l.home, l.svc.secret(site))
-	}
+	tokens, err := l.svc.tokens(l.home, site)
 	if err != nil {
 		return err
 	}
-	_, err = ask(ctx, l.mergeRequest, token, func(c client, _ context.Context, project string, number int) (struct{}, error) {
+	_, err = ask(ctx, l.mergeRequest, tokens, func(c client, _ context.Context, project string, number int) (struct{}, error) {
 		return struct{}{}, do(c, project, number)
 	})
 	if errors.Is(err, forge.ErrNoAccess) {
-		return fmt.Errorf("%w. A token that can write is needed: run `rabbithole init --write %s %s`", err, l.svc.id, site)
+		return fmt.Errorf("%w. The token has to be one that can write: run `rabbithole init %s %s` and enter a new one; it replaces the old one", err, l.svc.id, site)
 	}
 	return err
 }
@@ -351,11 +362,28 @@ func remoteOf(ctx context.Context, g *gitx.Runner, mr request, worst forge.Match
 // secret is the key of a token; each site has its own.
 func (s *codeHost) secret(site string) string { return s.id + ":" + site }
 
-// writeSecret is the key of a token that may write.
-func (s *codeHost) writeSecret(site string) string { return s.id + "-write:" + site }
+// oldWriteSecret is the key of a second token, only for writing, that v0.53 and v0.54 have
+// asked for. One is enough: it can read, too.
+func (s *codeHost) oldWriteSecret(site string) string { return s.id + "-write:" + site }
 
-// initService asks for a token to read requests, or to send comments, and saves it if it works.
-func initService(ctx context.Context, dir, address string, ask *prompt, svc *codeHost, write bool) error {
+// tokens returns the saved ones for a site, the one that can do more first.
+func (s *codeHost) tokens(home, site string) ([]string, error) {
+	var out []string
+	for _, key := range []string{s.oldWriteSecret(site), s.secret(site)} {
+		t, err := config.LoadSecret(home, key)
+		if err != nil {
+			return nil, err
+		}
+		if t != "" {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// initService asks for the token of a site and saves it if it works. It replaces all
+// that were saved before.
+func initService(ctx context.Context, dir, address string, ask *prompt, svc *codeHost) error {
 	site, err := forge.ParseSite(svc.name, address)
 	if err != nil {
 		return err
@@ -363,21 +391,19 @@ func initService(ctx context.Context, dir, address string, ask *prompt, svc *cod
 	if !ask.terminal {
 		return errors.New("a token can be entered in a terminal only")
 	}
-	key := svc.secret(site)
-	if write {
-		key = svc.writeSecret(site)
-	}
-	old, err := config.LoadSecret(dir, key) // is the file usable?
+	old, err := svc.tokens(dir, site) // is the file usable?
 	if err != nil {
 		return err
 	}
-	if write {
-		fmt.Fprintf(ask.out, "rabbithole sends your comments to %ss of %s with a token, and only those you have chosen and confirmed.\nReading goes on with the other token. %s\n\n", svc.request, site, svc.token(site, true))
-	} else {
-		fmt.Fprintf(ask.out, "rabbithole reads %ss of %s with a token: the target branch, the title, the description and the discussions.\nNothing is written there until you send comments yourself. %s\n\n", svc.request, site, svc.token(site, false))
+	save := func(token string) error {
+		if err := config.SaveSecret(dir, svc.secret(site), token); err != nil {
+			return err
+		}
+		return config.SaveSecret(dir, svc.oldWriteSecret(site), "")
 	}
+	fmt.Fprintf(ask.out, "One token for %s is enough: rabbithole reads your %ss with it, their descriptions and discussions,\nand sends your comments, replies and decisions, but only when you click so. %s\n\n", site, svc.request, svc.token(site))
 	text := "Token (hidden): "
-	if old != "" {
+	if len(old) > 0 {
 		text = "New token (hidden; empty removes the saved one): "
 	}
 	token, err := ask.readSecret(ctx, text)
@@ -385,22 +411,26 @@ func initService(ctx context.Context, dir, address string, ask *prompt, svc *cod
 		return err
 	}
 	if token = strings.TrimSpace(token); token == "" {
-		if old == "" {
+		if len(old) == 0 {
 			return errors.New("no token entered, nothing is saved")
 		}
-		if err := config.SaveSecret(dir, key, ""); err != nil {
+		if err := save(""); err != nil {
 			return err
 		}
 		fmt.Fprintln(ask.out, "✓ Removed the token")
 		return nil
 	}
-	user, err := svc.client(site, token).User(ctx)
+	c := svc.client(site, token)
+	user, err := c.User(ctx)
 	if err != nil {
 		return fmt.Errorf("the token is not saved: %w", err)
 	}
-	if err := config.SaveSecret(dir, key, token); err != nil {
+	if err := save(token); err != nil {
 		return err
 	}
 	fmt.Fprintf(ask.out, "✓ Signed in as %s. The token is saved in %s, readable only by you\n", user, dir)
+	if c.OnlyReads(ctx) {
+		fmt.Fprintln(ask.out, "! This token can only read: you see discussions, but cannot send, reply or resolve. For that run this again with the scope api")
+	}
 	return nil
 }

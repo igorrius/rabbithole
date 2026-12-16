@@ -258,6 +258,7 @@ for (const { spacing, ...size } of SIZES) {
 
     test("discussions of the merge request", async ({ review: page }) => {
       await page.route("**/api/place", (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 204 }) : r.fallback())); // the next test starts at the top
+      await page.route("**/api/review", async (r) => r.fulfill({ json: { ...((await (await r.fetch()).json()) as object), service: "GitLab" } }));
       await page.route("**/api/discussions", (r) => r.fulfill({ json: discussions }));
       await page.reload();
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();

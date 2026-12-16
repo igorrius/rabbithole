@@ -47,8 +47,8 @@ func main() {
 func usage() {
 	fmt.Fprint(os.Stderr, `Usage: rabbithole [flags] [<range> | <link to a merge or pull request>]
        rabbithole init               set up the AI guide
-       rabbithole init gitlab <url>  let rabbithole read merge requests
-       rabbithole init github        let rabbithole read pull requests
+       rabbithole init gitlab <url>  let rabbithole work with merge requests
+       rabbithole init github        let rabbithole work with pull requests
        rabbithole update [--check]   install the latest release
        rabbithole probe <program>    check that grok, codex or copilot only reads code
 

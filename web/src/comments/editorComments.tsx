@@ -22,6 +22,8 @@ export interface CommentHandlers {
   settle: (c: Comment, settled: boolean) => void;
   /** Comments whose discussions in the merge request are open. */
   openThere: ReadonlySet<number>;
+  /** Where the discussions are: GitLab or GitHub. */
+  service: string;
   /** Settles a comment and resolves its discussion. */
   resolveComment: (c: Comment) => void;
   resolve: (d: Discussion, resolved: boolean) => Promise<void>;
@@ -123,6 +125,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
           widget: new ReactWidget(`talk${d.id}:${d.outdated}:${d.resolvable}:${d.check?.status}:${d.notes.map((n) => n.body).join("\n")}`, () => (
             <DiscussionCard
               d={d}
+              service={live().h.service}
               links={live().h.links}
               onOpen={(path, line) => live().h.openPlace(path, line)}
               onResolve={(x, resolved) => live().h.resolve(x, resolved)}

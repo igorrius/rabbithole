@@ -49,6 +49,8 @@ export interface Review {
   headRef: string;
   /** To the merge request, if it was opened by its link. */
   link?: string;
+  /** What has the merge request: GitLab or GitHub. */
+  service?: string;
   mergeBase: string;
   head: string;
   warnings: string[];
