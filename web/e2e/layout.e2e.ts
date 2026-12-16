@@ -173,6 +173,22 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "behavior to its end");
     });
 
+    test("rules of the team", async ({ review: page }) => {
+      const place = (i: number) => ({ path: "internal/interface/http/handlers/a_file_with_a_rather_long_name_that_does_not_fit.go", line: 10 + i, text: `SaveWhatTheCustomerHasOrdered${i} begins a transaction itself instead of taking the one from the context` });
+      const rule = { id: "tx", name: "Transactions", description: "Repositories take the transaction from the context and never begin one of their own, so that a use case can put several of them together.", version: 2, by: "Claude", changedAt: "2026-12-16T10:00:00Z", code: "export const info = () => ({});\n".repeat(30), previous: true };
+      const draft = { id: "r_1", rule: "tx", was: "Transactions", code: rule.code, by: "Claude", found: { info: { name: "Transactions", description: rule.description }, places: [place(0), place(1)], all: 41, examples: Array.from({ length: 12 }, (_, i) => place(i)) } };
+      await page.route("**/api/rules", (r) => r.fulfill({ json: { rules: [rule, { ...rule, id: "old", name: "A_rule_with_a_name_of_thirty_", problem: "It was written for another version of rabbithole." }], drafts: [draft] } }));
+      await page.reload();
+      await page.locator(".bottom-tabs .tab", { hasText: "Markers" }).click();
+      await page.getByRole("button", { name: "A rule is waiting for your decision" }).waitFor();
+      await look(page, ".ide-bottom", "markers with a drafted rule");
+      await page.getByRole("button", { name: "A rule is waiting for your decision" }).click();
+      await page.locator(".module-detail .rule-place").first().waitFor();
+      await look(page, ".qo-backdrop > *", "a drafted rule");
+      await page.locator(".modules .module-row").last().click();
+      await look(page, ".qo-backdrop > *", "a rule");
+    });
+
     test("what to read next", async ({ app, review: page }) => {
       type Node = { symbol: { id: string; name: string }; children?: Node[] };
       const tree = (await (await app.api("GET", "/api/routes")).json()) as { routes: { root: Node }[] };

@@ -13,6 +13,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/modules"
+	"github.com/igorrius/rabbithole/internal/rules"
 )
 
 // maxFound limits the places listed for one module.
@@ -82,8 +83,13 @@ func (s *Server) moduleRoutes(mux *http.ServeMux) {
 // changeModule answers with the ID of the module. Only the page can reach this:
 // the model has no tool for it.
 func (s *Server) changeModule(change func(r *http.Request, code string) (string, error)) http.HandlerFunc {
+	return changeProgram(func() bool { return s.d.OwnModules != nil }, change)
+}
+
+// changeProgram is the same for modules and rules; kept tells whether there is a place for them.
+func changeProgram(kept func() bool, change func(r *http.Request, code string) (string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.d.OwnModules == nil {
+		if !kept() {
 			http.NotFound(w, r)
 			return
 		}
@@ -102,7 +108,7 @@ func (s *Server) changeModule(change func(r *http.Request, code string) (string,
 		}
 		id, err := change(r, in.Code)
 		switch {
-		case errors.Is(err, modules.ErrInvalid):
+		case errors.Is(err, modules.ErrInvalid), errors.Is(err, rules.ErrInvalid):
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		case errors.Is(err, modules.ErrNotFound):
 			http.NotFound(w, r)

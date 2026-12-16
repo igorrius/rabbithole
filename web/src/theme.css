@@ -338,6 +338,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cm-context-widget a:hover { color: var(--accent); text-decoration: underline; }
 .ctx-dim { color: var(--fg2); }
 .ctx-callers { padding: 1px 0; }
+.marker-kinds .failed { border-color: var(--warn); }
+.marker-rules { border-style: dashed; }
+.module-found.rule-place { display: block; }
+.module-found.rule-place span { display: block; white-space: normal; overflow-wrap: anywhere; }
+
 .behavior { max-width: 860px; padding: 8px 12px 12px; }
 .behavior-group { padding: 6px 0 8px; border-bottom: 1px solid var(--border); }
 .behavior-routes { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-bottom: 2px; }

@@ -312,6 +312,21 @@ type Reaching interface {
 	Effects(id SymbolID) []Effect
 }
 
+// Use is a place where something declared elsewhere is mentioned.
+type Use struct {
+	Symbol Symbol
+	Line   int
+}
+
+// Mentioning is an Analyzer that lists what code mentions.
+type Mentioning interface {
+	// Mentions returns what the lines from..to of a file mention, libraries included,
+	// in order. Local variables are left out.
+	Mentions(path string, from, to int) []Use
+	// Functions returns all functions, methods and handlers of the repository.
+	Functions() []Symbol
+}
+
 // Prober is an Analyzer that can try entry point modules.
 type Prober interface {
 	// Probe type-checks the head commit again: after Load nothing is left to

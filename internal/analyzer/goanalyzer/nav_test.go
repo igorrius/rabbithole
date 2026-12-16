@@ -331,3 +331,34 @@ func TestOccurrences(t *testing.T) {
 		}
 	}
 }
+
+func TestMentions(t *testing.T) {
+	a, _ := load(t, `
+-- go.mod --
+module m
+
+go 1.24
+-- a.go --
+package m
+
+import "time"
+
+type Clock struct{ at time.Time }
+
+func (c *Clock) Now() time.Time {
+	local := time.Now()
+	return local.Add(1).Add(time.Since(c.at))
+}
+`)
+	var got []string
+	for _, u := range a.Mentions("a.go", 7, 10) {
+		got = append(got, fmt.Sprintf("%d %s %s %s", u.Line, u.Symbol.Kind, u.Symbol.Pkg, u.Symbol.Name))
+	}
+	want := "7 type m Clock; 7 type time Time; 8 func time Now; 9 method time Add; 9 method time Add; 9 func time Since; 9 field m at"
+	if strings.Join(got, "; ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, "; "), want)
+	}
+	if f := a.Functions(); len(f) != 1 || f[0].Name != "Clock.Now" {
+		t.Errorf("%+v", f)
+	}
+}

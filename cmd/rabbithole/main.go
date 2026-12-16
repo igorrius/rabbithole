@@ -28,6 +28,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/live"
 	"github.com/igorrius/rabbithole/internal/modules"
+	"github.com/igorrius/rabbithole/internal/rules"
 	"github.com/igorrius/rabbithole/internal/server"
 	"github.com/igorrius/rabbithole/internal/store"
 	"github.com/igorrius/rabbithole/internal/upgrade"
@@ -194,7 +195,7 @@ func run() error {
 	first := true
 	models := &guide.ModelCache{}
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Pull: pull, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Models: models, Token: token, Version: version, OwnModules: own}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Models: models, Token: token, Version: version, OwnModules: own, OwnRules: rules.NewStore(filepath.Join(home, "rules"))}
 		if !*noAnalysis {
 			c, err := config.Load(home)
 			if err != nil {

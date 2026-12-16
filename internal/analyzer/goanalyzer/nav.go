@@ -308,3 +308,32 @@ func (a *Analyzer) At(path string, line int) (analyzer.Symbol, bool) {
 	}
 	return list[0].sym, true
 }
+
+// Mentions lists what lines of a file mention.
+func (a *Analyzer) Mentions(path string, from, to int) []analyzer.Use {
+	var out []analyzer.Use
+	for _, id := range a.nav.idents[path] {
+		if !id.use || id.line < from || id.line > to {
+			continue
+		}
+		if s, ok := a.Symbol(id.target); ok && s.Kind != analyzer.KindLocal && s.Kind != analyzer.KindPackage {
+			out = append(out, analyzer.Use{Symbol: s, Line: id.line})
+		}
+	}
+	return out
+}
+
+// Functions lists the code of the repository that can run, by place.
+func (a *Analyzer) Functions() []analyzer.Symbol {
+	var out []analyzer.Symbol
+	for _, d := range a.ix.syms {
+		switch d.sym.Kind {
+		case analyzer.KindFunc, analyzer.KindMethod, analyzer.KindHandler:
+			out = append(out, d.sym)
+		}
+	}
+	slices.SortFunc(out, func(x, y analyzer.Symbol) int {
+		return cmp.Or(cmp.Compare(x.Loc.Path, y.Loc.Path), cmp.Compare(x.Loc.Line, y.Loc.Line), cmp.Compare(x.ID, y.ID))
+	})
+	return out
+}

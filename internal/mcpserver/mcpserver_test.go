@@ -85,13 +85,13 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any)
 
 func TestToolsOverHTTP(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant(false)
+	token, release := s.Grant("")
 	cs, err := connect(token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	list, err := cs.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != len(s.ToolNames(false)) || len(list.Tools) != len(codetools.Specs)+2 {
+	if err != nil || len(list.Tools) != len(s.ToolNames("")) || len(list.Tools) != len(codetools.Specs)+2 {
 		t.Fatalf("%d tools, %v", len(list.Tools), err)
 	}
 	for _, tool := range list.Tools {
@@ -113,7 +113,7 @@ func TestToolsOverHTTP(t *testing.T) {
 
 func TestTokenIsRequired(t *testing.T) {
 	s, _, connect := setup(t)
-	_, release := s.Grant(false)
+	_, release := s.Grant("")
 	defer release()
 	for _, token := range []string{"", "wrong"} {
 		if _, err := connect(token); err == nil {
@@ -124,7 +124,7 @@ func TestTokenIsRequired(t *testing.T) {
 
 func TestLargeResultsGoToTheStore(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant(false)
+	token, release := s.Grant("")
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -164,7 +164,7 @@ func TestLargeResultsGoToTheStore(t *testing.T) {
 
 func TestHugeResultIsCapped(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant(false)
+	token, release := s.Grant("")
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -177,7 +177,7 @@ func TestHugeResultIsCapped(t *testing.T) {
 
 func TestHugeLineIsNotLost(t *testing.T) {
 	s, _, connect := setup(t)
-	token, release := s.Grant(false)
+	token, release := s.Grant("")
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -192,7 +192,7 @@ func TestHugeLineIsNotLost(t *testing.T) {
 
 func TestBrokenStoreDoesNotBreakTools(t *testing.T) {
 	s, st, connect := setup(t)
-	token, release := s.Grant(false)
+	token, release := s.Grant("")
 	defer release()
 	cs, err := connect(token)
 	if err != nil {
@@ -204,16 +204,16 @@ func TestBrokenStoreDoesNotBreakTools(t *testing.T) {
 	}
 }
 
-// Only questions about modules get the tools for writing them.
-func TestModuleToolsNeedTheirOwnToken(t *testing.T) {
+// Only questions about modules and rules get the tools for writing them.
+func TestWritingToolsNeedTheirOwnToken(t *testing.T) {
 	st, _, err := store.Open(filepath.Join(t.TempDir(), "r.db"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	s := New(&codetools.Tools{}, st, &workshop.Workshop{Drafts: st, By: func() string { return "" }})
-	for _, modules := range []bool{false, true} {
-		token, release := s.Grant(modules)
+	s := New(&codetools.Tools{}, st, map[string][]workshop.Tool{"module": (&workshop.Workshop{}).Tools(), "rule": (&workshop.RuleShop{}).Tools()})
+	for _, shop := range []string{"", "module", "rule"} {
+		token, release := s.Grant(shop)
 		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
@@ -221,8 +221,13 @@ func TestModuleToolsNeedTheirOwnToken(t *testing.T) {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, req)
 		body := w.Body.String()
-		if w.Code != 200 || !strings.Contains(body, `"find"`) || strings.Contains(body, `"module_propose"`) != modules || slices.Contains(s.ToolNames(modules), "module_propose") != modules {
-			t.Errorf("modules %v: %d %s", modules, w.Code, body)
+		if w.Code != 200 || !strings.Contains(body, `"find"`) || slices.Contains(s.ToolNames(shop), "find") == false {
+			t.Errorf("%q: %d %s", shop, w.Code, body)
+		}
+		for name, of := range map[string]string{"module_propose": "module", "rule_propose": "rule"} {
+			if want := shop == of; strings.Contains(body, `"`+name+`"`) != want || slices.Contains(s.ToolNames(shop), name) != want {
+				t.Errorf("%q: %s", shop, body)
+			}
 		}
 		release()
 	}

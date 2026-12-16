@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,31 +43,36 @@ type Server struct {
 	tools   *codetools.Tools
 	outputs *store.Store
 	handler http.Handler
-	writing http.Handler // with the tools for modules
 	names   []string
-	// more are the tools for writing modules, offered only to questions about that.
-	more []string
+	// Shops add tools for writing something, offered only to questions about that.
+	shops map[string]shop
 
 	mu     sync.Mutex
-	tokens map[string]bool // true: with the tools for modules
+	tokens map[string]string // the shop, or ""
 	saved  int
 }
 
-// New returns a server over tools that keeps large results in outputs.
-func New(tools *codetools.Tools, outputs *store.Store, shop *workshop.Workshop) *Server {
-	s := &Server{tools: tools, outputs: outputs, tokens: map[string]bool{}}
+type shop struct {
+	handler http.Handler
+	names   []string
+}
+
+// New returns a server over tools that keeps large results in outputs. shops are
+// more tools by name, see Grant.
+func New(tools *codetools.Tools, outputs *store.Store, shops map[string][]workshop.Tool) *Server {
+	s := &Server{tools: tools, outputs: outputs, tokens: map[string]string{}, shops: map[string]shop{}}
 	read := mcp.NewServer(&mcp.Implementation{Name: "rabbithole", Version: "1"}, nil)
-	s.addRead(read)
+	s.names = s.addRead(read)
 	s.handler = handlerOf(read)
-	s.writing = s.handler
-	if shop != nil {
+	for name, more := range shops {
 		write := mcp.NewServer(&mcp.Implementation{Name: "rabbithole", Version: "1"}, nil)
-		s.names = nil
-		s.addRead(write)
-		for _, t := range shop.Tools() {
+		x := shop{names: s.addRead(write)}
+		for _, t := range more {
 			s.addTool(write, t)
+			x.names = append(x.names, t.Name)
 		}
-		s.writing = handlerOf(write)
+		x.handler = handlerOf(write)
+		s.shops[name] = x
 	}
 	return s
 }
@@ -77,8 +81,9 @@ func handlerOf(m *mcp.Server) http.Handler {
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }
 
-func (s *Server) addRead(m *mcp.Server) {
+func (s *Server) addRead(m *mcp.Server) (names []string) {
 	for _, spec := range codetools.Specs {
+		names = append(names, spec.Name)
 		s.add(m, spec, func(ctx context.Context, in codetools.Input, _ string) (string, error) {
 			out, err := s.tools.Call(ctx, spec.Name, in)
 			if err != nil {
@@ -91,11 +96,11 @@ func (s *Server) addRead(m *mcp.Server) {
 		Description: "Lines of an earlier result that was too long to be sent whole, by its handle (o_…)."}, s.read)
 	s.add(m, codetools.Spec{Name: "output_search", Args: []string{"id", "query"},
 		Description: "Lines of an earlier long result that contain a text, ignoring case. Cheaper than reading it."}, s.search)
+	return append(names, "output_read", "output_search")
 }
 
-// addTool offers a tool for writing modules.
+// addTool offers a tool of a shop.
 func (s *Server) addTool(m *mcp.Server, t workshop.Tool) {
-	s.more = append(s.more, t.Name)
 	m.AddTool(&mcp.Tool{Name: t.Name, Description: t.Description, InputSchema: t.Schema}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		text, err := t.Run(ctx, req.Params.Arguments)
 		if err != nil {
@@ -105,12 +110,12 @@ func (s *Server) addTool(m *mcp.Server, t workshop.Tool) {
 	})
 }
 
-// ToolNames lists what a model may call.
-func (s *Server) ToolNames(modules bool) []string {
-	if !modules {
-		return s.names
+// ToolNames lists what a model may call; name is that of a shop, or "".
+func (s *Server) ToolNames(name string) []string {
+	if x, ok := s.shops[name]; ok {
+		return x.names
 	}
-	return slices.Concat(s.names, s.more)
+	return s.names
 }
 
 var argDocs = map[string][2]string{
@@ -130,7 +135,6 @@ func (s *Server) add(m *mcp.Server, spec codetools.Spec, run func(ctx context.Co
 		}
 		props[a] = map[string]any{"type": argDocs[a][0], "description": argDocs[a][1]}
 	}
-	s.names = append(s.names, spec.Name)
 	m.AddTool(&mcp.Tool{
 		Name: spec.Name, Description: spec.Description,
 		InputSchema: map[string]any{"type": "object", "properties": props, "required": required},
@@ -150,15 +154,15 @@ func (s *Server) add(m *mcp.Server, spec codetools.Spec, run func(ctx context.Co
 	})
 }
 
-// Grant returns a token that opens the server until release is called; modules
-// adds the tools for writing entry point modules.
-func (s *Server) Grant(modules bool) (token string, release func()) {
+// Grant returns a token that opens the server until release is called, with the
+// tools of a shop if it is named.
+func (s *Server) Grant(name string) (token string, release func()) {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b) // never fails, see crypto/rand
 	token = hex.EncodeToString(b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tokens[token] = modules
+	s.tokens[token] = name
 	return token, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -171,14 +175,14 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		s.mu.Lock()
-		modules, known := s.tokens[token]
+		name, known := s.tokens[token]
 		s.mu.Unlock()
 		if !ok || !known {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if modules {
-			s.writing.ServeHTTP(w, r)
+		if x, ok := s.shops[name]; ok {
+			x.handler.ServeHTTP(w, r)
 			return
 		}
 		s.handler.ServeHTTP(w, r)

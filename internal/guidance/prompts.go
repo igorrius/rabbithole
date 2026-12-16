@@ -119,6 +119,20 @@ Your final message has two to four sentences: what the module finds, how many en
 
 `
 
+const rulePrompt = `rabbithole marks places in a change that a reviewer easily overlooks. A team can have rules of its own for agreements no general tool knows. Write a rule for the agreement the reviewer describes, or change the one shown below.
+
+Work like this:
+1. Find out with the tools how the code keeps this agreement now: what the functions, types and packages are called that it is about. If the description leaves open what counts, take the reading that fits the existing code and say which one.
+2. Call rule_facts for one or two functions and look at the real data.
+3. Write the rule and call rule_test. It runs on the change and on the whole code, as if all of it were new. Look at the places in the whole code: code that the team has accepted should rarely be found. Read some of the findings in the source, and correct the rule until they are right.
+4. Call rule_propose once with the last draft. You cannot turn a rule on, and you must not say that it is on.
+
+Keep the rule small and about one agreement. It is used for all repositories of this person: let it return nothing where the packages it is about do not exist.
+
+Your final message has two to four sentences: what the rule finds, how many places there are in this change and in the whole code, when it can be wrong, and that it waits in the Markers tab. If no rule can do it, say why, and propose nothing.
+
+`
+
 // conversation writes down what was said so far.
 func conversation(b *strings.Builder, messages []Message) {
 	b.WriteString("\nThe conversation:\n")
@@ -182,6 +196,12 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		b.WriteString(modulePrompt)
 		if s.d.Modules != nil {
 			b.WriteString(s.d.Modules(ctx, q.Module) + "\n")
+		}
+		conversation(&b, q.Messages)
+	case KindRule:
+		b.WriteString(rulePrompt)
+		if s.d.Rules != nil {
+			b.WriteString(s.d.Rules(ctx, q.Module) + "\n")
 		}
 		conversation(&b, q.Messages)
 	case KindChat:

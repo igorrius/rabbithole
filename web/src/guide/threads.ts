@@ -5,7 +5,7 @@ import type { CodeSymbol, GuideMessage, GuideQuestion } from "../types";
 export interface Thread {
   v: 1;
   id: string;
-  kind: "explain" | "question" | "module";
+  kind: "explain" | "question" | "module" | "rule";
   title: string;
   /** The commit it was started for. */
   head: string;
@@ -16,7 +16,7 @@ export interface Thread {
   trail?: string[];
   /** The piece of code it is about, at path and line. */
   fragment?: { text: string; symbol?: string };
-  /** The entry point module it changes. */
+  /** The entry point module or the rule it changes. */
   module?: string;
   messages: GuideMessage[];
   /** Read ones are in the archive. */
@@ -46,9 +46,12 @@ export function question({ id, head, now, text, symbol, trail, place, fragment }
   };
 }
 
-/** A conversation in which the guide writes an entry point module. */
-export function moduleThread({ id, head, now, text, title, module }: Start & { text: string; title: string; module?: string }): Thread {
-  return { v: 1, id, head, kind: "module", title, ...(module ? { module } : {}), messages: [{ role: "user", text }], read: false, closed: false, updatedAt: now };
+/** Threads in which the guide writes a program. */
+export const writes = (t: Thread) => t.kind === "module" || t.kind === "rule";
+
+/** A conversation in which the guide writes an entry point module or a rule. */
+export function moduleThread({ id, head, now, text, title, module, kind = "module" }: Start & { text: string; title: string; module?: string; kind?: "module" | "rule" }): Thread {
+  return { v: 1, id, head, kind, title, ...(module ? { module } : {}), messages: [{ role: "user", text }], read: false, closed: false, updatedAt: now };
 }
 
 export const asked = (t: Thread, text: string, now: number): Thread => ({ ...t, messages: [...t.messages, { role: "user", text }], read: false, closed: false, updatedAt: now });
@@ -59,7 +62,7 @@ export const pending = (t: Thread) => t.messages[t.messages.length - 1]?.role !=
 
 /** What to ask the guide to get the next answer. */
 export function questionOf(t: Thread): GuideQuestion {
-  if (t.kind === "module") return { kind: "module", module: t.module, messages: t.messages };
+  if (t.kind === "module" || t.kind === "rule") return { kind: t.kind, module: t.module, messages: t.messages };
   if (t.messages.length === 0) return { kind: "explain", symbol: t.symbol };
   return { kind: "chat", symbol: t.symbol, trail: t.trail, path: t.path, line: t.line, ...(t.fragment ? { fragment: t.fragment } : {}), messages: t.messages };
 }
