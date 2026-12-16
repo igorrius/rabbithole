@@ -96,8 +96,9 @@ for (const { spacing, ...size } of SIZES) {
       await page.keyboard.press("Enter");
       await page.locator(".cm-route-mark").nth(3).waitFor();
       await look(page, ".ide-center", "registered routes");
-      await page.locator(".route-row .caret", { hasText: "▸" }).first().click();
-      await page.locator(".route-row:not(.entry)").first().click();
+      // force: a row that does not fit is clicked through its copy, see FullRow
+      await page.locator(".route-row .caret", { hasText: "▸" }).first().click({ force: true });
+      await page.locator(".route-row:not(.entry)").first().click({ force: true });
       await look(page, ".breadcrumb", "path of a route");
     });
 
@@ -106,8 +107,7 @@ for (const { spacing, ...size } of SIZES) {
       await page.route("**/api/guide/ask", (r) => (r.request().postDataJSON() as { kind: string }).kind !== "overview" ? r.fallback() : r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders.", hints })}\n\n` }));
       await page.reload();
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
-      await page.locator(".ctx-callers").first().waitFor();
-      await expect(page.locator(".cm-hint-marks i")).toHaveCount(2);
+      await expect(page.locator(".cm-hint-marks i")).toHaveCount(2); // the file may open at a saved place, below its first function
       await look(page, ".ide-center", "notes of the guide");
     });
 
@@ -199,7 +199,7 @@ for (const { spacing, ...size } of SIZES) {
       await page.route("**/api/routes", (r) => r.fulfill({ json: tree }));
       await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
       await page.reload();
-      await page.locator(".route-row.entry").first().click();
+      await page.locator(".route-row.entry").first().click({ force: true });
       await page.locator(".next-go").waitFor();
       await look(page, ".breadcrumb", "the next step");
       await page.locator(".next-left").click();

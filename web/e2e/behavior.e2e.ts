@@ -232,6 +232,90 @@ test("routes are found by path and by a function on the way", async ({ review: p
   await expect(page.locator(".route-row.entry")).toHaveCount(11);
 });
 
+test.describe("a row shown whole, because it does not fit", () => {
+  /** Where the mouse goes: like a person, over the row and then along it. */
+  const center = async (l: Locator) => {
+    const b = (await l.boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  };
+  const showWhole = async (page: Page, row: Locator) => {
+    const b = (await row.boundingBox())!;
+    await page.mouse.move(b.x + 40, b.y + b.height / 2);
+    await expect(page.locator(".row-full")).toBeVisible();
+  };
+
+  test("the tag of its module can be clicked", async ({ review: page }) => {
+    await showWhole(page, page.locator(".ide-left .route-row.entry").first());
+    const tag = page.locator(".row-full .route-kind");
+    const [x, y] = await center(tag);
+    expect(x, "the tag is outside of the panel").toBeGreaterThan((await page.locator(".ide-left").boundingBox())!.width);
+    await page.mouse.move(x, y, { steps: 25 }); // across the splitter too
+    await expect(page.locator(".row-full")).toBeVisible();
+    await page.mouse.click(x, y);
+    await expect(page.locator(".modules")).toBeVisible();
+    await expect(page.locator(".module-row.sel")).toContainText("HTTP");
+  });
+
+  test("it can be clicked like the row itself", async ({ review: page }) => {
+    const row = page.locator(".ide-left .route-row.entry").nth(1);
+    await showWhole(page, row);
+    const b = (await page.locator(".row-full").boundingBox())!;
+    await page.mouse.move(b.x + b.width - 70, b.y + b.height / 2, { steps: 25 });
+    await page.mouse.down();
+    await expect(page.locator(".route-tree")).toBeFocused(); // until the code has arrived and takes the focus
+    await page.mouse.up();
+    await expect(row).toHaveClass(/active/);
+  });
+
+  test("files are marked and kept open through it", async ({ review: page }) => {
+    const splitter = (await page.locator(".edge-left").boundingBox())!;
+    await page.mouse.move(splitter.x, 600);
+    await page.mouse.down();
+    await page.mouse.move(120, 600, { steps: 5 });
+    await page.mouse.up();
+    const row = page.locator(`.ide-left .tree-file[title="${CHECKOUT}"]`);
+    await row.scrollIntoViewIfNeeded();
+    await showWhole(page, row);
+    await page.mouse.dblclick(...(await center(page.locator(".row-full .fname"))));
+    await expect(page.locator(".tab", { hasText: "checkout.go" })).toBeVisible();
+    await expect(page.locator(".tab.passing", { hasText: "checkout.go" })).toHaveCount(0);
+
+    for (const done of [true, false]) {
+      await showWhole(page, row);
+      await page.mouse.click(...(await center(page.locator(".row-full .mark"))));
+      await expect(row.locator(".mark-done")).toHaveCount(done ? 1 : 0);
+    }
+    await page.locator(".ide-center > .tabs .tab", { hasText: "checkout.go" }).click({ button: "middle" }); // the next test starts without it
+    await expect(page.locator(".ide-center > .tabs .tab", { hasText: "checkout.go" })).toHaveCount(0);
+  });
+
+  test("it leaves with the mouse and does not stop the wheel or the splitter", async ({ review: page }) => {
+    const row = page.locator(".ide-left .route-row.entry").first();
+    const full = page.locator(".row-full");
+    await showWhole(page, row);
+    await page.mouse.move(900, 500);
+    await expect(full).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await showWhole(page, row);
+    await page.mouse.wheel(0, 60);
+    await expect.poll(() => page.locator(".route-tree").evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.mouse.move(900, 500);
+    await page.locator(".route-tree").evaluate((e) => e.scrollTo(0, 0));
+
+    const panel = page.locator(".ide-left");
+    const { width } = (await panel.boundingBox())!;
+    await showWhole(page, page.locator(".ide-left .route-row.entry").nth(3));
+    const y = (await full.boundingBox())!.y + 11;
+    await page.mouse.move(width - 1, y, { steps: 10 });
+    await page.mouse.down();
+    await page.mouse.move(width + 59, y, { steps: 5 });
+    await page.mouse.up();
+    expect((await panel.boundingBox())!.width).toBeGreaterThan(width + 40);
+  });
+});
+
 test("a path of the dive has every place once", async ({ review: page }) => {
   await open(page, CHECKOUT);
   const used = page.locator(".ctx-callers a", { hasText: "checkout.ValidateAndCalculateTotals" }).first();
