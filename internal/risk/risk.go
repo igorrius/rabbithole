@@ -54,7 +54,7 @@ type Rated struct {
 }
 
 // markerPoints say how much one marker of a kind weighs; missing tests count on their own.
-var markerPoints = map[string]int{"contract": 3, "concurrency": 3, "resources": 2, "errors": 1, "unused": 1, "hardcode": 1, "tests": 0}
+var markerPoints = map[string]int{"contract": 3, "gone": 3, "concurrency": 3, "resources": 2, "errors": 1, "unused": 1, "hardcode": 1, "tests": 0}
 
 const (
 	mostForMarkers = 5

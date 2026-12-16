@@ -3,7 +3,9 @@ package goanalyzer
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -11,12 +13,16 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer/detect"
+	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer/gone"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 )
 
 // Markers come from two sources. Detectors look at single files while the syntax is
 // in memory; what they find in the whole commit is kept with the index. The rest
 // compares the change with its base or asks the call graph.
+
+var goneKind = analyzer.MarkerKind{ID: "gone", Name: "Gone",
+	About: "Protection the change has taken away: checks, locks, cleanup, time limits, and what tests made sure of. The marker stands where it was."}
 
 // found is what a detector has found.
 type found struct {
@@ -27,7 +33,7 @@ type found struct {
 
 // MarkerKinds lists what Markers can find.
 func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
-	out := []analyzer.MarkerKind{contractKind}
+	out := []analyzer.MarkerKind{contractKind, goneKind}
 	for _, d := range detect.All() {
 		out = append(out, analyzer.MarkerKind{ID: d.ID, Name: d.Name, About: d.About})
 	}
@@ -115,6 +121,11 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 		return nil, err
 	}
 	out = append(out, a.contract(base, changed, added)...)
+	lost, err := a.gone(ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, lost...)
 	if a.status.Mode == analyzer.ModeFull {
 		out = append(out, a.unused(changed)...)
 		out = append(out, a.untested(changed)...)
@@ -122,5 +133,29 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 	slices.SortStableFunc(out, func(x, y analyzer.Marker) int {
 		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line))
 	})
+	return out, nil
+}
+
+// gone finds protection that is not there any more. It needs the source of the base only.
+func (a *Analyzer) gone(ctx context.Context, files []diffparse.FileDiff) ([]analyzer.Marker, error) {
+	files = changedGoFiles(files)
+	base := map[string][]byte{}
+	read := map[string]bool{}
+	for _, f := range files {
+		dir := path.Dir(f.OldPath)
+		if f.OldPath == "" || read[dir] {
+			continue
+		}
+		read[dir] = true
+		m, err := a.src.BaseFiles(ctx, dir)
+		if err != nil {
+			return nil, fmt.Errorf("base files of %s: %w", dir, err)
+		}
+		maps.Copy(base, m)
+	}
+	var out []analyzer.Marker
+	for _, f := range gone.Find(files, base) {
+		out = append(out, analyzer.Marker{Kind: goneKind.ID, Path: f.Path, Line: f.Line, Text: f.Text})
+	}
 	return out, nil
 }

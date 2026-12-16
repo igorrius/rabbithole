@@ -222,3 +222,36 @@ var _, _ sink = a{}, b{}
 		t.Errorf("got\n%s", strings.Join(got, "\n"))
 	}
 }
+
+func TestGoneMarkers(t *testing.T) {
+	const base = `
+-- go.mod --
+module m
+
+go 1.24
+-- svc/a.go --
+package svc
+
+import "errors"
+
+func Create(n int) error {
+	if n <= 0 {
+		return errors.New("n")
+	}
+	return save(n)
+}
+
+func save(n int) error { return missing(n) }
+`
+	// It does not compile, and is found all the same.
+	head := strings.NewReplacer("\tif n <= 0 {\n\t\treturn errors.New(\"n\")\n\t}\n", "", "import \"errors\"\n\n", "").Replace(base)
+	var got []string
+	for _, m := range markers(t, base, head) {
+		if strings.HasPrefix(m, "gone") {
+			got = append(got, m)
+		}
+	}
+	if want := "gone svc/a.go:4 Create does not check n <= 0 any more"; strings.Join(got, "\n") != want {
+		t.Errorf("got %q", got)
+	}
+}
