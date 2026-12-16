@@ -72,6 +72,9 @@ type Server struct {
 	an        *analysis
 	analyzing sync.WaitGroup
 
+	markersMu sync.Mutex
+	markers   []marker // see allMarkers
+
 	tools     *codetools.Tools
 	mcp       *mcpserver.Server
 	guide     *guidance.Service // nil until StartGuide
@@ -144,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	s.taskRoutes(api)
 	s.lookRoutes(api)
 	s.moduleRoutes(api)
+	s.markerRoutes(api)
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/who", s.handleWho)

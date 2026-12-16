@@ -94,6 +94,23 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-center", "notes of the guide");
     });
 
+    test("markers in the code and in their panel", async ({ app, review: page }) => {
+      const real = (await (await app.api("GET", "/api/markers")).json()) as { kinds: object[]; markers: object[] };
+      const symbol = (name: string) => ({ id: name, name, pkg: "example.com/shop", signature: "", kind: "func", loc: { path: "main.go", line: 9, col: 1 } });
+      const places = ["main", "ShipmentsWithAVeryDescriptiveName", "RefundsWithAVeryDescriptiveName", "price"].map((n, i) => ({ from: n, to: "x", kind: "call", site: { path: "internal/interface/http/handlers/handlers.go", line: 12 + i, col: 1 }, symbol: symbol(n) }));
+      const contract = { id: "c", kind: "contract", path: CHECKOUT, line: 9, hunkId: "", text: "The signature has changed. It was: func ValidateAndCalculateTotals(ctx context.Context, quantity int, customer string) (int, error)", places, total: 30 };
+      await page.route("**/api/markers", (r) => r.fulfill({ json: { kinds: real.kinds, markers: [contract, { ...contract, id: "d", done: "dismissed" }, ...real.markers] } }));
+      await page.reload();
+      await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
+      await page.locator(".marker-line").first().waitFor();
+      await look(page, ".ide-center", "a marker with places");
+      await page.locator(".marker-line a", { hasText: "+27" }).click();
+      await look(page, ".ide-center", "a marker with all places");
+      await page.locator(".bottom-tabs .tab", { hasText: "Markers" }).click();
+      await page.getByRole("button", { name: /Dismissed/ }).last().click();
+      await look(page, ".ide-bottom", "markers");
+    });
+
     test("a file squeezed to one name", async ({ review: page }) => {
       await page.locator('.tree-file[title="internal/domain/stock/stock.go"]').click();
       await page.locator(".cm-line", { hasText: "const Shelves = 9" }).locator("span", { hasText: /^Shelves$/ }).first().click();

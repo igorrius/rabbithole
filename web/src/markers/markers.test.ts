@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import type { Marker, MarkerKind } from "../types";
+import { countByKind, dismissedMarkers, offAfter, questionAbout, toLookAt, withDone } from "./markers";
+
+const kinds: MarkerKind[] = [
+  { id: "contract", name: "Contract", about: "", on: true },
+  { id: "errors", name: "Errors", about: "", on: false },
+  { id: "resources", name: "Resources", about: "", on: true },
+];
+const marker = (id: string, kind: string, more: Partial<Marker> = {}): Marker => ({ id, kind, path: "a.go", line: 3, hunkId: "h", text: "x is never closed", places: [], total: 0, ...more });
+const all = { kinds, markers: [marker("1", "contract"), marker("2", "errors"), marker("3", "contract", { done: "dismissed" }), marker("4", "resources", { done: "commented" })] };
+
+describe("markers", () => {
+  it("leaves out kinds that are off and what was dealt with", () => {
+    expect(toLookAt(all).map((m) => m.id)).toEqual(["1"]);
+    expect(dismissedMarkers(all).map((m) => m.id)).toEqual(["3"]);
+  });
+  it("counts kinds that are off, too", () => {
+    expect([...countByKind(all)]).toEqual([["contract", 1], ["errors", 1]]);
+  });
+  it("turns one kind off or on and leaves the others", () => {
+    expect(offAfter(kinds, "contract")).toEqual(["contract", "errors"]);
+    expect(offAfter(kinds, "errors")).toEqual([]);
+  });
+  it("brings a marker back", () => {
+    expect(toLookAt(withDone(all, "3", undefined)).map((m) => m.id)).toEqual(["1", "3"]);
+  });
+  it("tells the guide where the changed thing is used", () => {
+    const place = { from: "", to: "", kind: "call" as const, site: { path: "b.go", line: 7, col: 1 }, symbol: { id: "m.B", name: "B", pkg: "m", signature: "", kind: "func" as const, loc: { path: "b.go", line: 5, col: 1 } } };
+    expect(questionAbout(marker("1", "contract", { places: [place], total: 3 }))).toContain("x is never closed.\nUsed at: b.go:7 and 2 more places.");
+    expect(questionAbout(marker("1", "errors"))).not.toContain("Used at");
+  });
+});

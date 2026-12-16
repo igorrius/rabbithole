@@ -1,0 +1,41 @@
+import type { Hint, Marker, MarkerKind } from "../types";
+
+export interface Markers {
+  kinds: MarkerKind[];
+  markers: Marker[];
+}
+
+export const noMarkers: Markers = { kinds: [], markers: [] };
+
+/** What is left to look at: kinds that are on, and nothing the reviewer has dealt with. */
+export function toLookAt({ kinds, markers }: Markers): Marker[] {
+  const on = new Set(kinds.filter((k) => k.on).map((k) => k.id));
+  return markers.filter((m) => on.has(m.kind) && !m.done);
+}
+
+/** Those that can be brought back. */
+export const dismissedMarkers = ({ markers }: Markers): Marker[] => markers.filter((m) => m.done === "dismissed");
+
+/** How many of every kind are left, also of kinds that are off. */
+export function countByKind({ markers }: Markers): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of markers) if (!m.done) out.set(m.kind, (out.get(m.kind) ?? 0) + 1);
+  return out;
+}
+
+export const withDone = (all: Markers, id: string, done: Marker["done"]): Markers => ({ ...all, markers: all.markers.map((m) => (m.id === id ? { ...m, done } : m)) });
+
+/** The IDs to turn off after a click on one kind. */
+export const offAfter = (kinds: MarkerKind[], clicked: string): string[] => kinds.filter((k) => (k.id === clicked ? k.on : !k.on)).map((k) => k.id);
+
+/** The server remembers what became of a marker in the same way as for notes of the guide. */
+export const asHint = (m: Marker): Hint => ({ id: m.id, path: m.path, line: m.line, hunkId: m.hunkId, kind: "marker", text: m.text });
+
+export const kindName = (kinds: MarkerKind[], id: string): string => kinds.find((k) => k.id === id)?.name ?? id;
+
+/** What the guide is asked about a marker: the rules only suspect, the guide can read the code. */
+export function questionAbout(m: Marker): string {
+  const places = m.places.map((p) => `${p.site.path}:${p.site.line}`);
+  const used = places.length ? `\nUsed at: ${places.join(", ")}${m.total > places.length ? ` and ${m.total - places.length} more places` : ""}.` : "";
+  return `${m.text}${/[.!?]$/.test(m.text) ? "" : "."}${used}\n\nIs this a real problem here, and what would you do about it?`;
+}

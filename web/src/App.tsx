@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ApiError, createApi, takeToken } from "./api";
-import type { Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Review, RouteTree as Tree, Usages } from "./types";
+import type { Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
@@ -34,6 +34,9 @@ import { PickPopup } from "./nav/PickPopup";
 import { keepModule, takeModule } from "./modules/after";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
+import { MarkersPanel } from "./markers/MarkersPanel";
+import { kindName, questionAbout } from "./markers/markers";
+import { useMarkers } from "./markers/useMarkers";
 import { useFlowMarks } from "./flow/editorFlow";
 import { placesOf } from "./flow/flow";
 import { FlowPanel } from "./flow/FlowPanel";
@@ -128,6 +131,7 @@ export function App() {
   const analysis = useAnalysis(api);
   const files = useFiles(api, review, active, fail, analysis.state === "ready");
   const { ensure } = files;
+  const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers } = useMarkers(api, analysis.state === "ready", fail);
 
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
 
@@ -564,6 +568,15 @@ export function App() {
     return block;
   }, []);
   const loadBlock = useCallback((id: string) => loadCode(id).then((b) => b.text), [loadCode]);
+  const askAboutMarker = useCallback(
+    async (m: Marker) => {
+      const info = await api.fragment(m.path, { line: m.line, col: 1 }, { line: m.line + 1, col: 1 }).catch(() => null); // all of the line
+      const piece = info?.levels[0];
+      if (piece) guideCommands.current?.askAbout(questionAbout(m), piece, m.path, info.within);
+      else fail(new Error(`${m.path}:${m.line} could not be read, try again`));
+    },
+    [fail],
+  );
   const contextHandlers = useMemo<ContextHandlers>(
     () => ({
       loadBlock,
@@ -576,6 +589,16 @@ export function App() {
         },
       },
       dive,
+      markerName: (kind) => kindName(allMarkers.kinds, kind),
+      markers: {
+        ask: usable ? (m) => void askAboutMarker(m) : undefined,
+        comment: async (m, kind, body) => {
+          await handlers.add({ side: "new", line: m.line, hunkId: m.hunkId }, kind, body);
+          finishMarker(m, "commented");
+        },
+        dismiss: (m) => finishMarker(m, "dismissed"),
+        dive,
+      },
       showUsages: (s, from) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }, from),
       definition: onDefinition,
       usages: onUsages,
@@ -590,7 +613,7 @@ export function App() {
       },
       onPick,
     }),
-    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick, tree],
+    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick, tree, allMarkers.kinds, usable, askAboutMarker, handlers, finishMarker],
   );
   // Flow: the route as a picture, next to the files. It steps back when code is opened.
   const [flow, setFlow] = useState<"closed" | "behind" | "front">("closed");
@@ -605,7 +628,8 @@ export function App() {
   }, [unpick]);
   const flowMarks = useFlowMarks(active ? places?.get(active) : undefined, openFlow);
 
-  const around = useEditorContext((active && contexts[active]) || null, commented, contextHandlers);
+  const fileMarkers = useMemo(() => markers.filter((m) => m.path === active), [markers, active]);
+  const around = useEditorContext((active && contexts[active]) || null, fileMarkers, commented, contextHandlers);
   const extensions = useMemo(() => [around.extensions, editor.extensions, flowMarks.extensions], [around.extensions, editor.extensions, flowMarks.extensions]);
   const { onView: onCommentsView } = editor;
   const { onView: onContextView } = around;
@@ -852,6 +876,9 @@ export function App() {
                 Comments ({comments.length})
                 {toSettle > 0 && <span className="tab-news" title="The guide thinks these may be dealt with"> · {toSettle} to confirm</span>}
               </div>
+              <div className={`tab${bottom === "markers" ? " active" : ""}`} onClick={() => setBottom("markers")} title="What the rules have found in this change">
+                Markers{markersLoaded && ` (${markers.length})`}
+              </div>
               <div className={`tab${bottom === "report" ? " active" : ""}`} onClick={() => setBottom("report")}>
                 Report
               </div>
@@ -862,6 +889,16 @@ export function App() {
             <div className="bottom-body">
               {bottom === "flow" ? (
                 <FlowPanel tree={tree} current={atCursor?.id ?? null} entry={stack[0]?.label ?? null} reviewed={reviewed} hints={hints} onDive={openRoute} onLarge={() => openFlow(null)} />
+              ) : bottom === "markers" ? (
+                <MarkersPanel
+                  all={allMarkers}
+                  open={markers}
+                  waiting={markersLoaded ? "" : analysis.state === "running" || analysis.state === "ready" ? "The code is being analyzed…" : "Markers need the code analysis, and there is none for this review."}
+                  onJump={(m) => open(m.path, { side: "new", line: m.line })}
+                  onToggle={toggleMarkers}
+                  onDismiss={(m) => finishMarker(m, "dismissed")}
+                  onRestore={(m) => finishMarker(m, "")}
+                />
               ) : bottom === "comments" ? (
                 <CommentsPanel
                   comments={comments}

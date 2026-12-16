@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Answerer, Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
+import type { Answerer, Block, CodeSymbol, Comment, CommentKind, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -113,6 +113,10 @@ export function createApi(token: string) {
     setTask: (text: string) => call<void>("PUT", "/api/task", { text }),
     /** Remembers how the reviewer has dealt with a note of the guide; "" brings it back. */
     finishHint: (hint: Hint, done: Done) => call<void>("PUT", "/api/hints/done", { hint, done }),
+    /** What the rules have found in the change. */
+    markers: () => call<{ kinds: MarkerKind[]; markers: Marker[] }>("GET", "/api/markers"),
+    /** Kinds that are not shown, in all reviews. */
+    setMarkers: (off: string[]) => call<void>("PUT", "/api/markers", { off }),
     looks: () => call<Look[]>("GET", "/api/looks"),
     /** Adds a look of the user, or changes the one with its id. */
     saveLook: (l: Omit<Look, "own">) => call<Look[]>("PUT", "/api/looks", l),

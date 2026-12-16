@@ -101,6 +101,26 @@ Files you only look at leave no tab behind: one in italics closes when you go on
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
+### Markers
+
+Some things are easily overlooked in a diff, most of all in code written by AI. rabbithole points to them with a quiet line under the code, such as `⚑ Resources resp.Body is never closed`, and lists them all in the **Markers** tab below:
+
+| Kind | What it points to |
+|---|---|
+| Contract | A changed function that promises something else, with the places outside the change that still use it as before: another signature, parameters in another order, a new `nil` or `panic`, an error that is gone. Also changed names in JSON and other formats. |
+| Errors | Errors that are thrown away, replaced by `nil` or skipped, and a swallowed panic. A comment on the line or above it counts as an explanation. |
+| Resources | Answers, rows and files that are never closed, a context that is never cancelled, HTTP clients and servers without a timeout. |
+
+Rules find them, not a model: they are there as soon as the code is analyzed, cost nothing and are the same every time. Only lines of the change are marked, and generated code is left out. A rule can be wrong, so look at the code before you decide:
+
+- **Ask** lets the guide read the code and say whether it is a real problem. It never runs by itself.
+- **Comment** makes the marker your comment.
+- **Dismiss** removes it until the code around it changes. Dismissed ones are at the end of the tab.
+
+The buttons above the list turn kinds off and on, for all reviews.
+
+### Files
+
 **All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P`, or **+** beside the tabs, finds any file too, the changed ones first.
 
 Paste a place there to go straight to it: `/home/me/shop/svc/create.go:42` from an editor, a line of a stack trace, or a link to a file on GitHub or GitLab with `#L42`. The folder of the repository may be another one, as on the computer of a colleague. The line is taken as it is, in the commit under review.

@@ -196,6 +196,31 @@ export interface SymbolContext {
   similar: { symbol: CodeSymbol; score: number }[];
 }
 
+/** Something the rules look for in a change. */
+export interface MarkerKind {
+  id: string;
+  name: string;
+  about: string;
+  on: boolean;
+}
+
+/** A place in the change that is easily overlooked, found by rules. */
+export interface Marker {
+  id: string;
+  /** ID of a MarkerKind. */
+  kind: string;
+  path: string;
+  /** On the new side. */
+  line: number;
+  /** "" on an unchanged line. */
+  hunkId: string;
+  text: string;
+  /** Code outside the change that uses what has changed: the first places of total. */
+  places: LinkedSymbol[];
+  total: number;
+  done?: Hint["done"];
+}
+
 /** A line where an entry point is registered, or the function it runs. */
 export interface EntryMark {
   kind: string;
@@ -389,7 +414,8 @@ export interface Hint {
   /** On the new side. */
   line: number;
   hunkId: string;
-  kind: "security" | "risk" | "question";
+  /** marker: not from the guide, see Marker. */
+  kind: "security" | "risk" | "question" | "marker";
   text: string;
   /** The name of the look that has found it; absent for the overview. */
   look?: string;

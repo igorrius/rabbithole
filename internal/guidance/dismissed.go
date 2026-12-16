@@ -21,6 +21,10 @@ const (
 	DoneCommented = "commented" // it has become a comment
 )
 
+// KindMarker marks a note that rules have found in the code, not the guide. It is
+// dealt with in the same way, but the two never stand for each other.
+const KindMarker = "marker"
+
 const (
 	neighbours   = 2  // lines around a note that have to stay as they are
 	maxDismissed = 40 // told to the guide
@@ -69,7 +73,7 @@ func (s *Service) WithFinished(ctx context.Context, hints []Hint) []Hint {
 	out, left := s.finished(ctx, hints)
 	hunks := hunksOf(s.d.Tools.Files)
 	for _, d := range left {
-		if hunk, ok := hunks[place{d.Path, d.at[0]}]; ok && d.Done != DoneCommented {
+		if hunk, ok := hunks[place{d.Path, d.at[0]}]; ok && d.Done != DoneCommented && d.Kind != KindMarker {
 			out = append(out, Hint{ID: d.NoteID, Path: d.Path, Line: d.at[0], HunkID: hunk, Kind: d.Kind, Text: d.Text, Done: d.Done})
 		}
 	}
@@ -158,7 +162,7 @@ func (s *Service) inForce(ctx context.Context) ([]dismissal, error) {
 
 // match tells how surely h is the dismissed note; 0 means that it is another one.
 func (d dismissal) match(h Hint) float64 {
-	if h.Path != d.Path {
+	if h.Path != d.Path || (h.Kind == KindMarker) != (d.Kind == KindMarker) {
 		return 0
 	}
 	if h.ID == d.NoteID {

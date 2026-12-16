@@ -1,0 +1,151 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/guidance"
+)
+
+// maxPlaces limits the places listed for one marker.
+const maxPlaces = 20
+
+type markerKind struct {
+	analyzer.MarkerKind
+	On bool `json:"on"`
+}
+
+type marker struct {
+	ID     string         `json:"id"` // the same for the same marker of a commit
+	Kind   string         `json:"kind"`
+	Path   string         `json:"path"`
+	Line   int            `json:"line"`
+	HunkID string         `json:"hunkId"` // "" on an unchanged line
+	Text   string         `json:"text"`
+	Places []linkedSymbol `json:"places"` // the first ones
+	Total  int            `json:"total"`
+	// Done says how the reviewer has dealt with it, as with notes of the guide.
+	Done string `json:"done,omitempty"`
+}
+
+type markersResp struct {
+	Kinds   []markerKind `json:"kinds"`
+	Markers []marker     `json:"markers"` // also those of kinds that are off
+}
+
+func (s *Server) markerRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/markers", s.whenReady(s.handleMarkers))
+	mux.HandleFunc("PUT /api/markers", s.handleSetMarkers)
+}
+
+func (s *Server) handleMarkers(w http.ResponseWriter, r *http.Request) {
+	resp := markersResp{Kinds: []markerKind{}, Markers: []marker{}}
+	m, ok := s.d.Analyzer.(analyzer.Marking)
+	if !ok {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	c, err := config.Load(s.d.ConfigDir)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	for _, k := range m.MarkerKinds() {
+		resp.Kinds = append(resp.Kinds, markerKind{k, !slices.Contains(c.MarkersOff, k.ID)})
+	}
+	all, err := s.allMarkers(r.Context(), m)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	resp.Markers = append(resp.Markers, all...)
+	if s.guide != nil {
+		hints := make([]guidance.Hint, len(all))
+		for i, x := range all {
+			hints[i] = guidance.Hint{ID: x.ID, Path: x.Path, Line: x.Line, HunkID: x.HunkID, Kind: guidance.KindMarker, Text: x.Text}
+		}
+		for i, h := range s.guide.Finished(r.Context(), hints) {
+			resp.Markers[i].Done = h.Done
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// allMarkers finds the markers when they are asked for first; the commit never changes.
+func (s *Server) allMarkers(ctx context.Context, m analyzer.Marking) ([]marker, error) {
+	s.markersMu.Lock()
+	defer s.markersMu.Unlock()
+	if s.markers != nil {
+		return s.markers, nil
+	}
+	list, err := m.Markers(ctx, s.files, s.an.symbols)
+	if err != nil {
+		return nil, fmt.Errorf("find markers: %w", err)
+	}
+	hunks := s.hunksByLine()
+	out := make([]marker, 0, len(list))
+	for _, x := range list {
+		id := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%d\n%s", x.Kind, x.Path, x.Line, x.Text))
+		places := s.link(x.Places, func(e analyzer.Edge) analyzer.SymbolID { return e.From })
+		out = append(out, marker{ID: "m" + hex.EncodeToString(id[:6]), Kind: x.Kind, Path: x.Path, Line: x.Line, Text: x.Text,
+			HunkID: hunks[lineAt{x.Path, x.Line}], Places: places[:min(len(places), maxPlaces)], Total: len(places)})
+	}
+	s.markers = out
+	return out, nil
+}
+
+type lineAt struct {
+	path string
+	line int
+}
+
+// hunksByLine tells which change a line of the new side belongs to.
+func (s *Server) hunksByLine() map[lineAt]string {
+	out := map[lineAt]string{}
+	for _, f := range s.files {
+		for _, h := range f.Hunks {
+			for _, l := range h.Lines {
+				if l.Kind != diffparse.KindDel {
+					out[lineAt{f.NewPath, l.NewNo}] = h.ID
+				}
+			}
+		}
+	}
+	return out
+}
+
+// handleSetMarkers saves which kinds are not shown, for all reviews.
+func (s *Server) handleSetMarkers(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Off []string `json:"off"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	known := []string{}
+	if m, ok := s.d.Analyzer.(analyzer.Marking); ok {
+		for _, k := range m.MarkerKinds() {
+			known = append(known, k.ID)
+		}
+	}
+	for _, id := range in.Off {
+		if !slices.Contains(known, id) {
+			http.Error(w, fmt.Sprintf("there is no kind of markers called %.40q", id), http.StatusBadRequest)
+			return
+		}
+	}
+	if err := config.Update(s.d.ConfigDir, func(c *config.Config) { c.MarkersOff = in.Off }); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

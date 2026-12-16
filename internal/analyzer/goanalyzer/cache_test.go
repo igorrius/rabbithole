@@ -109,7 +109,7 @@ func TestSecondLaunchUsesTheSavedIndex(t *testing.T) {
 	for name, pair := range map[string][2]any{
 		"status": {sa, sb}, "index": {a.ix, b.ix}, "nav": {a.nav.idents, b.nav.idents}, "extra": {a.nav.extra, b.nav.extra},
 		"aliases": {a.nav.aliases, b.nav.aliases}, "callees": {a.callees, b.callees}, "callers": {a.callers, b.callers},
-		"type uses": {a.typeUses, b.typeUses}, "entries": {a.EntryPoints(), b.EntryPoints()},
+		"type uses": {a.typeUses, b.typeUses}, "found": {a.found, b.found}, "entries": {a.EntryPoints(), b.EntryPoints()},
 	} {
 		if !reflect.DeepEqual(pair[0], pair[1]) {
 			t.Errorf("%s differ:\n%+v\n%+v", name, pair[0], pair[1])
