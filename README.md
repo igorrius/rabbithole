@@ -223,6 +223,8 @@ Code behind a custom build tag is left out, as in a plain `go build`, so its cha
 
 If some packages do not compile, routes are built from what could be resolved and a banner names the packages. Calls through interfaces are resolved to the implementations that actually get there; when that cannot be determined, every implementation in the repository is offered.
 
+Dependencies come from your Go module cache, or are downloaded by your own `go` with your settings, private modules included. If one cannot be downloaded, the banner says why. Usually it is enough to run `go mod download` in the repository and to start rabbithole again; a private module needs its host in `GOPRIVATE` and git access without a password prompt.
+
 ## Install, update, uninstall
 
 The install script puts the latest [release](https://github.com/igorrius/rabbithole/releases) into `~/.local/bin` after checking its SHA-256 checksum. It does not edit your shell configuration; if `~/.local/bin` is not in your `PATH`, it prints the line to add.
