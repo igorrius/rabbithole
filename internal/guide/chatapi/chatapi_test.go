@@ -327,3 +327,27 @@ func TestTryTools(t *testing.T) {
 		t.Errorf("unknown: %v", err)
 	}
 }
+
+// Gemini refuses to go on without the signature it has put on a call.
+func TestWhatComesWithACallIsSentBack(t *testing.T) {
+	signed := `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","extra_content":{"google":{"thought_signature":"s+/="}},"function":{"name":"symbol","arguments":"{}"}}]}}]}`
+	c, got := api(t, stream(signed, call(1, "b", "symbol", `{}`), end("stop")), stream(say("ok"), end("stop")))
+	srv, calls := tools(t)
+	if a, err := c.Run(t.Context(), guide.Request{Model: "m", Tools: srv}, ignore); err != nil || a.Text != "ok" || len(*calls) != 2 {
+		t.Fatalf("%+v, %v, %v", a, err, *calls)
+	}
+	sent := (*got)[1].Messages[1].ToolCalls
+	if b, _ := json.Marshal(sent[0]["extra_content"]); string(b) != `{"google":{"thought_signature":"s+/="}}` {
+		t.Errorf("extra content %s", b)
+	}
+	if _, has := sent[1]["extra_content"]; has {
+		t.Error("the other call has got some too")
+	}
+}
+
+func TestErrorsInAList(t *testing.T) {
+	c, _ := api(t, reply{status: 400, header: map[string]string{"Content-Type": "application/json"}, body: `[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}]`})
+	if _, err := c.Run(t.Context(), guide.Request{Model: "m"}, ignore); !errors.Is(err, guide.ErrSignedOut) || !strings.Contains(err.Error(), "not valid") {
+		t.Error(err)
+	}
+}

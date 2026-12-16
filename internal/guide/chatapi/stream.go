@@ -102,6 +102,9 @@ func (t *turn) addCall(d toolCall) {
 	if d.ID != "" {
 		c.ID = d.ID
 	}
+	if d.Extra != nil {
+		c.Extra = d.Extra
+	}
 	c.Function.Name += d.Function.Name
 	c.Function.Arguments += d.Function.Arguments
 }
