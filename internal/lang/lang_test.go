@@ -11,13 +11,19 @@ import (
 )
 
 func TestOf(t *testing.T) {
-	for path, want := range map[string]string{"a/b.go": "go", "b_test.go": "go", "go.mod": "", "a.go.txt": "", "web/a.ts": "", "go": "", "": ""} {
+	for path, want := range map[string]string{"a/b.go": "go", "b_test.go": "go", "go.mod": "", "a.go.txt": "", "web/a.ts": "ts", "web/a.css": "", "go": "", "": ""} {
 		if l, ok := Of(path); l.ID != want || ok != (want != "") || Known(path) != ok {
 			t.Errorf("%s: %q, %v", path, l.ID, ok)
 		}
 	}
 	if !Go.IsTest("a/b_test.go") || Go.IsTest("a/b.go") {
 		t.Error("tests are not told from other code")
+	}
+	for path, want := range map[string]bool{"a/b.test.tsx": true, "a/b.tsx": false, "a/__tests__/b.ts": true, "a/test_b.py": true, "a/contest_b.py": false, "tests/b.py": true,
+		"tests/b.txt": false, "src/test/java/B.java": true, "B.java": false, "BTest.java": true, "a/tests/b.rs": true, "a/BTests.cs": true, "a/BTest.php": true} {
+		if IsTest(path) != want {
+			t.Errorf("%s: %v", path, !want)
+		}
 	}
 }
 

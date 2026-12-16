@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Api } from "../api";
 import type { Analysis } from "../types";
 
-const initial: Analysis = { state: "running", stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, cached: false, mode: "", problems: [], unseen: [], error: "" };
+const initial: Analysis = { state: "running", stage: "", done: 0, total: 0, startedAt: 0, tookMs: 0, cached: false, mode: "", languages: [], problems: [], unseen: [], error: "" };
 
 /** Follows the background analysis until it is finished. */
 export function useAnalysis(api: Api): Analysis {

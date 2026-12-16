@@ -1,6 +1,6 @@
 # rabbithole — project instructions
 
-IDE-like local code review tool for AI-generated Go code. One Go binary, UI in the browser.
+IDE-like local code review tool for AI-generated code: Go in depth, the structure of six more languages. One Go binary, UI in the browser.
 
 ## Source of truth
 - Design (Ukrainian): `docs/superpowers/specs/2026-12-15-rabbithole-design.md` — read before any non-trivial change.
@@ -10,13 +10,15 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
 ## Non-negotiables (from the design)
 - The tool never modifies the user's repo or working tree and publishes nothing but the comments the reviewer has chosen and confirmed in the window that shows them (`internal/server/send.go`).
 - IDE first, not a canvas. Diff and navigation must work instantly without AI; AI never blocks the UI.
-- Go-only analysis behind the `Analyzer` interface; AI behind the `Provider` interface.
+- Analysis behind the `Analyzer` interface, with a visible level per language (`lang.Level`): where calls are not known, say so and never guess; AI behind the `Provider` interface.
 - Server binds 127.0.0.1 only, random port, one-time token.
 
 ## Layout
 - `cmd/rabbithole` — entrypoint/wiring
 - `internal/...` — Go packages (one responsibility per package)
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
+  - `syntax` — reads single files with tree-sitter grammars in pure Go (gotreesitter): declarations, features, fragments; one file of node names per language. Import single grammars, never the package with all of them
+  - `analyzer/structure` — `Analyzer` for languages of which only the syntax is known: no edges, ever; `analyzer/several` — joins the languages of a review, asks the one of the path or the symbol ID, starts only those the change touches
   - `lang` — languages as data: their files, tests and how they read settings. The server and the page ask it (`web/src/languages.ts`); a test fails when other packages compare with `.go`
   - `codeindex` — what a language has read of a commit, as plain data, and every answer that needs no more: navigation, search, similar code, effects, unused and untested code, contracts, neighbors, the saved index. It must not know any language; `goanalyzer` embeds it
     - `goanalyzer/detect` — rules for markers, one file per kind; they say nothing when not certain. `contract.go` next to it notes what others rely on; `goanalyzer/gone` finds protection that a change has deleted, from the syntax alone

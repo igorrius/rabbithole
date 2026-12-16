@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { isCode, isTest, languageNames, languageOf, setLanguages } from "./languages";
+import { hasLinks, isCode, isTest, languageNames, languageOf, noLinks, setLanguages } from "./languages";
 
 describe("languages", () => {
   beforeEach(() =>
     setLanguages([
-      { id: "go", name: "Go", extensions: [".go"], tests: ["_test.go"] },
-      { id: "x", name: "X", extensions: [".x", ".xx"], tests: [".check.x"] },
+      { id: "go", name: "Go", extensions: [".go"], tests: ["_test.go"], testStarts: null, testDirs: null, level: 3, experimental: false },
+      { id: "x", name: "X", extensions: [".x", ".xx"], tests: [".check.x"], testStarts: ["check_"], testDirs: ["checks"], level: 1, experimental: true },
     ]),
   );
 
@@ -14,11 +14,17 @@ describe("languages", () => {
     expect(languageOf("a/b.xx")?.id).toBe("x");
     expect(languageOf("go.mod")).toBeUndefined();
     expect(isCode("README.md")).toBe(false);
-    expect(languageNames()).toBe("Go or X");
+    expect(languageNames()).toBe("Go");
   });
 
   it("tells tests from other code", () => {
     expect([isTest("a_test.go"), isTest("a.go"), isTest("a.check.x"), isTest("a.x")]).toEqual([true, false, true, false]);
+    expect([isTest("a/check_a.x"), isTest("checks/b/a.x"), isTest("a/recheck_a.x"), isTest("checks/a.go")]).toEqual([true, true, false, false]);
+  });
+
+  it("says where names cannot be followed", () => {
+    expect([hasLinks("a.go"), hasLinks("a.x"), hasLinks("a.md")]).toEqual([true, false, false]);
+    expect([noLinks("a.go"), noLinks("a.x"), noLinks("a.md")]).toEqual(["", "What names stand for is not known yet in X", "Names are known in Go files only"]);
   });
 
   it("knows nothing before the review is there", () => {

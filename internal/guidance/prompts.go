@@ -9,6 +9,7 @@ import (
 	"golang.org/x/text/language/display"
 
 	"github.com/igorrius/rabbithole/internal/codetools"
+	"github.com/igorrius/rabbithole/internal/lang"
 )
 
 // promptVersion is kept with every answer: raise it for the kinds of questions
@@ -20,7 +21,7 @@ var promptVersion = map[Kind]int{KindOverview: 4, KindExplain: 5, KindTask: 1, K
 // most obvious lookups; the rest it reads with the tools.
 const maxGiven = 24 << 10
 
-const systemPrompt = `You are the guide in rabbithole, a tool in which a person reviews a Go change. Your job is that the reviewer understands the code and decides for themselves. You explain and point out; you never approve, reject or score the change.
+const systemPrompt = `You are the guide in rabbithole, a tool in which a person reviews a %s change. Your job is that the reviewer understands the code and decides for themselves. You explain and point out; you never approve, reject or score the change.
 
 How to work:
 - Read code only with the tools. Look up what you need before you claim something about it, and no more than that: every lookup takes the reviewer's time.
@@ -145,7 +146,26 @@ func conversation(b *strings.Builder, messages []Message) {
 	}
 }
 
-func system(lang string) string { return fmt.Sprintf(systemPrompt, languageName(lang)) }
+func system(code []lang.Language, answerIn string) string {
+	return fmt.Sprintf(systemPrompt, codeNames(code), languageName(answerIn))
+}
+
+// codeNames names the languages of a change: "Go", "Python and Rust". Go stands for
+// a change without any known language, so that its prompts stay as they were.
+func codeNames(code []lang.Language) string {
+	var names []string
+	for _, l := range code {
+		names = append(names, l.Name)
+	}
+	switch n := len(names); n {
+	case 0:
+		return lang.Go.Name
+	case 1:
+		return names[0]
+	default:
+		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
+	}
+}
 
 // languageName is the English name of a language tag.
 func languageName(lang string) string {

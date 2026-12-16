@@ -7,7 +7,7 @@ const node = (name: string, children: RouteNode[] = []): RouteNode => ({ symbol:
 const route = (label: string, root: RouteNode) => ({ entry: { symbol: root.symbol.id, kind: "http", tag: "http", label, site: root.symbol.loc }, root });
 const tree = {
   routes: [route("GET /long", node("List", [node("load", [node("pay")])])), route("POST /pay", node("Create", [node("pay")]))],
-  tests: [], deleted: [], hiddenEntries: 0, hiddenTests: 0, truncated: false, testsTruncated: false,
+  tests: [], deleted: [], apart: [], hiddenEntries: 0, hiddenTests: 0, truncated: false, testsTruncated: false,
 } as RouteTree;
 const rated = (name: string, ...hunkIds: string[]): RatedFunction => ({ ...sym(name), change: "modified", hunkIds, level: "low", reasons: [] });
 

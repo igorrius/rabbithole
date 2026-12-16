@@ -34,7 +34,11 @@ func (s fakeSource) Export(_ context.Context, dir string) error {
 	return nil
 }
 
-func (s fakeSource) BaseFiles(_ context.Context, dir string) (map[string][]byte, error) {
+func (s fakeSource) Files(context.Context, func(string) bool) (map[string][]byte, error) {
+	return nil, nil
+}
+
+func (s fakeSource) BaseFiles(_ context.Context, dir string, _ func(string) bool) (map[string][]byte, error) {
 	m := map[string][]byte{}
 	for p, src := range s.base {
 		if path.Dir(p) == dir {

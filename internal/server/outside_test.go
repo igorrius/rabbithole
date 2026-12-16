@@ -24,7 +24,8 @@ func TestMarkersNextToTheCode(t *testing.T) {
 	git(t, dir, "checkout", "-q", "-b", "feat")
 	commit(map[string]string{
 		"svc/go.mod":             strings.Replace(mod, "v5.1.0", "v5.0.0", 1),
-		"svc/b.go":               "package a\n\nvar b = os.Getenv(\"SHOP_KEY\")\nvar c = os.Getenv(\"SHOP_OLD\")\nvar d = os.Getenv(\"SHOP_MODE\")\n",
+		"svc/b.go":               "package a\n\nvar b = os.Getenv(\"SHOP_KEY\")\nvar c = os.Getenv(\"SHOP_OLD\")\nvar d = os.Getenv(\"SHOP_MODE\")\nvar e = os.Getenv(\"SHOP_PORT\")\n",
+		"deploy/run.py":          "env = {'SHOP_PORT': 80}\n",
 		"deploy/app.env":         "SHOP_URL=x\nSHOP_MODE=fast\n",
 		"db/migrations/0002.sql": "CREATE INDEX a ON orders (id);\n",
 	})

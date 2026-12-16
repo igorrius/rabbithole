@@ -107,6 +107,13 @@ func (ix *Index) Find(query string, limit int) []analyzer.Symbol {
 			out = append(out, d.Sym)
 		}
 	}
+	SortMatches(out, query)
+	return out[:min(limit, len(out))]
+}
+
+// SortMatches puts the closest matches of a search first, and production code.
+func SortMatches(list []analyzer.Symbol, query string) {
+	query = strings.ToLower(query)
 	rank := func(s analyzer.Symbol) int {
 		r := 2
 		switch last := strings.ToLower(s.Name[strings.LastIndex(s.Name, ".")+1:]); {
@@ -120,10 +127,9 @@ func (ix *Index) Find(query string, limit int) []analyzer.Symbol {
 		}
 		return r
 	}
-	slices.SortFunc(out, func(x, y analyzer.Symbol) int {
+	slices.SortFunc(list, func(x, y analyzer.Symbol) int {
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(len(x.Name), len(y.Name)), cmp.Compare(x.ID, y.ID))
 	})
-	return out[:min(limit, len(out))]
 }
 
 // At returns the innermost declaration or handler around a line.

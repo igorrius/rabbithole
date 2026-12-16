@@ -117,7 +117,9 @@ func (s *Server) unknownSettings(ctx context.Context, names []string) (map[strin
 	if len(all) > 0 {
 		elsewhere := []string{"."}
 		for _, l := range lang.All() {
-			elsewhere = append(elsewhere, globs(":!*", l.Extensions)...)
+			if l.Settings != "" { // in other code a name may well be the place where it is set
+				elsewhere = append(elsewhere, globs(":!*", l.Extensions)...)
+			}
 		}
 		found, err := s.d.Git.Grep(ctx, s.d.Res.HeadSHA, "(^|[^A-Za-z0-9_])("+strings.Join(all, "|")+")($|[^A-Za-z0-9_])", elsewhere...)
 		if err != nil {

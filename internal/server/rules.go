@@ -14,6 +14,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/rules"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -255,6 +256,12 @@ func (s *Server) functionFacts(ctx context.Context, list []analyzer.ChangedSymbo
 	if !ok {
 		return out, nil
 	}
+	// Rules ask what a function uses. Where that is not known, they would take it for
+	// nothing and be wrong.
+	list = slices.DeleteFunc(slices.Clone(list), func(c analyzer.ChangedSymbol) bool {
+		l, ok := lang.Of(c.Loc.Path)
+		return ok && l.Level < lang.LevelLinks
+	})
 	paths := map[string]bool{}
 	for _, c := range list {
 		paths[c.Loc.Path] = true

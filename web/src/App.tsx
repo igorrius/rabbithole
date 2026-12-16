@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
-import { isCode, languageNames, setLanguages } from "./languages";
+import { hasLinks, isCode, noLinks, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
 import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
@@ -507,6 +507,10 @@ export function App() {
         say("Deleted line: navigation works on the new version only");
         return null;
       }
+      if (!isLibrary(t.path) && !hasLinks(t.path)) {
+        say(noLinks(t.path));
+        return null;
+      }
       const asked = visit.current;
       try {
         const s = await api.definition(t.path, t.line, t.col);
@@ -525,7 +529,7 @@ export function App() {
   const known = useRef(new Map<string, Promise<Definition | null>>());
   const explain = useCallback(
     async ({ path, line, col }: { path: string; line: number; col: number }, qualifier?: number): Promise<Explained | null> => {
-      if (!ready || !isCode(path) || isLibrary(path) || line === 0) return null;
+      if (!ready || !hasLinks(path) || isLibrary(path) || line === 0) return null;
       const lookUp = (c: number) => {
         const key = `${path}:${line}:${c}`;
         let found = known.current.get(key);
@@ -980,10 +984,10 @@ export function App() {
                 whole={isWhole}
                 noWhole={noWhole}
                 only={only}
-                noOnly={isCode(active) ? "" : `Names are known in ${languageNames()} files only`}
+                noOnly={noLinks(active)}
                 located={located}
                 onWhole={toggleWhole}
-                onOnly={() => (isCode(active) ? editorCommands.current?.("only", true) : say(`Names are known in ${languageNames()} files only`))}
+                onOnly={() => (hasLinks(active) ? editorCommands.current?.("only", true) : say(noLinks(active)))}
                 onLocate={locate}
               />
             )}

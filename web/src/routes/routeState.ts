@@ -1,4 +1,4 @@
-import { languageNames } from "../languages";
+import { allLanguages, languageNames } from "../languages";
 import type { Frame } from "../nav/nav";
 import { hasWord, wordsOf } from "../nav/filterRows";
 import { symbolFrame, symbolLabel } from "../nav/symbols";
@@ -75,6 +75,19 @@ export function withAncestors(expanded: Set<string>, key: string): Set<string> {
   return out;
 }
 
+/** Languages of the change of which only the structure is known: "Python and Rust", or "". */
+export function structureOnly(languages: Analysis["languages"]): string {
+  const ids = new Set(languages.filter((l) => l.mode === "structure").map((l) => l.id));
+  const names = allLanguages().filter((l) => ids.has(l.id)).map((l) => l.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+}
+
+/** Changed code without routes, as rows of one step; production code comes first. */
+export const apartRoutes = (t: RouteTree): Route[] =>
+  [...t.apart]
+    .sort((a, b) => Number(!!a.test) - Number(!!b.test))
+    .map((s) => ({ entry: { symbol: s.id, kind: "apart", tag: "", label: s.name, site: s.loc }, root: { symbol: s, change: s.change, hunkIds: s.hunkIds, site: s.loc } }));
+
 /** Why the panel is empty, or null when there is something to show. */
 export function panelMessage(a: Analysis, t: RouteTree | null, hasCode: boolean): string | null {
   if (!hasCode) return `No ${languageNames()} files in this change, so there are no routes.`;
@@ -87,7 +100,7 @@ export function panelMessage(a: Analysis, t: RouteTree | null, hasCode: boolean)
       return "Code analysis is turned off.";
   }
   if (!t) return "Loading routes…";
-  if (t.routes.length + t.tests.length + t.deleted.length === 0) return "The change touches no declarations (imports or comments only).";
+  if (t.routes.length + t.tests.length + t.deleted.length + t.apart.length === 0) return "The change touches no declarations (imports or comments only).";
   return null;
 }
 

@@ -65,7 +65,7 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, _ := s.an.get()
-	for _, f := range s.d.Analyzer.Fragments([]byte(strings.Join(lines, "\n")), analyzer.Place{Line: at[0], Col: at[1]}, analyzer.Place{Line: at[2], Col: at[3]}) {
+	for _, f := range s.d.Analyzer.Fragments(path, []byte(strings.Join(lines, "\n")), analyzer.Place{Line: at[0], Col: at[1]}, analyzer.Place{Line: at[2], Col: at[3]}) {
 		out := fragment{Fragment: f, Text: textOf(lines, f)}
 		if st.State == "ready" && f.Name.Line > 0 {
 			if sym, ok := s.d.Analyzer.Definition(path, f.Name.Line, f.Name.Col); ok {

@@ -76,7 +76,40 @@ func Last() int {
 }
 `;
 
+/** Languages of which only the structure is known. */
+const page = (limit: string) => `import { memo } from "react";
+
+interface Props {
+  orders: { id: string; quantity: number }[];
+}
+
+/** Shows the orders of a customer. */
+export const OrdersOfACustomerWithAVeryLongName = memo(function Orders({ orders }: Props) {
+  return (
+    <ul className="orders">
+      {orders.filter((o) => o.quantity < ${limit}).map((o) => (
+        <li key={o.id}>{o.quantity}</li>
+      ))}
+    </ul>
+  );
+});
+
+export function total(orders: Props["orders"]): number {
+  return orders.reduce((sum, o) => sum + o.quantity, 0);
+}
+`;
+const report = (title: string) => `"""Reports for the accountants."""
+
+
+class MonthlyReport:
+    def render(self, rows):
+        # The title is the first row.
+        return ["${title}"] + [str(r) for r in rows]
+`;
+
 const BASE: Record<string, string> = {
+  "web/src/orders/OrdersOfACustomer.tsx": page("10"),
+  "tools/monthly_report.py": report("Report"),
   ...STUBS,
   "go.mod": `module example.com/shop
 
@@ -143,6 +176,8 @@ func (r *Runner) Run(ctx context.Context) error {
 };
 
 const HEAD: Record<string, string | null> = {
+  "web/src/orders/OrdersOfACustomer.tsx": page("20"),
+  "tools/monthly_report.py": report("Monthly report"),
   "internal/application/checkout/checkout.go": checkout("20", "\tif quantity < 1 {\n\t\treturn 0\n\t}\n"),
   "internal/application/checkout/old.go": null,
   "internal/interface/http/handlers/handlers.go": handlers("2"),

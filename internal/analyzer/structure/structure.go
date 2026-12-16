@@ -1,0 +1,151 @@
+// Package structure is an analyzer for languages of which only the syntax is known.
+// It tells what the code declares and what has changed, and finds similar code. It has
+// no calls: a name that looks like a function is no proof that it is one.
+package structure
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
+	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/lang"
+	"github.com/igorrius/rabbithole/internal/syntax"
+)
+
+// Analyzer of one language. The embedded index is empty until Load.
+type Analyzer struct {
+	*codeindex.Index
+	lang lang.Language
+	src  analyzer.Source
+}
+
+// New returns an analyzer for a language package syntax can read.
+func New(l lang.Language) *Analyzer {
+	return &Analyzer{Index: codeindex.New(nil), lang: l}
+}
+
+// foreign are directories with code of others, or code nobody has written.
+var foreign = []string{"node_modules", "vendor", "dist", "build", "target", "bin", "obj", "out", "venv", "site-packages", "__pycache__", "bower_components"}
+
+// own reports whether a file of the language belongs to the project.
+func (a *Analyzer) own(p string) bool {
+	if !a.lang.Has(p) || strings.Contains(p, ".min.") {
+		return false
+	}
+	dirs := strings.Split(p, "/")
+	return !slices.ContainsFunc(dirs[:len(dirs)-1], func(d string) bool { return strings.HasPrefix(d, ".") || slices.Contains(foreign, d) })
+}
+
+// Load reads the files of the language in the head commit.
+func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(analyzer.Progress)) (analyzer.Status, error) {
+	if progress == nil {
+		progress = func(analyzer.Progress) {}
+	}
+	progress(analyzer.Progress{Stage: analyzer.StageExport})
+	files, err := src.Files(ctx, a.own)
+	if err != nil {
+		return analyzer.Status{}, fmt.Errorf("read %s files: %w", a.lang.Name, err)
+	}
+	paths := slices.Sorted(maps.Keys(files))
+	read := make([]*codeindex.File, len(paths))
+	failed := make([]error, len(paths))
+	var next, done atomic.Int64
+	var wg sync.WaitGroup
+	var said sync.Mutex
+	for range min(runtime.GOMAXPROCS(0), max(len(paths), 1)) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(paths) || ctx.Err() != nil {
+					return
+				}
+				read[i], failed[i] = a.read(paths[i], paths[i], files[paths[i]])
+				said.Lock()
+				progress(analyzer.Progress{Stage: analyzer.StageCheck, Done: int(done.Add(1)), Total: len(paths)})
+				said.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return analyzer.Status{}, context.Cause(ctx)
+	}
+
+	ix := codeindex.New(nil)
+	ix.Status = analyzer.Status{Mode: analyzer.ModeStructure, Problems: []analyzer.Problem{}}
+	for i, p := range paths {
+		if failed[i] != nil {
+			ix.Status.Problems = append(ix.Status.Problems, analyzer.Problem{Package: p, Message: failed[i].Error()})
+			continue
+		}
+		ix.Decls.Add(p, read[i])
+	}
+	ix.Seal(nil, nil)
+	a.Index, a.src = ix, src
+	return ix.Status, nil
+}
+
+func (a *Analyzer) read(path, as string, src []byte) (*codeindex.File, error) {
+	g, ok := syntax.For(path)
+	if !ok {
+		return nil, fmt.Errorf("no grammar for %s", path)
+	}
+	return g.Read(path, as, src)
+}
+
+// ChangedSymbols compares the changed files with their old versions.
+func (a *Analyzer) ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]analyzer.ChangedSymbol, error) {
+	base := codeindex.NewDecls(nil)
+	var mine []diffparse.FileDiff
+	for _, f := range files {
+		if !a.own(f.Path()) || len(f.Hunks) == 0 {
+			continue
+		}
+		mine = append(mine, f)
+		if f.OldPath == "" || f.OldPath == "/dev/null" || !a.lang.Has(f.OldPath) {
+			continue
+		}
+		old, err := a.src.BaseFiles(ctx, dirOf(f.OldPath), func(p string) bool { return p == f.OldPath })
+		if err != nil {
+			return nil, fmt.Errorf("the old version of %s: %w", f.OldPath, err)
+		}
+		// A file that was moved keeps its declarations under the new path.
+		if src, ok := old[f.OldPath]; ok {
+			if read, err := a.read(f.OldPath, f.Path(), src); err == nil {
+				base.Add(f.OldPath, read)
+			}
+		}
+	}
+	return codeindex.Changed(a.Decls, base, mine), nil
+}
+
+func dirOf(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[:i]
+	}
+	return "."
+}
+
+// Fragments needs only the source.
+func (a *Analyzer) Fragments(path string, src []byte, from, to analyzer.Place) []analyzer.Fragment {
+	if g, ok := syntax.For(path); ok {
+		return g.Fragments(path, src, from, to)
+	}
+	return nil
+}
+
+// Declared needs only the source.
+func (a *Analyzer) Declared(path string, src []byte, line int) (analyzer.Declared, bool) {
+	if g, ok := syntax.For(path); ok {
+		return g.Declared(path, src, line)
+	}
+	return analyzer.Declared{}, false
+}

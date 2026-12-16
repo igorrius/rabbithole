@@ -26,6 +26,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/entries"
+	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/modules"
 )
 
@@ -201,7 +202,7 @@ func (a *Analyzer) ChangedSymbols(ctx context.Context, files []diffparse.FileDif
 
 // base holds the declarations of the base around changed files.
 func (a *Analyzer) base(ctx context.Context, goFiles []diffparse.FileDiff) (*codeindex.Decls, error) {
-	return baseIndex(a.Decls.Mods, goFiles, func(dir string) (map[string][]byte, error) { return a.src.BaseFiles(ctx, dir) })
+	return baseIndex(a.Decls.Mods, goFiles, func(dir string) (map[string][]byte, error) { return a.src.BaseFiles(ctx, dir, lang.Go.Has) })
 }
 
 // exportDir creates a fresh directory and removes ones left behind by killed processes.

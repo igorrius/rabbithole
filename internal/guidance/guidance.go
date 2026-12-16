@@ -373,7 +373,7 @@ func (s *Service) answer(ctx context.Context, q Question, set Settings, on func(
 }
 
 func (s *Service) ask(ctx context.Context, q Question, set Settings, prompt string, on func(guide.Event)) (string, error) {
-	r := guide.Request{System: system(set.Language), Prompt: prompt, Model: set.Model, Quick: q.Kind == KindExplain || q.Kind == KindChat}
+	r := guide.Request{System: system(s.d.Tools.Languages(), set.Language), Prompt: prompt, Model: set.Model, Quick: q.Kind == KindExplain || q.Kind == KindChat}
 	if s.d.Grant != nil {
 		tools, release := s.d.Grant(q.Kind)
 		defer release()

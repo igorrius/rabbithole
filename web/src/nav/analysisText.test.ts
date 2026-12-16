@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Analysis } from "../types";
 import { analysisText } from "./analysisText";
 
-const a = (more: Partial<Analysis>): Analysis => ({ state: "running", stage: "", done: 0, total: 0, startedAt: 1000, tookMs: 0, cached: false, mode: "full", problems: [], unseen: [], error: "", ...more });
+const a = (more: Partial<Analysis>): Analysis => ({ state: "running", stage: "", done: 0, total: 0, startedAt: 1000, tookMs: 0, cached: false, mode: "full", languages: [], problems: [], unseen: [], error: "", ...more });
 
 describe("analysisText", () => {
   it("says what is going on and for how long", () => {

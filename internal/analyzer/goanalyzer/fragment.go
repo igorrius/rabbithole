@@ -13,7 +13,7 @@ import (
 
 // Fragments needs only the source, so it also works before Load and for code
 // that does not build.
-func (a *Analyzer) Fragments(src []byte, from, to analyzer.Place) []analyzer.Fragment {
+func (a *Analyzer) Fragments(_ string, src []byte, from, to analyzer.Place) []analyzer.Fragment {
 	fset := token.NewFileSet()
 	file, _ := parser.ParseFile(fset, "", src, parser.ParseComments|parser.SkipObjectResolution)
 	if file == nil || !file.Package.IsValid() {

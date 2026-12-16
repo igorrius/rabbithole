@@ -10,7 +10,7 @@ const node = (name: string, changed: boolean, children: RouteNode[] = []): Route
   symbol: sym(name), site: { path: "x.go", line: line++, col: 1 }, children, ...(changed ? { change: "modified" as const, hunkIds: [name] } : {}),
 });
 const tree = (...roots: RouteNode[]) =>
-  ({ routes: roots.map((root) => ({ entry: { symbol: root.symbol.id, kind: "http", tag: "http", label: root.symbol.name, site: root.symbol.loc }, root })), tests: [], deleted: [], hiddenEntries: 0, hiddenTests: 0, truncated: false, testsTruncated: false }) as RouteTree;
+  ({ routes: roots.map((root) => ({ entry: { symbol: root.symbol.id, kind: "http", tag: "http", label: root.symbol.name, site: root.symbol.loc }, root })), tests: [], deleted: [], apart: [], hiddenEntries: 0, hiddenTests: 0, truncated: false, testsTruncated: false }) as RouteTree;
 const rated = (name: string, level: RatedFunction["level"] = "low", ...reasons: string[]): RatedFunction => ({ ...sym(name), change: "modified", hunkIds: [name], level, reasons });
 const frame = (name: string): Frame => ({ path: `${name}.go`, line: 7, label: name });
 

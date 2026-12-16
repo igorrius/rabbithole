@@ -35,7 +35,7 @@ func libraryDirs(roots []*packages.Package) map[string]string {
 
 // Declared finds the declaration whose name is on a line, also a field or an
 // interface method inside of a type.
-func (a *Analyzer) Declared(src []byte, line int) (analyzer.Declared, bool) {
+func (a *Analyzer) Declared(_ string, src []byte, line int) (analyzer.Declared, bool) {
 	fset := token.NewFileSet()
 	f, _ := parser.ParseFile(fset, "", src, parser.ParseComments|parser.SkipObjectResolution)
 	if f == nil {
