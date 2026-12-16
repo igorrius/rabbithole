@@ -13,7 +13,7 @@ import { LooksSection } from "./LooksSection";
 import type { CodeLinks, Near } from "./names";
 import { TaskSection } from "./TaskSection";
 import { ThreadCard } from "./ThreadCard";
-import { asked, explained, moduleThread, question, splitThreads, type Thread } from "./threads";
+import { asked, explained, moduleThread, question, splitThreads, type Thread, writes } from "./threads";
 import { cannotAnswer, madeWith } from "./answer";
 import { useAnswer } from "./useAnswer";
 import { useThreads } from "./useThreads";
@@ -23,7 +23,7 @@ export interface GuideCommands {
   explain: () => void;
   ask: () => void;
   /** Lets the guide write an entry point module, or change one. */
-  writeModule: (text: string, title: string, module?: string) => void;
+  writeModule: (text: string, title: string, module?: string, kind?: "module" | "rule") => void;
   /** Starts a thread about a piece of code. */
   askAbout: (text: string, f: Fragment, path: string, within: CodeSymbol | null) => void;
 }
@@ -83,7 +83,7 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
   const usable = !cannotAnswer(overview.answer.problem);
   useEffect(() => onUsable(usable), [usable, onUsable]);
 
-  const writing = threads.filter((t) => t.kind === "module" && live[t.id]?.state === "running").length;
+  const writing = threads.filter((t) => writes(t) && live[t.id]?.state === "running").length;
   const before = useRef(0);
   useEffect(() => {
     if (writing < before.current) onModuleAnswer();
@@ -124,9 +124,9 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
       setSettings(false);
       setTimeout(() => input.current?.focus()); // after the field is back
     },
-    writeModule: (text, title, module) => {
+    writeModule: (text, title, module, kind) => {
       setSettings(false);
-      const t = moduleThread({ ...begin(), text, title, module });
+      const t = moduleThread({ ...begin(), text, title, module, kind });
       void ask(t);
       setWanted({ id: t.id });
     },

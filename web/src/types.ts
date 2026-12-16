@@ -212,6 +212,10 @@ export interface MarkerKind {
   name: string;
   about: string;
   on: boolean;
+  /** A rule of the user. */
+  own?: boolean;
+  /** Why it has not run here. */
+  failed?: string;
 }
 
 /** A place in the change that is easily overlooked, found by rules. */
@@ -238,6 +242,37 @@ export interface RatedFunction extends CodeSymbol {
   level: "high" | "medium" | "low";
   /** Why it is there, the weightiest first. */
   reasons: string[];
+}
+
+/** An agreement of the team, as a program. */
+export interface Rule {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  by: string;
+  changedAt: string;
+  code: string;
+  previous: boolean;
+  problem?: string;
+}
+
+export interface RulePlace {
+  path: string;
+  line: number;
+  text: string;
+}
+
+/** A rule the guide has written and proposes. */
+export interface RuleDraft {
+  id: string;
+  /** The rule it is a new version of, or "". */
+  rule: string;
+  was?: string;
+  code: string;
+  by: string;
+  /** places are those of the change, all the number in the whole code with a few examples. */
+  found: { info: { name: string; description: string }; places: RulePlace[]; all: number; examples: RulePlace[] };
 }
 
 /** Something code does outside of the program, such as "writes orders". */
@@ -427,7 +462,7 @@ export interface GuideMessage {
 }
 
 export interface GuideQuestion {
-  kind: "overview" | "explain" | "chat" | "task" | "look" | "module";
+  kind: "overview" | "explain" | "chat" | "task" | "look" | "module" | "rule";
   /** The subject of a look. */
   look?: string;
   symbol?: string;

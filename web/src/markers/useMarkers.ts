@@ -11,13 +11,15 @@ export function useMarkers(api: Api, ready: boolean, onError: (e: unknown) => vo
   const now = useRef(all);
   now.current = all;
 
+  const reload = useCallback(() => {
+    api.markers().then((m) => {
+      setAll(m);
+      setLoaded(true);
+    }, onError);
+  }, [api, onError]);
   useEffect(() => {
-    if (ready)
-      api.markers().then((m) => {
-        setAll(m);
-        setLoaded(true);
-      }, onError);
-  }, [api, ready, onError]);
+    if (ready) reload();
+  }, [ready, reload]);
 
   const finish = useCallback(
     (m: Marker, done: Done) => {
@@ -44,5 +46,5 @@ export function useMarkers(api: Api, ready: boolean, onError: (e: unknown) => vo
   );
 
   const open = useMemo(() => toLookAt(all), [all]);
-  return { all, open, loaded, finish, toggle };
+  return { all, open, loaded, finish, toggle, reload };
 }

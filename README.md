@@ -153,6 +153,12 @@ Rules find them, not a model: they are there as soon as the code is analyzed, co
 
 The buttons above the list turn kinds off and on, for all reviews.
 
+### Rules of your own
+
+Every team has agreements no general tool knows: the time comes from a clock, a repository never begins a transaction itself, every consumer checks for repeated messages. **Rules of your own…** in the **Markers** tab turns one into a rule: choose **Write with the guide** and say it in plain words. The guide looks at how your code keeps the agreement now, writes the rule, and tries it. You see what it finds in this change and how often it would speak up in the whole code, and turn it on, or not.
+
+From then on the rule runs in every review, without the guide and without cost, and its findings are markers like the others, with a button of their own to hide them. Have the guide change a rule, go back to the version before, or edit the code yourself: it is a small JavaScript program in the same sandbox as [modules](#entry-point-modules), without files or network. Rules are kept for you in the application directory, never in the repository.
+
 ### Files
 
 **All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P`, or **+** beside the tabs, finds any file too, the changed ones first.

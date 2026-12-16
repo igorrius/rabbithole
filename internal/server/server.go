@@ -25,6 +25,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/history"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
 	"github.com/igorrius/rabbithole/internal/modules"
+	"github.com/igorrius/rabbithole/internal/rules"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -51,6 +52,8 @@ type Deps struct {
 	Modules []entries.Module
 	// OwnModules are those added by the user, for all reviews.
 	OwnModules *modules.Store
+	// OwnRules are agreements of the team the user has added, for all reviews.
+	OwnRules *rules.Store
 	// Version of rabbithole, shown in the UI.
 	Version string
 	// Token is the secret of the API; empty means a new one.
@@ -81,7 +84,8 @@ type Server struct {
 	together     []history.Companion // see companions
 
 	markersMu sync.Mutex
-	markers   []marker // see allMarkers
+	markers   []marker     // see allMarkers
+	ruleKinds []markerKind // of the rules they were made with
 
 	tools     *codetools.Tools
 	mcp       *mcpserver.Server
@@ -157,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	s.moduleRoutes(api)
 	s.markerRoutes(api)
 	s.startRoutes(api)
+	s.ruleRoutes(api)
 	s.behaviorRoutes(api)
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)

@@ -96,7 +96,7 @@ type draftInfo struct {
 
 func (s *Server) draftRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/drafts", func(w http.ResponseWriter, r *http.Request) {
-		l, err := s.d.Store.ProposedDrafts(r.Context(), s.key)
+		l, err := s.drafts(r.Context(), false)
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -141,7 +141,7 @@ func (s *Server) draftRoutes(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /api/drafts/{id}/accept", s.changeModule(func(r *http.Request, _ string) (string, error) {
-		l, err := s.d.Store.ProposedDrafts(r.Context(), s.key)
+		l, err := s.drafts(r.Context(), false)
 		if err != nil {
 			return "", err
 		}

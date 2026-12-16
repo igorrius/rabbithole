@@ -38,6 +38,7 @@ const (
 	KindTask     Kind = "task"     // whether the change does what the task asks for
 	KindLook     Kind = "look"     // the change, for one subject
 	KindModule   Kind = "module"   // write an entry point module, in a conversation
+	KindRule     Kind = "rule"     // write a rule of the team, in a conversation
 )
 
 var (
@@ -69,15 +70,18 @@ type Question struct {
 	Fragment *Fragment `json:"fragment"`
 	Messages []Message `json:"messages"` // the conversation, the new question last
 	Look     string    `json:"look"`     // the subject of a look
-	Module   string    `json:"module"`   // the entry point module to change, or ""
+	Module   string    `json:"module"`   // the entry point module or the rule to change, or ""
 	Again    bool      `json:"again"`    // ignore the cached answer
 }
 
 // Thorough reports whether a question is worth a thorough model: one about the
 // change as a whole. Others are asked while reading and should be answered soon.
 func (k Kind) Thorough() bool {
-	return k == KindOverview || k == KindTask || k == KindLook || k == KindModule
+	return k == KindOverview || k == KindTask || k == KindLook || k.writes()
 }
+
+// writes reports whether the answer is a program, made in a conversation.
+func (k Kind) writes() bool { return k == KindModule || k == KindRule }
 
 // Settings say who answers a question and how.
 type Settings struct {
@@ -109,6 +113,8 @@ type Deps struct {
 	// Modules tells what a writer of modules has to know: how they work, and the
 	// code of the one to change, if it is given.
 	Modules func(ctx context.Context, id string) string
+	// Rules does the same for rules.
+	Rules func(ctx context.Context, id string) string
 }
 
 // Service answers questions about one review.
@@ -187,7 +193,7 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 	if set.Model == "" {
 		return "", ErrNoModel
 	}
-	if q.Kind == KindChat || q.Kind == KindModule {
+	if q.Kind == KindChat || q.Kind.writes() {
 		t := &ticket{urgent: true, watched: func() bool { return true }}
 		if err := s.queue.enter(ctx, t); err != nil {
 			return "", err
@@ -304,7 +310,7 @@ func (s *Service) Cached(ctx context.Context, q Question, set Settings) (Cached,
 	if err != nil {
 		return Cached{}, err
 	}
-	if q.Kind == KindChat || q.Kind == KindModule {
+	if q.Kind == KindChat || q.Kind.writes() {
 		return Cached{}, store.ErrNotFound
 	}
 	was, err := s.latest(ctx, q, set)
@@ -412,7 +418,7 @@ func (q Question) Validate() error {
 		if q.Symbol == "" {
 			return fmt.Errorf("%w: nothing to explain", ErrInvalid)
 		}
-	case KindChat, KindModule:
+	case KindChat, KindModule, KindRule:
 		size := 0
 		if q.Fragment != nil {
 			size = len(q.Fragment.Text)

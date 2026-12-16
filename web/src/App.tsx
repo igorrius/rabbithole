@@ -35,6 +35,7 @@ import { PickPopup } from "./nav/PickPopup";
 import { keepModule, takeModule } from "./modules/after";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
+import { RulesWindow } from "./rules/RulesWindow";
 import { MarkersPanel } from "./markers/MarkersPanel";
 import { kindName, notChecked, questionAbout } from "./markers/markers";
 import { useMarkers } from "./markers/useMarkers";
@@ -113,10 +114,15 @@ export function App() {
   const [help, setHelp] = useState(false);
   const [modules, setModules] = useState<{ at?: string } | null>(takeModule); // after an update of the routes: what it has brought
   const [drafts, setDrafts] = useState(0);
-  const countDrafts = useCallback(() => void api.drafts().then((l) => setDrafts(l.length), () => {}), []);
+  const [rules, setRules] = useState(false);
+  const [ruleDrafts, setRuleDrafts] = useState(0);
+  const countDrafts = useCallback(() => {
+    void api.drafts().then((l) => setDrafts(l.length), () => {});
+    void api.rules().then((r) => setRuleDrafts(r.drafts.length), () => {});
+  }, []);
   useEffect(countDrafts, [countDrafts]);
   /** What to ask the guide for when it is about a module. */
-  const [wish, setWish] = useState<{ title: string; module?: string } | null>(null);
+  const [wish, setWish] = useState<{ title: string; module?: string; rule?: boolean } | null>(null);
   const editorCommands = useRef<((id: CommandId) => void) | null>(null);
   const underMouse = useRef<((what: "definition" | "usages" | "ask") => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
@@ -139,7 +145,7 @@ export function App() {
   const analysis = useAnalysis(api);
   const files = useFiles(api, review, active, fail, analysis.state === "ready");
   const { ensure } = files;
-  const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers } = useMarkers(api, analysis.state !== "running", fail);
+  const { all: allMarkers, open: markers, loaded: markersLoaded, finish: finishMarker, toggle: toggleMarkers, reload: reloadMarkers } = useMarkers(api, analysis.state !== "running", fail);
   const start = useStart(api, analysis.state === "ready", markers.length, fail);
 
   const [behavior, setBehavior] = useState<Behavior | null>(null);
@@ -732,7 +738,7 @@ export function App() {
     else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || wish !== null;
+  const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || rules || wish !== null;
   useGlobalKeys(run, stepBack, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
@@ -993,6 +999,8 @@ export function App() {
                   onToggle={toggleMarkers}
                   onDismiss={(m) => finishMarker(m, "dismissed")}
                   onRestore={(m) => finishMarker(m, "")}
+                  onRules={() => setRules(true)}
+                  drafts={ruleDrafts}
                 />
               ) : bottom === "comments" ? (
                 <CommentsPanel
@@ -1042,17 +1050,39 @@ export function App() {
           }}
         />
       )}
+      {rules && (
+        <RulesWindow
+          api={api}
+          onClose={() => setRules(false)}
+          onOpen={({ path, line, text }) => {
+            setRules(false);
+            dive({ path, line, label: text, range: { from: line - 5, to: line + 5 } });
+          }}
+          onChanged={() => {
+            countDrafts();
+            reloadMarkers();
+          }}
+          onWrite={
+            usable
+              ? (r) => {
+                  setRules(false);
+                  setWish(r ? { title: `Change ${r.name}`, module: r.id, rule: true } : { title: "New rule", rule: true });
+                }
+              : undefined
+          }
+        />
+      )}
       {wish && (
         <div className="qo-backdrop" onMouseDown={() => setWish(null)}>
           <div className="qo wish" role="dialog" aria-label={wish.title} onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setWish(null))}>
             <b>{wish.title}</b>
-            <div className="ctx-dim">{wish.module ? "What should be different?" : "Which library, wrapper or framework starts your code? The guide looks at how it is used here and writes a module."}</div>
+            <div className="ctx-dim">{wish.module ? "What should be different?" : wish.rule ? "What has your team agreed on? The guide looks at how the code keeps it now, writes a rule and tries it on the whole code." : "Which library, wrapper or framework starts your code? The guide looks at how it is used here and writes a module."}</div>
             <Composer
               ref={(e) => e?.focus()}
               rows={3}
-              placeholder={wish.module ? "Also show the consumer group in the label" : "Cron jobs added with scheduler.Every(…)"}
+              placeholder={wish.rule ? (wish.module ? "Leave out the code of migrations" : "Every consumer checks whether it has seen the message already") : wish.module ? "Also show the consumer group in the label" : "Cron jobs added with scheduler.Every(…)"}
               onSend={(text) => {
-                guideCommands.current?.writeModule(text, wish.module ? wish.title : text.split("\n")[0], wish.module);
+                guideCommands.current?.writeModule(text, wish.module ? wish.title : text.split("\n")[0], wish.module, wish.rule ? "rule" : "module");
                 setWish(null);
               }}
             />

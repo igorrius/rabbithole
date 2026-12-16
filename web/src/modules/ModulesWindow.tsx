@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "../api";
 import type { ModuleDraft, ModuleInfo } from "../types";
+import { CodeEditor } from "./CodeEditor";
 import { DraftCard } from "./DraftCard";
 import { FoundList } from "./FoundList";
 import { arrange, countOf, families, isOn, offList, pendingCount, toggle, type Filter } from "./moduleList";
@@ -184,9 +185,10 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
             </button>
           </div>
           {editing !== null ? (
-            <Editor
+            <CodeEditor
               key={editing}
-              api={api}
+              example={api.moduleExample}
+              functions="info, interests and detect"
               code={all?.find((m) => m.id === editing)?.own?.code}
               onCancel={() => setEditing(null)}
               onSave={async (code) => {
@@ -232,39 +234,6 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
             </button>
           </div>
         )}
-      </div>
-    </div>
-  );
-}
-
-/** The code of a module. It is checked when saved, and runs only in a sandbox. */
-function Editor({ api, code, onSave, onCancel }: { api: Api; code?: string; onSave: (code: string) => Promise<void>; onCancel: () => void }) {
-  const [text, setText] = useState(code ?? "");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await onSave(text);
-    } catch (e) {
-      setError(String((e as Error).message ?? e));
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="module-detail module-editor">
-      <div className="comment-actions">
-        <input type="file" accept=".js,.mjs,text/javascript" aria-label="Read the code from a file" onChange={(e) => void e.target.files?.[0]?.text().then(setText)} />
-        {!text && <button onClick={() => void api.moduleExample().then((x) => setText(x.code))}>Start from an example</button>}
-      </div>
-      <textarea value={text} spellCheck={false} placeholder="JavaScript with the functions info, interests and detect" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onCancel()} />
-      {error && <div className="comment-err">{error}</div>}
-      <div className="comment-actions">
-        <button onClick={() => void save()} disabled={busy || !text.trim()}>
-          Save
-        </button>
-        <button onClick={onCancel}>Cancel</button>
       </div>
     </div>
   );

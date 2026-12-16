@@ -15,10 +15,13 @@ interface Props {
   onToggle: (kind: string) => void;
   onDismiss: (m: Marker) => void;
   onRestore: (m: Marker) => void;
+  /** Opens the rules of the user; drafts wait for a decision there. */
+  onRules: () => void;
+  drafts: number;
 }
 
 /** Everything the rules have found in the change, by file, and which kinds to show. */
-export function MarkersPanel({ all, open, waiting, missed, onJump, onToggle, onDismiss, onRestore }: Props) {
+export function MarkersPanel({ all, open, waiting, missed, onJump, onToggle, onDismiss, onRestore, onRules, drafts }: Props) {
   const [showDismissed, setShowDismissed] = useState(false);
   if (waiting) return <div className="empty">{waiting}</div>;
   const counts = countByKind(all);
@@ -49,10 +52,13 @@ export function MarkersPanel({ all, open, waiting, missed, onJump, onToggle, onD
     <div className="comments-panel">
       <div className="marker-kinds" role="group" aria-label="What to show">
         {all.kinds.map((k) => (
-          <button key={k.id} className={k.on ? "on" : ""} aria-pressed={k.on} onClick={() => onToggle(k.id)} title={`${k.about}\n${k.on ? "Click to hide these, in all reviews" : "Click to show these"}`}>
+          <button key={k.id} className={`${k.on ? "on" : ""}${k.failed ? " failed" : ""}`} aria-pressed={k.on} onClick={() => onToggle(k.id)} title={`${k.failed ? `It did not finish here: ${k.failed}\n` : ""}${k.about}\n${k.on ? "Click to hide these, in all reviews" : "Click to show these"}`}>
             {k.name} {counts.get(k.id) ?? 0}
           </button>
         ))}
+        <button className="marker-rules" onClick={onRules} title="Agreements of your team that are checked in every change">
+          {drafts > 0 ? `${drafts === 1 ? "A rule is" : `${drafts} rules are`} waiting for your decision` : "Rules of your own…"}
+        </button>
       </div>
       {missed && <div className="marker-missed">{missed}</div>}
       {open.length === 0 && <div className="empty">{all.markers.length === 0 ? (missed ? "Nothing was found in the rest." : "The rules have looked at this change and found nothing. That does not mean that it is right.") : "Nothing is left to look at here."}</div>}

@@ -15,6 +15,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
+	"github.com/igorrius/rabbithole/internal/workshop"
 )
 
 const maxQuestion = 1 << 20
@@ -54,10 +55,10 @@ func (s *Server) StartGuide(ctx context.Context, url string) {
 	s.guide = guidance.New(ctx, guidance.Deps{
 		Review: s.key, Base: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA, Store: s.d.Store, Tools: s.tools,
 		Delta: s.since, Task: s.task, Looks: s.looks,
-		Modules: s.aboutModules,
+		Modules: s.aboutModules, Rules: s.aboutRules,
 		Grant: func(k guidance.Kind) (*guide.ToolServer, func()) {
-			token, release := s.mcp.Grant(k == guidance.KindModule)
-			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames(k == guidance.KindModule)}, release
+			token, release := s.mcp.Grant(string(k))
+			return &guide.ToolServer{URL: url + "/mcp", Token: token, Names: s.mcp.ToolNames(string(k))}, release
 		},
 	})
 }
@@ -76,7 +77,10 @@ func (s *Server) initTools() {
 		}
 		return &codetools.Analysis{Analyzer: s.d.Analyzer, Changed: s.an.symbols, Tree: s.an.tree}
 	}}
-	s.mcp = mcpserver.New(s.tools, s.d.Store, s.newWorkshop())
+	s.mcp = mcpserver.New(s.tools, s.d.Store, map[string][]workshop.Tool{
+		string(guidance.KindModule): s.newWorkshop().Tools(),
+		string(guidance.KindRule):   s.newRuleShop().Tools(),
+	})
 }
 
 func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {

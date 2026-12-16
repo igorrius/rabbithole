@@ -1088,3 +1088,35 @@ test("entry points that do something else lead to the place", async ({ app, revi
   await expect(page.locator(".breadcrumb .crumb").first()).toContainText("POST /api/v1");
   await expect(page.locator(".breadcrumb .crumb.current")).toContainText("checkout.ValidateAndCalculateTotals");
 });
+
+test("a rule of the team is added, checks the change, and goes", async ({ review: page }) => {
+  await page.locator(".bottom-tabs .tab", { hasText: "Markers" }).click();
+  await page.getByRole("button", { name: "Rules of your own…" }).click();
+  const window = page.getByRole("dialog", { name: "Rules of your own" });
+  await expect(window).toContainText("There are no rules yet");
+  await window.getByRole("button", { name: "Add a rule from code…" }).click();
+  await window.locator("textarea").fill("export function info( {");
+  await window.getByRole("button", { name: "Save" }).click();
+  await expect(window.locator(".comment-err")).toContainText("cannot be used");
+  await window.locator("textarea").fill(`export const info = () => ({ name: "Timeouts", description: "Timeouts are named constants." });
+export const check = ({ functions }) => functions.flatMap((f) => f.uses.filter((u) => u.pkg === "strconv" && u.name === "Atoi").map((u) => ({ path: f.path, line: u.line, text: f.name + " parses a number by hand" })));`);
+  await window.getByRole("button", { name: "Save" }).click();
+  await expect(window.locator("h3")).toHaveText("Timeouts");
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+
+  const kind = page.locator(".marker-kinds button", { hasText: "Timeouts" });
+  await expect(kind).toHaveText("Timeouts 1");
+  await page.locator(".ide-bottom .marker-row", { hasText: "Ordered parses a number by hand" }).click();
+  await expect(page.locator(".cm-content .marker-line", { hasText: "parses a number by hand" })).toBeVisible();
+  await kind.click();
+  await expect(page.locator(".ide-bottom .marker-row", { hasText: "parses a number by hand" })).toHaveCount(0);
+  await kind.click();
+
+  await page.getByRole("button", { name: "Rules of your own…" }).click();
+  await window.getByRole("button", { name: "Delete…" }).click();
+  await window.getByRole("button", { name: "Delete for all reviews" }).click();
+  await expect(window).toContainText("There are no rules yet");
+  await page.keyboard.press("Escape");
+  await expect(kind).toHaveCount(0);
+});

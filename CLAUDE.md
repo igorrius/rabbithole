@@ -19,12 +19,13 @@ IDE-like local code review tool for AI-generated Go code. One Go binary, UI in t
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
     - `goanalyzer/detect` — rules for markers, one file per kind; they say nothing when not certain. `contract.go` next to it compares a change with its base; `goanalyzer/gone` finds protection that a change has deleted, from the syntax alone; `neighbors.go` compares new functions with similar ones by the call graph
   - `outside` — markers next to the Go code: migrations, dependencies, settings; needs no analyzer
+  - `rules` — agreements of the user's team as JavaScript in the sandbox of `modrt`; their findings are markers. `shelf` keeps them, and modules, with the version before
   - `behavior` — what entry points do differently, from `Effects` of both versions (`goanalyzer/effects.go` finds them)
   - `risk` — which changed functions to read first, and why; `history` — files that usually change together
   - `entries` — how modules find entry points: interests, facts, found; one package per built-in module. Modules never see the code
   - `modules` — built-in entry point modules and those of the user (JavaScript), which are on
   - `modrt` — QuickJS sandbox for them, derived from homelander-bot
-  - `workshop` — tools with which the guide writes a module; it can propose one, never turn it on
+  - `workshop` — tools with which the guide writes a module or a rule; it can propose one, never turn it on
   - `live` — serves one version of the review, prepares the next one (new commits, other modules)
   - `upgrade` — offers a newer release in the page and installs it; `cmd/rabbithole/restart_unix.go` then starts the new version in place, with the same socket and token
   - `routes` — route tree; depends on the interface only

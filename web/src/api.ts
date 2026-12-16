@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, SettingsInfo, Side, UpdateState, Usages } from "./types";
+import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SettingsInfo, Side, UpdateState, Usages } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -116,6 +116,13 @@ export function createApi(token: string) {
     setTask: (text: string) => call<void>("PUT", "/api/task", { text }),
     /** Remembers how the reviewer has dealt with a note of the guide; "" brings it back. */
     finishHint: (hint: Hint, done: Done) => call<void>("PUT", "/api/hints/done", { hint, done }),
+    rules: () => call<{ rules: Rule[]; drafts: RuleDraft[] }>("GET", "/api/rules"),
+    ruleExample: () => call<{ code: string }>("GET", "/api/rules/example"),
+    addRule: (code: string) => call<{ id: string }>("POST", "/api/rules", { code }),
+    changeRule: (id: string, code: string) => call<{ id: string }>("PUT", `/api/rules/${id}`, { code }),
+    restoreRule: (id: string) => call<{ id: string }>("POST", `/api/rules/${id}/restore`, {}),
+    deleteRule: (id: string) => call<{ id: string }>("DELETE", `/api/rules/${id}`),
+    acceptRule: (draft: string) => call<{ id: string }>("POST", `/api/rules/drafts/${draft}/accept`, {}),
     /** The changed functions, those to read first in front. */
     start: () => call<RatedFunction[]>("GET", "/api/start"),
     /** What entry points do differently; the answer comes once the base was analyzed, too. */

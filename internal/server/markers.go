@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/config"
@@ -21,6 +22,9 @@ const maxPlaces = 20
 type markerKind struct {
 	analyzer.MarkerKind
 	On bool `json:"on"`
+	// Own: it is a rule of the user. Failed says why it has not run here.
+	Own    bool   `json:"own,omitempty"`
+	Failed string `json:"failed,omitempty"`
 }
 
 type marker struct {
@@ -69,11 +73,15 @@ func (s *Server) markersAsTheyAre(ctx context.Context) (markersResp, error) {
 		return resp, err
 	}
 	for _, k := range s.markerKinds() {
-		resp.Kinds = append(resp.Kinds, markerKind{k, !slices.Contains(c.MarkersOff, k.ID)})
+		resp.Kinds = append(resp.Kinds, markerKind{MarkerKind: k, On: !slices.Contains(c.MarkersOff, k.ID)})
 	}
-	all, err := s.allMarkers(ctx)
+	all, own, err := s.allMarkers(ctx)
 	if err != nil {
 		return resp, err
+	}
+	for _, k := range own {
+		k.On = !slices.Contains(c.MarkersOff, k.ID)
+		resp.Kinds = append(resp.Kinds, k)
 	}
 	resp.Markers = append(resp.Markers, all...)
 	if s.guide != nil {
@@ -108,26 +116,38 @@ func (s *Server) currentMarkers(ctx context.Context) ([]namedMarker, error) {
 	return out, nil
 }
 
-// allMarkers finds the markers when they are asked for first; the commit never changes.
-func (s *Server) allMarkers(ctx context.Context) ([]marker, error) {
+// forgetMarkers has them looked for again after a rule has changed.
+func (s *Server) forgetMarkers() {
+	s.markersMu.Lock()
+	defer s.markersMu.Unlock()
+	s.markers, s.ruleKinds = nil, nil
+}
+
+// allMarkers finds the markers when they are asked for first; the commit never
+// changes. It also returns the kinds of own rules.
+func (s *Server) allMarkers(ctx context.Context) ([]marker, []markerKind, error) {
 	s.markersMu.Lock()
 	defer s.markersMu.Unlock()
 	if s.markers != nil {
-		return s.markers, nil
+		return s.markers, s.ruleKinds, nil
 	}
 	var list []analyzer.Marker
 	st, _ := s.an.get()
 	if m, ok := s.d.Analyzer.(analyzer.Marking); ok && st.State == "ready" {
 		var err error
 		if list, err = m.Markers(ctx, s.files, s.an.symbols); err != nil {
-			return nil, fmt.Errorf("find markers: %w", err)
+			return nil, nil, fmt.Errorf("find markers: %w", err)
 		}
 	}
 	aside, err := s.outsideMarkers(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("find markers: %w", err)
+		return nil, nil, fmt.Errorf("find markers: %w", err)
 	}
-	list = append(list, aside...)
+	kinds, ruled, err := s.ruleMarkers(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("run the rules: %w", err)
+	}
+	list = append(append(list, aside...), ruled...)
 	hunks := s.hunksByLine()
 	out := make([]marker, 0, len(list))
 	for _, x := range list {
@@ -136,8 +156,8 @@ func (s *Server) allMarkers(ctx context.Context) ([]marker, error) {
 		out = append(out, marker{ID: "m" + hex.EncodeToString(id[:6]), Kind: x.Kind, Path: x.Path, Line: x.Line, Text: x.Text,
 			HunkID: hunks[lineAt{x.Path, x.Line}], Places: places[:min(len(places), maxPlaces)], Total: len(places)})
 	}
-	s.markers = out
-	return out, nil
+	s.markers, s.ruleKinds = out, kinds
+	return out, kinds, nil
 }
 
 type lineAt struct {
@@ -174,7 +194,7 @@ func (s *Server) handleSetMarkers(w http.ResponseWriter, r *http.Request) {
 		known = append(known, k.ID)
 	}
 	for _, id := range in.Off {
-		if !slices.Contains(known, id) {
+		if !slices.Contains(known, id) && !strings.HasPrefix(id, ruleKind) {
 			http.Error(w, fmt.Sprintf("there is no kind of markers called %.40q", id), http.StatusBadRequest)
 			return
 		}
