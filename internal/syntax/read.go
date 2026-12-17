@@ -34,6 +34,31 @@ type reader struct {
 	path, as string
 	out      *codeindex.File
 	seen     map[string]bool
+	facts    *facter // made when needed
+}
+
+// effects lists what the calls in a body do outside of the program.
+func (r *reader) effects(body *ts.Node) []codeindex.Fact {
+	if r.g.effect == nil || body == nil {
+		return nil
+	}
+	if r.facts == nil {
+		r.facts = &facter{view: r.view, path: r.path, imports: r.imports()}
+	}
+	var out []codeindex.Fact
+	var walk func(n *ts.Node)
+	walk = func(n *ts.Node) {
+		if _, ok := r.g.calls[r.kind(n)]; ok {
+			if text, ok := r.g.effect(r.facts, n); ok {
+				out = append(out, codeindex.Fact{Kind: codeindex.FactEffect, Text: text, Line: int(n.StartPoint().Row) + 1})
+			}
+		}
+		for _, c := range named(n) {
+			walk(c)
+		}
+	}
+	walk(body)
+	return out
 }
 
 // owner is what declarations are in.
@@ -162,7 +187,7 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 	if kind == analyzer.KindFunc || kind == analyzer.KindMethod {
 		var branches int
 		d.Features, branches = r.features(name, fn, body)
-		d.Facts = []codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}
+		d.Facts = append([]codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}, r.effects(body)...)
 	}
 	r.out.Decls = append(r.out.Decls, d)
 	if rl.holds {
@@ -210,7 +235,7 @@ func (r *reader) testCall(n *ts.Node, o owner, s *span) bool {
 	if body != nil {
 		var branches int
 		d.Features, branches = r.features(name, fn, body)
-		d.Facts = []codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}
+		d.Facts = append([]codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}, r.effects(body)...)
 	}
 	r.out.Decls = append(r.out.Decls, d)
 	return true

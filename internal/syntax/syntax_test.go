@@ -378,3 +378,13 @@ func TestTestsOfVitest(t *testing.T) {
 		t.Error("code that is no test")
 	}
 }
+
+func TestEffectsOfTypeScript(t *testing.T) {
+	src := "import axios from 'axios';\nimport { fetch as mine } from './x';\n\nexport async function load(id: string) {\n  await fetch(`/api/orders/${id}`, { method: \"post\" });\n  await fetch(\"/api/stock\");\n  await axios.delete(`/api/orders/${ id }/items`);\n  await axios({ method: 'patch', url: '/api/x' });\n  localStorage.setItem(\"cart\", \"1\");\n  window.sessionStorage.getItem(key);\n  mine('/no');\n}\n"
+	f := read(t, "a/api.ts", src)
+	got := codeindex.Texts(f.Decls[0].FactsOf(codeindex.FactEffect))
+	want := []string{"service POST /api/orders/{id}", "service GET /api/stock", "service DELETE /api/orders/{id}/items", "service PATCH /api/x", "cache writes localStorage cart", "cache reads window.sessionStorage key"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}

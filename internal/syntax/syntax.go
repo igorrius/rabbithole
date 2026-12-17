@@ -54,6 +54,9 @@ type Grammar struct {
 	// suites and tests are functions called in test files with a name and a function:
 	// describe("orders", () => { it("saves", () => {}) }).
 	suites, tests set
+	// effect tells what a call does outside of the program, as "kind text"; see
+	// analyzer.Effect.
+	effect func(f *facter, call *ts.Node) (string, bool)
 }
 
 // rule says what a node declares.
