@@ -159,7 +159,16 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
-	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "PATH="}
+	for name, text := range a.lang.Server.Home {
+		p := filepath.Join(home, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home, "PATH="}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"))
 	}
