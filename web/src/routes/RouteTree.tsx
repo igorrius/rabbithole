@@ -195,7 +195,7 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
       {incomplete && (
         <div className="route-banner">
           <div>
-            ⚠ {analysis.mode === "ast" ? "The code could not be type-checked: no call graph." : "Some packages do not compile: routes may be incomplete."}
+            ⚠ {analysis.mode === "ast" ? "The code could not be type-checked: no call graph." : "Some code does not compile, or some calls could not be followed: routes may be incomplete."}
             {analysis.problems.length > 0 && (
               <>
                 {" "}

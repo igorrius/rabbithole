@@ -65,6 +65,11 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	wg.Wait()
 
 	out := analyzer.Status{Mode: analyzer.ModeStructure, Problems: []analyzer.Problem{}}
+	var deep, shallow analyzer.Mode
+	deepest := 0
+	for _, p := range a.parts {
+		deepest = max(deepest, p.Language.Level)
+	}
 	var errs []error
 	a.ready = nil
 	for i, p := range a.parts {
@@ -75,7 +80,9 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			errs = append(errs, err)
 			out.Languages = append(out.Languages, ls)
 			out.Problems = append(out.Problems, analyzer.Problem{Package: p.Language.Name, Message: err.Error()})
-			out.Mode = worse(out.Mode, analyzer.ModeAST)
+			if p.Language.Level >= deepest {
+				deep = worse(deep, analyzer.ModeAST)
+			}
 			continue
 		}
 		a.ready = append(a.ready, p)
@@ -89,8 +96,15 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			}
 			out.Failed[kind] = text
 		}
-		out.Mode = worse(out.Mode, st.Mode)
+		if p.Language.Level >= deepest {
+			deep = worse(deep, st.Mode)
+		} else {
+			shallow = worse(shallow, st.Mode)
+		}
 	}
+	// What is known of the language that is analyzed in depth tells most; that some
+	// calls of a shallower one could not be followed is said for that language.
+	out.Mode = cmp.Or(deep, shallow, out.Mode)
 	if len(a.ready) == 0 && len(errs) > 0 {
 		return out, errors.Join(errs...)
 	}
@@ -111,7 +125,7 @@ func (a *Analyzer) slowest() int {
 // worse returns the mode of two languages together. One of which only the structure
 // is known says nothing about how well the others were read.
 func worse(x, y analyzer.Mode) analyzer.Mode {
-	order := []analyzer.Mode{analyzer.ModeStructure, analyzer.ModeFull, analyzer.ModePartial, analyzer.ModeAST}
+	order := []analyzer.Mode{"", analyzer.ModeStructure, analyzer.ModeFull, analyzer.ModePartial, analyzer.ModeAST}
 	return order[max(slices.Index(order, x), slices.Index(order, y), 0)]
 }
 

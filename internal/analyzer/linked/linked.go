@@ -109,7 +109,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name,
 			Message: fmt.Sprintf("%d of %d calls could not be followed, such as calls of untyped values", unresolved, total)})
 	}
-	a.Index.Seal(edges, nil)
+	a.Seal(edges, nil)
 	a.Status = st
 	go a.idle()
 	return st, nil

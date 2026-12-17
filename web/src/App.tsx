@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
-import { hasLinks, isCode, noLinks, setLanguages } from "./languages";
+import { hasLinks, isCode, noLinks, setAnalyzed, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
 import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
@@ -159,6 +159,7 @@ export function App() {
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
   const active = stack[stack.length - 1]?.path ?? null;
   const analysis = useAnalysis(api);
+  setAnalyzed(analysis.languages ?? []);
   /** Files shown as they are now instead of as a diff; each on its own, so that no deletion is overlooked in the next one. */
   const [wholeFiles, setWholeFiles] = useState<ReadonlySet<string>>(new Set());
   const asDiff = useCallback((path: string) => setWholeFiles((w) => (w.has(path) ? new Set([...w].filter((p) => p !== path)) : w)), []);

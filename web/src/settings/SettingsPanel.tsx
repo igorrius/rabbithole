@@ -125,7 +125,13 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
         {saved && !savable && <span className="settings-ok">✓ Saved</span>}
       </div>
       {error && <div className="comment-err">{error}</div>}
-      <Languages />
+      <Languages
+        api={api}
+        onInstalled={async () => {
+          await api.reopen();
+          window.location.reload();
+        }}
+      />
     </form>
   );
 }

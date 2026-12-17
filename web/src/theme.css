@@ -734,3 +734,6 @@ button.primary:disabled { opacity: 0.5; }
 .code-language-name { overflow-wrap: anywhere; }
 .code-language-level { letter-spacing: 2px; color: var(--accent); }
 .code-language-text { grid-column: 1 / -1; font-size: 12px; color: var(--fg2); }
+.code-language-tool { grid-column: 1 / -1; font-size: 12px; overflow-wrap: anywhere; }
+.code-language-tool button { margin-top: 4px; }
+.code-language-url { font-family: var(--mono); }

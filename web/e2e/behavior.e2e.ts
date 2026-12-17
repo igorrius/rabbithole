@@ -1677,3 +1677,24 @@ test("code in languages without calls is listed, colored, and honest about names
   await part.click();
   await expect(page.locator(".route-row", { hasText: "MonthlyReport.render" })).toHaveCount(0);
 });
+
+test("the program of a language is installed only after it was shown what is downloaded", async ({ review: page }) => {
+  const tool = { id: "tsc", name: "TypeScript", command: "tsc", version: "7.0.2", runsProjectCode: false };
+  const url = "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.0.2.tgz";
+  let installed = 0;
+  let reopened = 0;
+  await page.route("**/api/tools", (r) => r.fulfill({ json: [{ language: "ts", tool, found: null, package: { url, size: 27945990 } }] }));
+  await page.route("**/api/tools/tsc/install", (r) => (installed++, r.fulfill({ json: { path: "/x/tsc", version: "7.0.2", from: "rabbithole" } })));
+  await page.route("**/api/reopen", (r) => (reopened++, r.fulfill({ status: 204 })));
+  await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
+  const box = page.locator(".code-language", { hasText: "TypeScript/JavaScript" });
+  await expect(box).toContainText("Without TypeScript 7 only the structure is known.");
+  await box.getByRole("button", { name: "Install…" }).click();
+  await expect(box).toContainText(`Download TypeScript 7.0.2 (28 MB) from ${url}`);
+  expect(installed).toBe(0);
+  await box.getByRole("button", { name: "Cancel" }).click();
+  await box.getByRole("button", { name: "Install…" }).click();
+  await box.getByRole("button", { name: "Install", exact: true }).click();
+  await expect.poll(() => reopened).toBe(1);
+  expect(installed).toBe(1);
+});
