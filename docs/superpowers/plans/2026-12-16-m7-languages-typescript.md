@@ -36,19 +36,19 @@ Each of them is useful by itself.
 
 ### Task 1: tools and the language server (with Task 2 one release)
 
-- [ ] `internal/tools`: description of a tool as data; search in the settings, `PATH`, own directory; version; installation with checksum.
-- [ ] `internal/lsp`: start, initialize, many definitions and implementations at once, positions, timeouts, stop.
-- [ ] A fake server for tests that hangs, crashes and answers nonsense.
-- [ ] `rabbithole probe typescript`: no network, no process of its own, no code of the project runs.
+- [x] `internal/tools`: description of a tool as data; search in the settings, `PATH`, own directory; version; installation with checksum.
+- [x] `internal/lsp`: start, initialize, many definitions and implementations at once, positions, timeouts, stop.
+- [x] A fake server for tests that hangs, crashes and answers nonsense. TypeScript 7.0.2 is pinned: the stable release, tried here.
+- [ ] `rabbithole probe typescript`: moved to Task 3. For now the server gets an empty environment without `PATH`, and type acquisition is off.
 
 ### Task 2: navigation and calls (level 2)
 
-- [ ] `syntax`: places of names, calls and JSX elements, with the conditions around a call.
-- [ ] `analyzer/linked`: `Resolver`, edges, implementations, number of unresolved calls, saved index with the version of the tool in its key.
-- [ ] Linked workspaces and `node_modules` of the working copy if the lock file is the same.
-- [ ] Settings › Programming languages: the tool, its place, **Install**.
-- [ ] `langtest`: the same small service in Go and TypeScript gives the same routes.
-- [ ] Read the routes of real frontends, release.
+- [x] `syntax`: places of names, calls and JSX elements, with the conditions around a call.
+- [x] `analyzer/linked`: `Resolver`, edges, implementations, number of unresolved calls, saved index with the version of the tool in its key.
+- [x] Linked workspaces and `node_modules` of the working copy if the lock file is the same.
+- [x] Settings › Programming languages: the tool, its place, **Install**.
+- [ ] `langtest`: moved to Task 3; the routes of a small service are tested in `analyzer/linked`.
+- [x] Read the routes of real frontends: 2 of 3 files of the change had a route from `main.tsx`; 0.6–2 % of calls not followed with libraries, a third without them. First run 10–23 s next to Go, a repeated one 1 s. Release.
 
 ### Task 3: the rabbit hole (level 3), second release
 

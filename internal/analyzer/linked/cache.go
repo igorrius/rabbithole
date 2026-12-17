@@ -119,7 +119,7 @@ func hashFile(h io.Writer, p string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // only read
 	_, err = io.Copy(h, f)
 	return err
 }
