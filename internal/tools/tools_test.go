@@ -4,8 +4,10 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -87,6 +89,14 @@ func TestInstall(t *testing.T) {
 		t.Error("a file was written out of the directory")
 	}
 
+	hexed := tool(srv.URL+"/good", "")
+	s := sha256.Sum256(good)
+	p := hexed.Packages[Platform()]
+	p.SHA512, p.SHA256 = "", hex.EncodeToString(s[:])
+	hexed.Packages[Platform()] = p
+	if _, err := Install(t.Context(), hexed, t.TempDir(), srv.Client()); err != nil {
+		t.Errorf("a sum in hex: %v", err)
+	}
 	f, err := Install(t.Context(), tool(srv.URL+"/good", sum(good)), home, srv.Client())
 	if err != nil || f.Version != "7.0.2" || f.From != "rabbithole" {
 		t.Fatalf("%+v %v", f, err)

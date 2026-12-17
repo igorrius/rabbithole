@@ -37,6 +37,22 @@ type reader struct {
 	facts    *facter // made when needed
 }
 
+// stub reports whether a body only says that there is such a function: "..." in Python.
+func (r *reader) stub(body *ts.Node) bool {
+	// Statements may stand alone or in an expression_statement, by the grammar.
+	plain := func(n *ts.Node) *ts.Node {
+		if inner := named(n); r.kind(n) == "expression_statement" && len(inner) == 1 {
+			return inner[0]
+		}
+		return n
+	}
+	list := named(body)
+	for len(list) > 1 && r.kind(plain(list[0])) == "string" {
+		list = list[1:] // a docstring
+	}
+	return len(list) == 1 && r.kind(plain(list[0])) == "ellipsis"
+}
+
 // async reports whether a function is marked so.
 func (r *reader) async(fn *ts.Node) bool {
 	for _, c := range fn.Children() {
@@ -174,7 +190,7 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 		}
 	}
 	if kind == analyzer.KindFunc {
-		if body == nil || (r.kind(body) == "accessor_list" && !r.computed(body)) {
+		if body == nil || (r.kind(body) == "accessor_list" && !r.computed(body)) || r.stub(body) {
 			return // it only says that there is such a function
 		}
 		if o.typ {
@@ -206,6 +222,17 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 	if rl.holds {
 		r.children(body, o.with(name, true), nil)
 	}
+}
+
+// TestFunction reports whether a function of a test file is a test by its name.
+func (g *Grammar) TestFunction(name string) bool {
+	name = name[strings.LastIndexByte(name, '.')+1:]
+	for _, p := range g.testNames {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // testCall reads describe(…) and it(…) of a test file: a test is a handler named
