@@ -52,7 +52,12 @@ function Callers({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from
             title={c.kind === "dynamic" ? "through an interface or function value" : undefined}
             onClick={() => h().dive({ ...symbolFrame(c.symbol), path: c.site.path, line: c.site.line, col: c.site.col }, from)}
           >
-            {symbolLabel(c.symbol)} <span className="ctx-dim">{`${baseName(c.site.path)}:${c.site.line}`}</span>
+            {symbolLabel(c.symbol)}{" "}
+            {c.site.path === a.symbol.loc.path ? (
+              <span className="ctx-here" title={`In this file, ${c.site.path}`}>{`this file:${c.site.line}`}</span>
+            ) : (
+              <span className="ctx-dim">{`${baseName(c.site.path)}:${c.site.line}`}</span>
+            )}
           </a>
         </span>
       ))}

@@ -12,6 +12,11 @@ export interface Annotation {
   similar?: SymbolContext["similar"];
 }
 
+/** Callers from the file itself come first: they are the nearest to read. */
+function hereFirst(callers: LinkedSymbol[], path: string): LinkedSymbol[] {
+  return [...callers.filter((c) => c.site.path === path), ...callers.filter((c) => c.site.path !== path)];
+}
+
 /** Caller links under signatures; expandable callees and type definitions under added lines. */
 export function annotationsFor(ctx: FileContext, doc: DiffDoc): Annotation[] {
   const byLine = new Map<number, number>();
@@ -19,7 +24,7 @@ export function annotationsFor(ctx: FileContext, doc: DiffDoc): Annotation[] {
   const out: Annotation[] = [];
   for (const s of ctx.symbols) {
     const sig = byLine.get(s.symbol.loc.line);
-    if (sig !== undefined && s.callers.length > 0) out.push({ index: sig, kind: "callers", symbol: s.symbol, items: s.callers, total: s.callersTotal });
+    if (sig !== undefined && s.callers.length > 0) out.push({ index: sig, kind: "callers", symbol: s.symbol, items: hereFirst(s.callers, s.symbol.loc.path), total: s.callersTotal });
     if (sig !== undefined && s.similar.length > 0) out.push({ index: sig, kind: "similar", symbol: s.symbol, items: [], total: 0, similar: s.similar });
 
     const calls = new Map<number, LinkedSymbol[]>();
