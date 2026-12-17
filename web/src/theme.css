@@ -618,7 +618,7 @@ body:has(.only-same) .pick-bar { visibility: hidden; }
 .routes-title { display: flex; justify-content: space-between; align-items: center; }
 button.route-kind { cursor: pointer; background: none; }
 button.route-kind:hover { border-color: var(--accent); color: var(--accent); }
-.modules { display: flex; flex-direction: column; width: min(1080px, 94vw); height: min(680px, 80vh); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
+.modules { outline: none; display: flex; flex-direction: column; width: min(1080px, 94vw); height: min(680px, 80vh); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
 .modules-head { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .modules-head input { flex: 1; min-width: 0; margin: 0 8px; padding: 6px 10px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 .modules-head input:focus { outline: none; border-color: var(--accent); }

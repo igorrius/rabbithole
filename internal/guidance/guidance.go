@@ -193,6 +193,9 @@ func (s *Service) Ask(ctx context.Context, q Question, set Settings, on func(gui
 	if set.Model == "" {
 		return "", ErrNoModel
 	}
+	if q.Kind.Thorough() && !q.Kind.writes() && len(s.d.Tools.Files) == 0 {
+		return "", fmt.Errorf("%w: nothing has changed in this review", ErrInvalid)
+	}
 	if q.Kind == KindChat || q.Kind.writes() {
 		t := &ticket{urgent: true, watched: func() bool { return true }}
 		if err := s.queue.enter(ctx, t); err != nil {

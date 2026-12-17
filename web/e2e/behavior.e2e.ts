@@ -1698,3 +1698,14 @@ test("the program of a language is installed only after it was shown what is dow
   await expect.poll(() => reopened).toBe(1);
   expect(installed).toBe(1);
 });
+
+test("Escape closes the modules also after a click on a module", async ({ review: page }) => {
+  for (const which of ["row", "detail"]) {
+    await page.locator(".routes-title button").click();
+    await page.locator(".modules-head").waitFor();
+    await page.locator(".module-row").first().click();
+    if (which === "detail") await page.locator(".module-detail").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".modules"), which).toHaveCount(0);
+  }
+});

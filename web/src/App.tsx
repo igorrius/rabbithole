@@ -1055,7 +1055,7 @@ export function App() {
             )}
           </>
         }
-        right={<GuidePanel api={api} head={review.head} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} onModuleAnswer={countDrafts} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} dismissed={dismissedHints} onRestore={(h) => finishHint(h, "")} commands={guideCommands} />}
+        right={<GuidePanel api={api} head={review.head} empty={review.files.length === 0} ready={analysis.state !== "running"} symbol={atCursor} trail={trail} place={spot} onOpen={openPlace} links={links} onUsable={setUsable} onModuleAnswer={countDrafts} showOverview={!overviewClosed} onShowOverview={(on) => setOverviewClosed(!on)} onHints={setAllHints} hints={hints} dismissed={dismissedHints} onRestore={(h) => finishHint(h, "")} commands={guideCommands} />}
         bottom={
           <>
             <div className="tabs bottom-tabs">

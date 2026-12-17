@@ -32,6 +32,8 @@ interface Props {
   api: Api;
   /** False while the code analysis runs: the guide would know too little. */
   ready: boolean;
+  /** Nothing has changed in the review: there is nothing to explain. */
+  empty: boolean;
   /** The commit under review. */
   head: string;
   /** The declaration around the cursor. */
@@ -58,7 +60,7 @@ interface Props {
 const change: Near = {};
 
 /** The right panel: the change as a whole, conversations, the archive of read ones. */
-export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onModuleAnswer, onUsable, onHints, hints, dismissed, onRestore, commands }: Props) {
+export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onModuleAnswer, onUsable, onHints, hints, dismissed, onRestore, commands }: Props) {
   const overview = useAnswer(api);
   const { threads, live, save, ask, stop, remove } = useThreads(api);
   const [settings, setSettings] = useState(false);
@@ -73,8 +75,8 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
     if (known?.state === "idle") await askOverview({ kind: "overview" });
   }, [askOverview]);
   useEffect(() => {
-    if (ready) void start();
-  }, [ready, start]);
+    if (ready && !empty) void start();
+  }, [ready, empty, start]);
 
   const found = overview.answer.hints;
   const [looked, setLooked] = useState<Hint[]>([]);
@@ -184,13 +186,13 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
             <button className="guide-toggle" onClick={() => onShowOverview(!showOverview)} aria-expanded={showOverview}>
               {showOverview ? "▾" : "▸"} This change
             </button>
-            {overview.answer.state === "done" && (
+            {overview.answer.state === "done" && !empty && (
               <button className="guide-small" onClick={() => void askOverview({ kind: "overview", again: true })} title="Ask again">
                 ↻
               </button>
             )}
           </div>
-          {showOverview && note && (
+          {showOverview && note && !empty && (
             <div className="guide-note">
               {note}{" "}
               <button className="guide-link" onClick={() => void askOverview({ kind: "overview", again: true })}>
@@ -199,7 +201,9 @@ export function GuidePanel({ api, ready, head, symbol, trail, place, onOpen, lin
             </div>
           )}
           {showOverview &&
-            (ready ? (
+            (empty ? (
+              <div className="guide-wait">Nothing has changed here, so there is nothing to explain.</div>
+            ) : ready ? (
               <AnswerView a={overview.answer} near={change} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={() => void start()} />
             ) : (
               <div className="guide-wait">After the code is indexed…</div>
