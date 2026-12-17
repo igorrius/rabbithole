@@ -8,6 +8,7 @@ package codeindex
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
@@ -86,4 +87,20 @@ type Found struct {
 	Kind, Path string
 	Line       int
 	Text       string
+}
+
+// Implements lists the types of a file that implement interfaces everyone knows.
+func (ix *Index) Implements(path string) []analyzer.Implements {
+	out := []analyzer.Implements{}
+	f := ix.Decls.Files[path]
+	if f == nil {
+		return out
+	}
+	for _, d := range f.Decls {
+		for _, x := range d.FactsOf(FactStandard) {
+			name, methods, _ := strings.Cut(x.Text, "\n")
+			out = append(out, analyzer.Implements{Line: d.Sym.Loc.Line, Type: d.Sym.Name, Interface: name, Methods: methods})
+		}
+	}
+	return out
 }

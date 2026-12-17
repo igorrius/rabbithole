@@ -126,3 +126,11 @@ func (a *Analyzer) Probe(ctx context.Context, src analyzer.Source) (analyzer.Pro
 	}
 	return nil, errors.New("no language of this change has entry point modules")
 }
+
+// Implements asks the language of the file.
+func (a *Analyzer) Implements(path string) []analyzer.Implements {
+	if m, ok := a.ofPath(path).(analyzer.Implementing); ok {
+		return m.Implements(path)
+	}
+	return []analyzer.Implements{}
+}

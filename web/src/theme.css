@@ -237,6 +237,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; background: v
 .cm-route-line { box-shadow: inset 2px 0 var(--accent); }
 .cm-route-mark { margin-left: 12px; padding: 0 7px 0 0; vertical-align: baseline; overflow: hidden; font: 11px/16px var(--sans); color: var(--accent); background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 4px; cursor: pointer; }
 .cm-route-mark:hover { background: var(--hunk-bg); }
+.cm-iface-mark { margin-left: 12px; padding: 0 6px; font: 11px/16px var(--sans); color: var(--fg2); border: 1px solid var(--border); border-radius: 4px; cursor: default; }
 .cm-route-tag { display: inline-block; margin-right: 6px; padding: 0 6px; color: var(--bg); background: var(--accent); }
 .cm-l-add { background: var(--add-bg); }
 .cm-l-del { background: var(--del-bg); }

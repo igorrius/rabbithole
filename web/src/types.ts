@@ -381,9 +381,19 @@ export interface NameSpan {
   end: number;
 }
 
+/** A type of the file implements an interface everyone knows, such as error. */
+export interface Implements {
+  line: number;
+  type: string;
+  interface: string;
+  /** What the interface asks for, one per line. */
+  methods: string;
+}
+
 export interface FileContext {
   symbols: SymbolContext[];
   entries?: EntryMark[];
+  implements?: Implements[];
 }
 
 export interface Analysis {

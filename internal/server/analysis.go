@@ -288,6 +288,8 @@ const minAlike = 0.45
 type contextResp struct {
 	Symbols []symbolContext `json:"symbols"`
 	Entries []entryMark     `json:"entries"`
+	// Implements are types of the file that implement interfaces everyone knows.
+	Implements []analyzer.Implements `json:"implements"`
 }
 
 // entryMark is a line of a file where an entry point is registered, or the function it runs.
@@ -328,7 +330,10 @@ func (s *Server) entryMarks(path string) []entryMark {
 }
 
 func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
-	resp := contextResp{Symbols: []symbolContext{}, Entries: s.entryMarks(r.PathValue("path"))}
+	resp := contextResp{Symbols: []symbolContext{}, Entries: s.entryMarks(r.PathValue("path")), Implements: []analyzer.Implements{}}
+	if m, ok := s.d.Analyzer.(analyzer.Implementing); ok {
+		resp.Implements = m.Implements(r.PathValue("path"))
+	}
 	for _, c := range s.an.byFile[r.PathValue("path")] {
 		callers := s.link(s.d.Analyzer.Callers(c.ID), func(e analyzer.Edge) analyzer.SymbolID { return e.From })
 		sort.SliceStable(callers, func(i, j int) bool { return !callers[i].Symbol.Test && callers[j].Symbol.Test })
