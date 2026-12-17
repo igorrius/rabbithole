@@ -42,7 +42,8 @@ func (i Info) For(language string) bool {
 
 // Func names a function. Recv is the type a method belongs to, without "*". In
 // TypeScript and JavaScript Pkg is the module it is imported from, such as
-// "react-router".
+// "react-router", and Recv the function of that module that has made the value
+// whose method it is: "default" for app.get of app = express().
 type Func struct {
 	Pkg  string `json:"pkg"`
 	Recv string `json:"recv,omitempty"`

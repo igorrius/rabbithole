@@ -52,3 +52,36 @@ func atoi(t *testing.T, id string) int {
 	}
 	return n
 }
+
+func TestFactsOfServers(t *testing.T) {
+	const src = `import express, { Router } from "express";
+import Fastify from "fastify";
+
+const app = express();
+const api = express.Router();
+const admin = Router();
+const server = await Fastify({ logger: true });
+
+app.get("/health", (req, res) => res.send("ok"));
+api.post("/orders/:id", auth, createOrder);
+admin.delete("/users", removeUser);
+server.route({ method: "PUT", url: "/stock", handler: putStock });
+other.get("/no", x);
+`
+	g, _ := For("a.ts")
+	facts, err := g.Facts("a.ts", []byte(src), entries.Interests{Calls: []entries.Func{
+		{Pkg: "express", Recv: "default", Name: "get"}, {Pkg: "express", Recv: "Router", Name: "post"}, {Pkg: "express", Recv: "Router", Name: "delete"},
+		{Pkg: "fastify", Recv: "default", Name: "route"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range facts {
+		got = append(got, f.Call.Func.Recv+"."+f.Call.Func.Name+" "+f.Call.Args[0].String())
+	}
+	want := "default.get /health|Router.post /orders/:id|Router.delete /users|default.route { method: \"PUT\", url: \"/stock\", handler: putStock }"
+	if strings.Join(got, "|") != want {
+		t.Errorf("%q", got)
+	}
+}

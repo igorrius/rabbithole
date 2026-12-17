@@ -27,6 +27,7 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 	var out []entries.Fact
 	err := g.parse(path, src, func(v *view) {
 		f := &facter{view: v, path: path, imports: v.imports()}
+		f.values = f.made()
 		var walk func(n *ts.Node, parent string)
 		walk = func(n *ts.Node, parent string) {
 			kind := v.kind(n)
@@ -66,6 +67,36 @@ type facter struct {
 	*view
 	path    string
 	imports map[string]entries.Func // local name to the module and the name there; "*" for all of it
+	values  map[string]entries.Func // variables of the file made by a function of a module
+}
+
+// made finds variables made by an imported function: app = express() gives app the
+// function "default" of "express".
+func (f *facter) made() map[string]entries.Func {
+	out := map[string]entries.Func{}
+	var walk func(n *ts.Node)
+	walk = func(n *ts.Node) {
+		if f.kind(n) == "variable_declarator" {
+			name, value := f.field(n, "name"), f.field(n, "value")
+			for value != nil && f.kind(value) == "await_expression" {
+				list := named(value)
+				if len(list) == 0 {
+					break
+				}
+				value = list[0]
+			}
+			if name != nil && value != nil && f.kind(name) == "identifier" && f.kind(value) == "call_expression" {
+				if fn, ok := f.imported(f.field(value, "function")); ok {
+					out[f.text(name)] = fn
+				}
+			}
+		}
+		for _, c := range named(n) {
+			walk(c)
+		}
+	}
+	walk(f.root)
+	return out
 }
 
 // imports reads the imports of ES modules.
@@ -123,8 +154,15 @@ func (f *facter) imported(n *ts.Node) (entries.Func, bool) {
 	case "member_expression", "nested_identifier":
 		list := named(n)
 		if len(list) == 2 && f.kind(list[0]) == "identifier" {
-			if ns, ok := f.imports[f.text(list[0])]; ok && ns.Name == "*" {
-				return entries.Func{Pkg: ns.Pkg, Name: f.text(list[1])}, true
+			object, name := f.text(list[0]), f.text(list[1])
+			if ns, ok := f.imports[object]; ok && ns.Name == "*" {
+				return entries.Func{Pkg: ns.Pkg, Name: name}, true
+			}
+			if fn, ok := f.imports[object]; ok { // express.Router()
+				return entries.Func{Pkg: fn.Pkg, Recv: fn.Name, Name: name}, true
+			}
+			if fn, ok := f.values[object]; ok { // app.get(…)
+				return entries.Func{Pkg: fn.Pkg, Recv: fn.Name, Name: name}, true
 			}
 		}
 	}
