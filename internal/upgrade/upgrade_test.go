@@ -158,3 +158,49 @@ func TestRefusesWhenItCannotComeBack(t *testing.T) {
 		t.Fatal("installed anyway")
 	}
 }
+
+func (f *fixture) checkNow(t *testing.T) (int, State, string) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	f.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/update?check=now", nil))
+	var st State
+	if w.Code == http.StatusOK {
+		if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w.Code, st, w.Body.String()
+}
+
+func TestChecksWhenAsked(t *testing.T) {
+	f := setup(t, "v1.1.0", works)
+	f.off = true // the person asks, so the setting that keeps quiet does not count
+	f.do(t, "GET")
+	for i := range 2 { // every press asks GitHub, not the answer of hours ago
+		if code, st, body := f.checkNow(t); code != http.StatusOK || st.Latest != "v1.2.0" {
+			t.Fatalf("%d %+v %s", code, st, body)
+		}
+		if n := f.checks.Load(); n != int32(i+1) {
+			t.Fatalf("%d checks", n)
+		}
+	}
+	f.c.Restart = nil // it cannot update itself here, but it can still tell
+	if code, st, _ := f.checkNow(t); code != http.StatusOK || st.Latest != "v1.2.0" {
+		t.Fatalf("%d %+v", code, st)
+	}
+
+	if code, st, _ := setup(t, "v1.2.0", works).checkNow(t); code != http.StatusOK || st.Latest != "" {
+		t.Fatalf("up to date: %d %+v", code, st)
+	}
+	if code, _, body := setup(t, "dev", works).checkNow(t); code != http.StatusConflict || !strings.Contains(body, "built from source") {
+		t.Fatalf("dev: %d %s", code, body)
+	}
+}
+
+func TestTellsWhyItCouldNotCheck(t *testing.T) {
+	f := setup(t, "v1.1.0", works)
+	f.c.Updater.BaseURL = "http://127.0.0.1:1"
+	if code, _, body := f.checkNow(t); code != http.StatusBadGateway || body == "" {
+		t.Fatalf("%d %s", code, body)
+	}
+}

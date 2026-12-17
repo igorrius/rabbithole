@@ -112,6 +112,30 @@ func (s *Service) check() {
 	s.set(func(st *State) { st.Latest = latest })
 }
 
+// checkNow asks at once, because the person has asked: it does not wait for the time
+// of the next check and does not keep quiet when releases are turned off.
+func (s *Service) checkNow() error {
+	if !strings.HasPrefix(s.c.Version, "v") {
+		return errFromSource
+	}
+	s.checking.Lock()
+	defer s.checking.Unlock()
+	if s.get().Stage != idle {
+		return nil // it is being installed, the state tells
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, checkTimeout)
+	defer cancel()
+	latest, err := s.newer(ctx)
+	if err != nil {
+		return err
+	}
+	s.checkAt = time.Now().Add(checkEvery)
+	s.set(func(st *State) { st.Latest, st.Error = latest, "" })
+	return nil
+}
+
+var errFromSource = errors.New("this rabbithole is built from source: it has no releases to compare with")
+
 // newer returns the latest release, or "" if it is not newer than this one.
 func (s *Service) newer(ctx context.Context) (string, error) {
 	latest, err := s.c.Updater.Latest(ctx)
@@ -177,12 +201,20 @@ func (s *Service) install() (string, error) {
 	return tag, nil
 }
 
-// Handler serves GET (the State) and POST (install and start again). It does not
+// Handler serves GET (the State; with ?check=now it asks for a newer release first) and POST (install and start again). It does not
 // check who asks.
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, _ *http.Request) {
-		if s.enabled() {
+	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("check") == "now" {
+			if err := s.checkNow(); errors.Is(err, errFromSource) {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			} else if err != nil {
+				http.Error(w, fmt.Sprintf("could not ask GitHub: %v", err), http.StatusBadGateway)
+				return
+			}
+		} else if s.enabled() {
 			s.check()
 		}
 		w.Header().Set("Content-Type", "application/json")

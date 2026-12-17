@@ -98,6 +98,8 @@ export function createApi(token: string) {
     /** Serves the version with this head from now on; the page has to be loaded again. */
     switchTo: (head: string) => call<void>("POST", "/api/news", { head }),
     update: () => call<UpdateState>("GET", "/api/update"),
+    /** Asks GitHub for a newer release now, not at the time of the next check. */
+    checkUpdate: () => call<UpdateState>("GET", "/api/update?check=now"),
     /** Installs the latest release; rabbithole then starts again at the same address. */
     startUpdate: () => call<void>("POST", "/api/update", undefined, true),
     /** The guide tells which comments the new commits have settled. */
