@@ -1673,7 +1673,7 @@ test("code in languages without calls is listed, colored, and honest about names
   const line = page.locator(".cm-line", { hasText: "Monthly report" });
   await expect(line.locator("span").first()).toBeVisible(); // it has colors
   await page.locator(".cm-line", { hasText: "for r in rows" }).last().getByText("rows").last().click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.getByText("What names stand for is not known yet in Python")).toBeVisible();
+  await expect(page.getByText("What names stand for is not known in Python without its program: see the settings of the guide")).toBeVisible();
   await part.click();
   await expect(page.locator(".route-row", { hasText: "MonthlyReport.render" })).toHaveCount(0);
 });

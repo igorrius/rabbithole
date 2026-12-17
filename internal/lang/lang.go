@@ -87,6 +87,9 @@ func typeScript() Language {
 
 func python() Language {
 	l := structure("py", "Python", ".py", ".pyi")
+	l.Level = LevelLinks
+	l.Server = &Server{Tool: ty, Args: []string{"server"},
+		Libraries: &Libraries{Dir: ".venv", Locks: []string{"uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "requirements.txt"}}}
 	l.Tests, l.TestStarts, l.TestDirs = []string{"_test.py", "conftest.py"}, []string{"test_"}, []string{"tests"}
 	return l
 }
@@ -185,6 +188,23 @@ var tsc = tools.Tool{
 		"windows/amd64": npm("win32-x64", "0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==", 28365027),
 		"windows/arm64": npm("win32-arm64", "Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ==", 26801387),
 	},
+}
+
+// ty is the type checker of Astral, with a language server.
+var ty = tools.Tool{
+	ID: "ty", Name: "ty", Command: "ty", Version: "1.5.0", Major: 1, VersionArgs: []string{"--version"},
+	Packages: map[string]tools.Package{
+		"linux/amd64":  astral("x86_64-unknown-linux-gnu", "de0fbbcdecc1de7c6afc6f27719e342786113836ee1dc493c998b5a311e95e2e", 17659351),
+		"linux/arm64":  astral("aarch64-unknown-linux-gnu", "c36bc9968dcc9dd8788bd220eef0b3d988e9e160cb4326ef43fb2796466eddd2", 15333801),
+		"darwin/amd64": astral("x86_64-apple-darwin", "64919a4531c11e0af258d966fd0f87cb8e9db60d708885be50be695f2dce80ca", 15171226),
+		"darwin/arm64": astral("aarch64-apple-darwin", "96d7d389ffea673a1e5e2c4123a47eb59ea5726af0ffa120f9f7e3925afc2d0b", 14851018),
+	},
+}
+
+// astral is a release of ty on GitHub; size is that of the download.
+func astral(platform, sha256 string, size int64) tools.Package {
+	return tools.Package{URL: "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-" + platform + ".tar.gz",
+		SHA256: sha256, Program: "ty-" + platform + "/ty", Size: size}
 }
 
 func npm(platform, sha512 string, size int64) tools.Package {

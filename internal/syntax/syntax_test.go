@@ -427,3 +427,18 @@ export function Page() {
 		t.Error("async is not told")
 	}
 }
+
+func TestStubsOfPython(t *testing.T) {
+	f := read(t, "a.py", "class P(Protocol):\n    def put(self) -> None: ...\n    def get(self):\n        \"\"\"Doc.\"\"\"\n        ...\n    def real(self):\n        pass\n")
+	if got := list(f); got != "type P 1-7 | class P(Protocol)\nmethod P.real 6-7 | real(self)\n" {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestEffectsOfPython(t *testing.T) {
+	src := "import requests\nimport httpx as h\n\ndef load(id):\n    requests.get(f\"/api/orders/{id}\")\n    h.post('/api/stock', json={})\n    requests.request(\"delete\", \"/api/x\")\n    other.get('/no')\n"
+	got := codeindex.Texts(read(t, "a/api.py", src).Decls[0].FactsOf(codeindex.FactEffect))
+	if want := []string{"service GET /api/orders/{id}", "service POST /api/stock", "service DELETE /api/x"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}

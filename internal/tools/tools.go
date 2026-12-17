@@ -9,8 +9,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -46,8 +48,8 @@ type Tool struct {
 // Package is an archive (.tgz) with the program.
 type Package struct {
 	URL string
-	// SHA512 of the archive, in base64 as npm gives it.
-	SHA512 string
+	// SHA512 of the archive, in base64 as npm gives it; or SHA256 in hex as GitHub does.
+	SHA512, SHA256 string
 	// Program is its path in the archive.
 	Program string
 	// Size when unpacked, in bytes, for people.
@@ -163,9 +165,9 @@ func Install(ctx context.Context, t Tool, home string, client *http.Client) (Fou
 	if !ok {
 		return Found{}, fmt.Errorf("%s cannot be installed on %s", t.Name, Platform())
 	}
-	want, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(pkg.SHA512, "sha512-"))
-	if err != nil || len(want) != sha512.Size {
-		return Found{}, fmt.Errorf("checksum of %s: %q", t.Name, pkg.SHA512)
+	sum, err := checksum(pkg)
+	if err != nil {
+		return Found{}, fmt.Errorf("checksum of %s: %w", t.Name, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pkg.URL, nil)
 	if err != nil {
@@ -186,7 +188,7 @@ func Install(ctx context.Context, t Tool, home string, client *http.Client) (Fou
 	if len(data) > maxDownload {
 		return Found{}, fmt.Errorf("download %s: larger than %d MB", t.Name, maxDownload>>20)
 	}
-	if got := sha512.Sum512(data); !bytes.Equal(got[:], want) {
+	if !sum(data) {
 		return Found{}, fmt.Errorf("download %s: the checksum does not match", t.Name)
 	}
 
@@ -218,6 +220,22 @@ func Install(ctx context.Context, t Tool, home string, client *http.Client) (Fou
 		return Found{}, fmt.Errorf("%s does not work after it was installed: %w", t.Name, err)
 	}
 	return Found{Path: p, Version: v, From: "rabbithole"}, nil
+}
+
+// checksum returns a check of an archive against the sum of its package.
+func checksum(p Package) (func([]byte) bool, error) {
+	if p.SHA256 != "" {
+		want, err := hex.DecodeString(p.SHA256)
+		if err != nil || len(want) != sha256.Size {
+			return nil, fmt.Errorf("%q", p.SHA256)
+		}
+		return func(b []byte) bool { got := sha256.Sum256(b); return bytes.Equal(got[:], want) }, nil
+	}
+	want, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(p.SHA512, "sha512-"))
+	if err != nil || len(want) != sha512.Size {
+		return nil, fmt.Errorf("%q", p.SHA512)
+	}
+	return func(b []byte) bool { got := sha512.Sum512(b); return bytes.Equal(got[:], want) }, nil
 }
 
 // unpack writes the files of a .tgz below dir. Links and paths that lead out are refused.

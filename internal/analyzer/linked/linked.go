@@ -303,8 +303,10 @@ func (a *Analyzer) places(list []lsp.Location) []lsp.At {
 // tests makes entry points of the tests of test files, such as it("saves", …).
 func (a *Analyzer) tests() {
 	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
+		g, _ := syntax.For(path)
 		for _, d := range a.Decls.Files[path].Decls {
-			if d.Sym.Kind == analyzer.KindHandler && d.Sym.Test {
+			named := g != nil && (d.Sym.Kind == analyzer.KindFunc || d.Sym.Kind == analyzer.KindMethod) && g.TestFunction(d.Sym.Name)
+			if d.Sym.Test && (d.Sym.Kind == analyzer.KindHandler || named) {
 				a.Entries = append(a.Entries, analyzer.Entry{Symbol: d.Sym.ID, Kind: analyzer.EntryTest, Tag: "test", Label: d.Sym.Name, Site: d.Sym.Loc})
 			}
 		}
