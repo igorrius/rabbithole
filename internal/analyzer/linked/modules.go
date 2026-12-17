@@ -166,8 +166,9 @@ func splitID(id string) (path string, off int, ok bool) {
 	if i < 0 {
 		return "", 0, false
 	}
-	off, err := strconv.Atoi(id[i+1:])
-	return id[:i], off, err == nil
+	// Offsets of files that can be read fit into 32 bits.
+	n, err := strconv.ParseUint(id[i+1:], 10, 31)
+	return id[:i], int(n), err == nil
 }
 
 // atID turns an ID of a value into a place to ask about.
