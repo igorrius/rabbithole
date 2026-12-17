@@ -4,6 +4,7 @@ import { javascript, jsxLanguage, tsxLanguage, typescriptLanguage } from "@codem
 import { php } from "@codemirror/lang-php";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { rust, rustLanguage } from "@codemirror/lang-rust";
+import { StandardSQL, sql } from "@codemirror/lang-sql";
 import { StreamLanguage } from "@codemirror/language";
 import { csharp } from "@codemirror/legacy-modes/mode/clike";
 import type { Extension } from "@codemirror/state";
@@ -36,7 +37,10 @@ const support: Record<string, Support> = {
   php: { editor: () => php(), parser: () => php({ plain: true }).language.parser },
 };
 
-const of = (path: string) => support[languageOf(path)?.id ?? ""];
+/** Files that no language of the server reads, colored by the ending of their name only. */
+const plain: [RegExp, Support][] = [[/\.sql$/i, { editor: () => sql(), parser: () => StandardSQL.language.parser }]];
+
+const of = (path: string) => support[languageOf(path)?.id ?? ""] ?? plain.find(([e]) => e.test(path))?.[1];
 
 /** Whether the page can color a language. */
 export const hasColors = (id: string) => id in support;
