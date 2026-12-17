@@ -200,3 +200,35 @@ func TestExplanationOfUnchangedCodeStays(t *testing.T) {
 		}
 	}
 }
+
+// An earlier answer says nothing about a review with nothing in it: after the
+// branch was merged, nothing it said is there to read.
+func TestEmptyReviewKeepsNothing(t *testing.T) {
+	const elsewhere = "diff --git a/z.go b/z.go\n--- a/z.go\n+++ b/z.go\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+	for _, q := range []Question{{Kind: KindOverview}, {Kind: KindLook, Look: "security"}} {
+		s, set := reviewed(t, &scripted{}, elsewhere, nil)
+		withLooks(s)
+		resolved, err := s.resolve(t.Context(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := s.result(resolved, set, "It was so.")
+		old.Head = "before"
+		if err := s.d.Store.SaveResult(t.Context(), old); err != nil {
+			t.Fatal(err)
+		}
+		s.d.Base = "newer base"
+		if c, err := s.Cached(t.Context(), q, set); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("%s: %+v, %v", q.Kind, c, err)
+		}
+	}
+}
+
+// Nobody pays for an overview of nothing.
+func TestEmptyReviewIsNotExplained(t *testing.T) {
+	r := &scripted{text: "Nothing."}
+	s, set := reviewed(t, r, "", nil)
+	if _, err := s.Ask(t.Context(), Question{Kind: KindOverview, Again: true}, set, func(guide.Event) {}); !errors.Is(err, ErrInvalid) || r.calls.Load() != 0 {
+		t.Errorf("%v, %d calls", err, r.calls.Load())
+	}
+}

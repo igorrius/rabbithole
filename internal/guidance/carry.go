@@ -28,6 +28,11 @@ func (s *Service) previous(ctx context.Context, q Question) (earlier, bool) {
 	if s.d.Delta == nil || q.Kind == KindChat {
 		return earlier{}, false
 	}
+	if len(s.d.Tools.Files) == 0 {
+		// Nothing to review, so nothing said before is about it: the branch was
+		// merged, or the range is empty.
+		return earlier{}, false
+	}
 	r, err := s.d.Store.PreviousResult(ctx, s.d.Review, s.d.Head, string(q.Kind), q.Symbol)
 	if err != nil {
 		return earlier{}, false
