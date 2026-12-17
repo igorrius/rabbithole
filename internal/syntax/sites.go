@@ -98,6 +98,9 @@ type Span struct {
 func (g *Grammar) FunctionAt(path string, src []byte, off int) (Span, bool) {
 	var out Span
 	found := false
+	if off < 0 || off >= len(src) || len(src) > MaxSize {
+		return out, false
+	}
 	err := g.parse(path, src, func(v *view) {
 		n := v.root.NamedDescendantForByteRange(uint32(off), uint32(off))
 		for ; n != nil; n = n.Parent() {
