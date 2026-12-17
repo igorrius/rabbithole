@@ -24,7 +24,8 @@ func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 		walk = func(n *ts.Node) {
 			kind := v.kind(n)
 			if kind == "expression_statement" {
-				if list := named(n); len(list) == 1 && v.kind(list[0]) == "call_expression" {
+				// "await f<T>()" is read as a call of "await f".
+				if list := named(n); len(list) == 1 && v.kind(list[0]) == "call_expression" && v.kind(v.field(list[0], "function")) != "await_expression" {
 					if name := v.calledName(v.field(list[0], "function")); name != nil {
 						p := name.StartPoint()
 						out = append(out, Finding{Kind: "floating", Line: int(p.Row) + 1, Col: int(p.Column) + 1, Text: v.text(name)})
