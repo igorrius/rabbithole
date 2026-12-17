@@ -34,6 +34,41 @@ type reader struct {
 	path, as string
 	out      *codeindex.File
 	seen     map[string]bool
+	facts    *facter // made when needed
+}
+
+// async reports whether a function is marked so.
+func (r *reader) async(fn *ts.Node) bool {
+	for _, c := range fn.Children() {
+		if !c.IsNamed() && r.text(c) == "async" {
+			return true
+		}
+	}
+	return false
+}
+
+// effects lists what the calls in a body do outside of the program.
+func (r *reader) effects(body *ts.Node) []codeindex.Fact {
+	if r.g.effect == nil || body == nil {
+		return nil
+	}
+	if r.facts == nil {
+		r.facts = &facter{view: r.view, path: r.path, imports: r.imports()}
+	}
+	var out []codeindex.Fact
+	var walk func(n *ts.Node)
+	walk = func(n *ts.Node) {
+		if _, ok := r.g.calls[r.kind(n)]; ok {
+			if text, ok := r.g.effect(r.facts, n); ok {
+				out = append(out, codeindex.Fact{Kind: codeindex.FactEffect, Text: text, Line: int(n.StartPoint().Row) + 1})
+			}
+		}
+		for _, c := range named(n) {
+			walk(c)
+		}
+	}
+	walk(body)
+	return out
 }
 
 // owner is what declarations are in.
@@ -94,6 +129,9 @@ func (r *reader) node(n *ts.Node, o owner, s *span) {
 	kind := r.kind(n)
 	if r.g.wrappers[kind] {
 		r.children(n, o, s)
+		return
+	}
+	if kind == "call_expression" && r.out.Test && r.testCall(n, o, s) {
 		return
 	}
 	rl, ok := r.g.decls[kind]
@@ -159,12 +197,61 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 	if kind == analyzer.KindFunc || kind == analyzer.KindMethod {
 		var branches int
 		d.Features, branches = r.features(name, fn, body)
-		d.Facts = []codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}
+		d.Facts = append([]codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}, r.effects(body)...)
+		if r.async(fn) {
+			d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactAsync, Line: d.Sym.Loc.Line})
+		}
 	}
 	r.out.Decls = append(r.out.Decls, d)
 	if rl.holds {
 		r.children(body, o.with(name, true), nil)
 	}
+}
+
+// testCall reads describe(…) and it(…) of a test file: a test is a handler named
+// after its suites and itself.
+func (r *reader) testCall(n *ts.Node, o owner, s *span) bool {
+	callee := r.field(n, "function")
+	if callee == nil {
+		return false
+	}
+	what := r.text(callee)
+	what = what[:strings.IndexByte(what+".", '.')] // it.each, test.skip
+	suite, test := r.g.suites[what], r.g.tests[what]
+	args := named(r.field(n, "arguments"))
+	if !suite && !test || len(args) < 2 {
+		return false
+	}
+	name := strings.Trim(r.text(args[0]), "\"'`")
+	fn := r.function(args[1])
+	if fn == nil || name == "" {
+		return false
+	}
+	if suite {
+		if o.name != "" {
+			name = o.name + " › " + name
+		}
+		r.children(r.body(fn), owner{name: name, test: true}, nil)
+		return true
+	}
+	full := name
+	if o.name != "" {
+		full = o.name + " › " + name
+	}
+	body := r.body(fn)
+	at := args[0].StartPoint()
+	d := &codeindex.Decl{Start: s.start, End: int(n.EndByte())}
+	d.Sym = analyzer.Symbol{
+		ID: r.id(codeindex.HandlerMark+full, n), Name: full, Pkg: r.out.Pkg, Kind: analyzer.KindHandler, Signature: what + "(" + r.text(args[0]) + ")", Test: true,
+		Loc: analyzer.Location{Path: r.path, Line: int(at.Row) + 1, Col: int(at.Column) + 1, StartLine: s.row + 1, EndLine: lastRow(n) + 1},
+	}
+	if body != nil {
+		var branches int
+		d.Features, branches = r.features(name, fn, body)
+		d.Facts = append([]codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}, r.effects(body)...)
+	}
+	r.out.Decls = append(r.out.Decls, d)
+	return true
 }
 
 // name finds the node with the name of a declaration.
@@ -196,18 +283,18 @@ func (r *reader) nameText(id *ts.Node) string { return strings.Trim(r.text(id), 
 
 // function returns the function a value is, also if it is wrapped by one that only
 // decorates it.
-func (r *reader) function(v *ts.Node) *ts.Node {
-	if v == nil {
+func (v *view) function(n *ts.Node) *ts.Node {
+	if n == nil {
 		return nil
 	}
-	switch r.kind(v) {
+	switch v.kind(n) {
 	case "arrow_function", "function_expression", "generator_function", "lambda":
-		return v
+		return n
 	case "call_expression":
-		switch lastName(r.text(r.field(v, "function"))) {
+		switch lastName(v.text(v.field(n, "function"))) {
 		case "memo", "forwardRef", "observer", "useCallback":
-			for _, a := range named(r.field(v, "arguments")) {
-				if f := r.function(a); f != nil {
+			for _, a := range named(v.field(n, "arguments")) {
+				if f := v.function(a); f != nil {
 					return f
 				}
 			}

@@ -363,3 +363,67 @@ func TestDeclared(t *testing.T) {
 		t.Error("there is no declaration on line 4")
 	}
 }
+
+func TestTestsOfVitest(t *testing.T) {
+	src := "import { save } from './orders';\n\ndescribe('orders', () => {\n  describe(`saving`, () => {\n    it('keeps the total', async () => {\n      if (x) { save(1); }\n    });\n  });\n  test.each([1])('works %i', (n) => save(n));\n});\nit('alone', () => {});\n"
+	f := read(t, "a/orders.test.ts", src)
+	want := "handler orders › saving › keeps the total 5-7 test | it('keeps the total')\nhandler orders › works %i 9-9 test | test('works %i')\nhandler alone 11-11 test | it('alone')\n"
+	if got := list(f); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	if f.Decls[0].Sym.ID != "ts:a/orders.test.ts#$orders › saving › keeps the total" {
+		t.Error(f.Decls[0].Sym.ID)
+	}
+	if read(t, "a/orders.ts", src).Decls != nil {
+		t.Error("code that is no test")
+	}
+}
+
+func TestEffectsOfTypeScript(t *testing.T) {
+	src := "import axios from 'axios';\nimport { fetch as mine } from './x';\n\nexport async function load(id: string) {\n  await fetch(`/api/orders/${id}`, { method: \"post\" });\n  await fetch(\"/api/stock\");\n  await axios.delete(`/api/orders/${ id }/items`);\n  await axios({ method: 'patch', url: '/api/x' });\n  localStorage.setItem(\"cart\", \"1\");\n  window.sessionStorage.getItem(key);\n  mine('/no');\n}\n"
+	f := read(t, "a/api.ts", src)
+	got := codeindex.Texts(f.Decls[0].FactsOf(codeindex.FactEffect))
+	want := []string{"service POST /api/orders/{id}", "service GET /api/stock", "service DELETE /api/orders/{id}/items", "service PATCH /api/x", "cache writes localStorage cart", "cache reads window.sessionStorage key"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestFindings(t *testing.T) {
+	src := `export async function save() {}
+export function Page() {
+  save();
+  void save();
+  await save();
+  await save<number>();
+  save().catch(log);
+  useEffect(() => {
+    const id = setInterval(tick, 1000);
+  }, []);
+  useEffect(() => {
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  useEffect(() => { if (x) { socket.subscribe(on); } });
+  useEffect(() => fetchIt(), []);
+}
+`
+	g, _ := For("a.tsx")
+	list, err := g.Findings("a.tsx", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range list {
+		got = append(got, fmt.Sprintf("%s %d:%d %.40s", f.Kind, f.Line, f.Col, f.Text))
+	}
+	// Whether a dropped result is a promise is for the analyzer to tell.
+	want := []string{"floating 3:3 save", "floating 7:10 catch", "floating 8:3 useEffect", "cleanup 8:0 useEffect calls setInterval and returns ", "floating 11:3 useEffect",
+		"floating 12:12 addEventListener", "floating 15:3 useEffect", "cleanup 15:0 useEffect calls subscribe and returns no", "floating 15:37 subscribe", "floating 16:3 useEffect"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	if f := read(t, "a.tsx", src); len(f.Decls[0].FactsOf(codeindex.FactAsync)) != 1 || len(f.Decls[1].FactsOf(codeindex.FactAsync)) != 0 {
+		t.Error("async is not told")
+	}
+}

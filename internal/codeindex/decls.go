@@ -192,6 +192,7 @@ const (
 	FactInterface = "iface"    // a method that some interface asks for, so its callers may be out of sight
 	FactBranches  = "branches" // how many a function has
 	FactTouch     = "touch"    // a sensitive subject, in words for people
+	FactAsync     = "async"    // it returns a promise, which its callers may forget to wait for
 )
 
 // FactsOf returns the facts of one kind.

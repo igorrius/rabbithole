@@ -86,3 +86,33 @@ func (v *view) condition(parent, child *ts.Node, when []string) []string {
 }
 
 const maxWhen = 120
+
+// Span of code in a file; lines and columns from 1, offsets in bytes.
+type Span struct {
+	Start, End          int
+	Line, Col, LastLine int
+}
+
+// FunctionAt returns the function written at an offset, such as a handler given as
+// an arrow function.
+func (g *Grammar) FunctionAt(path string, src []byte, off int) (Span, bool) {
+	var out Span
+	found := false
+	if off < 0 || off >= len(src) || len(src) > MaxSize {
+		return out, false
+	}
+	err := g.parse(path, src, func(v *view) {
+		n := v.root.NamedDescendantForByteRange(uint32(off), uint32(off))
+		for ; n != nil; n = n.Parent() {
+			if int(n.StartByte()) != off {
+				return
+			}
+			if v.function(n) == n {
+				p := n.StartPoint()
+				out, found = Span{Start: off, End: int(n.EndByte()), Line: int(p.Row) + 1, Col: int(p.Column) + 1, LastLine: lastRow(n) + 1}, true
+				return
+			}
+		}
+	})
+	return out, err == nil && found
+}

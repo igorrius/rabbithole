@@ -51,6 +51,15 @@ type Grammar struct {
 	branches set
 	// test reports whether a declaration is a test although its file is none.
 	test func(v *view, lead []*ts.Node) bool
+	// suites and tests are functions called in test files with a name and a function:
+	// describe("orders", () => { it("saves", () => {}) }).
+	suites, tests set
+	// effect tells what a call does outside of the program, as "kind text"; see
+	// analyzer.Effect.
+	effect func(f *facter, call *ts.Node) (string, bool)
+	// hooks run a function with effects, which may return a function that undoes them;
+	// starts are calls in it that need that.
+	hooks, starts set
 }
 
 // rule says what a node declares.

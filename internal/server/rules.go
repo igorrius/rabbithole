@@ -256,11 +256,12 @@ func (s *Server) functionFacts(ctx context.Context, list []analyzer.ChangedSymbo
 	if !ok {
 		return out, nil
 	}
-	// Rules ask what a function uses. Where that is not known, they would take it for
-	// nothing and be wrong.
+	// Rules ask what a function uses, which only analyzers of the deepest level list;
+	// elsewhere a rule would take it for nothing and be wrong. Rules are written for Go
+	// so far.
 	list = slices.DeleteFunc(slices.Clone(list), func(c analyzer.ChangedSymbol) bool {
 		l, ok := lang.Of(c.Loc.Path)
-		return ok && l.Level < lang.LevelLinks
+		return ok && l.Level < lang.LevelHole
 	})
 	paths := map[string]bool{}
 	for _, c := range list {

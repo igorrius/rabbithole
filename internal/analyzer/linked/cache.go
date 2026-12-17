@@ -79,6 +79,13 @@ func (a *Analyzer) cacheKey(ctx context.Context, src analyzer.TreeSource) (strin
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\n%s\n%s\n", a.lang.ID, tree, a.tool.Version)
+	for _, m := range a.mods() {
+		fmt.Fprintf(h, "module %q", m.Info().ID)
+		if s, ok := m.(interface{ Hash() string }); ok { // the others are part of the program
+			fmt.Fprintf(h, " %s", s.Hash())
+		}
+		fmt.Fprintln(h)
+	}
 	for _, p := range []string{a.tool.Path, executable()} {
 		if err := hashFile(h, p); err != nil {
 			return "", err

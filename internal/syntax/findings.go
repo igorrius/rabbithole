@@ -1,0 +1,91 @@
+package syntax
+
+import (
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+)
+
+// Finding is something in a file that may be a mistake, as far as the syntax tells.
+type Finding struct {
+	Kind string // "floating", "cleanup"
+	Line int
+	// Col is that of the called name, for "floating": whether the call returns a
+	// promise is for the caller to find out.
+	Col  int
+	Text string
+}
+
+// Findings lists calls whose result is dropped, and effects of hooks that are not undone.
+func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
+	var out []Finding
+	err := g.parse(path, src, func(v *view) {
+		var walk func(n *ts.Node)
+		walk = func(n *ts.Node) {
+			kind := v.kind(n)
+			if kind == "expression_statement" {
+				// "await f<T>()" is read as a call of "await f".
+				if list := named(n); len(list) == 1 && v.kind(list[0]) == "call_expression" && v.kind(v.field(list[0], "function")) != "await_expression" {
+					if name := v.calledName(v.field(list[0], "function")); name != nil {
+						p := name.StartPoint()
+						out = append(out, Finding{Kind: "floating", Line: int(p.Row) + 1, Col: int(p.Column) + 1, Text: v.text(name)})
+					}
+				}
+			}
+			if f, ok := v.g.calls[kind]; ok && len(v.g.hooks) > 0 {
+				if name := v.calledName(v.field(n, f)); name != nil && v.g.hooks[v.text(name)] {
+					if started := v.unstopped(n); started != "" {
+						p := n.StartPoint()
+						out = append(out, Finding{Kind: "cleanup", Line: int(p.Row) + 1, Text: v.text(name) + " calls " + started + " and returns nothing that undoes it: it runs again after every change of its dependencies, and on unmount it keeps going"})
+					}
+				}
+			}
+			for _, c := range named(n) {
+				walk(c)
+			}
+		}
+		walk(v.root)
+	})
+	return out, err
+}
+
+// unstopped returns what a hook starts in its function, if that function returns
+// nothing.
+func (v *view) unstopped(call *ts.Node) string {
+	args := named(v.field(call, "arguments"))
+	if len(args) == 0 {
+		return ""
+	}
+	fn := v.function(args[0])
+	body := v.body(fn)
+	if body == nil || v.kind(body) != "statement_block" {
+		return "" // an arrow with an expression returns that
+	}
+	started := ""
+	var walk func(n *ts.Node, top bool)
+	walk = func(n *ts.Node, top bool) {
+		kind := v.kind(n)
+		if top && kind == "return_statement" && len(named(n)) > 0 {
+			started = "-"
+			return
+		}
+		if v.function(n) == n {
+			return // a function of its own
+		}
+		if f, ok := v.g.calls[kind]; ok && started == "" {
+			if name := v.calledName(v.field(n, f)); name != nil && v.g.starts[v.text(name)] {
+				started = v.text(name)
+			}
+		}
+		for _, c := range named(n) {
+			walk(c, top && (kind == "statement_block" || strings.HasSuffix(kind, "_statement") && kind != "expression_statement"))
+		}
+	}
+	for _, c := range named(body) {
+		walk(c, true)
+		if started == "-" {
+			return ""
+		}
+	}
+	return started
+}

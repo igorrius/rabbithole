@@ -217,9 +217,9 @@ func run() error {
 			refresh := *reindex && first
 			analyze := func() *several.Analyzer {
 				an := goanalyzer.New(cache)
-				an.Modules = deps.Modules
+				an.Modules = modules.For(deps.Modules, lang.Go.ID)
 				an.Cache = &goanalyzer.Cache{Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }}
-				return languages(an, lsplinked.Config{Home: home, CacheDir: cache, Repo: g.Root, Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }})
+				return languages(an, lsplinked.Config{Home: home, CacheDir: cache, Repo: g.Root, Modules: deps.Modules, Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }})
 			}
 			deps.Analyzer, deps.Source = analyze(), gitSource{g, res}
 			deps.Base = func() (analyzer.Analyzer, analyzer.Source) {

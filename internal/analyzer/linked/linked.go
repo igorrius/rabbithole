@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,6 +20,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/structure"
 	"github.com/igorrius/rabbithole/internal/codeindex"
+	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/lsp"
 	"github.com/igorrius/rabbithole/internal/syntax"
@@ -50,6 +52,8 @@ type Config struct {
 	Repo     string // the working copy: no program is taken from there
 	// Program is set by the user in the settings; "" to look for it.
 	Program string
+	// Modules find entry points; those for other languages are left out.
+	Modules []entries.Module
 	// Store keeps the index for later runs; it may be nil. Refresh: do not read it.
 	Store   Store
 	Refresh bool
@@ -113,6 +117,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		a.Status = st
 		return st, nil
 	}
+	st.Unseen, st.Failed = a.Status.Unseen, a.Status.Failed // of the modules
 	st.Mode = analyzer.ModeFull
 	if unresolved > 0 {
 		st.Mode = analyzer.ModePartial
@@ -175,6 +180,7 @@ type site struct {
 
 // link finds the calls and asks the server what they call.
 func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyzer.Progress)) (edges []analyzer.Edge, unresolved, total int, err error) {
+	pending := a.detect()
 	var sites []site
 	tops := map[string]bool{} // files with calls outside of any declaration
 	for path := range a.Decls.Files {
@@ -264,6 +270,8 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 			a.entry(path)
 		}
 	}
+	a.tests()
+	a.resolve(ctx, c, pending)
 	return edges, unresolved, total, nil
 }
 
@@ -290,6 +298,17 @@ func (a *Analyzer) places(list []lsp.Location) []lsp.At {
 		out[i] = lsp.At{Path: l.Path, Position: l.Range.Start}
 	}
 	return out
+}
+
+// tests makes entry points of the tests of test files, such as it("saves", …).
+func (a *Analyzer) tests() {
+	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
+		for _, d := range a.Decls.Files[path].Decls {
+			if d.Sym.Kind == analyzer.KindHandler && d.Sym.Test {
+				a.Entries = append(a.Entries, analyzer.Entry{Symbol: d.Sym.ID, Kind: analyzer.EntryTest, Tag: "test", Label: d.Sym.Name, Site: d.Sym.Loc})
+			}
+		}
+	}
 }
 
 // top is the symbol of the code of a file that is outside of any declaration: it

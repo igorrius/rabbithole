@@ -2,6 +2,7 @@ package linked
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/lang"
+	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/routes"
 	"github.com/igorrius/rabbithole/internal/tools"
 )
@@ -73,6 +76,9 @@ export function unused(x: any) {
 }
 `,
 	"src/memory.ts":      "import { Store } from \"./orders\";\n\nexport class Memory implements Store {\n  put(o: number) {}\n}\n",
+	"src/router.tsx":     "import { createBrowserRouter, Route } from \"react-router\";\nimport { App } from \"./App\";\n\nexport const router = createBrowserRouter([{ path: \"/orders\", element: <App />, children: [{ path: \"new\", Component: App }] }]);\nexport const old = <Route path=\"/old\" element={<App />} />;\nexport const lost = <Route path=\"/lost\" element={<Nowhere />} />;\n",
+	"src/server.ts":      "import express from \"express\";\nimport { save } from \"./orders\";\n\nconst app = express();\napp.post(\"/api/orders\", (req: any, res: any) => {\n  save({ put() {} }, 1);\n});\n",
+	"src/later.tsx":      "import { useEffect } from \"react\";\n\nexport async function load() {}\nexport function Later() {\n  load();\n  useEffect(() => { setInterval(load, 10); }, []);\n  void load();\n  return null;\n}\n",
 	"src/orders.test.ts": "import { save } from \"./orders\";\n\nit(\"saves\", () => {\n  save({ put() {} }, 1);\n});\n",
 }
 
@@ -84,13 +90,13 @@ func load(t *testing.T) *Analyzer {
 	if _, err := tools.Find(t.Context(), ts.Server.Tool, home, os.Getenv("RABBITHOLE_TSC"), ""); err != nil {
 		t.Skipf("TypeScript 7 is not there: %v", err)
 	}
-	a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC")})
+	a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Modules: modules.Builtin()})
 	t.Cleanup(a.Close)
 	st, err := a.Load(t.Context(), shop, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 || !strings.Contains(st.Problems[0].Message, "could not be followed") {
+	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 || !strings.Contains(st.Problems[0].Message, "could not be followed") || len(st.Unseen) != 1 || st.Unseen[0].Label != "/lost" {
 		t.Errorf("%+v", st)
 	}
 	return a
@@ -112,8 +118,36 @@ func TestCallsAndRoutes(t *testing.T) {
 		got = append(got, string(r.Entry.Kind)+" "+r.Entry.Label)
 	}
 	slices.Sort(got)
-	if want := []string{"main src/main.tsx", "test src/orders.test.ts"}; !slices.Equal(got, want) {
+	if want := []string{"main src/main.tsx", "node-http POST /api/orders", "react-router /old", "react-router /orders", "react-router /orders/new", "test saves"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
+	}
+	got = nil
+	for _, e := range a.EntryPoints() {
+		if e.Kind == "react-router" {
+			got = append(got, e.Label+" "+string(e.Symbol)+" "+e.Tag)
+		}
+	}
+	if want := []string{"/orders ts:src/App.tsx#App page", "/orders/new ts:src/App.tsx#App page", "/old ts:src/App.tsx#App page"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestMarkers(t *testing.T) {
+	a := load(t)
+	files, err := diffparse.Parse([]byte("diff --git a/src/later.tsx b/src/later.tsx\nnew file mode 100644\n--- /dev/null\n+++ b/src/later.tsx\n@@ -0,0 +1,9 @@\n+x\n+x\n+x\n+x\n+x\n+x\n+x\n+x\n+x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.Markers(t.Context(), files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text []string
+	for _, m := range got {
+		text = append(text, fmt.Sprintf("%s %d %.30s", m.Kind, m.Line, m.Text))
+	}
+	if want := []string{"errors 5 load returns a promise that no", "resources 6 useEffect calls setInterval an"}; !slices.Equal(text, want) {
+		t.Errorf("%q", text)
 	}
 }
 
@@ -128,7 +162,7 @@ func TestNavigation(t *testing.T) {
 	if spans := a.Occurrences("src/orders.ts", 8, 12); len(spans) != 2 || spans[0] != (analyzer.Span{Line: 8, Col: 11, End: 16}) {
 		t.Errorf("%+v", spans)
 	}
-	if locs, n := a.References("ts:src/orders.ts#save", 10); n != 2 || len(locs) != 2 || locs[0].Path != "src/App.tsx" || locs[0].Col != 33 {
+	if locs, n := a.References("ts:src/orders.ts#save", 10); n != 3 || len(locs) != 3 || locs[0].Path != "src/App.tsx" || locs[0].Col != 33 {
 		t.Errorf("%+v", locs)
 	}
 	a.Close()
@@ -161,7 +195,7 @@ func TestSavedIndex(t *testing.T) {
 	}
 	saved := memory{}
 	open := func() (*Analyzer, analyzer.Status) {
-		a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Store: saved})
+		a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Store: saved, Modules: modules.Builtin()})
 		t.Cleanup(a.Close)
 		st, err := a.Load(t.Context(), tree{shop}, nil)
 		if err != nil {
@@ -170,13 +204,13 @@ func TestSavedIndex(t *testing.T) {
 		a.Keep(t.Context())
 		return a, st
 	}
-	_, first := open()
+	before, first := open()
 	a, again := open()
 	if first.Cached || !again.Cached || len(saved) != 1 || again.Mode != first.Mode {
 		t.Fatalf("%+v %+v %d", first, again, len(saved))
 	}
-	if len(a.Callees("ts:src/orders.ts#save")) != 2 || len(a.EntryPoints()) != 2 {
-		t.Error("the saved index lacks calls or entry points")
+	if len(a.Callees("ts:src/orders.ts#save")) != 2 || len(a.EntryPoints()) != len(before.EntryPoints()) || len(a.EntryPoints()) < 6 {
+		t.Errorf("the saved index lacks calls or entry points: %d %d %d", len(a.Callees("ts:src/orders.ts#save")), len(a.EntryPoints()), len(before.EntryPoints()))
 	}
 	line := strings.Split(shop["src/App.tsx"], "\n")[4]
 	if s, ok := a.Definition("src/App.tsx", 5, strings.Index(line, "save(")+2); !ok || s.ID != "ts:src/orders.ts#save" {
