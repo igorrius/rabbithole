@@ -10,6 +10,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/lang"
+	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/routes"
 	"github.com/igorrius/rabbithole/internal/tools"
 )
@@ -73,6 +74,7 @@ export function unused(x: any) {
 }
 `,
 	"src/memory.ts":      "import { Store } from \"./orders\";\n\nexport class Memory implements Store {\n  put(o: number) {}\n}\n",
+	"src/router.tsx": "import { createBrowserRouter, Route } from \"react-router\";\nimport { App } from \"./App\";\n\nexport const router = createBrowserRouter([{ path: \"/orders\", element: <App />, children: [{ path: \"new\", Component: App }] }]);\nexport const old = <Route path=\"/old\" element={<App />} />;\nexport const lost = <Route path=\"/lost\" element={<Nowhere />} />;\n",
 	"src/orders.test.ts": "import { save } from \"./orders\";\n\nit(\"saves\", () => {\n  save({ put() {} }, 1);\n});\n",
 }
 
@@ -84,13 +86,13 @@ func load(t *testing.T) *Analyzer {
 	if _, err := tools.Find(t.Context(), ts.Server.Tool, home, os.Getenv("RABBITHOLE_TSC"), ""); err != nil {
 		t.Skipf("TypeScript 7 is not there: %v", err)
 	}
-	a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC")})
+	a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Modules: modules.Builtin()})
 	t.Cleanup(a.Close)
 	st, err := a.Load(t.Context(), shop, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 || !strings.Contains(st.Problems[0].Message, "could not be followed") {
+	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 || !strings.Contains(st.Problems[0].Message, "could not be followed") || len(st.Unseen) != 1 || st.Unseen[0].Label != "/lost" {
 		t.Errorf("%+v", st)
 	}
 	return a
@@ -112,7 +114,16 @@ func TestCallsAndRoutes(t *testing.T) {
 		got = append(got, string(r.Entry.Kind)+" "+r.Entry.Label)
 	}
 	slices.Sort(got)
-	if want := []string{"main src/main.tsx", "test src/orders.test.ts"}; !slices.Equal(got, want) {
+	if want := []string{"main src/main.tsx", "react-router /old", "react-router /orders", "react-router /orders/new", "test src/orders.test.ts"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	got = nil
+	for _, e := range a.EntryPoints() {
+		if e.Kind == "react-router" {
+			got = append(got, e.Label+" "+string(e.Symbol)+" "+e.Tag)
+		}
+	}
+	if want := []string{"/orders ts:src/App.tsx#App page", "/orders/new ts:src/App.tsx#App page", "/old ts:src/App.tsx#App page"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 }

@@ -23,9 +23,26 @@ type Info struct {
 	Tag         string   `json:"tag"` // short, shown next to its routes
 	Description string   `json:"description"`
 	Libraries   []string `json:"libraries"`
+	// Languages the module is for, by the IDs of package lang; none means Go.
+	Languages []string `json:"languages,omitempty"`
 }
 
-// Func names a function. Recv is the type a method belongs to, without "*".
+// For reports whether a module is for a language.
+func (i Info) For(language string) bool {
+	if len(i.Languages) == 0 {
+		return language == "go"
+	}
+	for _, l := range i.Languages {
+		if l == language {
+			return true
+		}
+	}
+	return false
+}
+
+// Func names a function. Recv is the type a method belongs to, without "*". In
+// TypeScript and JavaScript Pkg is the module it is imported from, such as
+// "react-router".
 type Func struct {
 	Pkg  string `json:"pkg"`
 	Recv string `json:"recv,omitempty"`
@@ -47,6 +64,8 @@ type Interests struct {
 	Handler *Handler `json:"handler,omitempty"`
 	// Constants of the package of the called function with this suffix are added to the fact.
 	Constants string `json:"constants,omitempty"`
+	// Elements of these components, such as <Route> (TypeScript and JavaScript).
+	Elements []Func `json:"elements,omitempty"`
 }
 
 // Handler is a value of an interface, or a function whose first parameters have
@@ -70,6 +89,7 @@ const (
 	FactCall    FactKind = "call"
 	FactLiteral FactKind = "literal"
 	FactTable   FactKind = "table"
+	FactElement FactKind = "element" // Type is the component, Fields its attributes
 )
 
 // Fact is one place in the code.
@@ -90,6 +110,8 @@ type Fact struct {
 	Within []Call `json:"within,omitempty"`
 	// Constants by name, see Interests.
 	Constants map[string]string `json:"constants,omitempty"`
+	// Parent is the ID of the element of interest this one is in.
+	Parent string `json:"parent,omitempty"`
 }
 
 // Place in the code; lines and columns start at 1.
@@ -112,8 +134,10 @@ type Value struct {
 	// Const is the value of a string constant.
 	Const *string `json:"const,omitempty"`
 	Type  string  `json:"type,omitempty"`
-	// Items of a slice literal.
+	// Items of a slice literal, an array or a list of elements.
 	Items []Value `json:"items,omitempty"`
+	// Fields of an object literal (TypeScript and JavaScript).
+	Fields map[string]Value `json:"fields,omitempty"`
 	// Param is the type of the parameter, and Methods what it requires if it is an interface.
 	Param   string   `json:"param,omitempty"`
 	Methods []string `json:"methods,omitempty"`

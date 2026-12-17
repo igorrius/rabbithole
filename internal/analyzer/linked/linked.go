@@ -19,6 +19,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/structure"
 	"github.com/igorrius/rabbithole/internal/codeindex"
+	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/lsp"
 	"github.com/igorrius/rabbithole/internal/syntax"
@@ -50,6 +51,8 @@ type Config struct {
 	Repo     string // the working copy: no program is taken from there
 	// Program is set by the user in the settings; "" to look for it.
 	Program string
+	// Modules find entry points; those for other languages are left out.
+	Modules []entries.Module
 	// Store keeps the index for later runs; it may be nil. Refresh: do not read it.
 	Store   Store
 	Refresh bool
@@ -113,6 +116,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		a.Status = st
 		return st, nil
 	}
+	st.Unseen, st.Failed = a.Status.Unseen, a.Status.Failed // of the modules
 	st.Mode = analyzer.ModeFull
 	if unresolved > 0 {
 		st.Mode = analyzer.ModePartial
@@ -264,6 +268,7 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 			a.entry(path)
 		}
 	}
+	a.modules(ctx, c)
 	return edges, unresolved, total, nil
 }
 

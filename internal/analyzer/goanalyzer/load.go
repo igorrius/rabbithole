@@ -65,7 +65,7 @@ var (
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
 func New(cacheDir string) *Analyzer {
-	return &Analyzer{cacheDir: cacheDir, Index: codeindex.New(nil), Modules: modules.Builtin()}
+	return &Analyzer{cacheDir: cacheDir, Index: codeindex.New(nil), Modules: modules.For(modules.Builtin(), "go")}
 }
 
 // Load exports, type-checks and indexes the head commit. Code that does not
