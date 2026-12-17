@@ -13,6 +13,7 @@ import type { Explained, HintAt } from "../nav/SymbolHint";
 import type { OnPick } from "../pick/fragment";
 import { MarkerLine, type MarkerActions } from "../markers/MarkerLine";
 import type { CodeSymbol, EntryMark, FileContext, Marker } from "../types";
+import { IfaceMarkWidget, ifaceMarks } from "./ifaceMarks";
 import { annotationsFor, foldsFor, type Annotation } from "./annotations";
 import { CodeBlock } from "./CodeBlock";
 import { routeMarks, RouteMarkWidget } from "./routeMarks";
@@ -162,6 +163,9 @@ function contextField(getDoc: () => DiffDoc, live: () => Live, measure: () => vo
       keep.add(m.line);
       const at = state.doc.line(m.index + 1);
       out.push(Decoration.line({ class: "cm-route-line" }).range(at.from), Decoration.widget({ side: 0.5, widget: new RouteMarkWidget(m, (e) => h().openRoute(e)) }).range(at.to));
+    }
+    for (const m of ifaceMarks(context?.implements ?? [], doc)) {
+      out.push(Decoration.widget({ side: 0.6, widget: new IfaceMarkWidget(m) }).range(state.doc.line(m.index + 1).to));
     }
     for (const f of foldsFor(doc, keep, opened)) {
       const n = f.to - f.from + 1;

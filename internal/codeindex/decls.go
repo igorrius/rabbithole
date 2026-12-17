@@ -193,6 +193,7 @@ const (
 	FactBranches  = "branches" // how many a function has
 	FactTouch     = "touch"    // a sensitive subject, in words for people
 	FactAsync     = "async"    // it returns a promise, which its callers may forget to wait for
+	FactStandard  = "std"      // of a type: "interface\nmethods" of one everyone knows, such as error
 )
 
 // FactsOf returns the facts of one kind.

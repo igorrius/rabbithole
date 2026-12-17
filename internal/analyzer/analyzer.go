@@ -339,6 +339,20 @@ type Use struct {
 	Line   int
 }
 
+// Implements says that a type implements an interface that everyone knows, such as error.
+type Implements struct {
+	Line      int    `json:"line"`
+	Type      string `json:"type"`
+	Interface string `json:"interface"`
+	Methods   string `json:"methods"` // what the interface asks for, one per line
+}
+
+// Implementing is an Analyzer that knows the interfaces of the standard library.
+type Implementing interface {
+	// Implements lists the types of a file that implement them, in order.
+	Implements(path string) []Implements
+}
+
 // Mentioning is an Analyzer that lists what code mentions.
 type Mentioning interface {
 	// Mentions returns what the lines from..to of a file mention, libraries included,
