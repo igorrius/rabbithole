@@ -38,6 +38,14 @@ type Server struct {
 	Args []string
 	// Options go into initializationOptions.
 	Options any
+	// Libraries are the installed ones of the working copy, if any.
+	Libraries *Libraries
+}
+
+// Libraries tells where a project keeps the libraries it has installed.
+type Libraries struct {
+	Dir   string   // such as node_modules
+	Locks []string // files that pin their versions
 }
 
 // Levels of support; each includes those before it.
@@ -66,7 +74,8 @@ func typeScript() Language {
 	l.Level = LevelLinks
 	l.Server = &Server{Tool: tsc, Args: []string{"--lsp", "--stdio"},
 		// Otherwise it runs npm to fetch types of libraries from the network.
-		Options: map[string]any{"userPreferences": map[string]any{"disableAutomaticTypeAcquisition": true}}}
+		Options:   map[string]any{"userPreferences": map[string]any{"disableAutomaticTypeAcquisition": true}},
+		Libraries: &Libraries{Dir: "node_modules", Locks: []string{"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"}}}
 	for _, kind := range []string{".test", ".spec", ".e2e", ".stories"} {
 		for _, e := range l.Extensions {
 			l.Tests = append(l.Tests, kind+e)

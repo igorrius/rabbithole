@@ -86,6 +86,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		return st, fmt.Errorf("export head commit: %w", err)
 	}
 	a.root = dir
+	libraries(srv.Libraries, a.cfg.Repo, dir)
 	client, err := a.start(ctx)
 	if err != nil {
 		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: err.Error()})
