@@ -111,8 +111,14 @@ func (stubAnalyzer) Similar(id analyzer.SymbolID, _ int) []analyzer.Similar {
 	}
 	return nil
 }
-func (stubAnalyzer) Find(string, int) []analyzer.Symbol { return nil }
-func (stubAnalyzer) Library(string) (string, bool)      { return "", false }
+func (stubAnalyzer) Find(q string, limit int) []analyzer.Symbol {
+	if q != "a" {
+		return nil
+	}
+	lib := analyzer.Symbol{ID: "strings.Ab", Name: "Ab", Loc: analyzer.Location{External: true}}
+	return []analyzer.Symbol{symA, lib, symA}[:min(limit, 3)]
+}
+func (stubAnalyzer) Library(string) (string, bool) { return "", false }
 func (stubAnalyzer) Declared(_ string, src []byte, line int) (analyzer.Declared, bool) {
 	return analyzer.Declared{From: line - 1, To: line, Doc: "Up is up."}, line > 1
 }
@@ -373,6 +379,21 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 		if got := f.get(t, url, nil); got != want {
 			t.Errorf("%s = %d, want %d", url, got, want)
 		}
+	}
+}
+
+func TestSymbolsEndpoint(t *testing.T) {
+	f, _ := analyzing(t, stubAnalyzer{})
+	f.waitState(t, "ready")
+	var got []analyzer.Symbol
+	if f.get(t, "/api/symbols?q=+a+", &got); len(got) != 1 || got[0].ID != "m.A" {
+		t.Errorf("symbols = %+v, want m.A once and nothing of libraries", got)
+	}
+	if f.get(t, "/api/symbols?q=zz", &got); got == nil || len(got) != 0 {
+		t.Errorf("no match = %+v, want an empty list", got)
+	}
+	if f.get(t, "/api/symbols?q=", &got); got == nil || len(got) != 0 {
+		t.Errorf("empty query = %+v", got)
 	}
 }
 

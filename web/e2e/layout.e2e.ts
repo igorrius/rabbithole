@@ -449,6 +449,9 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".qo", "quick open");
       await page.locator(".qo input").fill("/home/colleague/work/shop/internal/application/checkout/checkout.go:12");
       await look(page, ".qo", "quick open with a pasted path");
+      await page.locator(".qo input").fill("totals");
+      await page.locator(".qo-symbol").first().waitFor();
+      await look(page, ".qo", "quick open with functions");
       await page.keyboard.press("Escape");
       await page.locator(".routes-title button").click();
       await page.locator(".modules-head").waitFor();

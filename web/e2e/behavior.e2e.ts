@@ -930,6 +930,27 @@ test("a pasted path or link opens the file at its line", async ({ review: page }
   await expect(line).toContainText("func RoundToWholeCents");
 });
 
+test("the search finds functions and types by their name", async ({ review: page }) => {
+  const rows = page.locator(".qo-row");
+  await page.getByRole("button", { name: "Open a file" }).click();
+  await page.locator(".qo input").fill("validateandcalc");
+  await expect(rows.first()).toHaveClass(/qo-symbol/);
+  await expect(rows.first()).toContainText("checkout.ValidateAndCalculateTotals");
+  await expect(rows.first()).toContainText(/checkout\.go:\d+ ?internal\/application\/checkout/);
+  await expect(rows.filter({ hasText: "TestValidateAndCalculateTotalsRejectsTooLargeOrders" })).toHaveClass(/test-code/); // tests after production code
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".qo")).toHaveCount(0);
+  await expect(page.locator(".crumb-path")).toContainText("checkout/checkout.go");
+  await expect(page.locator(".cm-activeLine")).toContainText("func ValidateAndCalculateTotals");
+
+  // A method, after its type; a file of the name stays first.
+  await page.getByRole("button", { name: "Open a file" }).click();
+  await page.locator(".qo input").fill("runner");
+  await expect(rows.first()).toContainText("runner.go");
+  await expect(rows.filter({ hasText: "Runner.Run" })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+});
+
 test("links of the guide open files that are not changed", async ({ app, review: page }) => {
   const text = "Read `internal/interface/kafka/consumergroup/runner.go:16`, `model.go:4` and `nowhere/else.go:1`.";
   const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };
