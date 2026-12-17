@@ -33,6 +33,10 @@ describe("annotationsFor", () => {
   it("puts callers under the signature even when it is outside the hunks", () => {
     expect(summary(ctx([], [link("main", 5)]))).toEqual(["callers@1 main"]);
   });
+  it("puts callers from the same file first, keeping the order otherwise", () => {
+    const away = (name: string, line: number) => link(name, line, { site: { path: "b.go", line, col: 1 } });
+    expect(summary(ctx([], [away("x", 3), link("main", 50), away("y", 9), link("run", 45)]))).toEqual(["callers@1 main,run,x,y"]);
+  });
   it("adds no caller line without callers", () => {
     expect(summary(ctx([]))).toEqual([]);
   });
