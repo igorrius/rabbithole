@@ -19,3 +19,9 @@ export function updateNotice(s: UpdateState | null, version: string): UpdateNoti
   if (s.error) return { text: `Not updated: ${s.error}`, action: "update", release: s.latest };
   return s.latest ? { text: `rabbithole ${s.latest} is out`, action: "update", release: s.latest } : null;
 }
+
+/** What to say after the person has asked for a newer release, when the notice has nothing to say. */
+export function checked(s: UpdateState, version: string): string {
+  if (s.version !== version || s.stage !== "" || s.latest) return "";
+  return `rabbithole ${version} is the latest version`;
+}

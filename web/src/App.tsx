@@ -78,12 +78,17 @@ function ReviewedButton({ file, reviewed, onClick }: { file: FileSummary; review
 const PLAIN: DiffViewProps["extensions"] = [];
 
 /** Quiet, but there when it is needed for a bug report or after an update. */
-function Version({ v }: { v: string }) {
+function Version({ v, onCheck }: { v: string; onCheck: () => void }) {
   if (!v.startsWith("v")) return <span className="version">{v}</span>; // built from source
   return (
-    <a className="version" href={releaseNotes(v)} target="_blank" rel="noreferrer" title="What's new in this version">
-      {v}
-    </a>
+    <>
+      <a className="version" href={releaseNotes(v)} target="_blank" rel="noreferrer" title="What's new in this version">
+        {v}
+      </a>
+      <button className="version-check" onClick={onCheck} title="Check for a newer version now" aria-label="Check for a newer version">
+        ↻
+      </button>
+    </>
   );
 }
 
@@ -93,6 +98,8 @@ export function App() {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tabs, setTabs] = useState(noTabs);
+  /** Presses of the button that checks for a newer release. */
+  const [updateChecks, setUpdateChecks] = useState(0);
   const [{ stack, future }, navigate] = useReducer(navReducer, { stack: [], future: [] });
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Comment[]>([]);
@@ -859,7 +866,7 @@ export function App() {
             <span className="brand">
               <img src="/icon.svg" alt="" />
               rabbithole
-              <Version v={review.version} />
+              <Version v={review.version} onCheck={() => setUpdateChecks((n) => n + 1)} />
             </span>
             <span className="range">
               {review.link ? (
@@ -887,7 +894,7 @@ export function App() {
             )}
             <AnalysisStatus analysis={analysis} />
             <NewsBar api={api} head={review.head} onLeave={leave} />
-            <UpdateBar api={api} version={review.version} onLeave={leave} />
+            <UpdateBar api={api} version={review.version} onLeave={leave} checks={updateChecks} />
             {review.warnings.map((w) => (
               <span key={w} className="warning" title={w}>
                 ⚠ {w}

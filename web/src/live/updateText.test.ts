@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UpdateState } from "../types";
-import { updateNotice } from "./updateText";
+import { checked, updateNotice } from "./updateText";
 
 const state: UpdateState = { version: "v1.0.0", latest: "v1.1.0", stage: "", percent: 0 };
 
@@ -20,5 +20,14 @@ describe("updateNotice", () => {
   });
   it("asks to load the page again when another version answers", () => {
     expect(updateNotice({ ...state, version: "v1.1.0", latest: "" }, "v1.0.0")?.action).toBe("reload");
+  });
+});
+
+describe("checked", () => {
+  it("says that nothing is newer, and nothing when the notice tells more", () => {
+    expect(checked({ ...state, latest: "" }, "v1.0.0")).toBe("rabbithole v1.0.0 is the latest version");
+    expect(checked(state, "v1.0.0")).toBe("");
+    expect(checked({ ...state, latest: "", version: "v1.1.0" }, "v1.0.0")).toBe("");
+    expect(checked({ ...state, latest: "", stage: "installing" }, "v1.0.0")).toBe("");
   });
 });

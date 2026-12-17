@@ -1224,6 +1224,34 @@ test("a new release is installed on request and the page goes on with it", async
   await expect(bar).toHaveCount(0);
 });
 
+test("the button next to the version checks for a newer release at once", async ({ review: page }) => {
+  // A release build: the button is there only for a version that has releases.
+  await page.route("**/api/review", async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), version: "v9.0.0" } }));
+  let latest = "";
+  let fail = false;
+  let checks = 0;
+  await page.route("**/api/update*", (r) => {
+    const now = new URL(r.request().url()).searchParams.get("check") === "now";
+    if (now) checks++;
+    if (now && fail) return r.fulfill({ status: 502, body: "could not ask GitHub: no network" });
+    return r.fulfill({ json: { version: "v9.0.0", latest: now ? latest : "", stage: "", percent: 0 } });
+  });
+  await page.reload();
+  const check = page.getByRole("button", { name: "Check for a newer version" });
+  const bar = page.locator(".update");
+  await check.click();
+  await expect(bar).toContainText("rabbithole v9.0.0 is the latest version");
+  fail = true;
+  await check.click();
+  await expect(bar).toContainText("Not checked: could not ask GitHub: no network");
+  fail = false;
+  latest = "v9.1.0";
+  await check.click();
+  await expect(bar).toContainText("rabbithole v9.1.0 is out");
+  await expect(bar.getByRole("button", { name: "Update" })).toBeVisible();
+  expect(checks).toBe(3);
+});
+
 test("after new commits the guide checks open comments by itself, once", async ({ app, review: page }) => {
   const saved = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 13, hunkId: "h", kind: "blocker", body: "Negative orders pass." })).json()) as { id: number };
   let asked = 0;
