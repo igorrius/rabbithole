@@ -111,6 +111,13 @@ func TestCallsAndRoutes(t *testing.T) {
 	if want := []string{"ts:src/memory.ts#Memory.put if o > 0", "ts:src/orders.ts#check if o > 0"}; !slices.Equal(calls, want) {
 		t.Errorf("%q", calls)
 	}
+	var uses []string
+	for _, u := range a.Mentions("src/orders.ts", 6, 10) {
+		uses = append(uses, fmt.Sprintf("%d %s", u.Line, u.Symbol.Name))
+	}
+	if want := []string{"8 Memory.put", "8 check"}; !slices.Equal(uses, want) {
+		t.Errorf("uses for rules: %q", uses)
+	}
 	changed := []analyzer.ChangedSymbol{{Symbol: a.Decls.Syms["ts:src/orders.ts#check"].Sym, Change: analyzer.Modified, HunkIDs: []string{"h"}}}
 	tree := routes.Build(a, changed, nil)
 	var got []string

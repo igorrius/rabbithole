@@ -110,3 +110,29 @@ func TestLargeChangesComeInParts(t *testing.T) {
 		t.Errorf("%d parts with %d functions: %+v", len(list), n, list[0].Files)
 	}
 }
+
+func TestLanguages(t *testing.T) {
+	const each = `export const check = ({functions}) => functions.map((f) => ({path: f.path, line: f.line, text: f.language || "go"}));`
+	facts := Facts{Functions: []Function{
+		{Name: "Create", Path: "o.go", Line: 3},
+		{Name: "load", Path: "api.ts", Line: 4, Language: "ts"},
+	}}
+	for info, want := range map[string]string{
+		`({name: "x", description: "y"})`:                         "go",
+		`({name: "x", description: "y", languages: ["ts"]})`:      "ts",
+		`({name: "x", description: "y", languages: ["go","ts"]})`: "go ts",
+	} {
+		r, err := New(t.Context(), "export const info = () => "+info+";\n"+each)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Check(t.Context(), facts, nil)
+		var text []string
+		for _, f := range got {
+			text = append(text, f.Text)
+		}
+		if err != nil || strings.Join(text, " ") != want {
+			t.Errorf("%s: %q %v", info, text, err)
+		}
+	}
+}

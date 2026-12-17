@@ -68,14 +68,17 @@ func (s *Server) compareBehavior(ctx context.Context) {
 	if !ok {
 		return
 	}
-	// Languages without entry points have nothing to compare.
+	// Languages whose calls are not known have nothing to compare.
 	if files := slices.DeleteFunc(slices.Clone(s.files), func(f diffparse.FileDiff) bool {
-		l, ok := lang.Of(f.Path())
-		return !ok || l.Level < lang.LevelHole
+		_, ok := lang.Of(f.Path())
+		return !ok || !s.an.linked(analyzer.Symbol{Loc: analyzer.Location{Path: f.Path()}})
 	}); len(files) == 0 {
 		return
 	} else if t, ok := a.(analyzer.Selective); ok {
 		t.Touched(files)
+	}
+	if c, ok := a.(interface{ Close() }); ok {
+		defer c.Close() // a language server of the base is not needed afterwards
 	}
 	ctx, cancel := context.WithTimeoutCause(ctx, analysisTimeout, fmt.Errorf("analysis of the base took longer than %s", analysisTimeout))
 	defer cancel()

@@ -244,6 +244,14 @@ func (s *Server) allFacts(ctx context.Context) (rules.Facts, error) {
 var receiver = regexp.MustCompile(`\.\((\w+)\)\.\w+$`)
 
 func nameOf(y analyzer.Symbol) (recv, name string) {
+	if strings.Contains(string(y.ID), "#") { // "ts:a.ts#Orders.create"
+		if y.Kind == analyzer.KindMethod {
+			if i := strings.LastIndexByte(y.Name, '.'); i > 0 {
+				return y.Name[:i], y.Name[i+1:]
+			}
+		}
+		return "", y.Name
+	}
 	if m := receiver.FindStringSubmatch(string(y.ID)); m != nil {
 		return m[1], y.Name[strings.LastIndexByte(y.Name, '.')+1:]
 	}
@@ -256,12 +264,11 @@ func (s *Server) functionFacts(ctx context.Context, list []analyzer.ChangedSymbo
 	if !ok {
 		return out, nil
 	}
-	// Rules ask what a function uses, which only analyzers of the deepest level list;
-	// elsewhere a rule would take it for nothing and be wrong. Rules are written for Go
-	// so far.
+	// Rules ask what a function uses. Where calls are not known, a rule would take
+	// that for nothing and be wrong.
 	list = slices.DeleteFunc(slices.Clone(list), func(c analyzer.ChangedSymbol) bool {
-		l, ok := lang.Of(c.Loc.Path)
-		return ok && l.Level < lang.LevelHole
+		_, ok := lang.Of(c.Loc.Path)
+		return ok && s.an.linked != nil && !s.an.linked(c.Symbol)
 	})
 	paths := map[string]bool{}
 	for _, c := range list {
@@ -290,7 +297,11 @@ func (s *Server) functionFacts(ctx context.Context, list []analyzer.ChangedSymbo
 			continue
 		}
 		recv, name := nameOf(c.Symbol)
-		f := rules.Function{Name: name, Recv: recv, Pkg: c.Pkg, Path: c.Loc.Path, Line: c.Loc.Line, EndLine: c.Loc.EndLine, Signature: c.Signature,
+		language := ""
+		if l, ok := lang.Of(c.Loc.Path); ok {
+			language = l.ID
+		}
+		f := rules.Function{Language: language, Name: name, Recv: recv, Pkg: c.Pkg, Path: c.Loc.Path, Line: c.Loc.Line, EndLine: c.Loc.EndLine, Signature: c.Signature,
 			Change: string(c.Change), Test: c.Test, Entries: entries[c.ID], Code: strings.Join(src[from-1:to], "\n"), Uses: []rules.Use{}}
 		if f.Entries == nil {
 			f.Entries = []string{}

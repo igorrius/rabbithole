@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
@@ -175,4 +176,30 @@ func (a *Analyzer) References(id analyzer.SymbolID, limit int) ([]analyzer.Locat
 		out = append(out, analyzer.Location{Path: path, Line: line, Col: col})
 	}
 	return out[:min(limit, len(out))], len(out)
+}
+
+// Mentions lists the functions of the repository that lines of a file call: the
+// server is not asked about every name.
+func (a *Analyzer) Mentions(path string, from, to int) []analyzer.Use {
+	var out []analyzer.Use
+	file := a.Decls.Files[path]
+	if file == nil {
+		return nil
+	}
+	seen := map[analyzer.SymbolID]bool{}
+	for _, d := range file.Decls {
+		if seen[d.Sym.ID] || d.Sym.Loc.EndLine < from || d.Sym.Loc.StartLine > to {
+			continue
+		}
+		seen[d.Sym.ID] = true
+		for _, e := range a.Out[d.Sym.ID] {
+			if e.Site.Path == path && from <= e.Site.Line && e.Site.Line <= to {
+				if s, ok := a.Symbol(e.To); ok {
+					out = append(out, analyzer.Use{Symbol: s, Line: e.Site.Line})
+				}
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(x, y analyzer.Use) int { return x.Line - y.Line })
+	return out
 }
