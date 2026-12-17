@@ -48,7 +48,7 @@ Each of them is useful by itself.
 - [x] Linked workspaces and `node_modules` of the working copy if the lock file is the same.
 - [x] Settings › Programming languages: the tool, its place, **Install**.
 - [ ] `langtest`: moved to Task 3; the routes of a small service are tested in `analyzer/linked`.
-- [x] Read the routes of real frontends: 2 of 3 files of the change had a route from `main.tsx`; 0.6–2 % of calls not followed with libraries, a third without them. First run 10–23 s next to Go, a repeated one 1 s. Release.
+- [x] Read the routes of real frontends: on both services routes lead from `main.tsx` through `App` to the changed components; 0.6–2 % of calls not followed with libraries, a third without them. First run 10–23 s next to Go, a repeated one 1 s. Release.
 
 ### Task 3: the rabbit hole (level 3), second release
 
