@@ -56,5 +56,5 @@ Each of them is useful by itself.
 - [x] React Router, then Express and Fastify; Vitest and Jest tests by their names. Handlers written in place are declarations of their own; routes written in tests are no pages.
 - [x] Effects: `fetch` and axios with method and path, storage of the browser.
 - [x] First markers, checked for noise on two real services: promises nobody waits for, effects without a clean-up. On all their code read as new: 9 false ones at first (`await f<T>()`), none after the fix.
-- [ ] Rules of the user: `language` of a function. For now rules see functions of Go only: they ask what a function uses, which `analyzer/linked` does not list.
+- [x] Rules of the user: `language` of a function, and `languages` of a rule (none means Go). `uses` of TypeScript are the calls the graph knows. Behavior compares languages whose calls are known.
 - [x] README, CLAUDE.md, spec, release.

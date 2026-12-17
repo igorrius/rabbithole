@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,8 @@ type Function struct {
 	Entries   []string `json:"entries"`
 	Code      string   `json:"code"`
 	Uses      []Use    `json:"uses"`
+	// Language is the ID of package lang, such as "go" or "ts"; "" means Go.
+	Language string `json:"language,omitempty"`
 }
 
 // Use is something a function mentions.
@@ -75,6 +78,19 @@ type Found struct {
 type Info struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Languages the rule is for; none means Go, as rules were written before others.
+	Languages []string `json:"languages,omitempty"`
+}
+
+// For reports whether a rule is about code of a language.
+func (i Info) For(language string) bool {
+	if language == "" {
+		language = "go"
+	}
+	if len(i.Languages) == 0 {
+		return language == "go"
+	}
+	return slices.Contains(i.Languages, language)
 }
 
 // ErrInvalid marks a rule that cannot be used; the message says why.
@@ -147,6 +163,7 @@ func (r *Rule) Info() Info { return r.info }
 // Check runs the rule and hands what it prints to log, which may be nil. Findings
 // outside of the files in the facts are dropped.
 func (r *Rule) Check(ctx context.Context, f Facts, log func(string)) ([]Found, error) {
+	f.Functions = slices.DeleteFunc(slices.Clone(f.Functions), func(x Function) bool { return !r.info.For(x.Language) })
 	var all []Found
 	for _, part := range parts(f, maxPart) {
 		in, err := json.Marshal(part)
