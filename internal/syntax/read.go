@@ -270,18 +270,18 @@ func (r *reader) nameText(id *ts.Node) string { return strings.Trim(r.text(id), 
 
 // function returns the function a value is, also if it is wrapped by one that only
 // decorates it.
-func (r *reader) function(v *ts.Node) *ts.Node {
-	if v == nil {
+func (v *view) function(n *ts.Node) *ts.Node {
+	if n == nil {
 		return nil
 	}
-	switch r.kind(v) {
+	switch v.kind(n) {
 	case "arrow_function", "function_expression", "generator_function", "lambda":
-		return v
+		return n
 	case "call_expression":
-		switch lastName(r.text(r.field(v, "function"))) {
+		switch lastName(v.text(v.field(n, "function"))) {
 		case "memo", "forwardRef", "observer", "useCallback":
-			for _, a := range named(r.field(v, "arguments")) {
-				if f := r.function(a); f != nil {
+			for _, a := range named(v.field(n, "arguments")) {
+				if f := v.function(a); f != nil {
 					return f
 				}
 			}

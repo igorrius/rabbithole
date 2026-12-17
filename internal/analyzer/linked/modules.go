@@ -2,6 +2,7 @@ package linked
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/lsp"
 	"github.com/igorrius/rabbithole/internal/syntax"
@@ -20,13 +22,24 @@ func (a *Analyzer) mods() []entries.Module {
 	return slices.DeleteFunc(slices.Clone(a.cfg.Modules), func(m entries.Module) bool { return !m.Info().For(a.lang.ID) })
 }
 
-// modules lets the modules find entry points, and the server tell what they run.
-func (a *Analyzer) modules(ctx context.Context, c *lsp.Client) {
+// found is an entry point a module has found; what it runs is not known yet.
+type found struct {
+	entries.Found
+	info entries.Info
+	at   entries.Place
+	run  analyzer.SymbolID // a handler written in place
+}
+
+// detect lets the modules find entry points. A handler written in place, such as
+// app.get("/x", (req, res) => …), becomes a declaration of its own, so that the calls
+// in it are its calls.
+func (a *Analyzer) detect() []found {
 	mods := a.mods()
 	if len(mods) == 0 {
-		return
+		return nil
 	}
 	facts := make([][]entries.Fact, len(mods))
+	sources := map[string][]byte{}
 	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
 		g, ok := syntax.For(path)
 		if !ok {
@@ -36,17 +49,13 @@ func (a *Analyzer) modules(ctx context.Context, c *lsp.Client) {
 		if err != nil {
 			continue
 		}
+		sources[path] = src
 		for i, m := range mods {
 			list, err := g.Facts(path, src, m.Interests())
 			if err == nil {
 				facts[i] = append(facts[i], list...)
 			}
 		}
-	}
-	type found struct {
-		entries.Found
-		info entries.Info
-		at   entries.Place
 	}
 	var all []found
 	for i, m := range mods {
@@ -66,19 +75,69 @@ func (a *Analyzer) modules(ctx context.Context, c *lsp.Client) {
 			continue
 		}
 		for _, f := range list {
-			all = append(all, found{f, m.Info(), places[f.Fact]})
+			all = append(all, found{Found: f, info: m.Info(), at: places[f.Fact]})
 		}
 	}
+	for i, f := range all {
+		path, off, ok := splitID(f.Run.Value)
+		g, known := syntax.For(path)
+		if !ok || !known {
+			continue
+		}
+		span, ok := g.FunctionAt(path, sources[path], off)
+		if !ok {
+			continue
+		}
+		all[i].run = a.handler(path, span, f.Label)
+	}
+	return all
+}
+
+// handler adds a declaration for a function written in place.
+func (a *Analyzer) handler(path string, s syntax.Span, label string) analyzer.SymbolID {
+	file := a.Decls.Files[path]
+	for _, d := range file.Decls {
+		if d.Sym.Kind == analyzer.KindHandler && d.Start == s.Start && d.End == s.End {
+			return d.Sym.ID // registered twice
+		}
+	}
+	in := a.top(path)
+	if d := a.Decls.Enclosing(path, s.Start); d != nil {
+		in = d.Sym.ID
+	}
+	id := analyzer.SymbolID(string(in) + codeindex.HandlerMark + label)
+	for n := 2; a.Decls.Syms[id] != nil; n++ {
+		id = analyzer.SymbolID(fmt.Sprintf("%s%s%s~%d", in, codeindex.HandlerMark, label, n))
+	}
+	d := &codeindex.Decl{Start: s.Start, End: s.End, Sym: analyzer.Symbol{ID: id, Name: label, Pkg: file.Pkg, Kind: analyzer.KindHandler,
+		Signature: "handler of " + label, Test: file.Test, Loc: analyzer.Location{Path: path, Line: s.Line, Col: s.Col, StartLine: s.Line, EndLine: s.LastLine}}}
+	file.Decls = append(file.Decls, d)
+	a.Decls.Syms[id] = d
+	return id
+}
+
+// resolve asks the server what the entry points run that are no handlers in place.
+func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 	runs := make([]lsp.At, len(all))
 	for i, f := range all {
-		runs[i] = a.atID(f.Run.Value)
+		if f.run == "" {
+			runs[i] = a.atID(f.Run.Value)
+		}
 	}
-	answers, _ := lsp.Many(ctx, runs, c.Definition)
+	answers, _ := lsp.Many(ctx, runs, func(ctx context.Context, at lsp.At) ([]lsp.Location, error) {
+		if at.Path == "" {
+			return nil, nil
+		}
+		return c.Definition(ctx, at)
+	})
 	seen := map[analyzer.Entry]bool{}
 	for i, f := range all {
 		site := analyzer.Location{Path: f.at.Path, Line: f.at.Line, Col: f.at.Col}
 		e := analyzer.Entry{Kind: analyzer.EntryKind(f.info.ID), Tag: f.info.Tag, Label: f.Label, Site: site}
-		d := a.runs(answers[i])
+		d := f.run
+		if d == "" {
+			d = a.runs(answers[i])
+		}
 		if d == "" {
 			a.Status.Unseen = append(a.Status.Unseen, e)
 			continue
@@ -101,15 +160,20 @@ func (a *Analyzer) runs(list []lsp.Location) analyzer.SymbolID {
 	return ""
 }
 
-// atID turns an ID of a value, "path:offset", into a place to ask about.
-func (a *Analyzer) atID(id string) lsp.At {
+// splitID splits an ID of a value, "path:offset".
+func splitID(id string) (path string, off int, ok bool) {
 	i := strings.LastIndexByte(id, ':')
 	if i < 0 {
-		return lsp.At{}
+		return "", 0, false
 	}
-	path := id[:i]
 	off, err := strconv.Atoi(id[i+1:])
-	if err != nil {
+	return id[:i], off, err == nil
+}
+
+// atID turns an ID of a value into a place to ask about.
+func (a *Analyzer) atID(id string) lsp.At {
+	path, off, ok := splitID(id)
+	if !ok {
 		return lsp.At{}
 	}
 	line, col := 1, 1

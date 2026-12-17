@@ -75,6 +75,7 @@ export function unused(x: any) {
 `,
 	"src/memory.ts":      "import { Store } from \"./orders\";\n\nexport class Memory implements Store {\n  put(o: number) {}\n}\n",
 	"src/router.tsx":     "import { createBrowserRouter, Route } from \"react-router\";\nimport { App } from \"./App\";\n\nexport const router = createBrowserRouter([{ path: \"/orders\", element: <App />, children: [{ path: \"new\", Component: App }] }]);\nexport const old = <Route path=\"/old\" element={<App />} />;\nexport const lost = <Route path=\"/lost\" element={<Nowhere />} />;\n",
+	"src/server.ts":      "import express from \"express\";\nimport { save } from \"./orders\";\n\nconst app = express();\napp.post(\"/api/orders\", (req: any, res: any) => {\n  save({ put() {} }, 1);\n});\n",
 	"src/orders.test.ts": "import { save } from \"./orders\";\n\nit(\"saves\", () => {\n  save({ put() {} }, 1);\n});\n",
 }
 
@@ -114,7 +115,7 @@ func TestCallsAndRoutes(t *testing.T) {
 		got = append(got, string(r.Entry.Kind)+" "+r.Entry.Label)
 	}
 	slices.Sort(got)
-	if want := []string{"main src/main.tsx", "react-router /old", "react-router /orders", "react-router /orders/new", "test saves"}; !slices.Equal(got, want) {
+	if want := []string{"main src/main.tsx", "node-http POST /api/orders", "react-router /old", "react-router /orders", "react-router /orders/new", "test saves"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 	got = nil
@@ -139,7 +140,7 @@ func TestNavigation(t *testing.T) {
 	if spans := a.Occurrences("src/orders.ts", 8, 12); len(spans) != 2 || spans[0] != (analyzer.Span{Line: 8, Col: 11, End: 16}) {
 		t.Errorf("%+v", spans)
 	}
-	if locs, n := a.References("ts:src/orders.ts#save", 10); n != 2 || len(locs) != 2 || locs[0].Path != "src/App.tsx" || locs[0].Col != 33 {
+	if locs, n := a.References("ts:src/orders.ts#save", 10); n != 3 || len(locs) != 3 || locs[0].Path != "src/App.tsx" || locs[0].Col != 33 {
 		t.Errorf("%+v", locs)
 	}
 	a.Close()
@@ -172,7 +173,7 @@ func TestSavedIndex(t *testing.T) {
 	}
 	saved := memory{}
 	open := func() (*Analyzer, analyzer.Status) {
-		a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Store: saved})
+		a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Store: saved, Modules: modules.Builtin()})
 		t.Cleanup(a.Close)
 		st, err := a.Load(t.Context(), tree{shop}, nil)
 		if err != nil {
@@ -181,13 +182,13 @@ func TestSavedIndex(t *testing.T) {
 		a.Keep(t.Context())
 		return a, st
 	}
-	_, first := open()
+	before, first := open()
 	a, again := open()
 	if first.Cached || !again.Cached || len(saved) != 1 || again.Mode != first.Mode {
 		t.Fatalf("%+v %+v %d", first, again, len(saved))
 	}
-	if len(a.Callees("ts:src/orders.ts#save")) != 2 || len(a.EntryPoints()) != 2 {
-		t.Error("the saved index lacks calls or entry points")
+	if len(a.Callees("ts:src/orders.ts#save")) != 2 || len(a.EntryPoints()) != len(before.EntryPoints()) || len(a.EntryPoints()) < 6 {
+		t.Errorf("the saved index lacks calls or entry points: %d %d %d", len(a.Callees("ts:src/orders.ts#save")), len(a.EntryPoints()), len(before.EntryPoints()))
 	}
 	line := strings.Split(shop["src/App.tsx"], "\n")[4]
 	if s, ok := a.Definition("src/App.tsx", 5, strings.Index(line, "save(")+2); !ok || s.ID != "ts:src/orders.ts#save" {

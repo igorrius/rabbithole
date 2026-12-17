@@ -180,6 +180,7 @@ type site struct {
 
 // link finds the calls and asks the server what they call.
 func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyzer.Progress)) (edges []analyzer.Edge, unresolved, total int, err error) {
+	pending := a.detect()
 	var sites []site
 	tops := map[string]bool{} // files with calls outside of any declaration
 	for path := range a.Decls.Files {
@@ -270,7 +271,7 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 		}
 	}
 	a.tests()
-	a.modules(ctx, c)
+	a.resolve(ctx, c, pending)
 	return edges, unresolved, total, nil
 }
 
