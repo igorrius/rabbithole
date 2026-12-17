@@ -71,7 +71,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	found, err := tools.Find(ctx, srv.Tool, a.cfg.Home, a.cfg.Program, a.cfg.Repo)
 	if err != nil {
 		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: missing(srv.Tool, err)})
-		a.Index.Status = st
+		a.Status = st
 		return st, nil
 	}
 	a.tool = found
@@ -89,7 +89,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	client, err := a.start(ctx)
 	if err != nil {
 		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: err.Error()})
-		a.Index.Status = st
+		a.Status = st
 		return st, nil
 	}
 	a.client, a.used = client, time.Now()
@@ -100,7 +100,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			return st, context.Cause(ctx)
 		}
 		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: fmt.Sprintf("%s stopped: %v", found.Path, err)})
-		a.Index.Status = st
+		a.Status = st
 		return st, nil
 	}
 	st.Mode = analyzer.ModeFull
@@ -110,7 +110,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 			Message: fmt.Sprintf("%d of %d calls could not be followed, such as calls of untyped values", unresolved, total)})
 	}
 	a.Index.Seal(edges, nil)
-	a.Index.Status = st
+	a.Status = st
 	go a.idle()
 	return st, nil
 }

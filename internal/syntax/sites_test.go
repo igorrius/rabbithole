@@ -26,7 +26,7 @@ func TestSites(t *testing.T) {
 	var got []string
 	for _, s := range sites {
 		name := src[s.Off:]
-		name = name[:strings.IndexFunc(name, func(r rune) bool { return !(r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') })]
+		name = name[:strings.IndexFunc(name, func(r rune) bool { return r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') })]
 		got = append(got, fmt.Sprintf("%d:%d %s %s", s.Line, s.Col, name, s.When))
 	}
 	want := []string{"3:13 save if order.paid", "5:11 notify if not order.paid", "7:17 Store ", "8:11 Layout ", "8:26 List "}
