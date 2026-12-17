@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrive, keep, noTabs, passing, shut, use, type Tabs } from "./tabs";
+import { arrive, beside, keep, noTabs, passing, shut, use, type Tabs } from "./tabs";
 
 const none = () => false;
 const walk = (...paths: string[]) => paths.reduce((t, p) => arrive(t, p, none), noTabs);
@@ -36,5 +36,22 @@ describe("tabs", () => {
     expect(passing(t, "a.go", none)).toBe(false);
     expect(passing(t, "a.go", () => true)).toBe(true);
     expect(passing(walk("b.go"), "b.go", none)).toBe(true);
+  });
+  it("opens a file beside the one on screen, and both stay", () => {
+    const t = beside(walk("a.go"), "a.go", "b.go");
+    expect(t.open).toEqual(["a.go", "b.go"]);
+    expect(arrive(t, "b.go", none).open).toEqual(["a.go", "b.go"]);
+    expect(arrive(arrive(t, "b.go", none), "c.go", none).open).toEqual(["a.go", "b.go", "c.go"]);
+  });
+  it("puts the new tab right after the one it came from", () => {
+    const t = beside(keep(keep(walk("a.go"), "a.go"), "a.go"), "a.go", "c.go");
+    expect(beside(arrive(keep(t, "c.go"), "x.go", none), "a.go", "b.go").open).toEqual(["a.go", "b.go", "c.go", "x.go"]);
+  });
+  it("leaves a tab that is open already in its place", () => {
+    const t = keep(arrive(keep(walk("a.go"), "a.go"), "b.go", none), "b.go");
+    expect(beside(t, "b.go", "a.go").open).toEqual(["a.go", "b.go"]);
+  });
+  it("opens beside nothing at the end", () => {
+    expect(beside(noTabs, null, "a.go")).toEqual({ open: ["a.go"], used: [], kept: ["a.go"] });
   });
 });

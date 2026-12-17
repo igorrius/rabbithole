@@ -112,6 +112,8 @@ export interface CursorTarget {
   /** Screen position for a message near the cursor. */
   x: number;
   y: number;
+  /** The place opens in a new tab beside the file on screen. */
+  beside?: boolean;
 }
 
 /** A request to put the cursor on a line; a new object means a new request. */
@@ -232,7 +234,7 @@ export function DiffView(props: DiffViewProps) {
               const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
               if (pos === null) return false;
               v.dispatch({ selection: { anchor: pos } });
-              live.current.onDefinition(targetAt(v, path, getDoc(), pos));
+              live.current.onDefinition({ ...targetAt(v, path, getDoc(), pos), beside: e.shiftKey });
               return true;
             },
           }),

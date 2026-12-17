@@ -121,7 +121,7 @@ A click on a name highlights it everywhere in the file, with marks beside the sc
 
 Press `W`, or **Whole** at the top right of the file, to read a file as it is now: from the first line to the last, with new lines marked and deleted ones left out. Comments, markers and navigation work there as in the diff. The tab says `whole` then. Each file remembers its own view, and the next one opens as a diff, so that no deletion is overlooked.
 
-Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed.
+Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed. A file you find with `Ctrl/Cmd+P` or **+** opens in a tab of its own beside the others, and so does a definition you open with `Ctrl/Cmd+Shift`+click, or a usage picked with `Ctrl/Cmd` held: the file you came from stays open.
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
@@ -199,10 +199,11 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 |---|---|
 | `G` | Next changed function: deeper from here, or what is left |
 | `D`, `Ctrl/Cmd+B`, `F12` or `Ctrl/Cmd`+click | Go to definition |
-| `U` or `Shift+F12` | Find usages; type to filter the list |
+| `Ctrl/Cmd+Shift`+click | Go to definition in a new tab beside the file you are in |
+| `U` or `Shift+F12` | Find usages; type to filter the list. `Ctrl/Cmd` with a click or `Enter` opens one in a new tab |
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
-| `Ctrl/Cmd+P`, `Shift` twice or **+** beside the tabs | Go to file by name, pasted path with a line, or link |
+| `Ctrl/Cmd+P`, `Shift` twice or **+** beside the tabs | Go to file by name, pasted path with a line, or link, in a tab of its own |
 | `L` or the crosshair at the top right | Show the open file among **All files** |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |
