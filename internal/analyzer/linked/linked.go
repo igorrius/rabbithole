@@ -159,7 +159,16 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
-	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "PATH="}
+	for name, text := range a.lang.Server.Home {
+		p := filepath.Join(home, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home, "PATH="}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"))
 	}
@@ -231,7 +240,9 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 			return // recursion says nothing about the way to a change
 		}
 		edges = append(edges, analyzer.Edge{From: s.from, To: to, Kind: kind, When: s.When, Site: analyzer.Location{Path: s.path, Line: s.Line, Col: s.Col}})
-		used[s.path] = true
+		if s.from == a.top(s.path) {
+			used[s.path] = true // the file itself runs code of the repository
+		}
 	}
 	// A method of an interface runs what implements it.
 	abstract := map[lsp.Location][]site{}
@@ -341,7 +352,17 @@ func (a *Analyzer) declAt(l lsp.Location) *codeindex.Decl {
 		return nil
 	}
 	line, col := a.place(path, l.Range.Start)
-	return a.Decls.Named(path, line, col)
+	if d := a.Decls.Named(path, line, col); d != nil {
+		return d
+	}
+	// Some servers lead to the start of the declaration, not to its name: "class
+	// Orders" instead of "Orders". One declared on that very line is meant.
+	for _, d := range a.Decls.AtLine(path, line) {
+		if d.Sym.Loc.Line == line && d.Sym.Kind != analyzer.KindHandler && d.Sym.Loc.Col > col {
+			return d
+		}
+	}
+	return nil
 }
 
 // relative is the path of a file in the repository; false for one outside of it,

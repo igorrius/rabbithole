@@ -49,6 +49,23 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 				}
 			}
 			switch kind {
+			case "scoped_call_expression": // Route::get(…) of PHP
+				if class, ok := f.imports[f.text(v.field(n, "scope"))]; ok && class.Name != "*" {
+					fn := entries.Func{Pkg: class.Pkg, Recv: class.Name, Name: f.text(v.field(n, "name"))}
+					if calls[fn] {
+						out = append(out, entries.Fact{ID: f.id(n), Kind: entries.FactCall, At: f.place(n), Call: f.call(fn, n)})
+					}
+				}
+			case "attribute": // #[Route('/x')] of PHP stands above a method
+				if fn, ok := f.imports[f.text(v.field(n, "name"))]; ok && calls[fn] {
+					fact := entries.Fact{ID: f.id(n), Kind: entries.FactCall, At: f.place(n), Call: f.call(fn, n)}
+					if p := n.Parent(); p != nil && p.Parent() != nil && p.Parent().Parent() != nil {
+						if name := v.field(p.Parent().Parent(), "name"); name != nil {
+							fact.Decorates = &entries.Value{ID: f.id(name), Text: v.text(name)}
+						}
+					}
+					out = append(out, fact)
+				}
 			case "jsx_element", "jsx_self_closing_element":
 				tag := n
 				if kind == "jsx_element" {
@@ -108,6 +125,32 @@ func (f *facter) made() map[string]entries.Func {
 	return out
 }
 
+// phpImports reads "use A\\B\\C as D;": D, or C, stands for class C of namespace A\\B.
+func (v *view) phpImports(out map[string]entries.Func) {
+	var walk func(n *ts.Node)
+	walk = func(n *ts.Node) {
+		for _, c := range named(n) {
+			switch v.kind(c) {
+			case "namespace_use_clause":
+				list := named(c)
+				if len(list) == 0 {
+					continue
+				}
+				full := strings.TrimPrefix(v.text(list[0]), "\\")
+				i := strings.LastIndexByte(full, '\\')
+				local := full[i+1:]
+				if len(list) > 1 {
+					local = v.text(list[len(list)-1])
+				}
+				out[local] = entries.Func{Pkg: full[:max(i, 0)], Name: full[i+1:]}
+			case "namespace_use_declaration", "namespace_definition", "compound_statement", "namespace_use_group":
+				walk(c)
+			}
+		}
+	}
+	walk(v.root)
+}
+
 // pythonImports reads "import a.b as c" and "from a.b import c as d".
 func (v *view) pythonImports(out map[string]entries.Func) {
 	for _, st := range named(v.root) {
@@ -153,7 +196,27 @@ func (f *facter) call(fn entries.Func, n *ts.Node) *entries.Call {
 	if args == nil {
 		args = f.field(n, "argument_list")
 	}
+	if args == nil && f.kind(n) == "attribute" {
+		for _, c := range named(n) {
+			if f.kind(c) == "arguments" {
+				args = c
+			}
+		}
+	}
 	for _, a := range named(args) {
+		if f.kind(a) == "argument" { // PHP: a value, or a name and a value
+			list := named(a)
+			if len(list) == 2 && f.kind(list[0]) == "name" {
+				if out.Named == nil {
+					out.Named = map[string]entries.Value{}
+				}
+				out.Named[f.text(list[0])] = f.value(list[1])
+				continue
+			}
+			if len(list) == 1 {
+				a = list[0]
+			}
+		}
 		if f.kind(a) == "keyword_argument" {
 			if out.Named == nil {
 				out.Named = map[string]entries.Value{}
@@ -170,6 +233,7 @@ func (f *facter) call(fn entries.Func, n *ts.Node) *entries.Call {
 func (v *view) imports() map[string]entries.Func {
 	out := map[string]entries.Func{}
 	v.pythonImports(out)
+	v.phpImports(out)
 	for _, st := range named(v.root) {
 		if v.kind(st) != "import_statement" {
 			continue
@@ -279,6 +343,28 @@ func (f *facter) value(n *ts.Node) entries.Value {
 	case "jsx_expression", "parenthesized_expression", "as_expression", "satisfies_expression":
 		if list := named(n); len(list) > 0 {
 			return f.value(list[0])
+		}
+	case "encapsed_string":
+		if !slices.ContainsFunc(named(n), func(c *ts.Node) bool { return f.kind(c) != "string_content" && f.kind(c) != "escape_sequence" }) {
+			s := strings.Trim(text, "\"")
+			out.Const = &s
+		}
+	case "array_creation_expression": // PHP: [a, b] or ['k' => v]
+		for _, c := range named(n) {
+			list := named(c)
+			switch len(list) {
+			case 1:
+				out.Items = append(out.Items, f.value(list[0]))
+			case 2:
+				if out.Fields == nil {
+					out.Fields = map[string]entries.Value{}
+				}
+				out.Fields[strings.Trim(f.text(list[0]), "\"'")] = f.value(list[1])
+			}
+		}
+	case "class_constant_access_expression": // Controller::class leads to the class
+		if list := named(n); len(list) > 0 {
+			out.ID = f.id(list[0])
 		}
 	case "string":
 		// An f-string of Python has interpolations in it.

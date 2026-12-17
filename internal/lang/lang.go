@@ -40,6 +40,9 @@ type Server struct {
 	Options any
 	// Libraries are the installed ones of the working copy, if any.
 	Libraries *Libraries
+	// Home are files written into the private home of the server before it starts,
+	// such as settings that keep it from running programs of the project.
+	Home map[string]string
 }
 
 // Libraries tells where a project keeps the libraries it has installed.
@@ -114,6 +117,12 @@ func cSharp() Language {
 
 func php() Language {
 	l := structure("php", "PHP", ".php")
+	l.Level = LevelLinks
+	l.Server = &Server{Tool: phpantom, Args: []string{"--stdio"},
+		Libraries: &Libraries{Dir: "vendor", Locks: []string{"composer.lock"}},
+		// PHPStan and the other tools of a project run only in trusted workspaces, and only
+		// this file can trust one; it says nothing of that, and turns them off besides.
+		Home: map[string]string{"phpantom_lsp/.phpantom.toml": "[diagnostics]\nenabled = false\n\n[formatting]\nenabled = false\n"}}
 	l.Tests, l.TestDirs = []string{"Test.php"}, []string{"tests"}
 	return l
 }
@@ -199,6 +208,22 @@ var ty = tools.Tool{
 		"darwin/amd64": astral("x86_64-apple-darwin", "64919a4531c11e0af258d966fd0f87cb8e9db60d708885be50be695f2dce80ca", 15171226),
 		"darwin/arm64": astral("aarch64-apple-darwin", "96d7d389ffea673a1e5e2c4123a47eb59ea5726af0ffa120f9f7e3925afc2d0b", 14851018),
 	},
+}
+
+// phpantom is a language server for PHP that needs no PHP.
+var phpantom = tools.Tool{
+	ID: "phpantom", Name: "PHPantom", Command: "phpantom_lsp", Version: "1.1.0", Major: 1, VersionArgs: []string{"--version"},
+	Packages: map[string]tools.Package{
+		"linux/amd64":  phpantomPackage("x86_64-unknown-linux-gnu", "f374e72ebd51d5e991bb0e7e395ec3a49b3dc75f101e69e4743f908515e9d7e7", 22091197),
+		"linux/arm64":  phpantomPackage("aarch64-unknown-linux-gnu", "888633fd40b9af4709338af7cc76a34e9096f4259812cd24911109af1d068c5f", 21044635),
+		"darwin/amd64": phpantomPackage("x86_64-apple-darwin", "6f66e490f41b2d013b3aba0abe60d5909af1a83f10417dc253a0dfbaebab7866", 20748452),
+		"darwin/arm64": phpantomPackage("aarch64-apple-darwin", "7ce64bbb0aea4e421cbc055f1b5b0cde36eaeb0ccb14da235f136447d29c6b70", 18864016),
+	},
+}
+
+func phpantomPackage(platform, sha256 string, size int64) tools.Package {
+	return tools.Package{URL: "https://github.com/PHPantom-dev/phpantom_lsp/releases/download/1.1.0/phpantom_lsp-" + platform + ".tar.gz",
+		SHA256: sha256, Program: "phpantom_lsp", Size: size}
 }
 
 // astral is a release of ty on GitHub; size is that of the download.
