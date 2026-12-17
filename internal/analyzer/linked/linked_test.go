@@ -137,6 +137,53 @@ func TestNavigation(t *testing.T) {
 	}
 }
 
+type tree struct{ files }
+
+func (tree) Tree(context.Context) (string, error) { return "t1", nil }
+
+type memory map[string][]byte
+
+func (m memory) Analysis(_ context.Context, key string) ([]byte, bool, error) {
+	b, ok := m[key]
+	return b, ok, nil
+}
+
+func (m memory) SaveAnalysis(_ context.Context, key string, data []byte) error {
+	m[key] = data
+	return nil
+}
+
+func TestSavedIndex(t *testing.T) {
+	ts, _ := lang.Of("a.ts")
+	home := os.Getenv("RABBITHOLE_HOME")
+	if _, err := tools.Find(t.Context(), ts.Server.Tool, home, os.Getenv("RABBITHOLE_TSC"), ""); err != nil {
+		t.Skipf("TypeScript 7 is not there: %v", err)
+	}
+	saved := memory{}
+	open := func() (*Analyzer, analyzer.Status) {
+		a := New(ts, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TSC"), Store: saved})
+		t.Cleanup(a.Close)
+		st, err := a.Load(t.Context(), tree{shop}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Keep(t.Context())
+		return a, st
+	}
+	_, first := open()
+	a, again := open()
+	if first.Cached || !again.Cached || len(saved) != 1 || again.Mode != first.Mode {
+		t.Fatalf("%+v %+v %d", first, again, len(saved))
+	}
+	if len(a.Callees("ts:src/orders.ts#save")) != 2 || len(a.EntryPoints()) != 2 {
+		t.Error("the saved index lacks calls or entry points")
+	}
+	line := strings.Split(shop["src/App.tsx"], "\n")[4]
+	if s, ok := a.Definition("src/App.tsx", 5, strings.Index(line, "save(")+2); !ok || s.ID != "ts:src/orders.ts#save" {
+		t.Errorf("no navigation with a saved index: %+v", s)
+	}
+}
+
 func TestWithoutTheProgram(t *testing.T) {
 	ts, _ := lang.Of("a.ts")
 	ts.Server.Tool.Command = "no-such-program"

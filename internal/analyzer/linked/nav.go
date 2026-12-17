@@ -23,15 +23,18 @@ const (
 func (a *Analyzer) ask() *lsp.Client {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.root == "" {
-		return nil
+	if a.src == nil {
+		return nil // closed, or no program
 	}
 	a.used = time.Now()
 	if a.client != nil && a.client.Alive() {
 		return a.client
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*askTimeout)
 	defer cancel()
+	if a.root == "" && a.export(ctx) != nil { // the index was saved by an earlier run
+		return nil
+	}
 	c, err := a.start(ctx)
 	if err != nil {
 		return nil
@@ -44,7 +47,7 @@ func (a *Analyzer) idle() {
 	for {
 		time.Sleep(time.Minute)
 		a.mu.Lock()
-		if a.root == "" {
+		if a.src == nil {
 			a.mu.Unlock()
 			return
 		}
@@ -68,6 +71,7 @@ func (a *Analyzer) Close() {
 		os.RemoveAll(a.root)
 		a.root = ""
 	}
+	a.src = nil
 }
 
 // Definition asks the server what the name at a place stands for.

@@ -33,6 +33,8 @@ type Analyzer struct {
 	cfg  Config
 
 	root   string // the exported commit
+	src    analyzer.Source
+	key    string // to save the result under, if it is new
 	tool   tools.Found
 	mu     sync.Mutex
 	client *lsp.Client // for navigation; started again when needed
@@ -48,6 +50,16 @@ type Config struct {
 	Repo     string // the working copy: no program is taken from there
 	// Program is set by the user in the settings; "" to look for it.
 	Program string
+	// Store keeps the index for later runs; it may be nil. Refresh: do not read it.
+	Store   Store
+	Refresh bool
+	Warn    func(error)
+}
+
+// Store keeps packed results of Load. The key says everything a result depends on.
+type Store interface {
+	Analysis(ctx context.Context, key string) (data []byte, ok bool, err error)
+	SaveAnalysis(ctx context.Context, key string, data []byte) error
 }
 
 // New returns an analyzer for a language that has a server.
@@ -74,19 +86,16 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		a.Status = st
 		return st, nil
 	}
-	a.tool = found
+	a.tool, a.src = found, src
+	if saved, ok := a.reuse(ctx, src); ok {
+		go a.idle()
+		return saved, nil
+	}
 
 	progress(analyzer.Progress{Stage: analyzer.StageExport})
-	dir, err := exportDir(a.cfg.CacheDir)
-	if err != nil {
+	if err := a.export(ctx); err != nil {
 		return st, err
 	}
-	if err := src.Export(ctx, dir); err != nil {
-		os.RemoveAll(dir)
-		return st, fmt.Errorf("export head commit: %w", err)
-	}
-	a.root = dir
-	libraries(srv.Libraries, a.cfg.Repo, dir)
 	client, err := a.start(ctx)
 	if err != nil {
 		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: err.Error()})
@@ -114,6 +123,21 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	a.Status = st
 	go a.idle()
 	return st, nil
+}
+
+// export writes the head commit for the server, with the libraries of the working copy.
+func (a *Analyzer) export(ctx context.Context) error {
+	dir, err := exportDir(a.cfg.CacheDir)
+	if err != nil {
+		return err
+	}
+	if err := a.src.Export(ctx, dir); err != nil {
+		os.RemoveAll(dir)
+		return fmt.Errorf("export head commit: %w", err)
+	}
+	a.root = dir
+	libraries(a.lang.Server.Libraries, a.cfg.Repo, dir)
+	return nil
 }
 
 func missing(t tools.Tool, err error) string {
