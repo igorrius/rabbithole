@@ -394,6 +394,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 .qo-row { padding: 4px 10px; cursor: pointer; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qo-row.sel { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
 .qo-dir { color: var(--fg2); font-size: 12px; }
+.qo-kind { flex: none; min-width: 4.5em; font: 11px var(--sans); color: var(--fg2); }
+.qo-row.qo-symbol { display: flex; align-items: baseline; gap: 6px; }
+.qo-symbol .qo-changed { flex: none; }
+.qo-symbol .qo-base { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; }
+.qo-at { flex: none; color: var(--fg2); font-size: 12px; }
+.qo-symbol .qo-dir { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* goes first */
+.qo-wait { padding: 4px 10px 6px; font-size: 12px; color: var(--fg2); }
 
 /* A margin sticking out of a widget is height the editor does not know about: every
    line below would react to the mouse higher than it is drawn. */

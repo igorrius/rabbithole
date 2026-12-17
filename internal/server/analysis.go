@@ -227,6 +227,30 @@ func (s *Server) analysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/names", s.whenReady(s.handleNames))
 	mux.HandleFunc("GET /api/fragment", s.handleFragment)
 	mux.HandleFunc("GET /api/references", s.whenReady(s.handleReferences))
+	mux.HandleFunc("GET /api/symbols", s.whenReady(s.handleSymbols))
+}
+
+// maxSymbols is how many declarations the search of the page shows for a name.
+const maxSymbols = 30
+
+// handleSymbols finds declarations of the repository by a part of their name, for
+// the search of the page: the closest matches and production code first.
+func (s *Server) handleSymbols(w http.ResponseWriter, r *http.Request) {
+	out := []analyzer.Symbol{}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	seen := map[analyzer.SymbolID]bool{}
+	for _, sym := range s.d.Analyzer.Find(q, maxSymbols*2) {
+		if sym.Loc.External || sym.Loc.Path == "" || seen[sym.ID] || len(out) == maxSymbols {
+			continue
+		}
+		seen[sym.ID] = true
+		out = append(out, sym)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) whenReady(h http.HandlerFunc) http.HandlerFunc {

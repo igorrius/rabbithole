@@ -21,7 +21,7 @@ export const COMMANDS: Command[] = [
   { id: "forward", label: "Forward again", group: "Navigate", keys: ["Alt+ArrowRight"] },
   { id: "flow", label: "Show the code at the cursor in Flow, and back", group: "Navigate", keys: ["F"] },
   { id: "only", label: "Hold: only the lines with the highlighted name", group: "Navigate", keys: ["H"] },
-  { id: "files", label: "Go to file, also by a pasted path:line or link", group: "Navigate", keys: ["Mod+P", DOUBLE_SHIFT] },
+  { id: "files", label: "Go to a file, function or type, also by a pasted path:line or link", group: "Navigate", keys: ["Mod+P", DOUBLE_SHIFT] },
   { id: "locate", label: "Show the file among all files of the project", group: "Navigate", keys: ["L"] },
   { id: "routes", label: "Find a route", group: "Navigate", keys: ["S"] },
   { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },

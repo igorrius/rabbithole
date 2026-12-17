@@ -117,6 +117,8 @@ export function createApi(token: string) {
       call<Definition>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     /** All places of the file that name the same thing as the given one. */
     same: (path: string, line: number, col: number) => call<NameSpan[]>("GET", `/api/same?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
+    /** Functions, types and the like of the repository by a part of their name, the closest first. */
+    symbols: (q: string) => call<CodeSymbol[]>("GET", `/api/symbols?q=${encodeURIComponent(q)}`),
     references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),

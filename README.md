@@ -173,7 +173,7 @@ From then on the rule runs in every review, without the guide and without cost, 
 
 ### Files
 
-**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P`, or **+** beside the tabs, finds any file too, the changed ones first.
+**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P`, `Shift` twice, or **+** beside the tabs, finds any file too, the changed ones first, and functions, types and methods by their name, or a part of it, once the analysis is done: a declaration of exactly that name comes right after a file of that name, tests come last.
 
 Paste a place there to go straight to it: `/home/me/shop/svc/create.go:42` from an editor, a line of a stack trace, or a link to a file on GitHub or GitLab with `#L42`. The folder of the repository may be another one, as on the computer of a colleague. The line is taken as it is, in the commit under review.
 
@@ -203,7 +203,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `U` or `Shift+F12` | Find usages; type to filter the list. `Ctrl/Cmd` with a click or `Enter` opens one in a new tab |
 | `Alt+←` or `Esc` | One level up |
 | `Alt+→` | Forward again |
-| `Ctrl/Cmd+P`, `Shift` twice or **+** beside the tabs | Go to file by name, pasted path with a line, or link, in a tab of its own |
+| `Ctrl/Cmd+P`, `Shift` twice or **+** beside the tabs | Go to a file, function or type by its name, a pasted path with a line, or a link, in a tab of its own |
 | `L` or the crosshair at the top right | Show the open file among **All files** |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |

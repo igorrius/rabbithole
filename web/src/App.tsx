@@ -1216,6 +1216,11 @@ export function App() {
             const deleted = review.files.some((f) => f.path === p && f.status === "deleted");
             open(p, line > 0 ? { side: deleted ? "old" : "new", line, col } : undefined, true); // a file looked for stays beside the others
           }}
+          findSymbols={ready ? api.symbols : undefined}
+          onPickSymbol={(s) => {
+            setQuickOpen(false);
+            open(s.loc.path, { side: "new", line: s.loc.line, col: s.loc.col }, true);
+          }}
           onClose={() => setQuickOpen(false)}
         />
       )}
