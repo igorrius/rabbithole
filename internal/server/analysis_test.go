@@ -118,7 +118,7 @@ func (stubAnalyzer) Find(q string, limit int) []analyzer.Symbol {
 	lib := analyzer.Symbol{ID: "strings.Ab", Name: "Ab", Loc: analyzer.Location{External: true}}
 	return []analyzer.Symbol{symA, lib, symA}[:min(limit, 3)]
 }
-func (stubAnalyzer) Library(string) (string, bool)      { return "", false }
+func (stubAnalyzer) Library(string) (string, bool) { return "", false }
 func (stubAnalyzer) Declared(_ string, src []byte, line int) (analyzer.Declared, bool) {
 	return analyzer.Declared{From: line - 1, To: line, Doc: "Up is up."}, line > 1
 }
