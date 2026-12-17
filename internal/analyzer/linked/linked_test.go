@@ -74,7 +74,7 @@ export function unused(x: any) {
 }
 `,
 	"src/memory.ts":      "import { Store } from \"./orders\";\n\nexport class Memory implements Store {\n  put(o: number) {}\n}\n",
-	"src/router.tsx": "import { createBrowserRouter, Route } from \"react-router\";\nimport { App } from \"./App\";\n\nexport const router = createBrowserRouter([{ path: \"/orders\", element: <App />, children: [{ path: \"new\", Component: App }] }]);\nexport const old = <Route path=\"/old\" element={<App />} />;\nexport const lost = <Route path=\"/lost\" element={<Nowhere />} />;\n",
+	"src/router.tsx":     "import { createBrowserRouter, Route } from \"react-router\";\nimport { App } from \"./App\";\n\nexport const router = createBrowserRouter([{ path: \"/orders\", element: <App />, children: [{ path: \"new\", Component: App }] }]);\nexport const old = <Route path=\"/old\" element={<App />} />;\nexport const lost = <Route path=\"/lost\" element={<Nowhere />} />;\n",
 	"src/orders.test.ts": "import { save } from \"./orders\";\n\nit(\"saves\", () => {\n  save({ put() {} }, 1);\n});\n",
 }
 
