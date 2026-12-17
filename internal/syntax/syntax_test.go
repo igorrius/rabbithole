@@ -434,3 +434,11 @@ func TestStubsOfPython(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+func TestEffectsOfPython(t *testing.T) {
+	src := "import requests\nimport httpx as h\n\ndef load(id):\n    requests.get(f\"/api/orders/{id}\")\n    h.post('/api/stock', json={})\n    requests.request(\"delete\", \"/api/x\")\n    other.get('/no')\n"
+	got := codeindex.Texts(read(t, "a/api.py", src).Decls[0].FactsOf(codeindex.FactEffect))
+	if want := []string{"service GET /api/orders/{id}", "service POST /api/stock", "service DELETE /api/x"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}

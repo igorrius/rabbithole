@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -81,6 +82,58 @@ other.get("/no", x);
 		got = append(got, f.Call.Func.Recv+"."+f.Call.Func.Name+" "+f.Call.Args[0].String())
 	}
 	want := "default.get /health|Router.post /orders/:id|Router.delete /users|default.route { method: \"PUT\", url: \"/stock\", handler: putStock }"
+	if strings.Join(got, "|") != want {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestFactsOfPython(t *testing.T) {
+	const src = `import flask as fl
+from fastapi import FastAPI, APIRouter as Router
+from django.urls import path
+from . import views
+
+app = FastAPI()
+api = Router(prefix="/v1")
+web = fl.Flask(__name__)
+
+@app.get("/orders/{id}", status_code=200)
+async def get_order(id: int):
+    return id
+
+@api.post(f"/items/{x}")
+def post_item():
+    pass
+
+@web.route("/hello", methods=["GET", "POST"])
+def hello():
+    return ""
+
+urlpatterns = [path("orders/<int:id>/", views.detail, name="d"), path("", index)]
+`
+	g, _ := For("a.py")
+	facts, err := g.Facts("a.py", []byte(src), entries.Interests{Calls: []entries.Func{
+		{Pkg: "fastapi", Recv: "FastAPI", Name: "get"}, {Pkg: "fastapi", Recv: "APIRouter", Name: "post"},
+		{Pkg: "flask", Recv: "Flask", Name: "route"}, {Pkg: "django.urls", Name: "path"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range facts {
+		x := f.Call.Func.Recv + "." + f.Call.Func.Name + " " + f.Call.Args[0].String()
+		if f.Decorates != nil {
+			x += " @" + f.Decorates.Text
+		}
+		if m, ok := f.Call.Named["methods"]; ok {
+			x += fmt.Sprintf(" %d methods", len(m.Items))
+		}
+		if len(f.Call.Args) > 1 {
+			x += " > " + f.Call.Args[1].Text
+		}
+		got = append(got, x)
+	}
+	want := `FastAPI.get /orders/{id} @get_order|APIRouter.post f"/items/{x}" @post_item|Flask.route /hello @hello 2 methods|.path orders/<int:id>/ > views.detail|.path  > index`
 	if strings.Join(got, "|") != want {
 		t.Errorf("%q", got)
 	}

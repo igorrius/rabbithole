@@ -23,6 +23,7 @@ func init() {
 		members:   map[string][2]string{"attribute": {"object", "attribute"}},
 		calls:     map[string]string{"call": "function"},
 		testNames: []string{"test"},
+		effect:    pyEffect,
 		branches:  of("if_statement", "elif_clause", "for_statement", "while_statement", "except_clause", "case_clause", "conditional_expression"),
 	})
 }

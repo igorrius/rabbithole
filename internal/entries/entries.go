@@ -113,6 +113,9 @@ type Fact struct {
 	Constants map[string]string `json:"constants,omitempty"`
 	// Parent is the ID of the element of interest this one is in.
 	Parent string `json:"parent,omitempty"`
+	// Decorates is the function a decorator call stands above, as @app.get("/x") in
+	// Python; its ID is that of the name.
+	Decorates *Value `json:"decorates,omitempty"`
 }
 
 // Place in the code; lines and columns start at 1.
@@ -126,6 +129,8 @@ type Place struct {
 type Call struct {
 	Func Func    `json:"func"`
 	Args []Value `json:"args"`
+	// Named are arguments given by name, as in Python: methods=["POST"].
+	Named map[string]Value `json:"named,omitempty"`
 }
 
 // Value is an expression.

@@ -23,13 +23,11 @@ func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 		var walk func(n *ts.Node)
 		walk = func(n *ts.Node) {
 			kind := v.kind(n)
-			if kind == "expression_statement" {
-				// "await f<T>()" is read as a call of "await f".
-				if list := named(n); len(list) == 1 && v.kind(list[0]) == "call_expression" && v.kind(v.field(list[0], "function")) != "await_expression" {
-					if name := v.calledName(v.field(list[0], "function")); name != nil {
-						p := name.StartPoint()
-						out = append(out, Finding{Kind: "floating", Line: int(p.Row) + 1, Col: int(p.Column) + 1, Text: v.text(name)})
-					}
+			// A call that is a statement of its own: some grammars wrap it, some do not.
+			if field, ok := v.g.calls[kind]; ok && v.statement(n) && v.kind(v.field(n, field)) != "await_expression" {
+				if name := v.calledName(v.field(n, field)); name != nil {
+					p := name.StartPoint()
+					out = append(out, Finding{Kind: "floating", Line: int(p.Row) + 1, Col: int(p.Column) + 1, Text: v.text(name)})
 				}
 			}
 			if f, ok := v.g.calls[kind]; ok && len(v.g.hooks) > 0 {
@@ -47,6 +45,21 @@ func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 		walk(v.root)
 	})
 	return out, err
+}
+
+// statement reports whether an expression stands as a statement of its own.
+func (v *view) statement(n *ts.Node) bool {
+	p := n.Parent()
+	if p == nil {
+		return false
+	}
+	switch v.kind(p) {
+	case "expression_statement":
+		return len(named(p)) == 1
+	case "block", "module":
+		return true
+	}
+	return false
 }
 
 // unstopped returns what a hook starts in its function, if that function returns

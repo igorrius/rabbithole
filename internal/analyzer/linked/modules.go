@@ -120,7 +120,13 @@ func (a *Analyzer) handler(path string, s syntax.Span, label string) analyzer.Sy
 func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 	runs := make([]lsp.At, len(all))
 	for i, f := range all {
-		if f.run == "" {
+		// A name that is declared there needs no question; some servers do not answer it.
+		if path, line, col, ok := a.placeOf(f.Run.Value); ok && f.run == "" {
+			if d := a.Decls.Named(path, line, col); d != nil {
+				all[i].run = d.Sym.ID
+			}
+		}
+		if all[i].run == "" {
 			runs[i] = a.atID(f.Run.Value)
 		}
 	}
@@ -171,20 +177,31 @@ func splitID(id string) (path string, off int, ok bool) {
 	return id[:i], int(n), err == nil
 }
 
-// atID turns an ID of a value into a place to ask about.
-func (a *Analyzer) atID(id string) lsp.At {
+// placeOf turns an ID of a value into a place of a file.
+func (a *Analyzer) placeOf(id string) (path string, line, col int, ok bool) {
 	path, off, ok := splitID(id)
 	if !ok {
-		return lsp.At{}
+		return "", 0, 0, false
 	}
-	line, col := 1, 1
-	for n := 1; ; n++ {
-		text := a.lineOf(path, n)
-		if off <= len(text) || text == "" && a.lineOf(path, n+1) == "" {
-			line, col = n, off+1
-			break
+	a.lineOf(path, 1) // reads the file
+	v, ok := a.lines.Load(path)
+	if !ok {
+		return "", 0, 0, false
+	}
+	for n, text := range v.([]string) {
+		if off <= len(text) {
+			return path, n + 1, off + 1, true
 		}
 		off -= len(text) + 1
+	}
+	return "", 0, 0, false
+}
+
+// atID turns an ID of a value into a place to ask about.
+func (a *Analyzer) atID(id string) lsp.At {
+	path, line, col, ok := a.placeOf(id)
+	if !ok {
+		return lsp.At{}
 	}
 	return a.at(path, line, col)
 }

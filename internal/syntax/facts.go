@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,8 +11,8 @@ import (
 )
 
 // Facts for entry point modules, from the syntax alone: which module a name is
-// imported from is written in the file. So far for languages with imports of ES
-// modules and JSX elements.
+// imported from is written in the file. So far for TypeScript and JavaScript (ES
+// modules, JSX) and Python (imports, decorators).
 
 // Facts returns the calls and elements of a file that the interests ask for, in the
 // order of the code. IDs of values are "path:offset" of their name.
@@ -34,15 +35,20 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 			if isComment(kind) {
 				return
 			}
-			switch kind {
-			case "call_expression":
-				if fn, ok := f.imported(v.field(n, "function")); ok && calls[fn] {
-					fact := entries.Fact{ID: f.id(n), Kind: entries.FactCall, At: f.place(n), Call: &entries.Call{Func: fn}}
-					for _, a := range named(v.field(n, "arguments")) {
-						fact.Call.Args = append(fact.Call.Args, f.value(a))
+			if field, ok := v.g.calls[kind]; ok {
+				if fn, ok := f.imported(v.field(n, field)); ok && calls[fn] {
+					fact := entries.Fact{ID: f.id(n), Kind: entries.FactCall, At: f.place(n), Call: f.call(fn, n)}
+					if kind := v.kind(n.Parent()); kind == "decorator" {
+						if def := v.field(n.Parent().Parent(), "definition"); def != nil {
+							if name := v.field(def, "name"); name != nil {
+								fact.Decorates = &entries.Value{ID: f.id(name), Text: v.text(name)}
+							}
+						}
 					}
 					out = append(out, fact)
 				}
+			}
+			switch kind {
 			case "jsx_element", "jsx_self_closing_element":
 				tag := n
 				if kind == "jsx_element" {
@@ -76,8 +82,11 @@ func (f *facter) made() map[string]entries.Func {
 	out := map[string]entries.Func{}
 	var walk func(n *ts.Node)
 	walk = func(n *ts.Node) {
-		if f.kind(n) == "variable_declarator" {
+		if kind := f.kind(n); kind == "variable_declarator" || kind == "assignment" {
 			name, value := f.field(n, "name"), f.field(n, "value")
+			if kind == "assignment" {
+				name, value = f.field(n, "left"), f.field(n, "right")
+			}
 			for value != nil && f.kind(value) == "await_expression" {
 				list := named(value)
 				if len(list) == 0 {
@@ -85,8 +94,8 @@ func (f *facter) made() map[string]entries.Func {
 				}
 				value = list[0]
 			}
-			if name != nil && value != nil && f.kind(name) == "identifier" && f.kind(value) == "call_expression" {
-				if fn, ok := f.imported(f.field(value, "function")); ok {
+			if field, call := f.g.calls[f.kind(value)]; name != nil && value != nil && f.kind(name) == "identifier" && call {
+				if fn, ok := f.imported(f.field(value, field)); ok {
 					out[f.text(name)] = fn
 				}
 			}
@@ -99,9 +108,68 @@ func (f *facter) made() map[string]entries.Func {
 	return out
 }
 
-// imports reads the imports of ES modules.
+// pythonImports reads "import a.b as c" and "from a.b import c as d".
+func (v *view) pythonImports(out map[string]entries.Func) {
+	for _, st := range named(v.root) {
+		switch v.kind(st) {
+		case "import_statement":
+			for _, c := range named(st) {
+				switch v.kind(c) {
+				case "dotted_name":
+					module := v.text(c)
+					out[module[:strings.IndexByte(module+".", '.')]] = entries.Func{Pkg: module, Name: "*"}
+				case "aliased_import":
+					if name, alias := v.field(c, "name"), v.field(c, "alias"); name != nil && alias != nil {
+						out[v.text(alias)] = entries.Func{Pkg: v.text(name), Name: "*"}
+					}
+				}
+			}
+		case "import_from_statement":
+			module := v.field(st, "module_name")
+			if module == nil {
+				continue
+			}
+			for _, c := range named(st) {
+				if c == module {
+					continue
+				}
+				switch v.kind(c) {
+				case "dotted_name":
+					out[v.text(c)] = entries.Func{Pkg: v.text(module), Name: v.text(c)}
+				case "aliased_import":
+					if name, alias := v.field(c, "name"), v.field(c, "alias"); name != nil && alias != nil {
+						out[v.text(alias)] = entries.Func{Pkg: v.text(module), Name: v.text(name)}
+					}
+				}
+			}
+		}
+	}
+}
+
+// call describes a call: arguments given by name apart from the others.
+func (f *facter) call(fn entries.Func, n *ts.Node) *entries.Call {
+	out := &entries.Call{Func: fn}
+	args := f.field(n, "arguments")
+	if args == nil {
+		args = f.field(n, "argument_list")
+	}
+	for _, a := range named(args) {
+		if f.kind(a) == "keyword_argument" {
+			if out.Named == nil {
+				out.Named = map[string]entries.Value{}
+			}
+			out.Named[f.text(f.field(a, "name"))] = f.value(f.field(a, "value"))
+			continue
+		}
+		out.Args = append(out.Args, f.value(a))
+	}
+	return out
+}
+
+// imports reads the imports of a file.
 func (v *view) imports() map[string]entries.Func {
 	out := map[string]entries.Func{}
+	v.pythonImports(out)
 	for _, st := range named(v.root) {
 		if v.kind(st) != "import_statement" {
 			continue
@@ -151,7 +219,7 @@ func (f *facter) imported(n *ts.Node) (entries.Func, bool) {
 	case "identifier", "type_identifier":
 		fn, ok := f.imports[f.text(n)]
 		return fn, ok && fn.Name != "*"
-	case "member_expression", "nested_identifier":
+	case "member_expression", "nested_identifier", "attribute":
 		list := named(n)
 		if len(list) == 2 && f.kind(list[0]) == "identifier" {
 			object, name := f.text(list[0]), f.text(list[1])
@@ -213,8 +281,13 @@ func (f *facter) value(n *ts.Node) entries.Value {
 			return f.value(list[0])
 		}
 	case "string":
-		s := strings.Trim(f.text(n), "\"'")
-		out.Const = &s
+		// An f-string of Python has interpolations in it.
+		interpolated := slices.ContainsFunc(named(n), func(c *ts.Node) bool { return f.kind(c) == "interpolation" })
+		if !interpolated {
+			s := strings.TrimLeft(f.text(n), "rRbBuUfF")
+			s = strings.Trim(s, "\"'")
+			out.Const = &s
+		}
 	case "template_string":
 		if len(named(n)) <= 1 && !strings.Contains(text, "${") {
 			s := strings.Trim(text, "`")
@@ -223,7 +296,7 @@ func (f *facter) value(n *ts.Node) entries.Value {
 	case "true", "false", "number":
 		s := text
 		out.Const = &s
-	case "object":
+	case "object", "dictionary":
 		out.Fields = map[string]entries.Value{}
 		for _, p := range named(n) {
 			switch f.kind(p) {
@@ -235,7 +308,7 @@ func (f *facter) value(n *ts.Node) entries.Value {
 				out.Fields[f.text(p)] = entries.Value{ID: f.id(p), Text: f.text(p)}
 			}
 		}
-	case "array":
+	case "array", "list", "tuple":
 		for _, c := range named(n) {
 			out.Items = append(out.Items, f.value(c))
 		}
@@ -251,7 +324,7 @@ func (f *facter) value(n *ts.Node) entries.Value {
 			out.Type = f.text(name)
 			out.Fields = f.attributes(tag)
 		}
-	case "identifier", "member_expression":
+	case "identifier", "member_expression", "attribute":
 		if last := f.calledName(n); last != nil {
 			out.ID = f.id(last)
 		}

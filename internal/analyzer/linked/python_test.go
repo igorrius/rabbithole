@@ -3,9 +3,11 @@ package linked
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/tools"
@@ -35,6 +37,7 @@ def check(o: int) -> int:
     return o
 `,
 	"shop/main.py":         "from shop.orders import Memory, save\n\n\ndef main() -> None:\n    save(Memory(), 1)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+	"shop/api.py":          "from fastapi import FastAPI\n\nfrom shop.orders import Memory, save\n\napp = FastAPI()\n\n\n@app.post(\"/orders/{id}\")\nasync def create(id: int) -> None:\n    save(Memory(), id)\n\n\nasync def later() -> None:\n    create(1)\n",
 	"tests/test_orders.py": "from shop.orders import Memory, save\n\n\ndef test_saves():\n    save(Memory(), 1)\n",
 }
 
@@ -74,8 +77,15 @@ func TestPython(t *testing.T) {
 		entries = append(entries, string(e.Kind)+" "+e.Label)
 	}
 	slices.Sort(entries)
-	if want := []string{"main shop/main.py", "test test_saves"}; !slices.Equal(entries, want) {
+	if want := []string{"main shop/main.py", "python-http POST /orders/{id}", "test test_saves"}; !slices.Equal(entries, want) {
 		t.Errorf("%q", entries)
+	}
+	files, err := diffparse.Parse([]byte("diff --git a/shop/api.py b/shop/api.py\nnew file mode 100644\n--- /dev/null\n+++ b/shop/api.py\n@@ -0,0 +1,14 @@\n" + strings.Repeat("+x\n", 14)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, err := a.Markers(t.Context(), files, nil); err != nil || len(m) != 1 || m[0].Line != 14 || m[0].Kind != "errors" {
+		t.Errorf("a coroutine nobody awaits: %+v %v", m, err)
 	}
 	if s, ok := a.Definition("shop/main.py", 5, 6); !ok || s.ID != "py:shop/orders.py#save" {
 		t.Errorf("%+v", s)
