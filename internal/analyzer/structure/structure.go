@@ -93,6 +93,9 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	return ix.Status, nil
 }
 
+// Restore uses an index made earlier from the same source.
+func (a *Analyzer) Restore(ix *codeindex.Index, src analyzer.Source) { a.Index, a.src = ix, src }
+
 func (a *Analyzer) read(path, as string, src []byte) (*codeindex.File, error) {
 	g, ok := syntax.For(path)
 	if !ok {

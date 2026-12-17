@@ -17,6 +17,8 @@ export interface Language {
 const LINKS = 2;
 
 let known: Language[] = [];
+/** IDs of languages of which this review knows the structure only, whatever they could do. */
+let shallow = new Set<string>();
 
 /** Called once, when the review is loaded and before anything of it is shown. */
 export function setLanguages(list: Language[]) {
@@ -30,8 +32,20 @@ export const languageOf = (path: string) => known.find((l) => l.extensions.some(
 /** Whether it is known what a file declares. */
 export const isCode = (path: string) => languageOf(path) !== undefined;
 
+/** Called when the analysis is ready: a language may know less than it could, such as
+ *  without its program. */
+export function setAnalyzed(languages: { id: string; mode: string; error?: string }[]) {
+  shallow = new Set(languages.filter((l) => l.mode === "structure" || l.error).map((l) => l.id));
+}
+
+/** How much is known of a language in this review. */
+const levelOf = (l: Language) => (shallow.has(l.id) ? 1 : l.level);
+
 /** Whether the names in a file can be followed. */
-export const hasLinks = (path: string) => (languageOf(path)?.level ?? 0) >= LINKS;
+export const hasLinks = (path: string) => {
+  const l = languageOf(path);
+  return !!l && levelOf(l) >= LINKS;
+};
 
 export function isTest(path: string): boolean {
   const l = languageOf(path);
@@ -41,12 +55,13 @@ export function isTest(path: string): boolean {
 }
 
 /** "Go", for people: languages in which names can be followed. */
-export const languageNames = () => known.filter((l) => l.level >= LINKS).map((l) => l.name).join(" or ");
+export const languageNames = () => known.filter((l) => levelOf(l) >= LINKS).map((l) => l.name).join(" or ");
 
 /** Why a name cannot be followed, or "". */
 export function noLinks(path: string): string {
   const l = languageOf(path);
-  if (l && l.level < LINKS) return `What names stand for is not known yet in ${l.name}`;
+  if (l && shallow.has(l.id) && l.level >= LINKS) return `What names stand for is not known in ${l.name} without its program: see the settings of the guide`;
+  if (l && levelOf(l) < LINKS) return `What names stand for is not known yet in ${l.name}`;
   return l ? "" : `Names are known in ${languageNames()} files only`;
 }
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { hasLinks, isCode, isTest, languageNames, languageOf, noLinks, setLanguages } from "./languages";
+import { hasLinks, isCode, isTest, languageNames, languageOf, noLinks, setAnalyzed, setLanguages } from "./languages";
 
 describe("languages", () => {
   beforeEach(() =>
@@ -25,6 +25,18 @@ describe("languages", () => {
   it("says where names cannot be followed", () => {
     expect([hasLinks("a.go"), hasLinks("a.x"), hasLinks("a.md")]).toEqual([true, false, false]);
     expect([noLinks("a.go"), noLinks("a.x"), noLinks("a.md")]).toEqual(["", "What names stand for is not known yet in X", "Names are known in Go files only"]);
+  });
+
+  it("knows less of a language that was analyzed without its program", () => {
+    setLanguages([
+      { id: "go", name: "Go", extensions: [".go"], tests: [], testStarts: null, testDirs: null, level: 3, experimental: false },
+      { id: "ts", name: "TS", extensions: [".ts"], tests: [], testStarts: null, testDirs: null, level: 2, experimental: true },
+    ]);
+    expect(hasLinks("a.ts")).toBe(true);
+    setAnalyzed([{ id: "ts", mode: "structure" }]);
+    expect([hasLinks("a.ts"), hasLinks("a.go"), languageNames()]).toEqual([false, true, "Go"]);
+    expect(noLinks("a.ts")).toContain("without its program");
+    setAnalyzed([]);
   });
 
   it("knows nothing before the review is there", () => {

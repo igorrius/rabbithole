@@ -1,0 +1,137 @@
+package tools
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha512"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func script(version string) string { return "#!/bin/sh\necho 'Version " + version + "'\n" }
+
+func tgz(t *testing.T, files map[string]string, link bool) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for name, text := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(text)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = tw.Write([]byte(text))
+	}
+	if link {
+		_ = tw.WriteHeader(&tar.Header{Name: "package/evil", Linkname: "/etc/passwd", Typeflag: tar.TypeSymlink})
+	}
+	_ = tw.Close()
+	_ = gz.Close()
+	return buf.Bytes()
+}
+
+func sum(b []byte) string {
+	s := sha512.Sum512(b)
+	return "sha512-" + base64.StdEncoding.EncodeToString(s[:])
+}
+
+func tool(url, sha string) Tool {
+	return Tool{ID: "fake", Name: "Fake", Command: "fake", Version: "7.0.2", Major: 7, VersionArgs: []string{"--version"},
+		Packages: map[string]Package{Platform(): {URL: url, SHA512: sha, Program: "package/lib/fake"}}}
+}
+
+func skipWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake programs are shell scripts")
+	}
+}
+
+func TestInstall(t *testing.T) {
+	skipWindows(t)
+	good := tgz(t, map[string]string{"package/lib/fake": script("7.0.2"), "package/lib/lib.d.ts": "x"}, false)
+	bad := tgz(t, map[string]string{"../../escape": "x"}, false)
+	linked := tgz(t, map[string]string{"package/lib/fake": script("7.0.2")}, true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/good":
+			_, _ = w.Write(good)
+		case "/bad":
+			_, _ = w.Write(bad)
+		case "/link":
+			_, _ = w.Write(linked)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	home := t.TempDir()
+
+	for name, tt := range map[string]Tool{
+		"checksum":  tool(srv.URL+"/good", sum(bad)),
+		"escape":    tool(srv.URL+"/bad", sum(bad)),
+		"link":      tool(srv.URL+"/link", sum(linked)),
+		"not found": tool(srv.URL+"/none", sum(good)),
+	} {
+		if _, err := Install(t.Context(), tt, home, srv.Client()); err == nil {
+			t.Errorf("%s: installed", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, "..", "escape")); err == nil {
+		t.Error("a file was written out of the directory")
+	}
+
+	f, err := Install(t.Context(), tool(srv.URL+"/good", sum(good)), home, srv.Client())
+	if err != nil || f.Version != "7.0.2" || f.From != "rabbithole" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "tools", "fake", "7.0.2", "package", "lib", "lib.d.ts")); err != nil {
+		t.Error("the files beside the program are missing")
+	}
+	entries, _ := os.ReadDir(filepath.Join(home, "tools", "fake"))
+	if len(entries) != 1 {
+		t.Errorf("left behind: %v", entries)
+	}
+}
+
+func TestFind(t *testing.T) {
+	skipWindows(t)
+	home, repo, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(p, text string) string {
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	tt := tool("", sum(nil))
+	t.Setenv("PATH", filepath.Join(repo, "node_modules", ".bin"))
+	write(filepath.Join(repo, "node_modules", ".bin", "fake"), script("7.3.0"))
+	if _, err := Find(t.Context(), tt, home, "", repo); !errors.Is(err, ErrMissing) {
+		t.Errorf("a program of the repository was taken: %v", err)
+	}
+
+	t.Setenv("PATH", bin)
+	write(filepath.Join(bin, "fake"), script("5.9.3"))
+	if _, err := Find(t.Context(), tt, home, "", repo); !errors.Is(err, ErrMissing) || !strings.Contains(err.Error(), "7 or newer") {
+		t.Errorf("an old version was taken: %v", err)
+	}
+	own := write(filepath.Join(tt.Dir(home), "package", "lib", "fake"), script("7.0.2"))
+	if f, err := Find(t.Context(), tt, home, "", repo); err != nil || f.Path != own {
+		t.Errorf("%+v %v", f, err)
+	}
+	write(filepath.Join(bin, "fake"), script("7.1.1-rc"))
+	if f, err := Find(t.Context(), tt, home, "", repo); err != nil || f.From != "path" || f.Version != "7.1.1-rc" {
+		t.Errorf("%+v %v", f, err)
+	}
+	set := write(filepath.Join(t.TempDir(), "mine"), script("8.0.0"))
+	if f, err := Find(t.Context(), tt, home, set, repo); err != nil || f.Path != set || f.From != "settings" {
+		t.Errorf("%+v %v", f, err)
+	}
+}

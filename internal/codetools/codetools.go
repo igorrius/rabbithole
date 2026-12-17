@@ -28,6 +28,16 @@ type Analysis struct {
 	Analyzer analyzer.Analyzer
 	Changed  []analyzer.ChangedSymbol
 	Tree     routes.Tree
+	// Linked tells whether the calls of a symbol are known; nil: by its language.
+	Linked func(analyzer.Symbol) bool
+}
+
+// linked reports whether calls of a symbol are known.
+func (an *Analysis) linked(s analyzer.Symbol) bool {
+	if an.Linked != nil {
+		return an.Linked(s)
+	}
+	return lang.OfSymbol(string(s.ID)).Level >= lang.LevelLinks
 }
 
 // Tools answers questions about one review.
@@ -94,7 +104,7 @@ func (t *Tools) Call(ctx context.Context, name string, in Input) (string, error)
 		return problem, nil
 	}
 	if name == "callers" || name == "callees" || name == "routes_to" {
-		if l := lang.OfSymbol(string(s.ID)); l.Level < lang.LevelLinks {
+		if l := lang.OfSymbol(string(s.ID)); !an.linked(s) {
 			return fmt.Sprintf("What calls what is not known in %s code. That says nothing about %s: read the files that may use it.", l.Name, label(s)), nil
 		}
 	}
@@ -205,7 +215,7 @@ func (t *Tools) change() string {
 		}
 		fmt.Fprintf(&b, "%s %s %s %s:%d\n", c.Change, c.Kind, c.ID, c.Loc.Path, c.Loc.Line)
 	}
-	if names := t.unlinked(); names != "" {
+	if names := t.unlinked(an); names != "" {
 		fmt.Fprintf(&b, "\nOf %s only declarations are known: no calls, no uses, no routes. That they are missing here is no evidence that there are none.\n", names)
 	}
 	b.WriteString(repeated(an, changed))
@@ -230,10 +240,10 @@ func (t *Tools) Languages() []lang.Language {
 }
 
 // unlinked names the languages of the change whose calls are not known.
-func (t *Tools) unlinked() string {
+func (t *Tools) unlinked(an *Analysis) string {
 	var names []string
 	for _, l := range t.Languages() {
-		if l.Level < lang.LevelLinks {
+		if !an.linked(analyzer.Symbol{ID: analyzer.SymbolID(l.ID + ":"), Loc: analyzer.Location{Path: "a" + l.Extensions[0]}}) {
 			names = append(names, l.Name)
 		}
 	}

@@ -91,4 +91,4 @@
 - [x] Noise: read the results on real repositories in TypeScript; for the others on code found on this computer: 4,000 files each of Rust and PHP, 3,100 of Python, about a dozen each of Java and C#.
 - [x] Time of the first run on 1,200 files next to Go: 1.6 s on one core for 1,165 files; with Go the whole takes as long as before.
 - [x] README, CLAUDE.md, status line of the spec.
-- [ ] Pull request, merge, next free version.
+- [x] Pull request, merge, next free version.

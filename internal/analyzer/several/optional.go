@@ -16,6 +16,15 @@ import (
 
 // What only some languages can do. The others are left out.
 
+// Close lets the parts end what they keep running, such as a language server.
+func (a *Analyzer) Close() {
+	for _, p := range a.all {
+		if c, ok := p.Analyzer.(interface{ Close() }); ok {
+			c.Close()
+		}
+	}
+}
+
 // Keep lets the parts save their results.
 func (a *Analyzer) Keep(ctx context.Context) {
 	var wg sync.WaitGroup

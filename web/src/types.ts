@@ -593,3 +593,22 @@ export interface GuideEvent {
   cost?: number;
   problem?: string;
 }
+
+// Programs of languages (internal/server/tools.go, internal/tools).
+
+export interface FoundTool {
+  path: string;
+  version: string;
+  /** "settings", "path" or "rabbithole". */
+  from: string;
+}
+
+export interface LanguageTool {
+  language: string;
+  tool: { id: string; name: string; command: string; version: string; runsProjectCode: boolean };
+  found: FoundTool | null;
+  /** Why one that is there cannot be used. */
+  problem?: string;
+  /** What would be downloaded; null if it cannot be installed on this computer. */
+  package: { url: string; size: number } | null;
+}

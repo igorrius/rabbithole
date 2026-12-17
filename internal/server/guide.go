@@ -75,7 +75,7 @@ func (s *Server) initTools() {
 		if st, _ := s.an.get(); st.State != "ready" {
 			return nil
 		}
-		return &codetools.Analysis{Analyzer: s.d.Analyzer, Changed: s.an.symbols, Tree: s.an.tree}
+		return &codetools.Analysis{Analyzer: s.d.Analyzer, Changed: s.an.symbols, Tree: s.an.tree, Linked: s.an.linked}
 	}}
 	s.mcp = mcpserver.New(s.tools, s.d.Store, map[string][]workshop.Tool{
 		string(guidance.KindModule): s.newWorkshop().Tools(),

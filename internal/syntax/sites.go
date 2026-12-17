@@ -1,0 +1,88 @@
+package syntax
+
+import (
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+)
+
+// Site is a place where code calls something by name: a call, "new", or an element
+// such as <OrderForm/>. Line and Col are those of the name, Off its byte offset.
+type Site struct {
+	Line, Col, Off int
+	// When says under which conditions it runs, such as "if (order.paid)".
+	When string
+}
+
+// Sites lists the calls of a file in source order.
+func (g *Grammar) Sites(path string, src []byte) ([]Site, error) {
+	var out []Site
+	err := g.parse(path, src, func(v *view) {
+		var walk func(n *ts.Node, when []string)
+		walk = func(n *ts.Node, when []string) {
+			kind := v.kind(n)
+			if isComment(kind) {
+				return
+			}
+			if f, ok := v.g.calls[kind]; ok {
+				if name := v.calledName(v.field(n, f)); name != nil {
+					p := name.StartPoint()
+					out = append(out, Site{Line: int(p.Row) + 1, Col: int(p.Column) + 1, Off: int(name.StartByte()), When: strings.Join(when, ", ")})
+				}
+			}
+			for _, c := range named(n) {
+				walk(c, v.condition(n, c, when))
+			}
+		}
+		walk(v.root, nil)
+	})
+	return out, err
+}
+
+// calledName returns the name in what is called: "save" of this.db.save.
+func (v *view) calledName(n *ts.Node) *ts.Node {
+	for n != nil {
+		kind := v.kind(n)
+		if m, ok := v.g.members[kind]; ok {
+			n = v.field(n, m[1])
+			continue
+		}
+		switch {
+		// "await f<T>()" is read as a call of "await f".
+		case kind == "parenthesized_expression" || kind == "non_null_expression" || kind == "await_expression" || kind == "generic_name" || kind == "generic_type" || kind == "instantiation_expression":
+			list := named(n)
+			if len(list) == 0 {
+				return nil
+			}
+			n = list[0]
+		case v.pieceOf(n) == "name" && kind != "this" && kind != "self":
+			return n
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
+// condition is what holds for a child: within the consequence of an if, the
+// condition of it.
+func (v *view) condition(parent, child *ts.Node, when []string) []string {
+	kind := v.kind(parent)
+	if !strings.HasPrefix(kind, "if_") && kind != "if_statement" {
+		return when
+	}
+	cond := v.field(parent, "condition")
+	if cond == nil || child == cond || child.StartByte() < cond.EndByte() {
+		return when
+	}
+	text := strings.Trim(oneLine(v.text(cond)), "()")
+	if alt := v.field(parent, "alternative"); alt != nil && child.StartByte() >= alt.StartByte() {
+		text = "not " + text
+	}
+	if len(text) > maxWhen {
+		return when
+	}
+	return append(when[:len(when):len(when)], "if "+text)
+}
+
+const maxWhen = 120

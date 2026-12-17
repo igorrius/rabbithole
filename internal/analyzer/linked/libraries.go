@@ -1,0 +1,103 @@
+package linked
+
+import (
+	"bytes"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/igorrius/rabbithole/internal/lang"
+)
+
+// libraries lets the server see the libraries installed in the working copy, where
+// they are what the commit asks for: its lock file is the same. Each entry is linked
+// on its own, so that links to packages of the repository itself lead into the
+// exported commit and not into the working copy, which may hold other code.
+func libraries(l *lang.Libraries, repo, export string) {
+	if l == nil || repo == "" {
+		return
+	}
+	_ = filepath.WalkDir(export, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && (d.Name() == l.Dir || strings.HasPrefix(d.Name(), ".")) && p != export {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !slices.Contains(l.Locks, d.Name()) {
+			return nil
+		}
+		rel, err := filepath.Rel(export, filepath.Dir(p))
+		if err != nil || !sameFile(p, filepath.Join(repo, rel, d.Name())) {
+			return nil
+		}
+		linkTree(l, filepath.Join(repo, rel), filepath.Join(export, rel), repo, export)
+		return nil
+	})
+}
+
+// maxDepth is how deep below a lock file installed libraries are looked for, as in
+// the packages of a workspace.
+const maxDepth = 3
+
+// linkTree links the library directories below a workspace. A directory with a lock
+// file of its own is another one.
+func linkTree(l *lang.Libraries, from, to, repo, export string) {
+	_ = filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(from, p)
+		if rel != "." && strings.Count(rel, string(filepath.Separator))+1 > maxDepth || strings.HasPrefix(d.Name(), ".") && p != from {
+			return filepath.SkipDir
+		}
+		if p != from && slices.ContainsFunc(l.Locks, func(lock string) bool { _, err := os.Stat(filepath.Join(p, lock)); return err == nil }) {
+			return filepath.SkipDir
+		}
+		if d.Name() != l.Dir {
+			return nil
+		}
+		target := filepath.Join(to, rel)
+		if _, err := os.Lstat(filepath.Dir(target)); err == nil {
+			linkEntries(p, target, repo, export)
+		}
+		return filepath.SkipDir
+	})
+}
+
+// linkEntries makes dst a directory of links to the entries of src; scoped packages
+// (@scope/name) get a directory of their own.
+func linkEntries(src, dst, repo, export string) {
+	entries, err := os.ReadDir(src)
+	if err != nil || os.MkdirAll(dst, 0o755) != nil {
+		return
+	}
+	for _, e := range entries {
+		from, to := filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())
+		if _, err := os.Lstat(to); err == nil {
+			continue
+		}
+		if strings.HasPrefix(e.Name(), "@") && e.IsDir() {
+			linkEntries(from, to, repo, export)
+			continue
+		}
+		target := from
+		if e.Type()&fs.ModeSymlink != 0 {
+			if real, err := filepath.EvalSymlinks(from); err == nil {
+				target = real
+				if rel, err := filepath.Rel(repo, real); err == nil && !strings.HasPrefix(rel, "..") {
+					target = filepath.Join(export, rel) // a package of the repository
+				}
+			}
+		}
+		_ = os.Symlink(target, to)
+	}
+}
+
+func sameFile(a, b string) bool {
+	x, err1 := os.ReadFile(a)
+	y, err2 := os.ReadFile(b)
+	return err1 == nil && err2 == nil && bytes.Equal(x, y)
+}

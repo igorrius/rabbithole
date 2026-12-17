@@ -54,6 +54,7 @@ type analysis struct {
 
 	symbols []analyzer.ChangedSymbol
 	tree    routes.Tree
+	linked  func(analyzer.Symbol) bool // see linked
 	byFile  map[string][]analyzer.ChangedSymbol
 }
 
@@ -155,6 +156,27 @@ func (s *Server) hasCode() bool {
 // WaitAnalysis returns when the background analysis has stopped and cleaned up.
 func (s *Server) WaitAnalysis() { s.analyzing.Wait() }
 
+// CloseAnalysis ends what the analyzer keeps running for navigation. Call it after
+// WaitAnalysis, when the review is not served any more.
+func (s *Server) CloseAnalysis() {
+	if c, ok := s.d.Analyzer.(interface{ Close() }); ok {
+		c.Close()
+	}
+}
+
+// linked tells whether the calls of a symbol are known: by the language of its file,
+// as far as it was analyzed in this review.
+func linked(st analyzer.Status) func(analyzer.Symbol) bool {
+	shallow := map[string]bool{}
+	for _, l := range st.Languages {
+		shallow[l.ID] = l.Mode == analyzer.ModeStructure || l.Error != ""
+	}
+	return func(y analyzer.Symbol) bool {
+		l, ok := lang.Of(y.Loc.Path)
+		return !ok || !shallow[l.ID] && l.Level >= lang.LevelLinks
+	}
+}
+
 func (s *Server) analyze(ctx context.Context, started time.Time) (st analyzer.Status, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -177,11 +199,8 @@ func (s *Server) analyze(ctx context.Context, started time.Time) (st analyzer.St
 	if err != nil {
 		return st, fmt.Errorf("changed symbols: %w", err)
 	}
-	s.an.symbols = changed
-	s.an.tree = routes.Build(s.d.Analyzer, changed, func(y analyzer.Symbol) bool {
-		l, ok := lang.Of(y.Loc.Path)
-		return !ok || l.Level >= lang.LevelLinks
-	})
+	s.an.symbols, s.an.linked = changed, linked(st)
+	s.an.tree = routes.Build(s.d.Analyzer, changed, s.an.linked)
 	s.an.byFile = map[string][]analyzer.ChangedSymbol{}
 	for _, c := range changed {
 		if c.Change != analyzer.Deleted {

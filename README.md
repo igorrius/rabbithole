@@ -302,9 +302,11 @@ Dependencies come from your Go module cache, or are downloaded by your own `go` 
 
 ### Other languages
 
-Files in TypeScript, JavaScript, Python, Rust, Java, C# and PHP are read by their syntax, with nothing to install. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. One review can have several languages at once.
+**TypeScript and JavaScript** get navigation, calls and routes, through the language server of TypeScript 7 (`tsc`). rabbithole takes it from your `PATH` if it is version 7 or newer, never from the repository; otherwise **Install** in the settings of the guide, under **Programming languages**, downloads the pinned version from npm, checks it, and keeps it in the directory of rabbithole. Routes start at the code of files such as `main.tsx` and at tests, and lead through components (`<OrderForm/>`), calls and implementations of interfaces. The server gets a copy of the commit and nothing of your environment; libraries come from `node_modules` of your working copy if its lock file is the same as in the commit. Calls it cannot follow, such as those of untyped values, are counted and named. The index is saved, so the next launch on the same code is ready in about a second. Entry points of frameworks, behavior and markers for TypeScript come next.
 
-What names stand for is not known there yet, so there is no navigation, no routes and no markers about the code, and rabbithole says so instead of guessing. How much is known of each language is shown in the settings of the guide, under **Programming languages**. TypeScript is next. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
+Files in **Python, Rust, Java, C# and PHP** are read by their syntax, with nothing to install. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known there yet, so there is no navigation, no routes and no markers about the code, and rabbithole says so instead of guessing.
+
+One review can have several languages at once. How much is known of each is shown under **Programming languages**. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
 
 ## Install, update, uninstall
 

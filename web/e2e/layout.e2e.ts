@@ -76,7 +76,7 @@ for (const { spacing, ...size } of SIZES) {
     });
 
     test("languages without calls", async ({ review: page }) => {
-      await page.locator(".route-row", { hasText: "OrdersOfACustomerWithAVeryLongName" }).click({ force: true });
+      await page.locator('.tree-file[title="web/src/orders/OrdersOfACustomer.tsx"]').click();
       await page.locator(".cm-line", { hasText: "Shows the orders" }).waitFor();
       await look(page, ".ide-left", "code without routes");
       await look(page, ".ide-center", "code in TypeScript");
@@ -326,6 +326,7 @@ for (const { spacing, ...size } of SIZES) {
     });
 
     test("guide and settings", async ({ review: page }) => {
+      await page.route("**/api/tools", (r) => r.fulfill({ json: [{ language: "ts", tool: { id: "tsc", name: "TypeScript", command: "tsc", version: "7.0.2", runsProjectCode: false }, found: null, package: { url: "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.0.2.tgz", size: 27945990 } }] }));
       await page.locator(".archive .guide-toggle").click();
       await look(page, ".ide-right", "guide");
       await page.locator(".ide-right").getByRole("button", { name: "Settings", exact: true }).click();
@@ -333,6 +334,9 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-right", "settings");
       await page.locator(".code-languages").scrollIntoViewIfNeeded();
       await look(page, ".ide-right", "programming languages");
+      await page.locator(".code-language").getByRole("button", { name: "Install…" }).click();
+      await page.locator(".code-language-ask").scrollIntoViewIfNeeded();
+      await look(page, ".ide-right", "installing a program");
     });
 
     test("settings with providers in every state", async ({ review: page }) => {

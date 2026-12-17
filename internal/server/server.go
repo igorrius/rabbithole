@@ -174,6 +174,7 @@ func (s *Server) Handler() http.Handler {
 	s.reportRoutes(api)
 	s.analysisRoutes(api)
 	s.settingsRoutes(api)
+	s.toolRoutes(api)
 	s.threadRoutes(api)
 	s.taskRoutes(api)
 	s.lookRoutes(api)

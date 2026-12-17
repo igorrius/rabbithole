@@ -20,6 +20,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
+	lsplinked "github.com/igorrius/rabbithole/internal/analyzer/linked"
 	"github.com/igorrius/rabbithole/internal/analyzer/several"
 	"github.com/igorrius/rabbithole/internal/analyzer/structure"
 	"github.com/igorrius/rabbithole/internal/appdir"
@@ -218,7 +219,7 @@ func run() error {
 				an := goanalyzer.New(cache)
 				an.Modules = deps.Modules
 				an.Cache = &goanalyzer.Cache{Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }}
-				return languages(an)
+				return languages(an, lsplinked.Config{Home: home, CacheDir: cache, Repo: g.Root, Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }})
 			}
 			deps.Analyzer, deps.Source = analyze(), gitSource{g, res}
 			deps.Base = func() (analyzer.Analyzer, analyzer.Source) {
@@ -343,6 +344,7 @@ func (v *opened) Prepared(ctx context.Context) { v.FollowAnalysis(ctx, func(serv
 
 func (v *opened) Wait() {
 	v.WaitAnalysis()
+	v.CloseAnalysis()
 	v.WaitGuide()
 }
 
@@ -391,10 +393,14 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 
 // languages joins the analyzers of all languages. Those without one of their own are
 // read by their syntax.
-func languages(an *goanalyzer.Analyzer) *several.Analyzer {
+func languages(an *goanalyzer.Analyzer, tools lsplinked.Config) *several.Analyzer {
 	parts := []several.Part{{Language: lang.Go, Analyzer: an}}
 	for _, l := range lang.All() {
-		if l.Level == lang.LevelStructure {
+		switch {
+		case l.ID == lang.Go.ID:
+		case l.Server != nil:
+			parts = append(parts, several.Part{Language: l, Analyzer: lsplinked.New(l, tools)})
+		default:
 			parts = append(parts, several.Part{Language: l, Analyzer: structure.New(l)})
 		}
 	}
