@@ -118,7 +118,7 @@ func cSharp() Language {
 func php() Language {
 	l := structure("php", "PHP", ".php")
 	l.Level = LevelLinks
-	l.Server = &Server{Tool: phpantom,
+	l.Server = &Server{Tool: phpantom, Args: []string{"--stdio"},
 		Libraries: &Libraries{Dir: "vendor", Locks: []string{"composer.lock"}},
 		// PHPStan and the other tools of a project run only in trusted workspaces, and only
 		// this file can trust one; it says nothing of that, and turns them off besides.
