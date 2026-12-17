@@ -21,7 +21,8 @@ interface Props {
   rows: PickRow[];
   /** What can be typed to filter. */
   hint?: string;
-  onPick: (index: number) => void;
+  /** newTab: picked with Ctrl or ⌘ held. */
+  onPick: (index: number, newTab: boolean) => void;
   onClose: () => void;
 }
 
@@ -55,7 +56,7 @@ export function PickPopup({ title, rows, hint = "Type to filter by package, path
           e.stopPropagation();
           if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, shown.length - 1));
           else if (e.key === "ArrowUp") setSel((s) => Math.max(s - 1, 0));
-          else if (e.key === "Enter" && shown[sel] !== undefined) onPick(shown[sel]);
+          else if (e.key === "Enter" && shown[sel] !== undefined) onPick(shown[sel], e.ctrlKey || e.metaKey);
           else if (e.key === "Escape") onClose();
           else return;
           e.preventDefault();
@@ -79,7 +80,7 @@ export function PickPopup({ title, rows, hint = "Type to filter by package, path
           {shown.map((row, i) => (
             <Fragment key={row}>
               {rows[row].group && rows[row].group !== rows[shown[i - 1]]?.group && <div className="qo-group">{rows[row].group}</div>}
-              <div className={`qo-row${testClass(rows[row].path ?? "")}${i === sel ? " sel" : ""}`} title={rows[row].title} onMouseMove={() => setSel(i)} onClick={() => onPick(row)}>
+              <div className={`qo-row${testClass(rows[row].path ?? "")}${i === sel ? " sel" : ""}`} title={rows[row].title} onMouseMove={() => setSel(i)} onClick={(e) => onPick(row, e.ctrlKey || e.metaKey)}>
                 <span className="usage-text">{rows[row].text}</span>
                 <span className="qo-dir">{rows[row].place}</span>
                 {rows[row].note !== undefined && <span className="qo-note">{rows[row].note}</span>}

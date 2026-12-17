@@ -22,10 +22,10 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
   const pre = useRef<HTMLPreElement>(null);
 
   const elementOf = (i: number) => pre.current?.querySelector(`[data-i="${i}"]`);
-  const go = (what: "definition" | "usages", i: number) => {
+  const go = (what: "definition" | "usages", i: number, beside = false) => {
     const { word } = parts[i];
     const r = elementOf(i)?.getBoundingClientRect();
-    if (word) h()[what]({ path, line: word.line, col: word.col, x: r?.left ?? 0, y: r?.bottom ?? 0 }, from);
+    if (word) h()[what]({ path, line: word.line, col: word.col, x: r?.left ?? 0, y: r?.bottom ?? 0, beside }, from);
   };
   const surface = () => blockSurface(pre.current!, text, path, firstLine, from);
   const live = useRef({ go, parts, surface });
@@ -111,7 +111,7 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
         }
         if (i === null || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
-        go("definition", i);
+        go("definition", i, e.shiftKey);
       }}
     >
       {parts.map((p, i) =>

@@ -6,7 +6,7 @@ import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, F
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
-import { arrive, keep, noTabs, passing, shut, use } from "./files/tabs";
+import { arrive, beside, keep, noTabs, passing, shut, use } from "./files/tabs";
 import { ViewModes } from "./files/ViewModes";
 import { onlyOneView, useFiles } from "./files/useFiles";
 import { type DiffViewProps, DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
@@ -158,6 +158,8 @@ export function App() {
 
   const fail = useCallback((e: unknown) => setError(String((e as Error).message ?? e)), []);
   const active = stack[stack.length - 1]?.path ?? null;
+  const activeNow = useRef(active);
+  activeNow.current = active;
   const analysis = useAnalysis(api);
   setAnalyzed(analysis.languages ?? []);
   /** Files shown as they are now instead of as a diff; each on its own, so that no deletion is overlooked in the next one. */
@@ -251,10 +253,11 @@ export function App() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  /** Brings a place on screen; the stack is updated by the callers below. */
+  /** Brings a place on screen, in a new tab beside the file on screen if asked; the stack is updated by the callers below. */
   const show = useCallback(
-    (f: Frame, r?: Reveal) => {
-      setTabs((t) => arrive(t, f.path, isDone.current));
+    (f: Frame, r?: Reveal, newTab = false) => {
+      const from = activeNow.current;
+      setTabs((t) => arrive(newTab ? beside(t, from, f.path) : t, f.path, isDone.current));
       ensure(f.path, { ranges: f.range ? [f.range] : [] });
       if (r?.side === "old") asDiff(f.path); // only the diff has deleted lines
       visit.current++;
@@ -400,11 +403,11 @@ export function App() {
 
   /** Opens a file on its own: the dive starts over. */
   const open = useCallback(
-    (path: string, r?: Reveal) => {
+    (path: string, r?: Reveal, newTab = false) => {
       const line = r?.side === "new" ? r.line : 0;
       const frame: Frame = { path, line, label: baseName(path), ...(line ? { range: { from: line - 3, to: line + 3 } } : {}) };
       navigate({ type: "reset", frames: [frame] });
-      show(frame, r);
+      show(frame, r, newTab);
     },
     [show],
   );
@@ -431,11 +434,11 @@ export function App() {
 
   /** Goes one level deeper, remembering where the cursor was, or the line the way down started from. */
   const dive = useCallback(
-    (frame: Frame, from?: number) => {
+    (frame: Frame, from?: number, newTab = false) => {
       if (from) cursor.current = { line: from, col: 1 };
       navigate({ type: "cursor", ...cursor.current });
       navigate({ type: "push", frame });
-      show(frame);
+      show(frame, undefined, newTab);
     },
     [show],
   );
@@ -565,7 +568,7 @@ export function App() {
       if (!s) return;
       if (!canOpen(s)) setNotice({ text: s.signature, x: t.x, y: t.y });
       else if (s.loc.path === t.path && s.loc.line === t.line) showUsages(s, t, from); // already at the declaration
-      else dive(symbolFrame(s.alias && !s.alias.loc.external ? s.alias : s), from); // an alias itself says little
+      else dive(symbolFrame(s.alias && !s.alias.loc.external ? s.alias : s), from, t.beside); // an alias itself says little
     },
     [dive, resolve, showUsages],
   );
@@ -1204,7 +1207,7 @@ export function App() {
           onPick={(p, { line, col }) => {
             setQuickOpen(false);
             const deleted = review.files.some((f) => f.path === p && f.status === "deleted");
-            open(p, line > 0 ? { side: deleted ? "old" : "new", line, col } : undefined);
+            open(p, line > 0 ? { side: deleted ? "old" : "new", line, col } : undefined, true); // a file looked for stays beside the others
           }}
           onClose={() => setQuickOpen(false)}
         />
@@ -1213,7 +1216,7 @@ export function App() {
         <UsagesPopup
           symbol={usages.symbol}
           usages={usages.usages}
-          onPick={(u) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } }, usages.from)}
+          onPick={(u, newTab) => dive({ path: u.path, line: u.line, col: u.col, label: `${baseName(u.path)}:${u.line}`, range: { from: u.line - 5, to: u.line + 5 } }, usages.from, newTab)}
           onClose={() => setUsages(null)}
         />
       )}

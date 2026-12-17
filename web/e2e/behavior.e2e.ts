@@ -1709,3 +1709,34 @@ test("Escape closes the modules also after a click on a module", async ({ review
     await expect(page.locator(".modules"), which).toHaveCount(0);
   }
 });
+
+test("a file from the search and a definition with Shift open in tabs beside", async ({ app, review: page }) => {
+  const tabs = page.locator(".ide-center > .tabs-bar .tab");
+  const names = () => tabs.evaluateAll((all) => all.map((t) => t.getAttribute("title")!.split("\n")[0].split("/").pop()));
+  const closeAll = async () => {
+    for (let n = await tabs.count(); n > 0; n--) {
+      await tabs.first().locator(".close").click();
+      await expect(tabs).toHaveCount(n - 1);
+    }
+  };
+  await closeAll();
+  await open(page, CHECKOUT);
+  await expect(tabs.first()).toHaveClass(/passing/);
+
+  // The search adds a tab, the file on screen stays.
+  await page.getByRole("button", { name: "Open a file" }).click();
+  await page.locator(".qo input").fill("runner.go");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".crumb-path")).toContainText("consumergroup/runner.go");
+  await expect.poll(names).toEqual(["checkout.go", "runner.go"]);
+  await expect(tabs.filter({ hasText: "runner.go" })).not.toHaveClass(/passing/);
+
+  // Mod+Shift+click goes to the definition in a new tab right after the one on screen.
+  await tabs.filter({ hasText: "checkout.go" }).click();
+  await word(page, "func ValidateAndCalculateTotals", "Context").click({ modifiers: ["ControlOrMeta", "Shift"] });
+  await expect(page.locator(".crumb-path")).toContainText("std/context/context.go");
+  await expect.poll(names).toEqual(["checkout.go", "context.go", "runner.go"]);
+
+  await closeAll();
+  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] }).tabs).toEqual([]); // for the next test
+});
