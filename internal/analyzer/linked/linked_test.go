@@ -2,6 +2,7 @@ package linked
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/routes"
@@ -76,6 +78,7 @@ export function unused(x: any) {
 	"src/memory.ts":      "import { Store } from \"./orders\";\n\nexport class Memory implements Store {\n  put(o: number) {}\n}\n",
 	"src/router.tsx":     "import { createBrowserRouter, Route } from \"react-router\";\nimport { App } from \"./App\";\n\nexport const router = createBrowserRouter([{ path: \"/orders\", element: <App />, children: [{ path: \"new\", Component: App }] }]);\nexport const old = <Route path=\"/old\" element={<App />} />;\nexport const lost = <Route path=\"/lost\" element={<Nowhere />} />;\n",
 	"src/server.ts":      "import express from \"express\";\nimport { save } from \"./orders\";\n\nconst app = express();\napp.post(\"/api/orders\", (req: any, res: any) => {\n  save({ put() {} }, 1);\n});\n",
+	"src/later.tsx":      "import { useEffect } from \"react\";\n\nexport async function load() {}\nexport function Later() {\n  load();\n  useEffect(() => { setInterval(load, 10); }, []);\n  void load();\n  return null;\n}\n",
 	"src/orders.test.ts": "import { save } from \"./orders\";\n\nit(\"saves\", () => {\n  save({ put() {} }, 1);\n});\n",
 }
 
@@ -126,6 +129,25 @@ func TestCallsAndRoutes(t *testing.T) {
 	}
 	if want := []string{"/orders ts:src/App.tsx#App page", "/orders/new ts:src/App.tsx#App page", "/old ts:src/App.tsx#App page"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestMarkers(t *testing.T) {
+	a := load(t)
+	files, err := diffparse.Parse([]byte("diff --git a/src/later.tsx b/src/later.tsx\nnew file mode 100644\n--- /dev/null\n+++ b/src/later.tsx\n@@ -0,0 +1,9 @@\n+x\n+x\n+x\n+x\n+x\n+x\n+x\n+x\n+x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.Markers(t.Context(), files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text []string
+	for _, m := range got {
+		text = append(text, fmt.Sprintf("%s %d %.30s", m.Kind, m.Line, m.Text))
+	}
+	if want := []string{"errors 5 load returns a promise that no", "resources 6 useEffect calls setInterval an"}; !slices.Equal(text, want) {
+		t.Errorf("%q", text)
 	}
 }
 

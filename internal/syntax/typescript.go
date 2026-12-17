@@ -45,6 +45,8 @@ func init() {
 		calls: map[string]string{"call_expression": "function", "new_expression": "constructor",
 			"jsx_opening_element": "name", "jsx_self_closing_element": "name"},
 		effect:   tsEffect,
+		hooks:    of("useEffect", "useLayoutEffect"),
+		starts:   of("addEventListener", "setInterval", "subscribe", "observe", "connect"),
 		suites:   of("describe", "suite", "context"),
 		tests:    of("it", "test", "specify"),
 		branches: of("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement", "switch_case", "catch_clause", "ternary_expression"),

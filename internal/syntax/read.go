@@ -37,6 +37,16 @@ type reader struct {
 	facts    *facter // made when needed
 }
 
+// async reports whether a function is marked so.
+func (r *reader) async(fn *ts.Node) bool {
+	for _, c := range fn.Children() {
+		if !c.IsNamed() && r.text(c) == "async" {
+			return true
+		}
+	}
+	return false
+}
+
 // effects lists what the calls in a body do outside of the program.
 func (r *reader) effects(body *ts.Node) []codeindex.Fact {
 	if r.g.effect == nil || body == nil {
@@ -188,6 +198,9 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 		var branches int
 		d.Features, branches = r.features(name, fn, body)
 		d.Facts = append([]codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}, r.effects(body)...)
+		if r.async(fn) {
+			d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactAsync, Line: d.Sym.Loc.Line})
+		}
 	}
 	r.out.Decls = append(r.out.Decls, d)
 	if rl.holds {

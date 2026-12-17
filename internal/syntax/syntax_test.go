@@ -388,3 +388,41 @@ func TestEffectsOfTypeScript(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestFindings(t *testing.T) {
+	src := `export async function save() {}
+export function Page() {
+  save();
+  void save();
+  await save();
+  save().catch(log);
+  useEffect(() => {
+    const id = setInterval(tick, 1000);
+  }, []);
+  useEffect(() => {
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  useEffect(() => { if (x) { socket.subscribe(on); } });
+  useEffect(() => fetchIt(), []);
+}
+`
+	g, _ := For("a.tsx")
+	list, err := g.Findings("a.tsx", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range list {
+		got = append(got, fmt.Sprintf("%s %d:%d %.40s", f.Kind, f.Line, f.Col, f.Text))
+	}
+	// Whether a dropped result is a promise is for the analyzer to tell.
+	want := []string{"floating 3:3 save", "floating 6:10 catch", "floating 7:3 useEffect", "cleanup 7:0 useEffect calls setInterval and returns ", "floating 10:3 useEffect",
+		"floating 11:12 addEventListener", "floating 14:3 useEffect", "cleanup 14:0 useEffect calls subscribe and returns no", "floating 14:37 subscribe", "floating 15:3 useEffect"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	if f := read(t, "a.tsx", src); len(f.Decls[0].FactsOf(codeindex.FactAsync)) != 1 || len(f.Decls[1].FactsOf(codeindex.FactAsync)) != 0 {
+		t.Error("async is not told")
+	}
+}

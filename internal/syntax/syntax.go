@@ -57,6 +57,9 @@ type Grammar struct {
 	// effect tells what a call does outside of the program, as "kind text"; see
 	// analyzer.Effect.
 	effect func(f *facter, call *ts.Node) (string, bool)
+	// hooks run a function with effects, which may return a function that undoes them;
+	// starts are calls in it that need that.
+	hooks, starts set
 }
 
 // rule says what a node declares.
