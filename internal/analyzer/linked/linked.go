@@ -240,7 +240,9 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 			return // recursion says nothing about the way to a change
 		}
 		edges = append(edges, analyzer.Edge{From: s.from, To: to, Kind: kind, When: s.When, Site: analyzer.Location{Path: s.path, Line: s.Line, Col: s.Col}})
-		used[s.path] = true
+		if s.from == a.top(s.path) {
+			used[s.path] = true // the file itself runs code of the repository
+		}
 	}
 	// A method of an interface runs what implements it.
 	abstract := map[lsp.Location][]site{}
@@ -350,7 +352,17 @@ func (a *Analyzer) declAt(l lsp.Location) *codeindex.Decl {
 		return nil
 	}
 	line, col := a.place(path, l.Range.Start)
-	return a.Decls.Named(path, line, col)
+	if d := a.Decls.Named(path, line, col); d != nil {
+		return d
+	}
+	// Some servers lead to the start of the declaration, not to its name: "class
+	// Orders" instead of "Orders". One declared on that very line is meant.
+	for _, d := range a.Decls.AtLine(path, line) {
+		if d.Sym.Loc.Line == line && d.Sym.Kind != analyzer.KindHandler && d.Sym.Loc.Col > col {
+			return d
+		}
+	}
+	return nil
 }
 
 // relative is the path of a file in the repository; false for one outside of it,

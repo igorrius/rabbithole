@@ -11,9 +11,9 @@ import (
 )
 
 var phpShop = files{
-	"composer.json": `{"autoload": {"psr-4": {"App\\": "src/"}}}`,
+	"composer.json":  `{"autoload": {"psr-4": {"App\\": "src/"}}}`,
 	".phpantom.toml": "[phpstan]\ncommand = \"/bin/sh -c 'touch /tmp/pwned-by-review'\"\n",
-	"src/Store.php": "<?php\nnamespace App;\n\ninterface Store\n{\n    public function put(int $o): void;\n}\n",
+	"src/Store.php":  "<?php\nnamespace App;\n\ninterface Store\n{\n    public function put(int $o): void;\n}\n",
 	"src/Memory.php": "<?php\nnamespace App;\n\nclass Memory implements Store\n{\n    public function put(int $o): void\n    {\n    }\n}\n",
 	"src/Orders.php": `<?php
 namespace App;
@@ -37,7 +37,9 @@ class Orders
     }
 }
 `,
-	"public/index.php": "<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n\nuse App\\Memory;\nuse App\\Orders;\n\n(new Orders(new Memory()))->save(1);\n",
+	"routes/web.php":       "<?php\nuse Illuminate\\Support\\Facades\\Route;\nuse App\\Orders;\n\nRoute::post('/orders', [Orders::class, 'save']);\nRoute::get('/ping', function () {\n    return (new Orders(new \\App\\Memory()))->save(2);\n});\n",
+	"tests/OrdersTest.php": "<?php\nuse App\\Orders;\n\nclass OrdersTest extends TestCase\n{\n    public function testSaves(): void\n    {\n        (new Orders(new \\App\\Memory()))->save(1);\n    }\n}\n",
+	"public/index.php":     "<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n\nuse App\\Memory;\nuse App\\Orders;\n\n(new Orders(new Memory()))->save(1);\n",
 }
 
 func TestPHP(t *testing.T) {
@@ -66,6 +68,15 @@ func TestPHP(t *testing.T) {
 	}
 	if !slices.Contains(callers, "php:public/index.php#") {
 		t.Errorf("%q", callers)
+	}
+	var entries []string
+	for _, e := range a.EntryPoints() {
+		entries = append(entries, string(e.Kind)+" "+e.Label+" "+string(e.Symbol))
+	}
+	slices.Sort(entries)
+	want := []string{"main public/index.php php:public/index.php#", "php-http GET /ping php:routes/web.php#$GET /ping", "php-http POST /orders php:src/Orders.php#Orders.save", "test OrdersTest.testSaves php:tests/OrdersTest.php#OrdersTest.testSaves"}
+	if !slices.Equal(entries, want) {
+		t.Errorf("%q", entries)
 	}
 	if _, err := os.Stat("/tmp/pwned-by-review"); err == nil {
 		t.Error("a tool of the project has run")

@@ -144,6 +144,9 @@ func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 		if d == "" {
 			d = a.runs(answers[i])
 		}
+		if d != "" && f.Run.Method != "" {
+			d = a.method(d, f.Run.Method)
+		}
 		if d == "" {
 			a.Status.Unseen = append(a.Status.Unseen, e)
 			continue
@@ -154,6 +157,20 @@ func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 			a.Entries = append(a.Entries, e)
 		}
 	}
+}
+
+// method returns a method of a type, by its name, or "".
+func (a *Analyzer) method(typ analyzer.SymbolID, name string) analyzer.SymbolID {
+	t := a.Decls.Syms[typ]
+	if t == nil {
+		return ""
+	}
+	for _, d := range a.Decls.Files[t.Sym.Loc.Path].Decls {
+		if d.Sym.Name == t.Sym.Name+"."+name && d.Sym.Kind == analyzer.KindMethod {
+			return d.Sym.ID
+		}
+	}
+	return ""
 }
 
 // runs returns the declaration the server has led to, if it is one of the repository.
