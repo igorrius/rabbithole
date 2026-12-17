@@ -114,7 +114,7 @@ func TestCallsAndRoutes(t *testing.T) {
 		got = append(got, string(r.Entry.Kind)+" "+r.Entry.Label)
 	}
 	slices.Sort(got)
-	if want := []string{"main src/main.tsx", "react-router /old", "react-router /orders", "react-router /orders/new", "test src/orders.test.ts"}; !slices.Equal(got, want) {
+	if want := []string{"main src/main.tsx", "react-router /old", "react-router /orders", "react-router /orders/new", "test saves"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 	got = nil

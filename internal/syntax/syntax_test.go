@@ -363,3 +363,18 @@ func TestDeclared(t *testing.T) {
 		t.Error("there is no declaration on line 4")
 	}
 }
+
+func TestTestsOfVitest(t *testing.T) {
+	src := "import { save } from './orders';\n\ndescribe('orders', () => {\n  describe(`saving`, () => {\n    it('keeps the total', async () => {\n      if (x) { save(1); }\n    });\n  });\n  test.each([1])('works %i', (n) => save(n));\n});\nit('alone', () => {});\n"
+	f := read(t, "a/orders.test.ts", src)
+	want := "handler orders › saving › keeps the total 5-7 test | it('keeps the total')\nhandler orders › works %i 9-9 test | test('works %i')\nhandler alone 11-11 test | it('alone')\n"
+	if got := list(f); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	if f.Decls[0].Sym.ID != "ts:a/orders.test.ts#$orders › saving › keeps the total" {
+		t.Error(f.Decls[0].Sym.ID)
+	}
+	if read(t, "a/orders.ts", src).Decls != nil {
+		t.Error("code that is no test")
+	}
+}

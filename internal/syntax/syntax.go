@@ -51,6 +51,9 @@ type Grammar struct {
 	branches set
 	// test reports whether a declaration is a test although its file is none.
 	test func(v *view, lead []*ts.Node) bool
+	// suites and tests are functions called in test files with a name and a function:
+	// describe("orders", () => { it("saves", () => {}) }).
+	suites, tests set
 }
 
 // rule says what a node declares.

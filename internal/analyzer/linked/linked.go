@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -268,6 +269,7 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 			a.entry(path)
 		}
 	}
+	a.tests()
 	a.modules(ctx, c)
 	return edges, unresolved, total, nil
 }
@@ -295,6 +297,17 @@ func (a *Analyzer) places(list []lsp.Location) []lsp.At {
 		out[i] = lsp.At{Path: l.Path, Position: l.Range.Start}
 	}
 	return out
+}
+
+// tests makes entry points of the tests of test files, such as it("saves", …).
+func (a *Analyzer) tests() {
+	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
+		for _, d := range a.Decls.Files[path].Decls {
+			if d.Sym.Kind == analyzer.KindHandler && d.Sym.Test {
+				a.Entries = append(a.Entries, analyzer.Entry{Symbol: d.Sym.ID, Kind: analyzer.EntryTest, Tag: "test", Label: d.Sym.Name, Site: d.Sym.Loc})
+			}
+		}
+	}
 }
 
 // top is the symbol of the code of a file that is outside of any declaration: it

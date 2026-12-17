@@ -96,6 +96,9 @@ func (r *reader) node(n *ts.Node, o owner, s *span) {
 		r.children(n, o, s)
 		return
 	}
+	if kind == "call_expression" && r.out.Test && r.testCall(n, o, s) {
+		return
+	}
 	rl, ok := r.g.decls[kind]
 	switch {
 	case !ok && r.g.through[kind]:
@@ -165,6 +168,52 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 	if rl.holds {
 		r.children(body, o.with(name, true), nil)
 	}
+}
+
+// testCall reads describe(…) and it(…) of a test file: a test is a handler named
+// after its suites and itself.
+func (r *reader) testCall(n *ts.Node, o owner, s *span) bool {
+	callee := r.field(n, "function")
+	if callee == nil {
+		return false
+	}
+	what := r.text(callee)
+	what = what[:strings.IndexByte(what+".", '.')] // it.each, test.skip
+	suite, test := r.g.suites[what], r.g.tests[what]
+	args := named(r.field(n, "arguments"))
+	if !suite && !test || len(args) < 2 {
+		return false
+	}
+	name := strings.Trim(r.text(args[0]), "\"'`")
+	fn := r.function(args[1])
+	if fn == nil || name == "" {
+		return false
+	}
+	if suite {
+		if o.name != "" {
+			name = o.name + " › " + name
+		}
+		r.children(r.body(fn), owner{name: name, test: true}, nil)
+		return true
+	}
+	full := name
+	if o.name != "" {
+		full = o.name + " › " + name
+	}
+	body := r.body(fn)
+	at := args[0].StartPoint()
+	d := &codeindex.Decl{Start: s.start, End: int(n.EndByte())}
+	d.Sym = analyzer.Symbol{
+		ID: r.id(codeindex.HandlerMark+full, n), Name: full, Pkg: r.out.Pkg, Kind: analyzer.KindHandler, Signature: what + "(" + r.text(args[0]) + ")", Test: true,
+		Loc: analyzer.Location{Path: r.path, Line: int(at.Row) + 1, Col: int(at.Column) + 1, StartLine: s.row + 1, EndLine: lastRow(n) + 1},
+	}
+	if body != nil {
+		var branches int
+		d.Features, branches = r.features(name, fn, body)
+		d.Facts = []codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}
+	}
+	r.out.Decls = append(r.out.Decls, d)
+	return true
 }
 
 // name finds the node with the name of a declaration.
