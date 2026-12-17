@@ -1,6 +1,6 @@
 # rabbithole — project instructions
 
-IDE-like local code review tool for AI-generated code: Go in depth, TypeScript and Python through their language servers, the structure of four more languages. One Go binary, UI in the browser.
+IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, Python and PHP through their language servers, the structure of three more languages. One Go binary, UI in the browser.
 
 ## Source of truth
 - Design (Ukrainian): `docs/superpowers/specs/2026-12-15-rabbithole-design.md` — read before any non-trivial change.
@@ -28,7 +28,7 @@ IDE-like local code review tool for AI-generated code: Go in depth, TypeScript a
   - `rules` — agreements of the user's team as JavaScript in the sandbox of `modrt`; their findings are markers. `shelf` keeps them, and modules, with the version before
   - `behavior` — what entry points do differently, from `Effects` of both versions (`goanalyzer/effects.go` finds them)
   - `risk` — which changed functions to read first, and why; `history` — files that usually change together
-  - `entries` — how modules find entry points: interests, facts, found; one package per built-in module, with the languages it is for (`reactroutermod`, `nodehttpmod` for TypeScript, `pyhttpmod` for Python). Modules never see the code
+  - `entries` — how modules find entry points: interests, facts, found; one package per built-in module, with the languages it is for (`reactroutermod`, `nodehttpmod` for TypeScript, `pyhttpmod` for Python, `phproutemod` for PHP). Modules never see the code
   - `modules` — built-in entry point modules and those of the user (JavaScript), which are on
   - `modrt` — QuickJS sandbox for them, derived from homelander-bot
   - `workshop` — tools with which the guide writes a module or a rule; it can propose one, never turn it on
