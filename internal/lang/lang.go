@@ -5,6 +5,7 @@
 package lang
 
 import (
+	"github.com/igorrius/rabbithole/internal/tools"
 	"slices"
 	"strings"
 )
@@ -27,6 +28,16 @@ type Language struct {
 	// Settings matches code that reads an environment variable, with the name in
 	// double quotes; "" if that is not known. git grep has to understand it, too.
 	Settings string `json:"-"`
+	// Server tells what names stand for; without it only the structure is known.
+	Server *Server `json:"-"`
+}
+
+// Server is the language server of a language.
+type Server struct {
+	Tool tools.Tool
+	Args []string
+	// Options go into initializationOptions.
+	Options any
 }
 
 // Levels of support; each includes those before it.
@@ -52,6 +63,10 @@ var all = []Language{Go, typeScript(), python(), rust(), java(), cSharp(), php()
 
 func typeScript() Language {
 	l := structure("ts", "TypeScript/JavaScript", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+	l.Level = LevelLinks
+	l.Server = &Server{Tool: tsc, Args: []string{"--lsp", "--stdio"},
+		// Otherwise it runs npm to fetch types of libraries from the network.
+		Options: map[string]any{"userPreferences": map[string]any{"disableAutomaticTypeAcquisition": true}}}
 	for _, kind := range []string{".test", ".spec", ".e2e", ".stories"} {
 		for _, e := range l.Extensions {
 			l.Tests = append(l.Tests, kind+e)
@@ -148,4 +163,26 @@ func ends(path string, with []string) bool {
 		}
 	}
 	return false
+}
+
+// tsc is TypeScript 7, a program of its own with a language server.
+var tsc = tools.Tool{
+	ID: "tsc", Name: "TypeScript", Command: "tsc", Version: "7.0.2", Major: 7, VersionArgs: []string{"--version"},
+	Packages: map[string]tools.Package{
+		"linux/amd64":   npm("linux-x64", "EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==", 27945990),
+		"linux/arm64":   npm("linux-arm64", "Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==", 26717198),
+		"darwin/amd64":  npm("darwin-x64", "SZ9xZInqApNlNGc9s0W1VSsktYSOe9cFqNOIqmN1Gs8SmkjKZYFt017G4VwPxASInODuAdbTW7sXiFUf893RgA==", 28815671),
+		"darwin/arm64":  npm("darwin-arm64", "gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA==", 27498111),
+		"windows/amd64": npm("win32-x64", "0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==", 28365027),
+		"windows/arm64": npm("win32-arm64", "Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ==", 26801387),
+	},
+}
+
+func npm(platform, sha512 string, size int64) tools.Package {
+	program := "package/lib/tsc"
+	if platform[:5] == "win32" {
+		program += ".exe"
+	}
+	return tools.Package{URL: "https://registry.npmjs.org/@typescript/typescript-" + platform + "/-/typescript-" + platform + "-7.0.2.tgz",
+		SHA512: "sha512-" + sha512, Program: program, Size: size}
 }

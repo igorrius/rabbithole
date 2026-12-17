@@ -1,0 +1,360 @@
+// Package linked is an analyzer for languages with a language server. The syntax
+// says where code calls something, the server says what it calls; the graph, routes
+// and the rest are made from that by codeindex. It knows no language: what to start
+// is in lang.Server.
+package linked
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/analyzer/structure"
+	"github.com/igorrius/rabbithole/internal/codeindex"
+	"github.com/igorrius/rabbithole/internal/lang"
+	"github.com/igorrius/rabbithole/internal/lsp"
+	"github.com/igorrius/rabbithole/internal/syntax"
+	"github.com/igorrius/rabbithole/internal/tools"
+)
+
+// Analyzer of one language. Until Load, and without its program, it knows what
+// structure knows.
+type Analyzer struct {
+	*structure.Analyzer
+	lang lang.Language
+	cfg  Config
+
+	root   string // the exported commit
+	tool   tools.Found
+	mu     sync.Mutex
+	client *lsp.Client // for navigation; started again when needed
+	used   time.Time
+	extra  sync.Map // analyzer.SymbolID to analyzer.Symbol: names that are no declarations
+	lines  sync.Map // path to []string
+}
+
+// Config says where things are on this computer.
+type Config struct {
+	Home     string // of rabbithole, with installed tools
+	CacheDir string // of the repository, for the exported commit
+	Repo     string // the working copy: no program is taken from there
+	// Program is set by the user in the settings; "" to look for it.
+	Program string
+}
+
+// New returns an analyzer for a language that has a server.
+func New(l lang.Language, cfg Config) *Analyzer {
+	return &Analyzer{Analyzer: structure.New(l), lang: l, cfg: cfg}
+}
+
+// staleExport is the age at which an exported commit left behind by a killed process is removed.
+const staleExport = 24 * time.Hour
+
+// Load reads the structure, then asks the server about every call.
+func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(analyzer.Progress)) (analyzer.Status, error) {
+	if progress == nil {
+		progress = func(analyzer.Progress) {}
+	}
+	st, err := a.Analyzer.Load(ctx, src, progress)
+	if err != nil {
+		return st, err
+	}
+	srv := a.lang.Server
+	found, err := tools.Find(ctx, srv.Tool, a.cfg.Home, a.cfg.Program, a.cfg.Repo)
+	if err != nil {
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: missing(srv.Tool, err)})
+		a.Index.Status = st
+		return st, nil
+	}
+	a.tool = found
+
+	progress(analyzer.Progress{Stage: analyzer.StageExport})
+	dir, err := exportDir(a.cfg.CacheDir)
+	if err != nil {
+		return st, err
+	}
+	if err := src.Export(ctx, dir); err != nil {
+		os.RemoveAll(dir)
+		return st, fmt.Errorf("export head commit: %w", err)
+	}
+	a.root = dir
+	client, err := a.start(ctx)
+	if err != nil {
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: err.Error()})
+		a.Index.Status = st
+		return st, nil
+	}
+	a.client, a.used = client, time.Now()
+
+	edges, unresolved, total, err := a.link(ctx, client, progress)
+	if err != nil {
+		if ctx.Err() != nil {
+			return st, context.Cause(ctx)
+		}
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: fmt.Sprintf("%s stopped: %v", found.Path, err)})
+		a.Index.Status = st
+		return st, nil
+	}
+	st.Mode = analyzer.ModeFull
+	if unresolved > 0 {
+		st.Mode = analyzer.ModePartial
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name,
+			Message: fmt.Sprintf("%d of %d calls could not be followed, such as calls of untyped values", unresolved, total)})
+	}
+	a.Index.Seal(edges, nil)
+	a.Index.Status = st
+	go a.idle()
+	return st, nil
+}
+
+func missing(t tools.Tool, err error) string {
+	if errors.Is(err, tools.ErrMissing) && err.Error() == tools.ErrMissing.Error() {
+		return fmt.Sprintf("%s %d is not installed, so only the structure of the code is known. It can be installed in the settings.", t.Name, t.Major)
+	}
+	return fmt.Sprintf("%s %d could not be used, so only the structure of the code is known: %v", t.Name, t.Major, err)
+}
+
+// start runs the server with nothing of the environment of rabbithole: no secrets,
+// and no npm or other programs to fetch things with.
+func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
+	home := filepath.Join(a.root, ".rabbithole-home")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return nil, err
+	}
+	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "PATH="}
+	if runtime.GOOS == "windows" {
+		env = append(env, "USERPROFILE="+home, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"))
+	}
+	srv := a.lang.Server
+	c, err := lsp.Start(ctx, lsp.Config{Command: a.tool.Path, Args: srv.Args, Env: env, Root: a.root, Options: srv.Options})
+	if err != nil {
+		return nil, fmt.Errorf("%s did not start: %w", a.tool.Path, err)
+	}
+	return c, nil
+}
+
+// site is a call to resolve.
+type site struct {
+	from analyzer.SymbolID
+	path string
+	syntax.Site
+}
+
+// link finds the calls and asks the server what they call.
+func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyzer.Progress)) (edges []analyzer.Edge, unresolved, total int, err error) {
+	var sites []site
+	tops := map[string]bool{} // files with calls outside of any declaration
+	for path := range a.Decls.Files {
+		g, ok := syntax.For(path)
+		if !ok {
+			continue
+		}
+		src, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(path)))
+		if err != nil {
+			continue
+		}
+		list, err := g.Sites(path, src)
+		if err != nil {
+			continue
+		}
+		for _, s := range list {
+			from := a.top(path)
+			if d := a.Decls.Enclosing(path, s.Off); d != nil {
+				from = d.Sym.ID
+			} else {
+				tops[path] = true
+			}
+			sites = append(sites, site{from: from, path: path, Site: s})
+		}
+	}
+	total = len(sites)
+	places := make([]lsp.At, len(sites))
+	for i, s := range sites {
+		places[i] = a.at(s.path, s.Line, s.Col)
+	}
+	answers := make([][]lsp.Location, len(sites))
+	done := 0
+	const chunk = 2000
+	for from := 0; from < len(places); from += chunk {
+		to := min(from+chunk, len(places))
+		got, err := lsp.Many(ctx, places[from:to], c.Definition)
+		if err != nil && (ctx.Err() != nil || !c.Alive()) {
+			return nil, 0, 0, err
+		}
+		copy(answers[from:], got)
+		done = to
+		progress(analyzer.Progress{Stage: analyzer.StageCheck, Done: done, Total: len(places)})
+	}
+
+	used := map[string]bool{}
+	add := func(s site, to analyzer.SymbolID, kind analyzer.EdgeKind) {
+		if to == s.from {
+			return // recursion says nothing about the way to a change
+		}
+		edges = append(edges, analyzer.Edge{From: s.from, To: to, Kind: kind, When: s.When, Site: analyzer.Location{Path: s.path, Line: s.Line, Col: s.Col}})
+		used[s.path] = true
+	}
+	// A method of an interface runs what implements it.
+	abstract := map[lsp.Location][]site{}
+	for i, s := range sites {
+		if len(answers[i]) == 0 {
+			unresolved++
+			continue
+		}
+		for _, l := range answers[i] {
+			if to := a.declAt(l); to != nil {
+				add(s, to.Sym.ID, analyzer.EdgeCall)
+			} else if a.inType(l) {
+				abstract[l] = append(abstract[l], s)
+			} // else a library, a parameter, a variable
+		}
+	}
+	var methods []lsp.Location
+	for l := range abstract {
+		methods = append(methods, l)
+	}
+	impls, err := lsp.Many(ctx, a.places(methods), c.Implementations)
+	if err != nil && (ctx.Err() != nil || !c.Alive()) {
+		return nil, 0, 0, err
+	}
+	for i, m := range methods {
+		for _, l := range impls[i] {
+			if to := a.declAt(l); to != nil {
+				for _, s := range abstract[m] {
+					add(s, to.Sym.ID, analyzer.EdgeDynamic)
+				}
+			}
+		}
+	}
+	for path := range tops {
+		if used[path] {
+			a.entry(path)
+		}
+	}
+	return edges, unresolved, total, nil
+}
+
+// inType reports whether a location is within a type of the repository, such as a
+// method of an interface.
+func (a *Analyzer) inType(l lsp.Location) bool {
+	path, ok := a.relative(l.Path)
+	if !ok {
+		return false
+	}
+	line, _ := a.place(path, l.Range.Start)
+	for _, d := range a.Decls.AtLine(path, line) {
+		if d.Sym.Kind == analyzer.KindType {
+			return true
+		}
+	}
+	return false
+}
+
+// places turns locations of the server into places to ask about.
+func (a *Analyzer) places(list []lsp.Location) []lsp.At {
+	out := make([]lsp.At, len(list))
+	for i, l := range list {
+		out[i] = lsp.At{Path: l.Path, Position: l.Range.Start}
+	}
+	return out
+}
+
+// top is the symbol of the code of a file that is outside of any declaration: it
+// runs when the file is loaded.
+func (a *Analyzer) top(path string) analyzer.SymbolID {
+	return analyzer.SymbolID(a.lang.ID + ":" + path + "#")
+}
+
+// entry makes the top of a file an entry point.
+func (a *Analyzer) entry(path string) {
+	id := a.top(path)
+	f := a.Decls.Files[path]
+	name := filepath.Base(path)
+	sym := analyzer.Symbol{ID: id, Name: name, Pkg: f.Pkg, Kind: analyzer.KindFunc, Signature: "code of " + name + " outside of its functions",
+		Loc: analyzer.Location{Path: path, Line: 1, Col: 1, StartLine: 1, EndLine: 1}, Test: f.Test}
+	a.Names.Extra[id] = sym
+	kind, tag := analyzer.EntryMain, "file"
+	if f.Test {
+		kind, tag = analyzer.EntryTest, "test"
+	}
+	a.Entries = append(a.Entries, analyzer.Entry{Symbol: id, Kind: kind, Tag: tag, Label: path, Site: sym.Loc})
+}
+
+// declAt returns the declaration a location names, if it is one of the repository.
+func (a *Analyzer) declAt(l lsp.Location) *codeindex.Decl {
+	path, ok := a.relative(l.Path)
+	if !ok {
+		return nil
+	}
+	line, col := a.place(path, l.Range.Start)
+	return a.Decls.Named(path, line, col)
+}
+
+// relative is the path of a file in the repository; false for one outside of it,
+// or in its libraries.
+func (a *Analyzer) relative(p string) (string, bool) {
+	rel, err := filepath.Rel(a.root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	if slices.Contains(strings.Split(rel, "/"), "node_modules") {
+		return "", false
+	}
+	return rel, true
+}
+
+// lineOf returns a line of a file of the commit, from 1.
+func (a *Analyzer) lineOf(path string, line int) string {
+	v, ok := a.lines.Load(path)
+	if !ok {
+		b, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(path)))
+		if err != nil {
+			return ""
+		}
+		v, _ = a.lines.LoadOrStore(path, strings.Split(string(b), "\n"))
+	}
+	lines := v.([]string)
+	if line < 1 || line > len(lines) {
+		return ""
+	}
+	return lines[line-1]
+}
+
+func (a *Analyzer) at(path string, line, col int) lsp.At {
+	return lsp.At{Path: filepath.Join(a.root, filepath.FromSlash(path)), Position: lsp.Position{Line: line - 1, Character: lsp.Character(a.lineOf(path, line), col)}}
+}
+
+func (a *Analyzer) place(path string, p lsp.Position) (line, col int) {
+	return p.Line + 1, lsp.Column(a.lineOf(path, p.Line+1), p.Character)
+}
+
+func exportDir(cache string) (string, error) {
+	parent := filepath.Join(cache, "export-lsp")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", fmt.Errorf("export dir: %w", err)
+	}
+	if ents, err := os.ReadDir(parent); err == nil {
+		for _, e := range ents {
+			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > staleExport {
+				os.RemoveAll(filepath.Join(parent, e.Name()))
+			}
+		}
+	}
+	dir, err := os.MkdirTemp(parent, "")
+	if err != nil {
+		return "", fmt.Errorf("export dir: %w", err)
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return dir, nil
+}

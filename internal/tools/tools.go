@@ -110,8 +110,11 @@ func Find(ctx context.Context, t Tool, home, configured, repo string) (Found, er
 		}
 	}
 	if pkg, ok := t.Installable(); ok {
-		if f, ok := try(filepath.Join(t.Dir(home), filepath.FromSlash(pkg.Program)), "rabbithole"); ok {
-			return f, nil
+		own := filepath.Join(t.Dir(home), filepath.FromSlash(pkg.Program))
+		if _, err := os.Stat(own); err == nil {
+			if f, ok := try(own, "rabbithole"); ok {
+				return f, nil
+			}
 		}
 	}
 	if len(tried) > 0 {
