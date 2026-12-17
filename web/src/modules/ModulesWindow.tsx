@@ -148,7 +148,7 @@ export function ModulesWindow({ api, initial, onOpen, onClose, onWrite, onDrafts
 
   return (
     <div className="qo-backdrop" onMouseDown={close}>
-      <div className="modules" role="dialog" aria-label="Entry point modules" onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
+      <div className="modules" role="dialog" aria-label="Entry point modules" tabIndex={-1} ref={(e) => void (e && !e.contains(document.activeElement) && e.focus())} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         <div className="modules-head">
           <b>Entry point modules</b>
           <input ref={search} value={query} placeholder="Search by name, library or what it finds: kafka, sarama, /orders…" onChange={(e) => setQuery(e.target.value)} />
