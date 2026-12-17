@@ -76,7 +76,7 @@ for (const { spacing, ...size } of SIZES) {
     });
 
     test("languages without calls", async ({ review: page }) => {
-      await page.locator(".route-row", { hasText: "OrdersOfACustomerWithAVeryLongName" }).click({ force: true });
+      await page.locator('.tree-file[title="web/src/orders/OrdersOfACustomer.tsx"]').click();
       await page.locator(".cm-line", { hasText: "Shows the orders" }).waitFor();
       await look(page, ".ide-left", "code without routes");
       await look(page, ".ide-center", "code in TypeScript");

@@ -341,6 +341,10 @@ func (a *Analyzer) relative(p string) (string, bool) {
 func (a *Analyzer) lineOf(path string, line int) string {
 	v, ok := a.lines.Load(path)
 	if !ok {
+		// Paths come from the server and the page; only files of the commit are read.
+		if !filepath.IsLocal(filepath.FromSlash(path)) {
+			return ""
+		}
 		b, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(path)))
 		if err != nil {
 			return ""

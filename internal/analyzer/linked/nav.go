@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
@@ -76,6 +77,9 @@ func (a *Analyzer) Close() {
 
 // Definition asks the server what the name at a place stands for.
 func (a *Analyzer) Definition(path string, line, col int) (analyzer.Symbol, bool) {
+	if !filepath.IsLocal(filepath.FromSlash(path)) {
+		return analyzer.Symbol{}, false
+	}
 	c := a.ask()
 	if c == nil {
 		return analyzer.Symbol{}, false
@@ -126,6 +130,9 @@ func (a *Analyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 
 // Occurrences are the places of the file that name the same.
 func (a *Analyzer) Occurrences(path string, line, col int) []analyzer.Span {
+	if !filepath.IsLocal(filepath.FromSlash(path)) {
+		return nil
+	}
 	c := a.ask()
 	if c == nil {
 		return nil

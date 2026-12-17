@@ -235,11 +235,14 @@ func unpack(data []byte, dir string) error {
 		if err != nil {
 			return err
 		}
-		name := path.Clean(strings.TrimPrefix(h.Name, "/"))
-		if name == "." || name == ".." || strings.HasPrefix(name, "../") {
+		name := filepath.FromSlash(path.Clean(strings.TrimPrefix(h.Name, "/")))
+		if !filepath.IsLocal(name) {
 			return fmt.Errorf("%q leads out of the archive", h.Name)
 		}
-		target := filepath.Join(dir, filepath.FromSlash(name))
+		target := filepath.Join(dir, name)
+		if !strings.HasPrefix(target, filepath.Clean(dir)+string(filepath.Separator)) {
+			return fmt.Errorf("%q leads out of the archive", h.Name)
+		}
 		switch h.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
