@@ -42,8 +42,8 @@ func (a *Analyzer) detect() []found {
 	sources := map[string][]byte{}
 	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
 		g, ok := syntax.For(path)
-		if !ok {
-			continue
+		if !ok || a.Decls.Files[path].Test {
+			continue // routes made up for a test are no pages of the application
 		}
 		src, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(path)))
 		if err != nil {

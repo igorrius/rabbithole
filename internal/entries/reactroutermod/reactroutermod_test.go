@@ -19,7 +19,8 @@ func TestDetect(t *testing.T) {
 			obj(map[string]entries.Value{"path": {Const: str("*")}}),
 		}}}}},
 		{ID: "b:1", Kind: entries.FactElement, Fields: map[string]entries.Value{"path": {Const: str("/admin")}}},
-		{ID: "b:2", Kind: entries.FactElement, Parent: "b:1", Fields: map[string]entries.Value{"path": {Const: str("users")}, "element": {ID: "b:40"}}},
+		{ID: "b:2", Kind: entries.FactElement, Parent: "b:1", Fields: map[string]entries.Value{"path": {Const: str("users")}, "element": {ID: "b:40", Type: "Users"}}},
+		{ID: "b:3", Kind: entries.FactElement, Parent: "b:1", Fields: map[string]entries.Value{"path": {Const: str("text")}, "element": {ID: "b:50", Type: "p"}}},
 	}}
 	got, err := Module{}.Detect(facts)
 	if err != nil {

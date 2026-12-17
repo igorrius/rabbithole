@@ -90,7 +90,9 @@ func join(parent string, fields map[string]entries.Value) string {
 // shown is the ID of the component a route shows.
 func shown(fields map[string]entries.Value) (string, bool) {
 	for _, k := range []string{"element", "Component", "component"} {
-		if v, ok := fields[k]; ok && v.ID != "" {
+		v, ok := fields[k]
+		// <p>text</p> is no code of the repository.
+		if intrinsic := v.Type != "" && strings.ToLower(v.Type[:1]) == v.Type[:1]; ok && v.ID != "" && !intrinsic {
 			return v.ID, true
 		}
 	}
