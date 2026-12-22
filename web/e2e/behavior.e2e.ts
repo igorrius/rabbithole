@@ -1232,6 +1232,10 @@ test("a new release is installed on request and the page goes on with it", async
   await expect(bar).toContainText("rabbithole v9.0.0 is out");
   await bar.getByRole("button", { name: "Update" }).click();
   await expect(bar).toContainText("Downloading v9.0.0: 40%");
+  // It fills up like the pill of the indexing.
+  await expect
+    .poll(() => bar.evaluate((e) => Math.round((100 * (e.querySelector(".indexing-bar")?.getBoundingClientRect().width ?? 0)) / e.clientWidth)))
+    .toBe(40);
   expect(asked).toBe(1);
   await page.evaluate(() => Object.assign(window, { old: true }));
   state = { version: "v9.0.0", latest: "", stage: "", percent: 0 };

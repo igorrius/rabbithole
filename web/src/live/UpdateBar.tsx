@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
+import { ProgressPill } from "../layout/ProgressPill";
 import type { UpdateState } from "../types";
 import { checked, releaseNotes, updateNotice } from "./updateText";
 
@@ -152,6 +153,12 @@ export function UpdateBar({ api, version, onLeave, checks = 0 }: Props) {
       /* it is offered again after a reload */
     }
   };
+  if (n.part !== undefined && !problem)
+    return (
+      <ProgressPill part={n.part} className="update" title={n.text}>
+        {n.text}
+      </ProgressPill>
+    );
   const text = problem || n.text;
   return (
     <span className="news update" role="status">
