@@ -4,3 +4,6 @@ web/e2e/out/
 web/dist/*
 !web/dist/.gitkeep
 .superpowers/
+vscode/node_modules/
+vscode/out/
+vscode/LICENSE

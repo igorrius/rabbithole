@@ -1,0 +1,59 @@
+{
+  "name": "rabbithole",
+  "displayName": "rabbithole: code review",
+  "description": "Review a branch or a merge request by following the code from its entry points, without leaving the editor.",
+  "version": "0.0.0",
+  "publisher": "igorrius",
+  "license": "Apache-2.0",
+  "icon": "icon.png",
+  "repository": { "type": "git", "url": "https://github.com/igorrius/rabbithole.git", "directory": "vscode" },
+  "bugs": { "url": "https://github.com/igorrius/rabbithole/issues" },
+  "categories": ["SCM Providers", "Programming Languages", "Other"],
+  "keywords": ["code review", "diff", "git", "merge request", "pull request"],
+  "engines": { "vscode": "^1.90.0" },
+  "extensionKind": ["workspace"],
+  "main": "./out/src/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": { "supported": false, "description": "A review runs git and the analyzers of languages on the repository." }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "rabbithole.reviewBranch", "title": "Review This Branch", "category": "rabbithole", "icon": "$(git-pull-request)" },
+      { "command": "rabbithole.review", "title": "Review a Range, Commit or Merge Request...", "category": "rabbithole" },
+      { "command": "rabbithole.show", "title": "Show This Line in the Review", "category": "rabbithole" },
+      { "command": "rabbithole.log", "title": "Show the Log", "category": "rabbithole" }
+    ],
+    "keybindings": [
+      { "command": "rabbithole.show", "key": "ctrl+alt+u", "mac": "cmd+alt+u", "when": "editorTextFocus && rabbithole.open" }
+    ],
+    "menus": {
+      "commandPalette": [{ "command": "rabbithole.show", "when": "editorIsOpen && resourceScheme == file" }],
+      "editor/context": [{ "command": "rabbithole.show", "when": "resourceScheme == file && rabbithole.open", "group": "navigation@9" }],
+      "scm/title": [{ "command": "rabbithole.reviewBranch", "when": "scmProvider == git", "group": "navigation@9" }]
+    },
+    "configuration": {
+      "title": "rabbithole",
+      "properties": {
+        "rabbithole.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The `rabbithole` program. Empty: found on `PATH` or where the install script puts it."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test out/test/*.test.js",
+    "package": "vsce package --no-dependencies --no-git-tag-version --no-update-package-json"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.0.2"
+  }
+}
