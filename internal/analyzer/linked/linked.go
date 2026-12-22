@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -41,6 +42,7 @@ type Analyzer struct {
 	mu     sync.Mutex
 	client *lsp.Client // for navigation; started again when needed
 	used   time.Time
+	notes  []string // of Setup: what will be missing in the answers
 	extra  sync.Map // analyzer.SymbolID to analyzer.Symbol: names that are no declarations
 	lines  sync.Map // path to []string
 }
@@ -107,6 +109,9 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		return st, nil
 	}
 	a.client, a.used = client, time.Now()
+	for _, n := range a.notes {
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: n})
+	}
 
 	edges, unresolved, total, err := a.link(ctx, client, progress)
 	if err != nil {
@@ -141,15 +146,41 @@ func (a *Analyzer) export(ctx context.Context) error {
 		return fmt.Errorf("export head commit: %w", err)
 	}
 	a.root = dir
+	if err := remove(dir, a.lang.Server.Remove); err != nil {
+		return fmt.Errorf("settings of the project: %w", err)
+	}
 	libraries(a.lang.Server.Libraries, a.cfg.Repo, dir)
 	return nil
 }
 
-func missing(t tools.Tool, err error) string {
-	if errors.Is(err, tools.ErrMissing) && err.Error() == tools.ErrMissing.Error() {
-		return fmt.Sprintf("%s %d is not installed, so only the structure of the code is known. It can be installed in the settings.", t.Name, t.Major)
+// remove deletes files of these names, wherever they are.
+func remove(dir string, names []string) error {
+	if len(names) == 0 {
+		return nil
 	}
-	return fmt.Sprintf("%s %d could not be used, so only the structure of the code is known: %v", t.Name, t.Major, err)
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == dir || !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, d.Name()) }) {
+			return err
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+}
+
+func missing(t tools.Tool, err error) string {
+	name := t.Name
+	if t.Major > 0 {
+		name = fmt.Sprintf("%s %d", t.Name, t.Major)
+	}
+	if errors.Is(err, tools.ErrMissing) && err.Error() == tools.ErrMissing.Error() {
+		return fmt.Sprintf("%s is not installed, so only the structure of the code is known. It can be installed in the settings.", name)
+	}
+	return fmt.Sprintf("%s could not be used, so only the structure of the code is known: %v", name, err)
 }
 
 // start runs the server with nothing of the environment of rabbithole: no secrets,
@@ -178,7 +209,15 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 		env = append(env, "USERPROFILE="+home, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"))
 	}
 	srv := a.lang.Server
-	c, err := lsp.Start(ctx, lsp.Config{Command: a.tool.Path, Args: srv.Args, Env: env, Root: a.root, Options: srv.Options})
+	options := srv.Options
+	if srv.Setup != nil {
+		o, notes, err := srv.Setup(a.root)
+		if err != nil {
+			return nil, err
+		}
+		options, a.notes = o, notes
+	}
+	c, err := lsp.Start(ctx, lsp.Config{Command: a.tool.Path, Args: srv.Args, Env: env, Root: a.root, Options: options, Capabilities: srv.Capabilities, Ready: srv.Ready})
 	if err != nil {
 		return nil, fmt.Errorf("%s did not start: %w", a.tool.Path, err)
 	}
@@ -316,11 +355,22 @@ func (a *Analyzer) places(list []lsp.Location) []lsp.At {
 	return out
 }
 
-// tests makes entry points of the tests of test files, such as it("saves", …).
+// tests makes entry points of the tests of test files, such as it("saves", …), and of
+// functions whose syntax says that they are run, such as main.
 func (a *Analyzer) tests() {
 	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
 		g, _ := syntax.For(path)
 		for _, d := range a.Decls.Files[path].Decls {
+			for _, f := range d.Facts {
+				if f.Kind != codeindex.FactEntry {
+					continue
+				}
+				e := analyzer.Entry{Symbol: d.Sym.ID, Kind: analyzer.EntryTest, Tag: "test", Label: d.Sym.Name, Site: d.Sym.Loc}
+				if f.Text == syntax.EntryMain {
+					e.Kind, e.Tag, e.Label = analyzer.EntryMain, "main", path
+				}
+				a.Entries = append(a.Entries, e)
+			}
 			named := g != nil && (d.Sym.Kind == analyzer.KindFunc || d.Sym.Kind == analyzer.KindMethod) && g.TestFunction(d.Sym.Name)
 			if d.Sym.Test && (d.Sym.Kind == analyzer.KindHandler || named) {
 				a.Entries = append(a.Entries, analyzer.Entry{Symbol: d.Sym.ID, Kind: analyzer.EntryTest, Tag: "test", Label: d.Sym.Name, Site: d.Sym.Loc})

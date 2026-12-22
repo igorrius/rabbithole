@@ -59,6 +59,9 @@ type Grammar struct {
 	effect func(f *facter, call *ts.Node) (string, bool)
 	// testNames begin the names of functions that are tests in test files, as in pytest.
 	testNames []string
+	// entry tells of a function that something outside of the code runs, by its name and
+	// what stands before it: EntryTest, EntryMain or "".
+	entry func(v *view, lead []*ts.Node, name string) string
 	// hooks run a function with effects, which may return a function that undoes them;
 	// starts are calls in it that need that.
 	hooks, starts set
@@ -82,6 +85,12 @@ type rule struct {
 	// only: nothing but functions is worth a declaration of its own.
 	only bool
 }
+
+// What a grammar can say of a function by itself.
+const (
+	EntryTest = "test"
+	EntryMain = "main"
+)
 
 type set map[string]bool
 

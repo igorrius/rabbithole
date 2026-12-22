@@ -91,6 +91,9 @@ func (a *Analyzer) cacheKey(ctx context.Context, src analyzer.TreeSource) (strin
 			return "", err
 		}
 	}
+	if key := a.lang.Server.SetupKey; key != nil {
+		fmt.Fprintf(h, "setup %s\n", key())
+	}
 	if l := a.lang.Server.Libraries; l != nil && a.cfg.Repo != "" {
 		files, err := src.Files(ctx, func(p string) bool {
 			for _, lock := range l.Locks {

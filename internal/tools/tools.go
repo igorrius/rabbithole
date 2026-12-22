@@ -6,6 +6,7 @@ package tools
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -39,18 +40,21 @@ type Tool struct {
 	Major   int    `json:"-"`
 	// VersionArgs make the program print its version.
 	VersionArgs []string `json:"-"`
+	// Proxy is a program beside the command that the command may be another name of,
+	// such as rustup: it asks the project which version to run, so it is not used.
+	Proxy string `json:"-"`
 	// Packages to install, by GOOS/GOARCH.
 	Packages map[string]Package `json:"-"`
 	// RunsProjectCode: the program may run code of the reviewed project.
 	RunsProjectCode bool `json:"runsProjectCode"`
 }
 
-// Package is an archive (.tgz) with the program.
+// Package is an archive (.tgz, .zip) with the program, or the program itself (.gz).
 type Package struct {
 	URL string
 	// SHA512 of the archive, in base64 as npm gives it; or SHA256 in hex as GitHub does.
 	SHA512, SHA256 string
-	// Program is its path in the archive.
+	// Program is its path in the archive; its name for .gz.
 	Program string
 	// Size when unpacked, in bytes, for people.
 	Size int64
@@ -94,6 +98,10 @@ func Find(ctx context.Context, t Tool, home, configured, repo string) (Found, er
 		if p == "" || inside(p, repo) {
 			return Found{}, false
 		}
+		if t.proxy(p) {
+			tried = append(tried, fmt.Sprintf("%s: only starts what %s has installed", p, t.Proxy))
+			return Found{}, false
+		}
 		v, err := t.versionOf(ctx, p)
 		if err != nil {
 			tried = append(tried, fmt.Sprintf("%s: %v", p, err))
@@ -123,6 +131,19 @@ func Find(ctx context.Context, t Tool, home, configured, repo string) (Found, er
 		return Found{}, fmt.Errorf("%w: %s", ErrMissing, strings.Join(tried, "; "))
 	}
 	return Found{}, ErrMissing
+}
+
+func (t Tool) proxy(p string) bool {
+	if t.Proxy == "" {
+		return false
+	}
+	name := t.Proxy
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	a, err1 := os.Stat(p)
+	b, err2 := os.Stat(filepath.Join(filepath.Dir(p), name))
+	return err1 == nil && err2 == nil && os.SameFile(a, b)
 }
 
 func inside(p, dir string) bool {
@@ -203,7 +224,19 @@ func Install(ctx context.Context, t Tool, home string, client *http.Client) (Fou
 		return Found{}, err
 	}
 	defer os.RemoveAll(tmp)
-	if err := unpack(data, tmp); err != nil {
+	switch path.Ext(pkg.URL) {
+	case ".zip":
+		err = unzip(data, tmp)
+	case ".gz":
+		if !strings.HasSuffix(pkg.URL, ".tar.gz") {
+			err = gunzip(data, filepath.Join(tmp, filepath.FromSlash(pkg.Program)))
+			break
+		}
+		fallthrough
+	default:
+		err = unpack(data, tmp)
+	}
+	if err != nil {
 		return Found{}, fmt.Errorf("unpack %s: %w", t.Name, err)
 	}
 	program := filepath.Join(tmp, filepath.FromSlash(pkg.Program))
@@ -272,19 +305,69 @@ func unpack(data []byte, dir string) error {
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}
-			f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-			if err != nil {
-				return err
-			}
-			_, err = io.Copy(f, io.LimitReader(tr, maxDownload))
-			if cerr := f.Close(); err == nil {
-				err = cerr
-			}
-			if err != nil {
+			if err := write(target, tr); err != nil {
 				return err
 			}
 		default:
 			return fmt.Errorf("%q is no plain file", h.Name)
 		}
 	}
+}
+
+// gunzip writes the one file of a .gz.
+func gunzip(data []byte, to string) error {
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	return write(to, gz)
+}
+
+func write(to string, from io.Reader) error {
+	f, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, io.LimitReader(from, maxDownload))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// unzip writes the files of a .zip below dir, with the same rules as unpack.
+func unzip(data []byte, dir string) error {
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return err
+	}
+	for _, e := range z.File {
+		name := filepath.FromSlash(path.Clean(e.Name))
+		if !filepath.IsLocal(name) || strings.Contains(e.Name, "..") {
+			return fmt.Errorf("%q leads out of the archive", e.Name)
+		}
+		target := filepath.Join(dir, name)
+		if e.FileInfo().IsDir() {
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if !e.Mode().IsRegular() {
+			return fmt.Errorf("%q is no plain file", e.Name)
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		r, err := e.Open()
+		if err != nil {
+			return err
+		}
+		err = write(target, r)
+		_ = r.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

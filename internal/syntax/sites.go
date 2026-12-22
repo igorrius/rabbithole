@@ -30,6 +30,12 @@ func (g *Grammar) Sites(path string, src []byte) ([]Site, error) {
 					out = append(out, Site{Line: int(p.Row) + 1, Col: int(p.Column) + 1, Off: int(name.StartByte()), When: strings.Join(when, ", ")})
 				}
 			}
+			if kind == "token_tree" { // what a macro of Rust is given is not read as code
+				for _, name := range v.macroCalls(n) {
+					p := name.StartPoint()
+					out = append(out, Site{Line: int(p.Row) + 1, Col: int(p.Column) + 1, Off: int(name.StartByte()), When: strings.Join(when, ", ")})
+				}
+			}
 			for _, c := range named(n) {
 				walk(c, v.condition(n, c, when))
 			}
@@ -37,6 +43,22 @@ func (g *Grammar) Sites(path string, src []byte) ([]Site, error) {
 		walk(v.root, nil)
 	})
 	return out, err
+}
+
+// macroCalls finds "name(" among the tokens a macro is given.
+func (v *view) macroCalls(n *ts.Node) []*ts.Node {
+	var out []*ts.Node
+	var before *ts.Node
+	for _, c := range n.Children() {
+		if c == nil {
+			continue
+		}
+		if before != nil && v.kind(before) == "identifier" && v.kind(c) == "token_tree" && strings.HasPrefix(v.text(c), "(") {
+			out = append(out, before)
+		}
+		before = c
+	}
+	return out
 }
 
 // calledName returns the name in what is called: "save" of this.db.save.
@@ -49,7 +71,7 @@ func (v *view) calledName(n *ts.Node) *ts.Node {
 		}
 		switch {
 		// "await f<T>()" is read as a call of "await f".
-		case kind == "parenthesized_expression" || kind == "non_null_expression" || kind == "await_expression" || kind == "generic_name" || kind == "generic_type" || kind == "instantiation_expression":
+		case kind == "parenthesized_expression" || kind == "non_null_expression" || kind == "await_expression" || kind == "generic_name" || kind == "generic_function" || kind == "generic_type" || kind == "instantiation_expression":
 			list := named(n)
 			if len(list) == 0 {
 				return nil
