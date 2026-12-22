@@ -142,7 +142,7 @@ func rustProject(root string) (any, []string, error) {
 	off := map[string]any{"enable": false}
 	return map[string]any{
 		"linkedProjects": []any{p}, "checkOnSave": false, "procMacro": off, "diagnostics": off, "cachePriming": off,
-		"cargo": map[string]any{"buildScripts": off, "noDeps": true, "autoreload": false},
+		"cargo": map[string]any{"buildScripts": off, "noDeps": true},
 	}, notes, nil
 }
 
@@ -280,16 +280,17 @@ func astral(platform, sha256 string, size int64) tools.Package {
 var rustAnalyzer = tools.Tool{
 	ID: "rust-analyzer", Name: "rust-analyzer", Command: "rust-analyzer", Version: "2026-12-21", VersionArgs: []string{"--version"}, Proxy: "rustup",
 	Packages: map[string]tools.Package{
-		"linux/amd64":   rustPackage("x86_64-unknown-linux-gnu.gz", "bd94a6cf8f3487179a19b5d3f398670ea21054b0e27c75ca69fae6f2dbd6c84c", 0),
-		"linux/arm64":   rustPackage("aarch64-unknown-linux-gnu.gz", "4f541d0f7a0d2960bceb84429d4bf572ae50bc5aca9dc05034cb5529e3ab257d", 0),
-		"darwin/amd64":  rustPackage("x86_64-apple-darwin.gz", "fab6a5fbfcfd6acfd5367de920f25b2cc48a2be6fb20eb3e6a15afdd1db04bd1", 0),
-		"darwin/arm64":  rustPackage("aarch64-apple-darwin.gz", "eb71f5344cb3ab3c91ebd392390388d829c82fe2629a421871cc7247534aad7d", 0),
-		"windows/amd64": rustPackage("x86_64-pc-windows-msvc.zip", "7017954a289487bf62a7d72a95f122ad70278a24bbbb8914b30492bb73ab7138", 0),
-		"windows/arm64": rustPackage("aarch64-pc-windows-msvc.zip", "2ef63798abd7aa687d9db8a049c98f586855e393780ae67117e26878d2eedbac", 0),
+		"linux/amd64":   rustPackage("x86_64-unknown-linux-gnu.gz", "bd94a6cf8f3487179a19b5d3f398670ea21054b0e27c75ca69fae6f2dbd6c84c", 15782390),
+		"linux/arm64":   rustPackage("aarch64-unknown-linux-gnu.gz", "4f541d0f7a0d2960bceb84429d4bf572ae50bc5aca9dc05034cb5529e3ab257d", 15277638),
+		"darwin/amd64":  rustPackage("x86_64-apple-darwin.gz", "fab6a5fbfcfd6acfd5367de920f25b2cc48a2be6fb20eb3e6a15afdd1db04bd1", 15263093),
+		"darwin/arm64":  rustPackage("aarch64-apple-darwin.gz", "eb71f5344cb3ab3c91ebd392390388d829c82fe2629a421871cc7247534aad7d", 14555362),
+		"windows/amd64": rustPackage("x86_64-pc-windows-msvc.zip", "7017954a289487bf62a7d72a95f122ad70278a24bbbb8914b30492bb73ab7138", 18325094),
+		"windows/arm64": rustPackage("aarch64-pc-windows-msvc.zip", "2ef63798abd7aa687d9db8a049c98f586855e393780ae67117e26878d2eedbac", 16423287),
 	},
 }
 
-// rustPackage is a release on GitHub: the program alone, compressed.
+// rustPackage is a release on GitHub: the program alone, compressed; size is that of
+// the download.
 func rustPackage(file, sha256 string, size int64) tools.Package {
 	program := "rust-analyzer"
 	if strings.HasSuffix(file, ".zip") {

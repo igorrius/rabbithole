@@ -1,6 +1,6 @@
 # rabbithole — project instructions
 
-IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, Python and PHP through their language servers, the structure of three more languages. One Go binary, UI in the browser.
+IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, Python, PHP and Rust through their language servers, the structure of two more languages. One Go binary, UI in the browser.
 
 ## Source of truth
 - Design (Ukrainian): `docs/superpowers/specs/2026-12-15-rabbithole-design.md` — read before any non-trivial change.
@@ -19,6 +19,7 @@ IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, 
   - `analyzer` — interface and data types; `analyzer/goanalyzer` — Go implementation (go/packages, SSA, VTA)
   - `syntax` — reads single files with tree-sitter grammars in pure Go (gotreesitter): declarations, features, fragments; one file of node names per language. Import single grammars, never the package with all of them
   - `analyzer/linked` — `Analyzer` for languages with a language server (`lang.Server`): calls from the syntax, what they call from the server, navigation asked live; never a program from the repository, nothing of the environment
+  - `cargo` — describes a Rust project to rust-analyzer from its manifests, so that neither Cargo nor rustc ever runs
   - `lsp` — client for language servers; `tools` — programs of languages: found in the settings, `PATH`, or installed on request with a pinned checksum
   - `analyzer/structure` — `Analyzer` for languages of which only the syntax is known: no edges, ever; `analyzer/several` — joins the languages of a review, asks the one of the path or the symbol ID, starts only those the change touches
   - `lang` — languages as data: their files, tests and how they read settings. The server and the page ask it (`web/src/languages.ts`); a test fails when other packages compare with `.go`

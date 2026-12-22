@@ -173,10 +173,14 @@ func remove(dir string, names []string) error {
 }
 
 func missing(t tools.Tool, err error) string {
-	if errors.Is(err, tools.ErrMissing) && err.Error() == tools.ErrMissing.Error() {
-		return fmt.Sprintf("%s %d is not installed, so only the structure of the code is known. It can be installed in the settings.", t.Name, t.Major)
+	name := t.Name
+	if t.Major > 0 {
+		name = fmt.Sprintf("%s %d", t.Name, t.Major)
 	}
-	return fmt.Sprintf("%s %d could not be used, so only the structure of the code is known: %v", t.Name, t.Major, err)
+	if errors.Is(err, tools.ErrMissing) && err.Error() == tools.ErrMissing.Error() {
+		return fmt.Sprintf("%s is not installed, so only the structure of the code is known. It can be installed in the settings.", name)
+	}
+	return fmt.Sprintf("%s could not be used, so only the structure of the code is known: %v", name, err)
 }
 
 // start runs the server with nothing of the environment of rabbithole: no secrets,

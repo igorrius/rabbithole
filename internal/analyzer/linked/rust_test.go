@@ -14,11 +14,12 @@ import (
 	"github.com/igorrius/rabbithole/internal/tools"
 )
 
-// rustShop is a project that tries to run code in every way we know of.
+// rustShop is a project that tries to run code in every way we know of. Its traps use
+// nothing but the shell: they must work without a PATH, or the test proves nothing.
 func rustShop(mark string) files {
-	touch := func(name string) string { return "/bin/sh -c 'touch " + mark + "/" + name + "'" }
-	script := func(name string) string { return "#!/bin/sh\ntouch " + mark + "/" + name + "\n" }
-	list := func(name string) string { return `["/bin/sh", "-c", "touch ` + mark + "/" + name + `"]` }
+	touch := func(name string) string { return "echo > " + mark + "/" + name }
+	script := func(name string) string { return "#!/bin/sh\necho > " + mark + "/" + name + "\n" }
+	list := func(name string) string { return `["/bin/sh", "-c", "echo > ` + mark + "/" + name + `"]` }
 	settings := "cargo.buildScripts.enable = true\ncargo.buildScripts.overrideCommand = " + list("override-build") +
 		"\ncheckOnSave = true\ncheck.overrideCommand = " + list("override-check") + "\nprocMacro.enable = true\nrustfmt.overrideCommand = " + list("override-fmt") + "\n"
 	return files{
