@@ -101,10 +101,14 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            vscode/package-lock.json
       - run: make build
       - run: npm test
         working-directory: web
+      - name: Extension for VS Code
+        run: make vscode
       - name: End-to-end
         run: go test -tags e2e ./cmd/...
       # In the Chrome of the runner image, so nothing is downloaded.
@@ -153,6 +157,8 @@ jobs:
           node-version: lts/*
       - run: npm audit --audit-level=high
         working-directory: web
+      - run: npm audit --audit-level=high
+        working-directory: vscode
 
   # Advisory for now: not a required check until the existing findings are fixed.
   lint:
