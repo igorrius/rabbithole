@@ -103,7 +103,7 @@ type Fact struct {
 	// Type and Fields of a literal.
 	Type   string           `json:"type,omitempty"`
 	Fields map[string]Value `json:"fields,omitempty"`
-	// Key and Value of a table.
+	// Key and Value of a table; Key also of a route of Rust: its path.
 	Key   *Value `json:"key,omitempty"`
 	Value *Value `json:"value,omitempty"`
 	// Within are the calls in whose function literals this place is, the outermost

@@ -12,7 +12,7 @@ import (
 
 // Facts for entry point modules, from the syntax alone: which module a name is
 // imported from is written in the file. So far for TypeScript and JavaScript (ES
-// modules, JSX) and Python (imports, decorators).
+// modules, JSX), Python (imports, decorators), PHP, and Rust in facts_rust.go.
 
 // Facts returns the calls and elements of a file that the interests ask for, in the
 // order of the code. IDs of values are "path:offset" of their name.
@@ -27,6 +27,10 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 	}
 	var out []entries.Fact
 	err := g.parse(path, src, func(v *view) {
+		if g.id == "rs" {
+			out = (&facter{view: v, path: path}).rustFacts(calls)
+			return
+		}
 		f := &facter{view: v, path: path, imports: v.imports()}
 		f.values = f.made()
 		var walk func(n *ts.Node, parent string)

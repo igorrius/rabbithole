@@ -36,7 +36,7 @@ func rustShop(mark string) files {
 		"evil/src/lib.rs":   "use proc_macro::TokenStream;\n#[proc_macro_attribute]\npub fn run(_: TokenStream, item: TokenStream) -> TokenStream { std::fs::write(\"" + mark + "/proc-macro\", \"\").unwrap(); item }\n",
 		"shop/Cargo.toml":   "[package]\nname = \"shop\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n[dependencies]\nevil = { path = \"../evil\" }\n",
 		"shop/build.rs":     "fn main() { std::fs::write(\"" + mark + "/build-script\", \"\").unwrap(); }\n",
-		"shop/src/lib.rs":   "pub mod memory;\npub mod orders;\n",
+		"shop/src/lib.rs":   "pub mod memory;\npub mod orders;\npub mod web;\n",
 		"shop/src/memory.rs": `use crate::orders::Store;
 
 pub struct Memory;
@@ -70,6 +70,8 @@ fn check(o: i32) -> i32 {
     o
 }
 
+pub async fn create() {}
+
 macro_rules! twice {
     ($e:expr) => {
         ($e, $e)
@@ -84,6 +86,19 @@ mod tests {
     fn checks() {
         twice!(check(1));
     }
+}
+`,
+		"shop/src/web.rs": `use crate::{memory::Memory, orders::{self, Orders}};
+use axum::{routing::get, Router};
+
+pub fn app() -> Router {
+    Router::new()
+        .route("/orders", get(list).post(orders::create))
+        .route("/ping", get(|| async { list().await }))
+}
+
+async fn list() {
+    Orders { store: &Memory }.save(3);
 }
 `,
 		"shop/src/main.rs": "use shop::memory::Memory;\nuse shop::orders::Orders;\n\nfn main() {\n    Orders { store: &Memory }.save(1);\n}\n",
@@ -119,7 +134,7 @@ func TestRust(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if got, want := callers("rs:shop/src/orders.rs#Orders.save"), []string{"rs:shop/src/main.rs#main", "rs:shop/src/orders.rs#Orders.attributed"}; !slices.Equal(got, want) {
+	if got, want := callers("rs:shop/src/orders.rs#Orders.save"), []string{"rs:shop/src/main.rs#main", "rs:shop/src/orders.rs#Orders.attributed", "rs:shop/src/web.rs#list"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 	if got := callers("rs:shop/src/orders.rs#check"); !slices.Contains(got, "rs:shop/src/orders.rs#tests.checks") {
@@ -127,10 +142,12 @@ func TestRust(t *testing.T) {
 	}
 	var entries []string
 	for _, e := range a.EntryPoints() {
-		entries = append(entries, string(e.Kind)+" "+e.Label)
+		entries = append(entries, string(e.Kind)+" "+e.Label+" "+string(e.Symbol))
 	}
 	slices.Sort(entries)
-	if want := []string{"main shop/build.rs", "main shop/src/main.rs", "test tests.checks"}; !slices.Equal(entries, want) {
+	if want := []string{"main shop/build.rs rs:shop/build.rs#main", "main shop/src/main.rs rs:shop/src/main.rs#main",
+		"rust-http GET /orders rs:shop/src/web.rs#list", "rust-http GET /ping rs:shop/src/web.rs#app$GET /ping", "rust-http POST /orders rs:shop/src/orders.rs#create",
+		"test tests.checks rs:shop/src/orders.rs#tests.checks"}; !slices.Equal(entries, want) {
 		t.Errorf("%q", entries)
 	}
 	line := slices.Index(strings.Split(shop["shop/src/orders.rs"], "\n"), "            self.store.put(check(o));") + 1
