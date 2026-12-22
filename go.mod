@@ -3,6 +3,7 @@ module github.com/igorrius/rabbithole
 go 1.27
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/creack/pty v1.1.24
 	github.com/igorrius/qjs v0.1.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1

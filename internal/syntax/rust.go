@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"regexp"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -8,6 +9,9 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 )
+
+// rustTest matches #[test], #[tokio::test(…)], #[rstest] and #[test_case(…)].
+var rustTest = regexp.MustCompile(`^#\[\s*(\w+\s*::\s*)*(test|rstest|test_case)\s*[(\]]`)
 
 func init() {
 	register(&Grammar{
@@ -39,6 +43,17 @@ func init() {
 				}
 			}
 			return false
+		},
+		entry: func(v *view, lead []*ts.Node, name string) string {
+			for _, n := range lead {
+				if v.kind(n) == "attribute_item" && rustTest.MatchString(v.text(n)) {
+					return EntryTest
+				}
+			}
+			if name == "main" {
+				return EntryMain
+			}
+			return ""
 		},
 	})
 }

@@ -5,9 +5,12 @@
 package lang
 
 import (
-	"github.com/igorrius/rabbithole/internal/tools"
+	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/igorrius/rabbithole/internal/cargo"
+	"github.com/igorrius/rabbithole/internal/tools"
 )
 
 // Language is described by data, so that the page can have it, too.
@@ -43,6 +46,18 @@ type Server struct {
 	// Home are files written into the private home of the server before it starts,
 	// such as settings that keep it from running programs of the project.
 	Home map[string]string
+	// Remove are names of files and directories deleted from the exported commit before
+	// the server starts, because it would obey them.
+	Remove []string
+	// Setup describes the exported project where that has to be made, instead of
+	// Options. Notes tell people what will be missing. SetupKey names what it depends on
+	// outside of the commit.
+	Setup    func(root string) (options any, notes []string, err error)
+	SetupKey func() string
+	// Capabilities are told to the server. Ready reports whether a notification says
+	// that it has read the project; nil if it answers from the start.
+	Capabilities any
+	Ready        func(method string, params []byte) bool
 }
 
 // Libraries tells where a project keeps the libraries it has installed.
@@ -100,7 +115,35 @@ func python() Language {
 func rust() Language {
 	l := structure("rs", "Rust", ".rs")
 	l.TestDirs = []string{"tests"}
+	l.Level = LevelLinks
+	l.Server = &Server{Tool: rustAnalyzer,
+		// It would take settings from the project, among them commands to run.
+		Remove: []string{"rust-analyzer.toml", ".rust-analyzer.toml", "rust-toolchain", "rust-toolchain.toml", ".cargo"},
+		Setup:  rustProject,
+		SetupKey: func() string {
+			p := cargo.Find()
+			return p.Sysroot + " " + p.Registry + " " + p.Downloaded()
+		},
+		Capabilities: map[string]any{"experimental": map[string]any{"serverStatusNotification": true}},
+		Ready: func(method string, params []byte) bool {
+			var st struct{ Quiescent bool }
+			return method == "experimental/serverStatus" && json.Unmarshal(params, &st) == nil && st.Quiescent
+		}}
 	return l
+}
+
+// rustProject gives rust-analyzer the project as data, so that it needs no Cargo, and
+// turns off everything that runs code of the project besides.
+func rustProject(root string) (any, []string, error) {
+	p, notes, err := cargo.Read(root, cargo.Find())
+	if err != nil {
+		return nil, nil, err
+	}
+	off := map[string]any{"enable": false}
+	return map[string]any{
+		"linkedProjects": []any{p}, "checkOnSave": false, "procMacro": off, "diagnostics": off, "cachePriming": off,
+		"cargo": map[string]any{"buildScripts": off, "noDeps": true, "autoreload": false},
+	}, notes, nil
 }
 
 func java() Language {
@@ -230,6 +273,29 @@ func phpantomPackage(platform, sha256 string, size int64) tools.Package {
 func astral(platform, sha256 string, size int64) tools.Package {
 	return tools.Package{URL: "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-" + platform + ".tar.gz",
 		SHA256: sha256, Program: "ty-" + platform + "/ty", Size: size}
+}
+
+// rustAnalyzer is the language server of Rust. The one of rustup asks the project which
+// toolchain to use, so only a program of its own is taken.
+var rustAnalyzer = tools.Tool{
+	ID: "rust-analyzer", Name: "rust-analyzer", Command: "rust-analyzer", Version: "2026-12-21", VersionArgs: []string{"--version"}, Proxy: "rustup",
+	Packages: map[string]tools.Package{
+		"linux/amd64":   rustPackage("x86_64-unknown-linux-gnu.gz", "bd94a6cf8f3487179a19b5d3f398670ea21054b0e27c75ca69fae6f2dbd6c84c", 0),
+		"linux/arm64":   rustPackage("aarch64-unknown-linux-gnu.gz", "4f541d0f7a0d2960bceb84429d4bf572ae50bc5aca9dc05034cb5529e3ab257d", 0),
+		"darwin/amd64":  rustPackage("x86_64-apple-darwin.gz", "fab6a5fbfcfd6acfd5367de920f25b2cc48a2be6fb20eb3e6a15afdd1db04bd1", 0),
+		"darwin/arm64":  rustPackage("aarch64-apple-darwin.gz", "eb71f5344cb3ab3c91ebd392390388d829c82fe2629a421871cc7247534aad7d", 0),
+		"windows/amd64": rustPackage("x86_64-pc-windows-msvc.zip", "7017954a289487bf62a7d72a95f122ad70278a24bbbb8914b30492bb73ab7138", 0),
+		"windows/arm64": rustPackage("aarch64-pc-windows-msvc.zip", "2ef63798abd7aa687d9db8a049c98f586855e393780ae67117e26878d2eedbac", 0),
+	},
+}
+
+// rustPackage is a release on GitHub: the program alone, compressed.
+func rustPackage(file, sha256 string, size int64) tools.Package {
+	program := "rust-analyzer"
+	if strings.HasSuffix(file, ".zip") {
+		program += ".exe"
+	}
+	return tools.Package{URL: "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-" + file, SHA256: sha256, Program: program, Size: size}
 }
 
 func npm(platform, sha512 string, size int64) tools.Package {

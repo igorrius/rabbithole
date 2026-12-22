@@ -2,6 +2,7 @@ package tools
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -159,6 +160,51 @@ func TestVersionIsNotAskedInTheRepository(t *testing.T) {
 	}
 	t.Chdir(repo)
 	if _, err := Find(t.Context(), tool("", sum(nil)), t.TempDir(), p, ""); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestInstallOtherArchives(t *testing.T) {
+	skipWindows(t)
+	var gz, good, bad bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	_, _ = w.Write([]byte(script("7.0.2")))
+	_ = w.Close()
+	for buf, name := range map[*bytes.Buffer]string{&good: "package/lib/fake", &bad: "../escape"} {
+		z := zip.NewWriter(buf)
+		f, _ := z.Create(name)
+		_, _ = f.Write([]byte(script("7.0.2")))
+		_ = z.Close()
+	}
+	archives := map[string][]byte{"/fake.gz": gz.Bytes(), "/good.zip": good.Bytes(), "/bad.zip": bad.Bytes()}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(archives[r.URL.Path]) }))
+	defer srv.Close()
+	for name, ok := range map[string]bool{"/fake.gz": true, "/good.zip": true, "/bad.zip": false} {
+		tt := tool(srv.URL+name, sum(archives[name]))
+		if name == "/fake.gz" {
+			p := tt.Packages[Platform()]
+			p.Program = "fake"
+			tt.Packages[Platform()] = p
+		}
+		if _, err := Install(t.Context(), tt, t.TempDir(), srv.Client()); (err == nil) != ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestProxyIsNotUsed(t *testing.T) {
+	skipWindows(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "rustup"), []byte(script("7.0.2")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("rustup", filepath.Join(bin, "fake")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	tt := tool("", sum(nil))
+	tt.Proxy = "rustup"
+	if _, err := Find(t.Context(), tt, t.TempDir(), "", ""); !errors.Is(err, ErrMissing) || !strings.Contains(err.Error(), "rustup") {
 		t.Error(err)
 	}
 }

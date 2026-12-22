@@ -214,6 +214,11 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 		var branches int
 		d.Features, branches = r.features(name, fn, body)
 		d.Facts = append([]codeindex.Fact{{Kind: codeindex.FactBranches, Text: strconv.Itoa(branches), Line: d.Sym.Loc.Line}}, r.effects(body)...)
+		if r.g.entry != nil {
+			if e := r.g.entry(r.view, s.lead, full); e != "" {
+				d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactEntry, Text: e, Line: d.Sym.Loc.Line})
+			}
+		}
 		if r.async(fn) {
 			d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactAsync, Line: d.Sym.Loc.Line})
 		}

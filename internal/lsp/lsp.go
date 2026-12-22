@@ -52,6 +52,12 @@ type Config struct {
 	Root    string   // the project
 	// Options are sent as initializationOptions.
 	Options any
+	// Capabilities of the client; none if nil.
+	Capabilities any
+	// Ready reports whether a notification says that the server can be asked; nil if it
+	// can from the start. ReadyTimeout is how long to wait for it; 10 minutes if 0.
+	Ready        func(method string, params []byte) bool
+	ReadyTimeout time.Duration
 	// Parallel is how many questions may wait at once; 64 if 0.
 	Parallel int
 	// Timeout of one question; 30 s if 0.
@@ -69,6 +75,7 @@ type Client struct {
 
 	mu      sync.Mutex
 	waiting map[int64]chan reply
+	ready   chan struct{} // closed when Ready was true
 	done    chan struct{} // closed when the server has stopped
 	err     error         // why it stopped
 }
@@ -108,13 +115,16 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start %s: %w", filepath.Base(cfg.Command), err)
 	}
-	c := &Client{cfg: cfg, cmd: cmd, in: in, slot: make(chan struct{}, cfg.Parallel), waiting: map[int64]chan reply{}, done: make(chan struct{})}
+	c := &Client{cfg: cfg, cmd: cmd, in: in, slot: make(chan struct{}, cfg.Parallel), waiting: map[int64]chan reply{}, ready: make(chan struct{}), done: make(chan struct{})}
 	go c.read(bufio.NewReaderSize(out, 1<<16))
 	go func() {
 		err := cmd.Wait()
 		c.stop(fmt.Errorf("%w: %v", ErrStopped, err))
 	}()
-	init := map[string]any{"processId": nil, "rootUri": URI(cfg.Root), "capabilities": map[string]any{}, "initializationOptions": cfg.Options,
+	if cfg.Capabilities == nil {
+		cfg.Capabilities = map[string]any{}
+	}
+	init := map[string]any{"processId": nil, "rootUri": URI(cfg.Root), "capabilities": cfg.Capabilities, "initializationOptions": cfg.Options,
 		"workspaceFolders": []map[string]string{{"uri": URI(cfg.Root), "name": filepath.Base(cfg.Root)}}}
 	if err := c.call(ctx, "initialize", init, nil); err != nil {
 		c.Close()
@@ -124,7 +134,34 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 		c.Close()
 		return nil, err
 	}
+	if err := c.await(ctx); err != nil {
+		c.Close()
+		return nil, err
+	}
 	return c, nil
+}
+
+// await waits until the server says that it has read the project.
+func (c *Client) await(ctx context.Context) error {
+	if c.cfg.Ready == nil {
+		return nil
+	}
+	limit := c.cfg.ReadyTimeout
+	if limit <= 0 {
+		limit = 10 * time.Minute
+	}
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-c.ready:
+		return nil
+	case <-c.done:
+		return c.err
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-timer.C:
+		return fmt.Errorf("%s has not read the project in %s", filepath.Base(c.cfg.Command), limit)
+	}
 }
 
 // Close asks the server to end, and ends it if it does not.
@@ -240,6 +277,7 @@ func (c *Client) call(ctx context.Context, method string, params, result any) er
 const maxMessage = 256 << 20
 
 func (c *Client) read(r *bufio.Reader) {
+	ready := false
 	for {
 		n := -1
 		for {
@@ -269,12 +307,18 @@ func (c *Client) read(r *bufio.Reader) {
 		var m struct {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
 			reply
 		}
 		if json.Unmarshal(body, &m) != nil {
 			continue
 		}
 		switch {
+		case m.Method != "" && len(m.ID) == 0:
+			if c.cfg.Ready != nil && !ready && c.cfg.Ready(m.Method, m.Params) {
+				ready = true
+				close(c.ready)
+			}
 		case m.Method != "" && len(m.ID) > 0: // the server asks: we have nothing to give
 			_ = c.write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": nil})
 		case m.Method == "" && len(m.ID) > 0:

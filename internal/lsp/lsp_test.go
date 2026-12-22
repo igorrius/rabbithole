@@ -203,3 +203,20 @@ func TestColumns(t *testing.T) {
 		t.Error(p)
 	}
 }
+
+func TestWaitsUntilReady(t *testing.T) {
+	self, _ := os.Executable()
+	cfg := Config{Command: self, Env: []string{"FAKE_LSP=ok"}, Root: t.TempDir(), ReadyTimeout: 5 * time.Second}
+	cfg.Ready = func(method string, params []byte) bool {
+		return method == "window/logMessage" && strings.Contains(string(params), "hello")
+	}
+	c, err := Start(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	cfg.Ready, cfg.ReadyTimeout = func(string, []byte) bool { return false }, 50*time.Millisecond
+	if _, err := Start(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "has not read") {
+		t.Error(err)
+	}
+}

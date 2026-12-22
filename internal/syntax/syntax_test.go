@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -440,5 +441,31 @@ func TestEffectsOfPython(t *testing.T) {
 	got := codeindex.Texts(read(t, "a/api.py", src).Decls[0].FactsOf(codeindex.FactEffect))
 	if want := []string{"service GET /api/orders/{id}", "service POST /api/stock", "service DELETE /api/x"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestRustEntriesAndMacros(t *testing.T) {
+	src := "fn main() { println!(\"{}\", check(one::<u8>(2))); store.put(1) }\n\n#[cfg(test)]\nmod tests {\n    #[tokio::test(flavor = \"x\")]\n    async fn saves() { assert_eq!(super::save(1), Some(2)); }\n    #[test_only]\n    fn helper() {}\n    #[test]\n    fn plain() {}\n}\n"
+	got := map[string]string{}
+	for _, d := range read(t, "src/main.rs", src).Decls {
+		for _, f := range d.FactsOf(codeindex.FactEntry) {
+			got[d.Sym.Name] = f.Text
+		}
+	}
+	if want := map[string]string{"main": "main", "tests.saves": "test", "tests.plain": "test"}; !maps.Equal(got, want) {
+		t.Errorf("%v", got)
+	}
+	g, _ := For("a.rs")
+	list, err := g.Sites("a.rs", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range list {
+		rest := src[s.Off:]
+		names = append(names, rest[:strings.IndexAny(rest, "!(:")])
+	}
+	if want := []string{"println", "check", "put", "assert_eq", "save", "Some"}; !slices.Equal(names, want) {
+		t.Errorf("%q", names)
 	}
 }
