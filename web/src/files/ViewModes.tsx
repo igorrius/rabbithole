@@ -40,10 +40,12 @@ interface Props {
   onWhole: () => void;
   onOnly: () => void;
   onLocate: () => void;
+  /** Missing outside of an editor. */
+  onEditor?: () => void;
 }
 
 /** The ways to look at the file on screen, always in one place; those in use are lit. */
-export function ViewModes({ whole, noWhole, only, noOnly, located, onWhole, onOnly, onLocate }: Props) {
+export function ViewModes({ whole, noWhole, only, noOnly, located, onWhole, onOnly, onLocate, onEditor }: Props) {
   return (
     <div className="view-modes" role="group" aria-label="How to show the file">
       <Mode id="whole" className="whole-file" label="Whole file" word="Whole" on={whole} off={noWhole} title={whole ? "Back to the change, with what was deleted" : "The file as it is now: new lines are marked, deleted ones are left out"} onClick={onWhole}>
@@ -56,6 +58,11 @@ export function ViewModes({ whole, noWhole, only, noOnly, located, onWhole, onOn
         <circle cx="8" cy="8" r="5" />
         <path d="M8 1v4M8 11v4M1 8h4M11 8h4" />
       </Mode>
+      {onEditor && (
+        <Mode id="editor" className="in-editor" label="Open in the editor" title="Open this line in the editor, to change it" onClick={onEditor}>
+          <path d="M9 2h5v5M14 2 7.5 8.5M12 9.5v4H2.5V4h4" />
+        </Mode>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "deeper" | "definition" | "usages" | "implementations" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "whole" | "locate" | "help";
+export type CommandId = "deeper" | "definition" | "usages" | "implementations" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "whole" | "locate" | "editor" | "help";
 
 /** Two quick taps. Not a combination: keymap.ts watches for it, commandFor never finds it. */
 export const DOUBLE_SHIFT = "Shift Shift";
@@ -11,6 +11,8 @@ export interface Command {
   group: "Navigate" | "Review" | "Guide";
   /** The main key first. Mod is Ctrl or Cmd. */
   keys: string[];
+  /** Works only inside an editor, see editor/bridge.ts. */
+  inEditor?: boolean;
 }
 
 export const COMMANDS: Command[] = [
@@ -24,6 +26,7 @@ export const COMMANDS: Command[] = [
   { id: "only", label: "Hold: only the lines with the highlighted name", group: "Navigate", keys: ["H"] },
   { id: "files", label: "Go to a file, function or type, also by a pasted path:line or link", group: "Navigate", keys: ["Mod+P", DOUBLE_SHIFT] },
   { id: "locate", label: "Show the file among all files of the project", group: "Navigate", keys: ["L"] },
+  { id: "editor", label: "Open the line in the editor", group: "Navigate", keys: ["O", "F4"], inEditor: true },
   { id: "routes", label: "Find a route", group: "Navigate", keys: ["S"] },
   { id: "next", label: "Next change", group: "Review", keys: ["N", "F7"] },
   { id: "previous", label: "Previous change", group: "Review", keys: ["P", "Shift+F7"] },
