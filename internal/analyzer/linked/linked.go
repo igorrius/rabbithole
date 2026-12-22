@@ -155,7 +155,7 @@ func missing(t tools.Tool, err error) string {
 // start runs the server with nothing of the environment of rabbithole: no secrets,
 // and no npm or other programs to fetch things with.
 func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
-	home := filepath.Join(a.root, ".rabbithole-home")
+	home := a.home()
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
@@ -168,7 +168,12 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 			return nil, err
 		}
 	}
-	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home, "PATH="}
+	// An empty PATH would stand for the current directory, which is the reviewed code.
+	none := filepath.Join(home, "no-programs")
+	if err := os.MkdirAll(none, 0o700); err != nil {
+		return nil, err
+	}
+	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home, "PATH=" + none}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"))
 	}
@@ -433,3 +438,7 @@ func exportDir(cache string) (string, error) {
 	}
 	return dir, nil
 }
+
+// home is the private home of the server, beside the exported commit and not in it:
+// the commit could bring settings of its own there.
+func (a *Analyzer) home() string { return a.root + "-home" }

@@ -140,7 +140,9 @@ func (t Tool) versionOf(ctx context.Context, p string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, p, t.VersionArgs...)
-	cmd.Env = []string{}
+	// Not the directory rabbithole was started in: that is the reviewed repository, and
+	// some programs, such as those of rustup, ask it which version to run.
+	cmd.Env, cmd.Dir = []string{}, filepath.Dir(p)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("does not start: %w", err)
