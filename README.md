@@ -43,6 +43,7 @@ You need `git`, and `go` on your `PATH` for the analysis of Go code. No account,
 - **[Comments and a report](#comments-and-the-report).** Leave questions, remarks, blockers and notes on lines, then take them away as Markdown, as you wrote them or translated.
 - **[Merge and pull requests](#merge-and-pull-requests) by link,** of GitLab and GitHub, with the discussions of your colleagues next to the code. Send the comments you choose there.
 - **Progress.** Mark changes as reviewed and see what is left. After a restart the review opens where you stopped, and [new commits](#new-commits) keep your place.
+- **[In VS Code](#in-vs-code) too.** The same review in a tab of the editor, one key away from the code.
 - **Local and read-only.** One binary, served on `127.0.0.1` behind a one-time token. It never modifies your repository, and publishes nothing but the comments you choose and confirm.
 
 ## Usage
@@ -62,7 +63,7 @@ rabbithole init github              # the same for pull requests, if GitHub CLI 
 rabbithole update                   # install the latest release
 ```
 
-Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--reindex`, `--port N`, `--repo PATH`, `--base BRANCH` (for links), `--version`.
+Flags: `--no-open`, `--no-fetch`, `--no-analysis`, `--reindex`, `--port N`, `--repo PATH`, `--base BRANCH` (for links), `--attached` (for editors: stop when standard input is closed), `--version`.
 
 ### Merge and pull requests
 
@@ -181,6 +182,18 @@ Paste a place there to go straight to it: `/home/me/shop/svc/create.go:42` from 
 
 Drag the borders between panels to resize them; double-click a border to reset it. The sizes are kept for the next run.
 
+### In VS Code
+
+The extension opens the review in a tab of the editor instead of the browser. With the program installed:
+
+```sh
+curl -fsSLO https://github.com/igorrius/rabbithole/releases/latest/download/rabbithole-vscode.vsix && code --install-extension rabbithole-vscode.vsix
+```
+
+Press the button in the title of Source Control, or run **rabbithole: Review This Branch**. `O` or `F4` in the review opens the line in the editor, `Ctrl/Cmd+Alt+U` in the editor shows its line in the review, also when your working copy has other changes. [More about the extension](vscode/README.md).
+
+It is new and has been tried on Linux only. It is not in the Marketplace yet, so it does not update itself: run the command again.
+
 ### Comments and the report
 
 ![Comments at the lines and the report below](docs/images/report.png)
@@ -208,6 +221,7 @@ Press `?` or `F1` in the review to see them. Letters work on any keyboard layout
 | `Alt+→` | Forward again |
 | `Ctrl/Cmd+P`, `Shift` twice or **+** beside the tabs | Go to a file, function or type by its name, a pasted path with a line, or a link, in a tab of its own |
 | `L` or the crosshair at the top right | Show the open file among **All files** |
+| `O` or `F4` | Open the line in the editor, [in VS Code](#in-vs-code) |
 | `S` | Find a route by method, path, topic or a function on the way |
 | `F` | Show the code at the cursor in Flow, and back |
 | Hold `H`, or click **Same name** at the top right | Show only the lines with the highlighted name; a click goes there |
@@ -359,6 +373,7 @@ Building from source requires Go 1.27+, Node 20+ and `git`.
 make build                      # bin/rabbithole, a single binary with the UI embedded
 make test                       # Go and frontend tests
 go test -tags e2e ./cmd/...     # end-to-end: builds the binary and drives it over HTTP
+make vscode                     # bin/rabbithole-vscode.vsix, the extension
 make dist VERSION=v0.2.0        # release archives in bin/dist
 ```
 

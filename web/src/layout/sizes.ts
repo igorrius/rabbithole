@@ -39,10 +39,12 @@ export function routesShare(px: number, sidebarHeight: number): number {
 // localStorage belongs to one port while cookies are shared by all of them.
 const COOKIE = "rabbithole.layout";
 const YEAR = 365 * 24 * 60 * 60;
+// Inside an editor the page is a frame of another site, where strict cookies are refused.
+const SITE = typeof window !== "undefined" && window.parent !== window ? "samesite=none; secure" : "samesite=strict";
 
 export function sizesCookie({ left, routes, right, bottom }: Sizes): string {
   const value = [left, routes?.toFixed(4), right, bottom].map((v) => v ?? "").join("_");
-  return `${COOKIE}=${value}; path=/; max-age=${YEAR}; samesite=strict`;
+  return `${COOKIE}=${value}; path=/; max-age=${YEAR}; ${SITE}`;
 }
 
 export function parseSizes(cookies: string): Sizes {
@@ -68,7 +70,7 @@ export function copyWidth(px: number, total: number): number {
 }
 
 export function copyWidthCookie(px: number | undefined): string {
-  return `${COPY_COOKIE}=${px ?? ""}; path=/; max-age=${YEAR}; samesite=strict`;
+  return `${COPY_COOKIE}=${px ?? ""}; path=/; max-age=${YEAR}; ${SITE}`;
 }
 
 export function parseCopyWidth(cookies: string): number | undefined {

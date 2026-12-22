@@ -317,3 +317,45 @@ var goCache = func() func(*testing.T) string {
 		return strings.TrimSpace(string(dir))
 	}
 }()
+
+// An editor that has crashed cannot stop the program it has started.
+func TestAttachedStopsWithTheEditor(t *testing.T) {
+	repo := buildRepo(t, map[string]string{"a.go": "package a\n"}, map[string]string{"a.go": "package a\n\nfunc A() {}\n"})
+	bin := filepath.Join(t.TempDir(), "rabbithole")
+	sh(t, ".", "go", "build", "-o", bin, ".")
+	home := t.TempDir()
+	cmd := exec.Command(bin, "--no-open", "--no-analysis", "--attached", "--repo", repo, "--", "main..feat")
+	cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+home, "RABBITHOLE_HOME="+filepath.Join(home, "home"))
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "http://127.0.0.1:") {
+		t.Fatalf("first line %q: %v", line, err)
+	}
+	if res, err := http.Get(strings.TrimSpace(line)); err != nil || res.StatusCode != 200 {
+		t.Fatalf("not running while attached: %v %v", res, err)
+	}
+	if err := stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("exit: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("still running without the editor")
+	}
+}

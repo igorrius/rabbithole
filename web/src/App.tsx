@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { EditorView } from "@codemirror/view";
 import { hasLinks, isCode, noLinks, setAnalyzed, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
@@ -59,6 +59,7 @@ import { NewsBar } from "./live/NewsBar";
 import { UpdateBar } from "./live/UpdateBar";
 import { releaseNotes } from "./live/updateText";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
+import { bridge } from "./editor";
 import { useGlobalKeys } from "./keymap";
 import { keyLabel, keysOf, type CommandId } from "./keys";
 
@@ -634,6 +635,19 @@ export function App() {
     [dive],
   );
 
+  // Inside an editor: it asks for the line it is at, and opens the one on screen.
+  const inEditor = useSyncExternalStore(bridge.subscribe, bridge.connected);
+  const loaded = review !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    bridge.onShow(async ({ path, line }) => {
+      const known = await api.files().catch(() => null);
+      if (known && !known.includes(path)) return setNotice({ text: `${path} is not in this commit`, x: window.innerWidth - 440, y: 80 });
+      dive({ path, line, label: line ? `${baseName(path)}:${line}` : baseName(path), ...(line ? { range: { from: line - 5, to: line + 5 } } : {}) });
+    });
+    return () => bridge.onShow(null);
+  }, [loaded, dive]);
+
   /** Names the guide mentions; several equally good declarations open a list. */
   const [choice, setChoice] = useState<{ name: string; symbols: Definition[] } | null>(null);
   const links = useMemo<CodeLinks>(() => {
@@ -855,6 +869,11 @@ export function App() {
     setFilesMode("all");
     setInTree({ path: active });
   };
+  const openInEditor = () => {
+    if (!active || !review) return;
+    if (isLibrary(active)) return say("Code of a library is not among the files of the project");
+    bridge.open({ path: active, line: cursor.current.line }, review.head);
+  };
   const changedPaths = useMemo(() => new Set(review?.files.map((f) => f.path)), [review]);
   const paths = useMemo(() => [...new Set([...changedPaths, ...(allFiles ?? [])])], [changedPaths, allFiles]);
   const leaveFlow = () => {
@@ -885,6 +904,7 @@ export function App() {
     }
     else if ((id === "wider" || id === "narrower") && picked) setPicked({ ...picked, level: Math.max(0, Math.min(picked.levels.length - 1, picked.level + (id === "wider" ? 1 : -1))) });
     else if (id === "locate") locate();
+    else if (id === "editor") inEditor && openInEditor();
     else if (id === "whole") flow !== "front" && toggleWhole();
     else if (id === "fileReviewed") activeFile?.hunks.length && finishFile(activeFile);
     else if (id === "comment" || id === "reviewed") !isLibrary(active) && editor.run(id);
@@ -1061,6 +1081,7 @@ export function App() {
                 onWhole={toggleWhole}
                 onOnly={() => (hasLinks(active) ? editorCommands.current?.("only", true) : say(noLinks(active)))}
                 onLocate={locate}
+                onEditor={inEditor ? openInEditor : undefined}
               />
             )}
             </div>
@@ -1268,7 +1289,7 @@ export function App() {
         </div>
       )}
       {sending && <SendWindow api={api} comments={comments} request={review.headRef} translated={sending.translated} onSent={() => (void reloadComments().catch(fail), void discussions.refresh())} onClose={() => setSending(null)} />}
-      {help && <KeyHelp onClose={() => setHelp(false)} />}
+      {help && <KeyHelp inEditor={inEditor} onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen
           paths={paths}

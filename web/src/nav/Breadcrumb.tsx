@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { bridge } from "../editor";
 import { keysOf } from "../keys";
 import { isLibrary, libraryKind, shownPath } from "./library";
 import { shownLevels, type Frame } from "./nav";
@@ -22,7 +23,7 @@ function PlacePath({ text }: { text: string }) {
   }, [copied]);
   return (
     <>
-      <span className="crumb-path" title={`${text}\nClick to copy`} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>
+      <span className="crumb-path" title={`${text}\nClick to copy`} onClick={() => bridge.copy(text).then(() => setCopied(true), () => {})}>
         <bdi dir="ltr">{text}</bdi>
       </span>
       {copied && <span className="crumb-copied">✓ copied</span>}

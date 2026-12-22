@@ -14,7 +14,7 @@ const MOUSE: [string, string][] = [
 ];
 
 /** The cheat sheet. Esc, the same key or a click outside closes it. */
-export function KeyHelp({ onClose }: { onClose: () => void }) {
+export function KeyHelp({ inEditor, onClose }: { inEditor: boolean; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   return (
@@ -36,7 +36,7 @@ export function KeyHelp({ onClose }: { onClose: () => void }) {
         {(["Navigate", "Review", "Guide"] as const).map((group) => (
           <section key={group}>
             <div className="panel-title">{group}</div>
-            {COMMANDS.filter((c) => c.group === group).map((c) => (
+            {COMMANDS.filter((c) => c.group === group && (inEditor || !c.inEditor)).map((c) => (
               <div key={c.id} className="key-row">
                 <span>{c.label}</span>
                 <span>

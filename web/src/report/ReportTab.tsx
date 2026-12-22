@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { STATUS, toConfirm } from "../comments/checks";
 import { advice } from "../guide/answer";
+import { bridge } from "../editor";
 import { By } from "../guide/AnswerView";
 import { copyWidth, copyWidthCookie, DEFAULT_COPY, parseCopyWidth } from "../layout/sizes";
 import { Splitter } from "../layout/Splitter";
@@ -29,7 +30,7 @@ interface Props {
 
 async function copy(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    await bridge.copy(text);
     return true;
   } catch {
     const ta = document.createElement("textarea");
@@ -96,10 +97,13 @@ export function ReportTab({ api, comments, fileName, canTranslate, asWritten, on
     });
   const download = () =>
     take((t) => {
-      const url = URL.createObjectURL(new Blob([t ? t.markdown : original], { type: "text/markdown" }));
+      const name = t ? fileName.replace(/\.md$/, `.${t.language}.md`) : fileName;
+      const text = t ? t.markdown : original;
+      if (bridge.save(name, text)) return;
+      const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = t ? fileName.replace(/\.md$/, `.${t.language}.md`) : fileName;
+      a.download = name;
       a.click();
       URL.revokeObjectURL(url);
     });
