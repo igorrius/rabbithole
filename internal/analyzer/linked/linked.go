@@ -42,7 +42,7 @@ type Analyzer struct {
 	mu     sync.Mutex
 	client *lsp.Client // for navigation; started again when needed
 	used   time.Time
-	notes  []string // of Setup: what will be missing in the answers
+	notes  []string // on libraries: what will be missing in the answers
 	extra  sync.Map // analyzer.SymbolID to analyzer.Symbol: names that are no declarations
 	lines  sync.Map // path to []string
 }
@@ -110,10 +110,10 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 	a.client, a.used = client, time.Now()
 	for _, n := range a.notes {
-		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: n})
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: n, Kind: analyzer.ProblemLibraries})
 	}
 
-	edges, unresolved, total, err := a.link(ctx, client, progress)
+	edges, lost, total, err := a.link(ctx, client, progress)
 	if err != nil {
 		if ctx.Err() != nil {
 			return st, context.Cause(ctx)
@@ -124,10 +124,9 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 	st.Unseen, st.Failed = a.Status.Unseen, a.Status.Failed // of the modules
 	st.Mode = analyzer.ModeFull
-	if unresolved > 0 {
+	if lost.count > 0 {
 		st.Mode = analyzer.ModePartial
-		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name,
-			Message: fmt.Sprintf("%d of %d calls could not be followed, such as calls of untyped values", unresolved, total)})
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Kind: analyzer.ProblemCalls, Message: lost.text(total)})
 	}
 	a.Seal(edges, nil)
 	a.Status = st
@@ -149,7 +148,7 @@ func (a *Analyzer) export(ctx context.Context) error {
 	if err := remove(dir, a.lang.Server.Remove); err != nil {
 		return fmt.Errorf("settings of the project: %w", err)
 	}
-	libraries(a.lang.Server.Libraries, a.cfg.Repo, dir)
+	a.notes = libraries(a.lang.Server.Libraries, a.cfg.Repo, dir)
 	return nil
 }
 
@@ -220,7 +219,12 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		options, a.notes = o, notes
+		options = o
+		for _, n := range notes { // it starts again for navigation
+			if !slices.Contains(a.notes, n) {
+				a.notes = append(a.notes, n)
+			}
+		}
 	}
 	dir := a.root
 	if srv.Outside {
@@ -241,7 +245,7 @@ type site struct {
 }
 
 // link finds the calls and asks the server what they call.
-func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyzer.Progress)) (edges []analyzer.Edge, unresolved, total int, err error) {
+func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyzer.Progress)) (edges []analyzer.Edge, lost lost, total int, err error) {
 	pending := a.detect()
 	var sites []site
 	tops := map[string]bool{} // files with calls outside of any declaration
@@ -272,9 +276,10 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	unbound := 0
 	if a.lang.Server.Renames != nil {
 		if sites, unbound, err = a.sift(ctx, c, sites, progress); err != nil {
-			return nil, 0, 0, err
+			return nil, lost, 0, err
 		}
 	}
+	leads := a.leads()
 	places := make([]lsp.At, len(sites))
 	for i, s := range sites {
 		places[i] = a.at(s.path, s.Line, s.Col)
@@ -286,7 +291,7 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 		to := min(from+chunk, len(places))
 		got, err := lsp.Many(ctx, places[from:to], c.Definition)
 		if err != nil && (ctx.Err() != nil || !c.Alive()) {
-			return nil, 0, 0, err
+			return nil, lost, 0, err
 		}
 		copy(answers[from:], got)
 		done = to
@@ -307,12 +312,19 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	abstract := map[lsp.Location][]site{}
 	for i, s := range sites {
 		if len(answers[i]) == 0 {
-			unresolved++
+			if leads(s) {
+				lost.add(s)
+			}
 			continue
 		}
 		for _, l := range answers[i] {
 			if to := a.declAt(l); to != nil {
 				add(s, to.Sym.ID, analyzer.EdgeCall)
+				if name := a.lang.Server.Constructor; name != "" && to.Sym.Kind == analyzer.KindType {
+					if made := a.Decls.Syms[to.Sym.ID+analyzer.SymbolID("."+name)]; made != nil {
+						add(s, made.Sym.ID, analyzer.EdgeCall)
+					}
+				}
 			} else if a.typeAround(l) != nil {
 				abstract[l] = append(abstract[l], s)
 			} // else a library, a parameter, a variable
@@ -324,10 +336,10 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	}
 	impls, err := lsp.Many(ctx, a.places(methods), c.Implementations)
 	if err != nil && (ctx.Err() != nil || !c.Alive()) {
-		return nil, 0, 0, err
+		return nil, lost, 0, err
 	}
 	if err := a.noteTypes(ctx, c, methods); err != nil {
-		return nil, 0, 0, err
+		return nil, lost, 0, err
 	}
 	for i, m := range methods {
 		a.note(m, impls[i])
@@ -346,7 +358,8 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	}
 	a.tests()
 	a.resolve(ctx, c, pending)
-	return edges, unresolved + unbound, total, nil
+	lost.count += unbound
+	return edges, lost, total, nil
 }
 
 // typeAround returns the type of the repository a location is within, such as the

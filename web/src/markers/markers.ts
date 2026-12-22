@@ -1,3 +1,4 @@
+import { isBroken } from "../nav/analysisText";
 import { structureOnly } from "../routes/routeState";
 import type { Analysis, Hint, Marker, MarkerKind } from "../types";
 
@@ -33,7 +34,8 @@ export function countByPath(markers: Marker[]): Map<string, number> {
 /** What the rules could not look at, or "". */
 export function notChecked({ mode, problems, languages }: Pick<Analysis, "mode" | "problems" | "languages">): string {
   const why = problems[0] ? ` ${problems[0].package}: ${problems[0].message}` : "";
-  if (mode === "partial") return `Some of the code does not compile on this computer, so dead code, missing tests and neighbors were not looked at, and the other rules may have missed something.${why}`;
+  const what = isBroken({ mode, problems }) ? "Some of the code does not compile on this computer" : "Some calls could not be followed";
+  if (mode === "partial") return `${what}, so dead code, missing tests and neighbors were not looked at, and the other rules may have missed something.${why}`;
   if (mode === "ast") return `The code could not be type-checked on this computer, so most rules had nothing to work with.${why}`;
   const names = structureOnly(languages);
   return names ? `The rules about code do not know ${names} yet.` : "";

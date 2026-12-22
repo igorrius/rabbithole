@@ -8,6 +8,7 @@ package analyzer
 
 import (
 	"context"
+	"slices"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/entries"
@@ -151,7 +152,24 @@ const (
 type Problem struct {
 	Package string `json:"package"`
 	Message string `json:"message"`
+	// Kind tells apart what is no broken code; "" for the rest.
+	Kind ProblemKind `json:"kind,omitempty"`
 }
+
+// Broken reports whether some of the problems are in the code itself, and not only in
+// what could be followed or is installed on this computer.
+func Broken(problems []Problem) bool {
+	return slices.ContainsFunc(problems, func(p Problem) bool { return p.Kind == "" })
+}
+
+// ProblemKind says what a problem is about.
+type ProblemKind string
+
+// Kinds of problems that people read about in other words than of broken code.
+const (
+	ProblemCalls     ProblemKind = "calls"     // some could not be followed
+	ProblemLibraries ProblemKind = "libraries" // missing on this computer, or not those the code asks for
+)
 
 // Status is the outcome of Load.
 type Status struct {

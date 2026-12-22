@@ -95,6 +95,7 @@ textarea, select { font: inherit; color: inherit; background: var(--bg); border:
 .mark-changed { color: var(--accent); }
 .mark-reviewed { color: var(--add-fg); font-size: 12px; }
 .route-banner { margin: 0 8px 8px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--bg); }
+.route-banner.calm { border-left-color: var(--border); }
 .route-banner .banner-action { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
 .route-banner .banner-action:hover { text-decoration: underline; }
 .route-unseen { display: flex; flex-direction: column; width: 100%; margin-top: 6px; padding: 0; border: 0; background: none; font: 12px var(--mono); text-align: left; }

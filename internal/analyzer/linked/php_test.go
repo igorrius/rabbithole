@@ -3,8 +3,10 @@ package linked
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/modules"
 	"github.com/igorrius/rabbithole/internal/tools"
@@ -37,6 +39,7 @@ class Orders
     }
 }
 `,
+	"src/Lost.php":         "<?php\nnamespace App;\n\nclass Lost\n{\n    public function scopeActive($q) { return strlen('x'); }\n    public function any($x, $how) { return [$x->first(), $x->active(), $how()]; }\n}\n",
 	"routes/web.php":       "<?php\nuse Illuminate\\Support\\Facades\\Route;\nuse App\\Orders;\n\nRoute::post('/orders', [Orders::class, 'save']);\nRoute::get('/ping', function () {\n    return (new Orders(new \\App\\Memory()))->save(2);\n});\n",
 	"tests/OrdersTest.php": "<?php\nuse App\\Orders;\n\nclass OrdersTest extends TestCase\n{\n    public function testSaves(): void\n    {\n        (new Orders(new \\App\\Memory()))->save(1);\n    }\n}\n",
 	"public/index.php":     "<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n\nuse App\\Memory;\nuse App\\Orders;\n\n(new Orders(new Memory()))->save(1);\n",
@@ -54,12 +57,24 @@ func TestPHP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%+v", st)
+	// strlen and first are not of the repository, wherever they lead. The value of $how
+	// may be anything; active is a scope, and scopeActive is.
+	if st.Mode != analyzer.ModePartial || len(st.Problems) != 1 || !strings.Contains(st.Problems[0].Message, "1 of ") || !strings.HasSuffix(st.Problems[0].Message, ": src/Lost.php:7") || st.Problems[0].Kind != analyzer.ProblemCalls {
+		t.Errorf("%+v", st.Problems)
+	}
 	var calls []string
 	for _, e := range a.Callees("php:src/Orders.php#Orders.save") {
 		calls = append(calls, string(e.To)+" "+string(e.Kind)+" "+e.When)
 	}
 	if want := []string{"php:src/Memory.php#Memory.put dynamic if $o > 0", "php:src/Orders.php#Orders.check call if $o > 0"}; !slices.Equal(calls, want) {
+		t.Errorf("%q", calls)
+	}
+	calls = nil
+	for _, e := range a.Callees("php:public/index.php#") {
+		calls = append(calls, string(e.To))
+	}
+	slices.Sort(calls)
+	if want := []string{"php:src/Memory.php#Memory", "php:src/Orders.php#Orders", "php:src/Orders.php#Orders.__construct", "php:src/Orders.php#Orders.save"}; !slices.Equal(calls, want) {
 		t.Errorf("%q", calls)
 	}
 	var callers []string

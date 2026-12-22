@@ -25,7 +25,11 @@ func (g *Grammar) Sites(path string, src []byte) ([]Site, error) {
 				return
 			}
 			if f, ok := v.g.calls[kind]; ok {
-				if name := v.calledName(v.field(n, f)); name != nil {
+				called := v.field(n, f)
+				if list := named(n); f == "" && len(list) > 0 {
+					called = list[0]
+				}
+				if name := v.calledName(called); name != nil {
 					p := name.StartPoint()
 					out = append(out, Site{Line: int(p.Row) + 1, Col: int(p.Column) + 1, Off: int(name.StartByte()), When: strings.Join(when, ", ")})
 				}
@@ -88,7 +92,7 @@ func (v *view) calledName(n *ts.Node) *ts.Node {
 				return nil
 			}
 			n = list[len(list)-1]
-		case kind == "scoped_type_identifier": // shop.Orders of Java has no fields
+		case kind == "scoped_type_identifier" || kind == "qualified_name": // shop.Orders of Java and \Shop\Orders of PHP have no fields
 			list := named(n)
 			if len(list) == 0 {
 				return nil

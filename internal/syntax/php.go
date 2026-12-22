@@ -22,7 +22,7 @@ func init() {
 		},
 		through:   of("namespace_definition", "compound_statement", "if_statement", "colon_block", "else_clause"),
 		members:   map[string][2]string{"member_access_expression": {"object", "name"}, "class_constant_access_expression": {"", ""}},
-		calls:     map[string]string{"function_call_expression": "function", "member_call_expression": "name", "nullsafe_member_call_expression": "name", "scoped_call_expression": "name", "object_creation_expression": "type"},
+		calls:     map[string]string{"function_call_expression": "function", "member_call_expression": "name", "nullsafe_member_call_expression": "name", "scoped_call_expression": "name", "object_creation_expression": ""},
 		testNames: []string{"test"},
 		branches:  of("if_statement", "else_if_clause", "for_statement", "foreach_statement", "while_statement", "do_statement", "case_statement", "match_conditional_expression", "catch_clause", "conditional_expression"),
 	})
