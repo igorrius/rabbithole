@@ -51,7 +51,7 @@
     "package": "vsce package --no-dependencies --no-git-tag-version --no-update-package-json"
   },
   "devDependencies": {
-    "@types/node": "^20.19.0",
+    "@types/node": "^26.6.12",
     "@types/vscode": "1.90.0",
     "@vscode/vsce": "^4.1.1",
     "typescript": "^7.0.2"
