@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -84,6 +85,7 @@ func run() error {
 	baseFlag := flag.String("base", "", "target branch of a merge or pull request opened by its link")
 	noAnalysis := flag.Bool("no-analysis", false, "skip Go code analysis (no routes and navigation)")
 	reindex := flag.Bool("reindex", false, "analyze the code again instead of using the saved index")
+	attached := flag.Bool("attached", false, "stop when standard input is closed, for editors that start rabbithole")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Usage = usage
 	flag.Parse()
@@ -106,6 +108,12 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *attached {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 
 	home, err := appdir.Dir()
 	if err != nil {
