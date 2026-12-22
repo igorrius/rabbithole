@@ -211,7 +211,7 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 	srv := a.lang.Server
 	options := srv.Options
 	if srv.Setup != nil {
-		o, notes, err := srv.Setup(a.root)
+		o, notes, err := srv.Setup(a.root, home)
 		if err != nil {
 			return nil, err
 		}

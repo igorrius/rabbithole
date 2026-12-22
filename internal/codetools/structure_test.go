@@ -16,16 +16,16 @@ import (
 type pySource struct{ source }
 
 func (pySource) Files(context.Context, func(string) bool) (map[string][]byte, error) {
-	return map[string][]byte{"svc/Orders.java": []byte("class Orders { int save(int o) {\n    return o;\n} }\n")}, nil
+	return map[string][]byte{"svc/Orders.cs": []byte("class Orders { public int save(int o) {\n    return o;\n} }\n")}, nil
 }
 
 // Where calls are not known, the model must not take that for an answer.
 func TestLanguageWithoutCalls(t *testing.T) {
-	files, err := diffparse.Parse([]byte("diff --git a/svc/Orders.java b/svc/Orders.java\n--- a/svc/Orders.java\n+++ b/svc/Orders.java\n@@ -2 +2 @@\n-    return 1;\n+    return o;\n"))
+	files, err := diffparse.Parse([]byte("diff --git a/svc/Orders.cs b/svc/Orders.cs\n--- a/svc/Orders.cs\n+++ b/svc/Orders.cs\n@@ -2 +2 @@\n-    return 1;\n+    return o;\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	py, _ := lang.Of("A.java")
+	py, _ := lang.Of("A.cs")
 	a := several.New(several.Part{Language: py, Analyzer: structure.New(py)})
 	if _, err := a.Load(t.Context(), pySource{}, nil); err != nil {
 		t.Fatal(err)
@@ -39,10 +39,10 @@ func TestLanguageWithoutCalls(t *testing.T) {
 		t.Errorf("%+v", an.Tree)
 	}
 	x := &Tools{Files: files, Analysis: func() *Analysis { return an }}
-	if got := x.Languages(); len(got) != 1 || got[0].ID != "java" {
+	if got := x.Languages(); len(got) != 1 || got[0].ID != "cs" {
 		t.Errorf("%+v", got)
 	}
-	for name, want := range map[string]string{"change": "Of Java only declarations are known", "callers": "says nothing about svc.Orders.save", "routes_to": "not known in Java code", "symbol": "fn x" /* no such word */} {
+	for name, want := range map[string]string{"change": "Of C# only declarations are known", "callers": "says nothing about svc.Orders.save", "routes_to": "not known in C# code", "symbol": "fn x" /* no such word */} {
 		got, err := x.Call(t.Context(), name, Input{Symbol: "Orders.save"})
 		if err != nil || strings.Contains(got, want) != (name != "symbol") || strings.Contains(got, "Nothing in the repository") {
 			t.Errorf("%s: %s %v", name, got, err)

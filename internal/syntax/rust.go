@@ -44,7 +44,7 @@ func init() {
 			}
 			return false
 		},
-		entry: func(v *view, lead []*ts.Node, name string) string {
+		entry: func(v *view, _ *ts.Node, lead []*ts.Node, name string) string {
 			for _, n := range lead {
 				if v.kind(n) == "attribute_item" && rustTest.MatchString(v.text(n)) {
 					return EntryTest

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/cargo"
+	"github.com/igorrius/rabbithole/internal/jvm"
 	"github.com/igorrius/rabbithole/internal/tools"
 )
 
@@ -50,9 +51,9 @@ type Server struct {
 	// the server starts, because it would obey them.
 	Remove []string
 	// Setup describes the exported project where that has to be made, instead of
-	// Options. Notes tell people what will be missing. SetupKey names what it depends on
-	// outside of the commit.
-	Setup    func(root string) (options any, notes []string, err error)
+	// Options; home is that of the server. Notes tell people what will be missing.
+	// SetupKey names what it depends on outside of the commit.
+	Setup    func(root, home string) (options any, notes []string, err error)
 	SetupKey func() string
 	// Capabilities are told to the server. Ready reports whether a notification says
 	// that it has read the project; nil if it answers from the start.
@@ -134,7 +135,7 @@ func rust() Language {
 
 // rustProject gives rust-analyzer the project as data, so that it needs no Cargo, and
 // turns off everything that runs code of the project besides.
-func rustProject(root string) (any, []string, error) {
+func rustProject(root, _ string) (any, []string, error) {
 	p, notes, err := cargo.Read(root, cargo.Find())
 	if err != nil {
 		return nil, nil, err
@@ -149,7 +150,49 @@ func rustProject(root string) (any, []string, error) {
 func java() Language {
 	l := structure("java", "Java", ".java")
 	l.Tests, l.TestDirs = []string{"Test.java", "Tests.java", "IT.java"}, []string{"test"}
+	l.Level = LevelLinks
+	l.Server = &Server{Tool: javaAnalyzer,
+		// Settings of the project, and what would run if it were asked to build.
+		Remove: []string{jvm.ConfigFile, "mvnw", "mvnw.cmd", "gradlew", "gradlew.bat"},
+		Setup:  javaProject,
+		SetupKey: func() string {
+			p := jvm.Find()
+			return p.JDK + " " + p.Repository + " " + p.Downloaded()
+		},
+		Capabilities: map[string]any{"window": map[string]any{"workDoneProgress": true}},
+		Ready: func(method string, params []byte) bool {
+			var p struct {
+				Token any
+				Value struct{ Kind string }
+			}
+			return method == "$/progress" && json.Unmarshal(params, &p) == nil && p.Token == "java-analyzer/index" && p.Value.Kind == "end"
+		}}
 	return l
+}
+
+// javaProject turns off everything that runs a build tool or downloads something, and
+// tells the server where Java and its libraries are: its own home is empty.
+func javaProject(root, home string) (any, []string, error) {
+	p := jvm.Find()
+	if err := p.Complete(home); err != nil {
+		return nil, nil, err
+	}
+	notes, err := jvm.Describe(root, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	maven := map[string]any{"useCli": false}
+	if p.Repository != "" {
+		maven["localRepository"] = p.Repository
+	}
+	options := map[string]any{
+		"maven": maven, "gradle": map[string]any{"enabled": false}, "downloadSources": false, "decompiler": false,
+		"diagnostics": map[string]any{"semantic": false, "workspace": false, "inspections": false, "unusedImports": false, "unusedSymbols": false},
+	}
+	if p.JDK != "" {
+		options["jdkHome"] = p.JDK
+	}
+	return options, notes, nil
 }
 
 func cSharp() Language {
@@ -297,6 +340,29 @@ func rustPackage(file, sha256 string, size int64) tools.Package {
 		program += ".exe"
 	}
 	return tools.Package{URL: "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-" + file, SHA256: sha256, Program: program, Size: size}
+}
+
+// javaAnalyzer is a language server for Java that needs no JVM.
+var javaAnalyzer = tools.Tool{
+	ID: "java-analyzer", Name: "java-analyzer", Command: "java-analyzer", Version: "0.3.32", VersionArgs: []string{"--version"},
+	Packages: map[string]tools.Package{
+		"linux/amd64":   javaPackage("linux-x86_64.gz", "ac45cd7afa843999243eb260f3cff0fd83cdbe94a911b4e6f603cf1a3634ab40", 10038332),
+		"linux/arm64":   javaPackage("linux-aarch64.gz", "00af98556ee9459a2eab4dd3fde52aad4fd466bfd51bf5a27e651a351c927f8f", 9287578),
+		"darwin/amd64":  javaPackage("macos-x86_64.gz", "43b8d957ecac8f37d30464524aae75c63c0a96667eb0bf3263e1413a78ea85cc", 9617150),
+		"darwin/arm64":  javaPackage("macos-aarch64.gz", "64f4052f03ff76d4c9847b94bbe7c0394bba9cf3131345e5994158ff6909fd60", 8930768),
+		"windows/amd64": javaPackage("windows-x86_64.zip", "cec707bf24add4a49215fdf1ebf252810681acad5650f5b4d1ec5d5593538ba2", 10304310),
+		"windows/arm64": javaPackage("windows-aarch64.zip", "6b2b83537601895758da19a4473cc1cb447e4a365868b77bc751c9e121fb3d6e", 9570134),
+	},
+}
+
+// javaPackage is a release on GitHub: the program alone, compressed; size is that of
+// the download.
+func javaPackage(file, sha256 string, size int64) tools.Package {
+	program := "java-analyzer"
+	if strings.HasSuffix(file, ".zip") {
+		program += ".exe"
+	}
+	return tools.Package{URL: "https://github.com/l0ng-ai/java-analyzer/releases/download/v0.3.32/java-analyzer-" + file, SHA256: sha256, Program: program, Size: size}
 }
 
 func npm(platform, sha512 string, size int64) tools.Package {
