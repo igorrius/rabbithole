@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, Discussion, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, Outgoing, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SendResult, SettingsInfo, Side, UpdateState, Usages, FoundTool, LanguageTool } from "./types";
+import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, Discussion, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Implementations, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, Outgoing, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SendResult, SettingsInfo, Side, UpdateState, Usages, FoundTool, LanguageTool } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -120,6 +120,8 @@ export function createApi(token: string) {
     /** Functions, types and the like of the repository by a part of their name, the closest first. */
     symbols: (q: string) => call<CodeSymbol[]>("GET", `/api/symbols?q=${encodeURIComponent(q)}`),
     references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
+    /** What implements an interface or a method of one. */
+    implementations: (symbol: string) => call<Implementations>("GET", `/api/implementations?symbol=${encodeURIComponent(symbol)}`),
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),
     setPlace: (p: Place) => call<void>("PUT", "/api/place", p),

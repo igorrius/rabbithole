@@ -227,6 +227,7 @@ func (s *Server) analysisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/names", s.whenReady(s.handleNames))
 	mux.HandleFunc("GET /api/fragment", s.handleFragment)
 	mux.HandleFunc("GET /api/references", s.whenReady(s.handleReferences))
+	mux.HandleFunc("GET /api/implementations", s.whenReady(s.handleImplementations))
 	mux.HandleFunc("GET /api/symbols", s.whenReady(s.handleSymbols))
 }
 
@@ -314,6 +315,25 @@ type contextResp struct {
 	Entries []entryMark     `json:"entries"`
 	// Implements are types of the file that implement interfaces everyone knows.
 	Implements []analyzer.Implements `json:"implements"`
+	// Implemented are interfaces of the file, and their methods, that something implements.
+	Implemented []implementedMark `json:"implemented"`
+}
+
+type implementedMark struct {
+	Symbol analyzer.Symbol `json:"symbol"`
+	// First is the one most likely looked for, of Total; Tests: all are in tests.
+	First analyzer.Symbol `json:"first"`
+	Total int             `json:"total"`
+	Tests bool            `json:"tests"`
+}
+
+func implementedMarks(list []analyzer.Implemented) []implementedMark {
+	out := make([]implementedMark, 0, len(list))
+	for _, x := range list {
+		out = append(out, implementedMark{Symbol: x.Symbol, First: x.By[0], Total: len(x.By),
+			Tests: !slices.ContainsFunc(x.By, func(s analyzer.Symbol) bool { return !s.Test })})
+	}
+	return out
 }
 
 // entryMark is a line of a file where an entry point is registered, or the function it runs.
@@ -354,9 +374,12 @@ func (s *Server) entryMarks(path string) []entryMark {
 }
 
 func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
-	resp := contextResp{Symbols: []symbolContext{}, Entries: s.entryMarks(r.PathValue("path")), Implements: []analyzer.Implements{}}
+	resp := contextResp{Symbols: []symbolContext{}, Entries: s.entryMarks(r.PathValue("path")), Implements: []analyzer.Implements{}, Implemented: []implementedMark{}}
 	if m, ok := s.d.Analyzer.(analyzer.Implementing); ok {
 		resp.Implements = m.Implements(r.PathValue("path"))
+	}
+	if f, ok := s.d.Analyzer.(analyzer.Fulfilling); ok {
+		resp.Implemented = implementedMarks(f.Implemented(r.PathValue("path")))
 	}
 	for _, c := range s.an.byFile[r.PathValue("path")] {
 		callers := s.link(s.d.Analyzer.Callers(c.ID), func(e analyzer.Edge) analyzer.SymbolID { return e.From })
@@ -601,6 +624,26 @@ func (s *Server) handleReferences(w http.ResponseWriter, r *http.Request) {
 			ref.Text = strings.TrimSpace(lines[l.Line-1])
 		}
 		resp.Locations = append(resp.Locations, ref)
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+type implementationsResp struct {
+	Symbols []analyzer.Symbol `json:"symbols"`
+	// Unknown says why it cannot be told whether there are any.
+	Unknown string `json:"unknown,omitempty"`
+}
+
+// handleImplementations lists what implements an interface or a method of one.
+func (s *Server) handleImplementations(w http.ResponseWriter, r *http.Request) {
+	resp := implementationsResp{Symbols: []analyzer.Symbol{}, Unknown: "nothing is known of this code"}
+	if f, ok := s.d.Analyzer.(analyzer.Fulfilling); ok {
+		list, err := f.Implementations(analyzer.SymbolID(r.URL.Query().Get("symbol")))
+		resp.Unknown = ""
+		if err != nil {
+			resp.Unknown = err.Error()
+		}
+		resp.Symbols = append(resp.Symbols, list...)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

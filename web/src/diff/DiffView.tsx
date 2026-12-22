@@ -136,6 +136,7 @@ export interface DiffViewProps {
   reveal: Reveal | null;
   onDefinition: (t: CursorTarget) => void;
   onUsages: (t: CursorTarget) => void;
+  onImplementations: (t: CursorTarget) => void;
   /** Receives the function that runs editor commands, while the editor exists. */
   commands: RefObject<((id: CommandId, byMouse?: boolean) => void) | null>;
   /** Whether the file is squeezed to the highlighted name. */
@@ -253,6 +254,7 @@ export function DiffView(props: DiffViewProps) {
       if (id === "next" || id === "previous") jumpHunk(view, getDoc(), id === "next" ? 1 : -1);
       else if (id === "definition") live.current.onDefinition(here());
       else if (id === "usages") live.current.onUsages(here());
+      else if (id === "implementations") live.current.onImplementations(here());
       else if (id === "only") {
         const squeeze = () => {
           const places = names?.places(view.state) ?? [];

@@ -390,10 +390,27 @@ export interface Implements {
   methods: string;
 }
 
+/** An interface of the file, or a method of one, with what implements it. */
+export interface ImplementedMark {
+  symbol: CodeSymbol;
+  /** The one most likely looked for, of total. */
+  first: CodeSymbol;
+  total: number;
+  /** All of them are in tests. */
+  tests: boolean;
+}
+
+export interface Implementations {
+  symbols: CodeSymbol[];
+  /** Why it cannot be told whether there are any. */
+  unknown?: string;
+}
+
 export interface FileContext {
   symbols: SymbolContext[];
   entries?: EntryMark[];
   implements?: Implements[];
+  implemented?: ImplementedMark[];
 }
 
 export interface Analysis {

@@ -56,6 +56,22 @@ func (stubAnalyzer) Symbol(id analyzer.SymbolID) (analyzer.Symbol, bool) {
 	}
 	return analyzer.Symbol{}, false
 }
+func (stubAnalyzer) Implementations(id analyzer.SymbolID) ([]analyzer.Symbol, error) {
+	switch id {
+	case "m.A":
+		return []analyzer.Symbol{{ID: "m.B", Test: true}, {ID: "m.C", Test: true}}, nil
+	case "m.Broken":
+		return nil, errors.New("no program")
+	}
+	return nil, nil
+}
+func (s stubAnalyzer) Implemented(path string) []analyzer.Implemented {
+	if path != "a.go" {
+		return nil
+	}
+	by, _ := s.Implementations("m.A")
+	return []analyzer.Implemented{{Symbol: symA, By: by}}
+}
 func (stubAnalyzer) EntryPoints() []analyzer.Entry {
 	return []analyzer.Entry{
 		{Symbol: "m.Caller0", Kind: "http", Tag: "http", Label: "GET /", Site: analyzer.Location{Path: "main.go", Line: 7}},
@@ -192,7 +208,7 @@ func TestReviewAvailableWhileAnalyzing(t *testing.T) {
 	}
 	for url, want := range map[string]int{
 		"/api/review": 200, "/api/diff/a.go": 200, "/api/routes": 409, "/api/context/a.go": 409,
-		"/api/block?symbol=m.A": 409, "/api/definition?path=a.go&line=3&col=6": 409, "/api/references?symbol=m.A": 409,
+		"/api/block?symbol=m.A": 409, "/api/definition?path=a.go&line=3&col=6": 409, "/api/references?symbol=m.A": 409, "/api/implementations?symbol=m.A": 409,
 	} {
 		if got := f.get(t, url, nil); got != want {
 			t.Errorf("%s = %d, want %d", url, got, want)
@@ -371,6 +387,17 @@ func TestBlockDefinitionReferencesEndpoints(t *testing.T) {
 	if r.Total != 500 || len(r.Locations) != 2 || r.Locations[0].Text != "func A() int { return 2 }" || r.Locations[1].Text != "package b" {
 		t.Errorf("references = %+v", r)
 	}
+	var im implementationsResp
+	if f.get(t, "/api/implementations?symbol=m.A", &im); len(im.Symbols) != 2 || im.Symbols[0].ID != "m.B" || im.Unknown != "" {
+		t.Errorf("implementations = %+v", im)
+	}
+	im = implementationsResp{}
+	if f.get(t, "/api/implementations?symbol=m.None", &im); im.Symbols == nil || len(im.Symbols) != 0 || im.Unknown != "" {
+		t.Errorf("without implementations: %+v", im)
+	}
+	if f.get(t, "/api/implementations?symbol=m.Broken", &im); im.Unknown != "no program" {
+		t.Errorf("unknown implementations: %+v", im)
+	}
 	for url, want := range map[string]int{
 		"/api/block?symbol=nope": 404, "/api/block?symbol=strings.ToUpper": 404,
 		"/api/definition?path=a.go&line=1&col=1": 404, "/api/definition?path=a.go&line=x&col=1": 400,
@@ -399,7 +426,7 @@ func TestSymbolsEndpoint(t *testing.T) {
 
 func TestAnalysisRequiresToken(t *testing.T) {
 	f, _ := analyzing(t, stubAnalyzer{})
-	for _, url := range []string{"/api/analysis", "/api/analysis/events", "/api/routes", "/api/context/a.go", "/api/block", "/api/definition", "/api/references"} {
+	for _, url := range []string{"/api/analysis", "/api/analysis/events", "/api/routes", "/api/context/a.go", "/api/block", "/api/definition", "/api/references", "/api/implementations"} {
 		w := httptest.NewRecorder()
 		f.h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
 		if w.Code != 401 {

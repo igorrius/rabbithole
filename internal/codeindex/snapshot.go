@@ -24,6 +24,7 @@ type snapshot struct {
 	Extra    []symbolSnapshot
 	Aliases  []int // alias, type behind it
 	Libs     []int // library path, file
+	Impls    []int // interface or method of one, what implements it
 	Edges    []int // see edgeWidth
 	TypeUses []int
 	Entries  []analyzer.Entry
@@ -137,6 +138,11 @@ func (ix *Index) Encode() ([]byte, error) {
 	for _, p := range slices.Sorted(maps.Keys(ix.Names.Libs)) {
 		s.Libs = append(s.Libs, num(p), num(ix.Names.Libs[p]))
 	}
+	for _, id := range slices.Sorted(maps.Keys(ix.Names.Impls)) {
+		for _, by := range ix.Names.Impls[id] {
+			s.Impls = append(s.Impls, num(string(id)), num(string(by)))
+		}
+	}
 	for _, f := range ix.Found {
 		s.Found = append(s.Found, num(f.Kind), num(f.Path), f.Line, num(f.Text))
 	}
@@ -238,6 +244,10 @@ func Decode(data []byte) (ix *Index, err error) {
 	}
 	for v := range slices.Chunk(s.Libs, 2) {
 		nav.Libs[str(v[0])] = str(v[1])
+	}
+	for v := range slices.Chunk(s.Impls, 2) {
+		id := analyzer.SymbolID(str(v[0]))
+		nav.Impls[id] = append(nav.Impls[id], analyzer.SymbolID(str(v[1])))
 	}
 	ix.Seal(edges(s.Edges), edges(s.TypeUses))
 	for v := range slices.Chunk(s.Found, foundWidth) {

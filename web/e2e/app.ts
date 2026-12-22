@@ -61,3 +61,21 @@ export const test = base.extend<{ review: Page }, { app: App }>({
 });
 
 export { expect };
+
+/** Clicks a word in a line of the code, also one without a color of its own. */
+export async function clickWord(page: Page, line: string, text: string): Promise<void> {
+  const at = await page.locator(".cm-line", { hasText: line }).first().evaluate((el, text) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = new RegExp(`\\b${text}\\b`).exec(n.textContent ?? "")?.index;
+      if (i === undefined) continue;
+      const r = document.createRange();
+      r.setStart(n, i);
+      r.setEnd(n, i + text.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }
+    throw new Error(`${text} is not in the line`);
+  }, text);
+  await page.mouse.click(at.x, at.y);
+}

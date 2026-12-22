@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Hover } from "../nav/hover";
 import type { Explained } from "../nav/SymbolHint";
-import type { ContextHandlers } from "./editorContext";
+import type { ContextHandlers, NameCommand } from "./editorContext";
 import { blockSurface, onText, selectionIn } from "../pick/blockSurface";
 import { pieces } from "./pieces";
 
@@ -22,7 +22,7 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
   const pre = useRef<HTMLPreElement>(null);
 
   const elementOf = (i: number) => pre.current?.querySelector(`[data-i="${i}"]`);
-  const go = (what: "definition" | "usages", i: number, beside = false) => {
+  const go = (what: "definition" | "usages" | "implementations", i: number, beside = false) => {
     const { word } = parts[i];
     const r = elementOf(i)?.getBoundingClientRect();
     if (word) h()[what]({ path, line: word.line, col: word.col, x: r?.left ?? 0, y: r?.bottom ?? 0, beside }, from);
@@ -55,7 +55,7 @@ export function CodeBlock({ text, path, firstLine, h, from }: Props) {
       }),
   );
 
-  const run = useRef((what: "definition" | "usages" | "ask") => {
+  const run = useRef((what: NameCommand) => {
     const word = hover.word === null ? undefined : live.current.parts[hover.word].word;
     if (hover.word === null || !word) return false;
     if (what === "ask") {

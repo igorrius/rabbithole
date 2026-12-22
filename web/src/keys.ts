@@ -1,6 +1,6 @@
 // The only list of shortcuts: both the handler and the cheat sheet read it.
 
-export type CommandId = "deeper" | "definition" | "usages" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "whole" | "locate" | "help";
+export type CommandId = "deeper" | "definition" | "usages" | "implementations" | "next" | "previous" | "back" | "forward" | "files" | "routes" | "comment" | "reviewed" | "fileReviewed" | "explain" | "ask" | "wider" | "narrower" | "flow" | "only" | "whole" | "locate" | "help";
 
 /** Two quick taps. Not a combination: keymap.ts watches for it, commandFor never finds it. */
 export const DOUBLE_SHIFT = "Shift Shift";
@@ -17,6 +17,7 @@ export const COMMANDS: Command[] = [
   { id: "deeper", label: "Next changed function: deeper from here, or what is left", group: "Navigate", keys: ["G"] },
   { id: "definition", label: "Go to definition", group: "Navigate", keys: ["D", "Mod+B", "F12"] },
   { id: "usages", label: "Find usages", group: "Navigate", keys: ["U", "Shift+F12"] },
+  { id: "implementations", label: "Go to implementations of an interface or its method", group: "Navigate", keys: ["I", "Mod+Alt+B"] },
   { id: "back", label: "Back, one level up", group: "Navigate", keys: ["Alt+ArrowLeft"] },
   { id: "forward", label: "Forward again", group: "Navigate", keys: ["Alt+ArrowRight"] },
   { id: "flow", label: "Show the code at the cursor in Flow, and back", group: "Navigate", keys: ["F"] },
@@ -55,6 +56,7 @@ export function commandFor(e: KeyPress): { id: CommandId; plain: boolean } | nul
       const key = parts.pop();
       if (key !== name) continue;
       const [needMod, needAlt, needShift] = ["Mod", "Alt", "Shift"].map((m) => parts.includes(m));
+      if (needMod && !mod) continue;
       // Alt+arrows also work with Ctrl held; "?" needs Shift on most layouts.
       if (needAlt !== e.altKey || (!needAlt && needMod !== mod) || (key !== "?" && needShift !== e.shiftKey)) continue;
       return { id: c.id, plain: !needMod && !needAlt && key.length === 1 };

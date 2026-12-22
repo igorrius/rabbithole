@@ -24,12 +24,14 @@ type Names struct {
 	// Aliases leads from a type alias to the type at the end of the chain.
 	Aliases map[analyzer.SymbolID]analyzer.SymbolID
 	Libs    map[string]string // library path to file
+	// Impls leads from an interface to types, and from a method of one to methods.
+	Impls map[analyzer.SymbolID][]analyzer.SymbolID
 }
 
 // NewNames returns an empty index of names.
 func NewNames() *Names {
 	return &Names{Idents: map[string][]Ident{}, Extra: map[analyzer.SymbolID]analyzer.Symbol{}, Refs: map[analyzer.SymbolID][]analyzer.Location{},
-		Aliases: map[analyzer.SymbolID]analyzer.SymbolID{}, Libs: map[string]string{}}
+		Aliases: map[analyzer.SymbolID]analyzer.SymbolID{}, Libs: map[string]string{}, Impls: map[analyzer.SymbolID][]analyzer.SymbolID{}}
 }
 
 // identAt returns the identifier that contains or ends at the position.

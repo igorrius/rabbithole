@@ -33,6 +33,9 @@ type Index struct {
 	entryOnce sync.Once
 	isEntry   map[analyzer.SymbolID]bool // see Effects
 
+	implOnce    sync.Once
+	implemented map[string][]analyzer.Symbol // by file, see Implemented
+
 	namesOnce sync.Once
 	names     map[string][]analyzer.SymbolID // see byName
 }

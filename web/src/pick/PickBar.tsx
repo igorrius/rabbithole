@@ -19,6 +19,8 @@ interface Props {
   onAsk: (text: string) => void;
   onDefinition: (f: Fragment, at: { x: number; y: number }) => void;
   onUsages: (f: Fragment, at: { x: number; y: number }) => void;
+  /** Set if something implements what the name stands for. */
+  onImplementations?: (f: Fragment, at: { x: number; y: number }) => void;
   onLevel: (level: number) => void;
   /** A popup is open above: Esc belongs to it. */
   covered: boolean;
@@ -28,9 +30,10 @@ interface Props {
 const READY = ["What does it do?", "Why is it needed here?", "What can go wrong here?"];
 
 /** Actions for the picked piece of code, beside its first line; the question stands clear of the whole piece. */
-export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsages, onLevel, covered, onClose }: Props) {
+export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsages, onImplementations, onLevel, covered, onClose }: Props) {
   const { surface, levels, level, asking } = picked;
   const f = levels[level];
+  const implemented = !!onImplementations;
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
 
@@ -54,7 +57,7 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
       window.removeEventListener("scroll", put, true);
       window.removeEventListener("resize", put);
     };
-  }, [surface, f, asking, canAsk]);
+  }, [surface, f, asking, canAsk, implemented]);
 
   const live = useRef({ covered, onClose });
   live.current = { covered, onClose };
@@ -96,6 +99,11 @@ export function PickBar({ picked, canAsk, onAsking, onAsk, onDefinition, onUsage
               <button onClick={() => onUsages(f, at())} title="Find usages">
                 Usages
               </button>
+              {onImplementations && (
+                <button onClick={() => onImplementations(f, at())} title={`Go to what implements it (${keysOf("implementations")})`}>
+                  Implementations
+                </button>
+              )}
             </>
           )}
         </div>

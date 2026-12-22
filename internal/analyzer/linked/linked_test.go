@@ -178,6 +178,47 @@ func TestNavigation(t *testing.T) {
 	}
 }
 
+// What implements an interface, asked live and noted while the calls were followed.
+func TestImplementations(t *testing.T) {
+	a := load(t)
+	names := func(id analyzer.SymbolID) string {
+		t.Helper()
+		list, err := a.Implementations(id)
+		if err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+		var out []string
+		for _, s := range list {
+			out = append(out, fmt.Sprintf("%s:%d %s", s.Loc.Path, s.Loc.Line, s.Name))
+		}
+		return strings.Join(out, ", ")
+	}
+	put, ok := a.Definition("src/orders.ts", 8, 8) // s.put(…)
+	if !ok || put.Loc.Line != 2 {
+		t.Fatalf("%+v", put)
+	}
+	if got := names(put.ID); !strings.Contains(got, "src/memory.ts:4 Memory.put") || strings.Contains(got, "orders.ts:2 ") {
+		t.Errorf("of the method: %q", got)
+	}
+	if got := names("ts:src/orders.ts#Store"); !strings.Contains(got, "src/memory.ts:3 Memory") {
+		t.Errorf("of the interface: %q", got)
+	}
+	if got := names("ts:src/orders.ts#check"); got != "" {
+		t.Errorf("of a function: %q", got)
+	}
+	var marks []string
+	for _, x := range a.Implemented("src/orders.ts") {
+		marks = append(marks, fmt.Sprintf("%d %s %s", x.Symbol.Loc.Line, x.Symbol.Name, x.By[0].Name))
+	}
+	if want := []string{"1 Store Memory", "2 put Memory.put"}; !slices.Equal(marks, want) {
+		t.Errorf("marks %q", marks)
+	}
+	a.Close()
+	if _, err := a.Implementations(put.ID); err == nil {
+		t.Error("an answer after Close")
+	}
+}
+
 type tree struct{ files }
 
 func (tree) Tree(context.Context) (string, error) { return "t1", nil }
@@ -218,6 +259,9 @@ func TestSavedIndex(t *testing.T) {
 	}
 	if len(a.Callees("ts:src/orders.ts#save")) != 2 || len(a.EntryPoints()) != len(before.EntryPoints()) || len(a.EntryPoints()) < 6 {
 		t.Errorf("the saved index lacks calls or entry points: %d %d %d", len(a.Callees("ts:src/orders.ts#save")), len(a.EntryPoints()), len(before.EntryPoints()))
+	}
+	if n := len(a.Implemented("src/orders.ts")); n != 2 {
+		t.Errorf("the saved index has %d interfaces with implementations", n)
 	}
 	line := strings.Split(shop["src/App.tsx"], "\n")[4]
 	if s, ok := a.Definition("src/App.tsx", 5, strings.Index(line, "save(")+2); !ok || s.ID != "ts:src/orders.ts#save" {

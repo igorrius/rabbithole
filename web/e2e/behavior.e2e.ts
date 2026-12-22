@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./app";
+import { clickWord, expect, test } from "./app";
 
 const CHECKOUT = "internal/application/checkout/checkout.go";
 
@@ -1792,4 +1792,58 @@ test("a file from the search and a definition with Shift open in tabs beside", a
 
   await closeAll();
   await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] }).tabs).toEqual([]); // for the next test
+});
+
+const LEDGER = "internal/domain/ledger/ledger.go";
+const byPath = async (page: Page, path: string) => {
+  await page.keyboard.press("ControlOrMeta+p");
+  await page.locator(".qo input").fill(path);
+  await page.locator(".qo-row").first().waitFor();
+  await page.keyboard.press("Enter");
+};
+
+test("from a call through an interface to what implements it", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await byPath(page, `${LEDGER}:16`);
+  const call = "return d.Ledger.Book(amount + d.Clock.Now())";
+  const button = page.locator(".pick-bar").getByRole("button", { name: "Implementations", exact: true });
+  await page.locator(".cm-impl-mark").first().waitFor();
+
+  await clickWord(page, call, "Book");
+  await button.click();
+  const list = page.locator(".usages");
+  await expect(list).toContainText("Implementations of ledger.Book (2)");
+  await expect(list.locator(".qo-row")).toHaveCount(2);
+  await page.keyboard.type("Nothing");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".cm-activeLine")).toContainText("func (Nothing) Book(int) error");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.locator(".cm-activeLine")).toContainText(call);
+
+  // The only one opens without a list; a key does the same as the button.
+  await clickWord(page, call, "Now");
+  await expect(button).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(page.locator(".cm-activeLine")).toContainText("func (wall) Now() int");
+
+  // Nothing is offered where there is nothing.
+  await clickWord(page, call, "amount");
+  await expect(page.locator(".pick-bar").getByRole("button", { name: "Usages", exact: true })).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await page.keyboard.press("i");
+  await expect(page.locator(".notice")).toContainText("Nothing in this repository implements amount");
+});
+
+test("an interface says what implements it", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await byPath(page, `${LEDGER}:4`);
+  const mark = (line: string) => page.locator(".cm-line", { hasText: line }).first().locator(".cm-impl-mark");
+  await expect(mark("type Ledger interface")).toHaveText("2 implementations");
+  await expect(mark("Book(amount int) error")).toHaveText("2 implementations");
+  await expect(mark("type Clock interface")).toHaveText("implemented by ledger.wall");
+  await mark("type Ledger interface").click();
+  await expect(page.locator(".usages")).toContainText("ledgers.go:3");
+  await page.keyboard.press("Escape");
+  await mark("type Clock interface").click();
+  await expect(page.locator(".cm-activeLine")).toContainText("type wall struct{}");
 });

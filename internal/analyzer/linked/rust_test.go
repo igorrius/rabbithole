@@ -2,6 +2,7 @@ package linked
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -156,6 +157,24 @@ func TestRust(t *testing.T) {
 	}
 	if list, n := a.References("rs:shop/src/orders.rs#check", 10); n != 2 {
 		t.Errorf("%+v", list)
+	}
+	put, _ := a.Definition("shop/src/orders.rs", line, 24)
+	for _, id := range []analyzer.SymbolID{put.ID, "rs:shop/src/orders.rs#Store"} {
+		list, err := a.Implementations(id)
+		if err != nil || len(list) != 1 || list[0].Loc.Path != "shop/src/memory.rs" || list[0].Name == "" {
+			t.Errorf("%s: %+v %v", id, list, err)
+		}
+	}
+	if list, err := a.Implementations("rs:shop/src/orders.rs#check"); err != nil || len(list) != 0 {
+		t.Errorf("a function has no implementations: %+v %v", list, err)
+	}
+	var marks []string
+	for _, x := range a.Implemented("shop/src/orders.rs") {
+		marks = append(marks, fmt.Sprintf("%d %s %s", x.Symbol.Loc.Line, x.Symbol.Name, x.By[0].Name))
+	}
+	t.Logf("marks %q", marks)
+	if len(marks) == 0 {
+		t.Error("no marks")
 	}
 	a.Close()
 	ran, _ := os.ReadDir(mark)

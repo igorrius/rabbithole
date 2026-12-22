@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import type { EditorView } from "@codemirror/view";
 import { hasLinks, isCode, noLinks, setAnalyzed, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
-import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Marker, Review, RouteTree as Tree, Usages } from "./types";
+import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Implementations, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
@@ -22,7 +22,7 @@ import { AnalysisStatus } from "./nav/AnalysisStatus";
 import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
 import { useEditorComments, writingOnDeleted, type CommentHandlers } from "./comments/editorComments";
-import { useEditorContext, type ContextHandlers } from "./context/editorContext";
+import { useEditorContext, type ContextHandlers, type NameCommand } from "./context/editorContext";
 import { CommentsPanel } from "./comments/CommentsPanel";
 import { DiscussionsList } from "./discussions/DiscussionsList";
 import { inCode } from "./discussions/discussions";
@@ -60,7 +60,7 @@ import { UpdateBar } from "./live/UpdateBar";
 import { releaseNotes } from "./live/updateText";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { useGlobalKeys } from "./keymap";
-import { keysOf, type CommandId } from "./keys";
+import { keyLabel, keysOf, type CommandId } from "./keys";
 
 const api = createApi(takeToken());
 const resolveNames = createNames(api.names);
@@ -147,7 +147,7 @@ export function App() {
   const [wish, setWish] = useState<{ title: string; module?: string; rule?: boolean } | null>(null);
   const editorCommands = useRef<((id: CommandId, byMouse?: boolean) => void) | null>(null);
   const [only, setOnly] = useState(false); // the file is squeezed to the highlighted name
-  const underMouse = useRef<((what: "definition" | "usages" | "ask") => boolean) | null>(null);
+  const underMouse = useRef<((what: NameCommand) => boolean) | null>(null);
   const [usages, setUsages] = useState<{ symbol: CodeSymbol; usages: Usages; from?: number } | null>(null);
   const [hint, setHint] = useState<(Explained & { at: HintAt; held: boolean }) | null>(null);
   const openBlocks = useRef(new Set<string>());
@@ -271,6 +271,7 @@ export function App() {
       cursor.current = { line: f.line, col: f.col ?? 1 };
       setReveal(r ?? (f.line > 0 ? { side: "new", line: f.line, col: f.col } : null));
       setUsages(null);
+      setImplementations(null);
       setNotice(null);
       setHint(null);
       setFlow((f) => (f === "front" ? "behind" : f));
@@ -506,6 +507,41 @@ export function App() {
     [fail],
   );
 
+  /** What implements a symbol; asked about once. */
+  const implementers = useRef(new Map<string, Promise<Implementations>>());
+  const implementationsOf = useCallback((id: string) => {
+    let found = implementers.current.get(id);
+    if (!found) {
+      implementers.current.set(id, (found = api.implementations(id)));
+      // A failure, or a program that is just starting, may be over the next time.
+      const forget = () => implementers.current.delete(id);
+      found.then((r) => r.unknown && forget(), forget);
+    }
+    return found;
+  }, []);
+  const [implementations, setImplementations] = useState<{ symbol: CodeSymbol; symbols: CodeSymbol[]; from?: number } | null>(null);
+  const openImplementation = useCallback(
+    (s: CodeSymbol, at: { x: number; y: number }, from?: number, newTab = false) => (canOpen(s) ? dive(symbolFrame(s), from, newTab) : setNotice({ text: s.signature, ...at })),
+    [dive],
+  );
+  /** Leads to the only implementation, or lists them. */
+  const showImplementations = useCallback(
+    async (symbol: CodeSymbol, at: { x: number; y: number }, from?: number) => {
+      const asked = visit.current;
+      try {
+        const { symbols, unknown } = await implementationsOf(symbol.id);
+        if (asked !== visit.current) return;
+        if (unknown) setNotice({ text: `Implementations of ${symbolLabel(symbol)} are not known: ${unknown}`, ...at });
+        else if (symbols.length === 0) setNotice({ text: `Nothing in this repository implements ${symbolLabel(symbol)}`, ...at });
+        else if (symbols.length === 1) openImplementation(symbols[0], at, from);
+        else setImplementations({ symbol, symbols, from });
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [fail, implementationsOf, openImplementation],
+  );
+
   /** Resolves the symbol under the cursor, or explains why it cannot. */
   const resolve = useCallback(
     async (t: CursorTarget): Promise<Definition | null> => {
@@ -617,6 +653,29 @@ export function App() {
     },
     [resolve, showUsages],
   );
+
+  const onImplementations = useCallback(
+    async (t: CursorTarget, from?: number) => {
+      if (isLibrary(t.path)) return setNotice({ text: "This is library code: the way in ends here", x: t.x, y: t.y });
+      const s = await resolve(t);
+      if (s) void showImplementations(s, t, from);
+    },
+    [resolve, showImplementations],
+  );
+  // The bar offers implementations only where there are some.
+  const pickedSymbol = picked && !picked.asking && ready && hasLinks(picked.surface.path) ? pickedCode?.symbol : undefined;
+  const [implementedId, setImplementedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pickedSymbol) return;
+    let late = false;
+    implementationsOf(pickedSymbol).then(
+      (r) => late || setImplementedId(r.symbols.length > 0 ? pickedSymbol : null),
+      () => late || setImplementedId(null),
+    );
+    return () => {
+      late = true;
+    };
+  }, [pickedSymbol, implementationsOf]);
 
   const mark = useCallback(
     (ids: string[], on: boolean) => {
@@ -730,6 +789,8 @@ export function App() {
       showUsages: (s, from) => showUsages(s, { x: window.innerWidth / 2 - 200, y: 60 }, from),
       definition: onDefinition,
       usages: onUsages,
+      implementations: onImplementations,
+      showImplementations: (s, at, from) => void showImplementations(s, at, from),
       explain,
       onHint,
       underMouse,
@@ -741,7 +802,7 @@ export function App() {
       },
       onPick,
     }),
-    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, explain, onHint, onPick, tree, allMarkers.kinds, usable, askAboutMarker, handlers, finishMarker],
+    [loadBlock, savePlace, dive, showUsages, onDefinition, onUsages, onImplementations, showImplementations, explain, onHint, onPick, tree, allMarkers.kinds, usable, askAboutMarker, handlers, finishMarker],
   );
   // Flow: the route as a picture, next to the files. It steps back when code is opened.
   const [flow, setFlow] = useState<"closed" | "behind" | "front">("closed");
@@ -827,10 +888,10 @@ export function App() {
     else if (id === "whole") flow !== "front" && toggleWhole();
     else if (id === "fileReviewed") activeFile?.hunks.length && finishFile(activeFile);
     else if (id === "comment" || id === "reviewed") !isLibrary(active) && editor.run(id);
-    else if ((id === "definition" || id === "usages") && underMouse.current?.(id)) return;
+    else if ((id === "definition" || id === "usages" || id === "implementations") && underMouse.current?.(id)) return;
     else editorCommands.current?.(id);
   };
-  const popup = quickOpen || help || usages !== null || choice !== null || sameName !== null || modules !== null || rules || wish !== null || sending !== null;
+  const popup = quickOpen || help || usages !== null || implementations !== null || choice !== null || sameName !== null || modules !== null || rules || wish !== null || sending !== null;
   useGlobalKeys(run, stepBack, popup);
 
   const trail = useMemo(() => stack.map((f) => f.label), [stack]);
@@ -1043,6 +1104,7 @@ export function App() {
                 reveal={reveal}
                 onDefinition={onDefinition}
                 onUsages={onUsages}
+                onImplementations={onImplementations}
                 commands={editorCommands}
                 onOnly={setOnly}
                 explain={explain}
@@ -1232,6 +1294,18 @@ export function App() {
           onClose={() => setUsages(null)}
         />
       )}
+      {implementations && (
+        <PickPopup
+          title={`Implementations of ${symbolLabel(implementations.symbol)} (${implementations.symbols.length})`}
+          rows={implementations.symbols.map((s) => ({ text: s.signature || symbolLabel(s), find: symbolLabel(s), place: symbolPlace(s), path: s.loc.path }))}
+          hint={`Type to filter by package, path or text… ${keyLabel("Mod")} with a click or Enter: in a new tab`}
+          onPick={(i, newTab) => {
+            setImplementations(null);
+            openImplementation(implementations.symbols[i], { x: window.innerWidth / 2, y: 120 }, implementations.from, newTab);
+          }}
+          onClose={() => setImplementations(null)}
+        />
+      )}
       {sameName && (
         <PickPopup
           title={`Files named ${sameName.written} (${sameName.paths.length})`}
@@ -1272,6 +1346,14 @@ export function App() {
             unpick();
             void onUsages({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
           }}
+          onImplementations={
+            pickedSymbol && pickedSymbol === implementedId
+              ? (f, at) => {
+                  unpick();
+                  void onImplementations({ path: picked.surface.path, ...f.name, ...at }, picked.surface.from);
+                }
+              : undefined
+          }
           onLevel={(level) => setPicked({ ...picked, level })}
           covered={popup}
           onClose={unpick}
