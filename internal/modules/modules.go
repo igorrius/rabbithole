@@ -6,6 +6,7 @@ import (
 
 	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/entries/cobramod"
+	"github.com/igorrius/rabbithole/internal/entries/csharphttpmod"
 	"github.com/igorrius/rabbithole/internal/entries/grpcmod"
 	"github.com/igorrius/rabbithole/internal/entries/httpmod"
 	"github.com/igorrius/rabbithole/internal/entries/javahttpmod"
@@ -19,7 +20,7 @@ import (
 
 // Builtin lists the modules that come with rabbithole.
 func Builtin() []entries.Module {
-	return []entries.Module{httpmod.Module{}, cobramod.Module{}, grpcmod.Module{}, saramamod.Module{}, reactroutermod.Module{}, nodehttpmod.Module{}, pyhttpmod.Module{}, phproutemod.Module{}, rusthttpmod.Module{}, javahttpmod.Module{}}
+	return []entries.Module{httpmod.Module{}, cobramod.Module{}, grpcmod.Module{}, saramamod.Module{}, reactroutermod.Module{}, nodehttpmod.Module{}, pyhttpmod.Module{}, phproutemod.Module{}, rusthttpmod.Module{}, javahttpmod.Module{}, csharphttpmod.Module{}}
 }
 
 // For returns the modules for a language, by its ID.

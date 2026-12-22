@@ -12,7 +12,7 @@ import (
 
 // Facts for entry point modules, from the syntax alone: which module a name is
 // imported from is written in the file. So far for TypeScript and JavaScript (ES
-// modules, JSX), Python (imports, decorators), PHP, and Rust and Java in files of their own.
+// modules, JSX), Python (imports, decorators), PHP, and Rust, Java and C# in files of their own.
 
 // Facts returns the calls and elements of a file that the interests ask for, in the
 // order of the code. IDs of values are "path:offset" of their name.
@@ -33,6 +33,9 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 			return
 		case "java":
 			out = f.javaFacts(calls)
+			return
+		case "cs":
+			out = f.csharpFacts(calls)
 			return
 		}
 		f := &facter{view: v, path: path, imports: v.imports()}

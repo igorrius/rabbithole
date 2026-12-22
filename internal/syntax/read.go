@@ -320,7 +320,7 @@ func (v *view) function(n *ts.Node) *ts.Node {
 		return nil
 	}
 	switch v.kind(n) {
-	case "arrow_function", "function_expression", "generator_function", "lambda", "anonymous_function", "closure_expression":
+	case "arrow_function", "function_expression", "generator_function", "lambda", "anonymous_function", "closure_expression", "lambda_expression":
 		return n
 	case "call_expression":
 		switch lastName(v.text(v.field(n, "function"))) {

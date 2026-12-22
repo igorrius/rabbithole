@@ -209,6 +209,11 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 		env = append(env, "USERPROFILE="+home, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"))
 	}
 	srv := a.lang.Server
+	own, err := srv.Tool.Environment()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", srv.Tool.Name, err)
+	}
+	env = append(env, own...) // the last value of a name counts
 	options := srv.Options
 	if srv.Setup != nil {
 		o, notes, err := srv.Setup(a.root, home)
@@ -217,7 +222,11 @@ func (a *Analyzer) start(ctx context.Context) (*lsp.Client, error) {
 		}
 		options, a.notes = o, notes
 	}
-	c, err := lsp.Start(ctx, lsp.Config{Command: a.tool.Path, Args: srv.Args, Env: env, Root: a.root, Options: options, Capabilities: srv.Capabilities, Ready: srv.Ready})
+	dir := a.root
+	if srv.Outside {
+		dir = none
+	}
+	c, err := lsp.Start(ctx, lsp.Config{Dir: dir, Command: a.tool.Path, Args: srv.Args, Env: env, Root: a.root, Options: options, Capabilities: srv.Capabilities, Settings: srv.Settings, Ready: srv.Ready})
 	if err != nil {
 		return nil, fmt.Errorf("%s did not start: %w", a.tool.Path, err)
 	}
@@ -260,6 +269,12 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 		}
 	}
 	total = len(sites)
+	unbound := 0
+	if a.lang.Server.Renames != nil {
+		if sites, unbound, err = a.sift(ctx, c, sites, progress); err != nil {
+			return nil, 0, 0, err
+		}
+	}
 	places := make([]lsp.At, len(sites))
 	for i, s := range sites {
 		places[i] = a.at(s.path, s.Line, s.Col)
@@ -331,7 +346,7 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	}
 	a.tests()
 	a.resolve(ctx, c, pending)
-	return edges, unresolved, total, nil
+	return edges, unresolved + unbound, total, nil
 }
 
 // typeAround returns the type of the repository a location is within, such as the

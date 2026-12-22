@@ -34,7 +34,8 @@ func TestLanguageWithoutCalls(t *testing.T) {
 	if err != nil || len(changed) != 1 {
 		t.Fatalf("%+v %v", changed, err)
 	}
-	an := &Analysis{Analyzer: a, Changed: changed, Tree: routes.Build(a, changed, func(analyzer.Symbol) bool { return false })}
+	an := &Analysis{Analyzer: a, Changed: changed, Tree: routes.Build(a, changed, func(analyzer.Symbol) bool { return false }),
+		Linked: func(analyzer.Symbol) bool { return false }} // its program is not installed
 	if len(an.Tree.Routes) != 0 || len(an.Tree.Apart) != 1 {
 		t.Errorf("%+v", an.Tree)
 	}

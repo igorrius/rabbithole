@@ -1,6 +1,6 @@
 # rabbithole — project instructions
 
-IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, Python, PHP, Rust and Java through their language servers, the structure of C#. One Go binary, UI in the browser.
+IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, Python, PHP, Rust, Java and C# through their language servers. One Go binary, UI in the browser.
 
 ## Source of truth
 - Design (Ukrainian): `docs/superpowers/specs/2026-12-15-rabbithole-design.md` — read before any non-trivial change.
@@ -21,6 +21,7 @@ IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, 
   - `analyzer/linked` — `Analyzer` for languages with a language server (`lang.Server`): calls from the syntax, what they call from the server, navigation asked live; never a program from the repository, nothing of the environment
   - `cargo` — describes a Rust project to rust-analyzer from its manifests, so that neither Cargo nor rustc ever runs
   - `jvm` — the same for Java: finds the JDK, the libraries of Maven and the directories with sources, so that neither Maven nor Gradle ever runs
+  - `dotnet` — the same for C#: project files are read as XML, deleted from the export with everything else that is no source, and replaced by our own, so that MSBuild evaluates nothing of the project; the server starts outside of it, because .NET runs programs from the current directory
   - `lsp` — client for language servers; `tools` — programs of languages: found in the settings, `PATH`, or installed on request with a pinned checksum
   - `analyzer/structure` — `Analyzer` for languages of which only the syntax is known: no edges, ever; `analyzer/several` — joins the languages of a review, asks the one of the path or the symbol ID, starts only those the change touches
   - `lang` — languages as data: their files, tests and how they read settings. The server and the page ask it (`web/src/languages.ts`); a test fails when other packages compare with `.go`
@@ -30,7 +31,7 @@ IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, 
   - `rules` — agreements of the user's team as JavaScript in the sandbox of `modrt`; their findings are markers. `shelf` keeps them, and modules, with the version before
   - `behavior` — what entry points do differently, from `Effects` of both versions (`goanalyzer/effects.go` finds them)
   - `risk` — which changed functions to read first, and why; `history` — files that usually change together
-  - `entries` — how modules find entry points: interests, facts, found; one package per built-in module, with the languages it is for (`reactroutermod`, `nodehttpmod` for TypeScript, `pyhttpmod` for Python, `phproutemod` for PHP, `rusthttpmod` for Rust, `javahttpmod` for Java). Modules never see the code
+  - `entries` — how modules find entry points: interests, facts, found; one package per built-in module, with the languages it is for (`reactroutermod`, `nodehttpmod` for TypeScript, `pyhttpmod` for Python, `phproutemod` for PHP, `rusthttpmod` for Rust, `javahttpmod` for Java, `csharphttpmod` for C#). Modules never see the code
   - `modules` — built-in entry point modules and those of the user (JavaScript), which are on
   - `modrt` — QuickJS sandbox for them, derived from homelander-bot
   - `workshop` — tools with which the guide writes a module or a rule; it can propose one, never turn it on
