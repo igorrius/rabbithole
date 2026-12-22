@@ -71,6 +71,7 @@ func (a *Analyzer) Close() {
 	}
 	if a.root != "" {
 		os.RemoveAll(a.root)
+		os.RemoveAll(a.home())
 		a.root = ""
 	}
 	a.src = nil

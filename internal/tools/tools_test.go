@@ -145,3 +145,20 @@ func TestFind(t *testing.T) {
 		t.Errorf("%+v %v", f, err)
 	}
 }
+
+// Programs such as those of rustup read in the current directory which version to run.
+func TestVersionIsNotAskedInTheRepository(t *testing.T) {
+	skipWindows(t)
+	bin, repo := t.TempDir(), t.TempDir()
+	p := filepath.Join(bin, "fake")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n[ -e toolchain ] || echo 7.0.2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "toolchain"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	if _, err := Find(t.Context(), tool("", sum(nil)), t.TempDir(), p, ""); err != nil {
+		t.Error(err)
+	}
+}
