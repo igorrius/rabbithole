@@ -34,3 +34,27 @@ func TestSites(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// Names of what is called, in the ways only one language has.
+func TestCalledNames(t *testing.T) {
+	for path, c := range map[string]struct{ src, want string }{
+		"A.java": {"class A { void f() { this.svc.<String>find(x).trim(); new shop.Orders<String>(1); super.c(); list.map(Orders::save).map(this::own); } }", "map map trim find Orders c save own"},
+		"A.cs":   {"class A { async Task F() { await store?.Find<int>(id)!; new Shop.Order<int>(1); base.Add(); a.B().C(); } }", "Find Order Add C B"},
+	} {
+		g, _ := For(path)
+		sites, err := g.Sites(path, []byte(c.src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range sites {
+			got = append(got, c.src[s.Off:s.Off+strings.IndexAny(c.src[s.Off:], "(<) ")])
+		}
+		slices.Sort(got)
+		want := strings.Fields(c.want)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, not %q", path, got, want)
+		}
+	}
+}

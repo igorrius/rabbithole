@@ -1,11 +1,18 @@
 package syntax
 
 import (
+	"regexp"
+	"slices"
+	"strings"
+
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/c_sharp"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 )
+
+// csharpTest matches the attributes of xUnit, NUnit and MSTest.
+var csharpTest = regexp.MustCompile(`^([\w.]+\.)?(Fact|Theory|Test|TestCase|TestCaseSource|TestMethod|DataTestMethod)(Attribute)?\b`)
 
 func init() {
 	register(&Grammar{
@@ -25,8 +32,20 @@ func init() {
 			"delegate_declaration":     {kind: analyzer.KindType},
 		},
 		through:  of("namespace_declaration", "file_scoped_namespace_declaration", "declaration_list", "global_statement"),
-		members:  map[string][2]string{"member_access_expression": {"expression", "name"}, "qualified_name": {"qualifier", "name"}},
+		members:  map[string][2]string{"member_access_expression": {"expression", "name"}, "qualified_name": {"qualifier", "name"}, "member_binding_expression": {"", "name"}},
 		calls:    map[string]string{"invocation_expression": "function", "object_creation_expression": "type"},
 		branches: of("if_statement", "for_statement", "foreach_statement", "while_statement", "do_statement", "switch_section", "switch_expression_arm", "catch_clause", "conditional_expression"),
+		entry: func(v *view, n *ts.Node, _ []*ts.Node, name string) string {
+			for _, list := range named(n) {
+				if v.kind(list) == "attribute_list" && slices.ContainsFunc(named(list), func(a *ts.Node) bool { return csharpTest.MatchString(v.text(a)) }) {
+					return EntryTest
+				}
+			}
+			static := slices.ContainsFunc(named(n), func(m *ts.Node) bool { return v.kind(m) == "modifier" && v.text(m) == "static" })
+			if static && strings.HasSuffix(name, ".Main") {
+				return EntryMain
+			}
+			return ""
+		},
 	})
 }
