@@ -43,13 +43,16 @@ type Tool struct {
 	// Proxy is a program beside the command that the command may be another name of,
 	// such as rustup: it asks the project which version to run, so it is not used.
 	Proxy string `json:"-"`
+	// Env is what the program needs of this computer to start, such as the place of its
+	// runtime; an error if that is not there. nil if it needs nothing.
+	Env func() ([]string, error) `json:"-"`
 	// Packages to install, by GOOS/GOARCH.
 	Packages map[string]Package `json:"-"`
 	// RunsProjectCode: the program may run code of the reviewed project.
 	RunsProjectCode bool `json:"runsProjectCode"`
 }
 
-// Package is an archive (.tgz, .zip) with the program, or the program itself (.gz).
+// Package is an archive (.tgz, .zip, .nupkg) with the program, or the program itself (.gz).
 type Package struct {
 	URL string
 	// SHA512 of the archive, in base64 as npm gives it; or SHA256 in hex as GitHub does.
@@ -158,12 +161,16 @@ var versionText = regexp.MustCompile(`(\d+)\.(\d+)(\.\d+)?(-[0-9A-Za-z.-]+)?`)
 
 // versionOf runs the program; it must print a version not older than Major.
 func (t Tool) versionOf(ctx context.Context, p string) (string, error) {
+	env, err := t.Environment()
+	if err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, p, t.VersionArgs...)
 	// Not the directory rabbithole was started in: that is the reviewed repository, and
 	// some programs, such as those of rustup, ask it which version to run.
-	cmd.Env, cmd.Dir = []string{}, filepath.Dir(p)
+	cmd.Env, cmd.Dir = env, filepath.Dir(p)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("does not start: %w", err)
@@ -178,6 +185,14 @@ func (t Tool) versionOf(ctx context.Context, p string) (string, error) {
 	return m[0], nil
 }
 
+// Environment is that of Env, never nil: nothing else is passed on.
+func (t Tool) Environment() ([]string, error) {
+	if t.Env == nil {
+		return []string{}, nil
+	}
+	return t.Env()
+}
+
 // maxDownload limits an archive.
 const maxDownload = 512 << 20
 
@@ -187,6 +202,9 @@ func Install(ctx context.Context, t Tool, home string, client *http.Client) (Fou
 	pkg, ok := t.Installable()
 	if !ok {
 		return Found{}, fmt.Errorf("%s cannot be installed on %s", t.Name, Platform())
+	}
+	if _, err := t.Environment(); err != nil { // before a large download
+		return Found{}, fmt.Errorf("%s: %w", t.Name, err)
 	}
 	sum, err := checksum(pkg)
 	if err != nil {
@@ -225,7 +243,7 @@ func Install(ctx context.Context, t Tool, home string, client *http.Client) (Fou
 	}
 	defer os.RemoveAll(tmp)
 	switch path.Ext(pkg.URL) {
-	case ".zip":
+	case ".zip", ".nupkg":
 		err = unzip(data, tmp)
 	case ".gz":
 		if !strings.HasSuffix(pkg.URL, ".tar.gz") {

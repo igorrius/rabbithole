@@ -50,8 +50,11 @@ type Config struct {
 	Args    []string
 	Env     []string // the whole environment; nothing else is passed on
 	Root    string   // the project
+	Dir     string   // where to start it; Root if ""
 	// Options are sent as initializationOptions.
 	Options any
+	// Settings answer workspace/configuration, by section; others are null.
+	Settings map[string]any
 	// Capabilities of the client; none if nil.
 	Capabilities any
 	// Ready reports whether a notification says that the server can be asked; nil if it
@@ -101,6 +104,9 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 	}
 	cmd := exec.Command(cfg.Command, cfg.Args...)
 	cmd.Dir, cmd.Env = cfg.Root, cfg.Env
+	if cfg.Dir != "" {
+		cmd.Dir = cfg.Dir
+	}
 	if cmd.Env == nil {
 		cmd.Env = []string{}
 	}
@@ -273,6 +279,19 @@ func (c *Client) call(ctx context.Context, method string, params, result any) er
 	}
 }
 
+// answer is what the server gets when it asks something.
+func (c *Client) answer(method string, params []byte) any {
+	var p struct{ Items []struct{ Section string } }
+	if method != "workspace/configuration" || c.cfg.Settings == nil || json.Unmarshal(params, &p) != nil {
+		return nil
+	}
+	out := make([]any, len(p.Items))
+	for i, item := range p.Items {
+		out[i] = c.cfg.Settings[item.Section]
+	}
+	return out
+}
+
 // maxMessage is the largest message read; larger ones mean a broken server.
 const maxMessage = 256 << 20
 
@@ -319,8 +338,8 @@ func (c *Client) read(r *bufio.Reader) {
 				ready = true
 				close(c.ready)
 			}
-		case m.Method != "" && len(m.ID) > 0: // the server asks: we have nothing to give
-			_ = c.write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": nil})
+		case m.Method != "" && len(m.ID) > 0: // the server asks: we have only settings to give
+			_ = c.write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": c.answer(m.Method, m.Params)})
 		case m.Method == "" && len(m.ID) > 0:
 			id, err := strconv.ParseInt(string(m.ID), 10, 64)
 			if err != nil {

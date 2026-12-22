@@ -6,10 +6,12 @@ package lang
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/cargo"
+	"github.com/igorrius/rabbithole/internal/dotnet"
 	"github.com/igorrius/rabbithole/internal/jvm"
 	"github.com/igorrius/rabbithole/internal/tools"
 )
@@ -42,6 +44,8 @@ type Server struct {
 	Args []string
 	// Options go into initializationOptions.
 	Options any
+	// Settings answer the questions of the server for its settings, by their sections.
+	Settings map[string]any
 	// Libraries are the installed ones of the working copy, if any.
 	Libraries *Libraries
 	// Home are files written into the private home of the server before it starts,
@@ -50,6 +54,13 @@ type Server struct {
 	// Remove are names of files and directories deleted from the exported commit before
 	// the server starts, because it would obey them.
 	Remove []string
+	// Renames is set for a server that is slow at calls into libraries. It finds names
+	// that a file gives to others, such as "using O = Shop.Orders". Then only calls are
+	// followed whose name the repository declares, or a file gives: no others lead there.
+	Renames *regexp.Regexp
+	// Outside: the server starts in its private home, not in the project, because it runs
+	// programs from the current directory.
+	Outside bool
 	// Setup describes the exported project where that has to be made, instead of
 	// Options; home is that of the server. Notes tell people what will be missing.
 	// SetupKey names what it depends on outside of the commit.
@@ -150,7 +161,7 @@ func rustProject(root, _ string) (any, []string, error) {
 func java() Language {
 	l := structure("java", "Java", ".java")
 	l.Tests, l.TestDirs = []string{"Test.java", "Tests.java", "IT.java"}, []string{"test"}
-	l.Level = LevelLinks
+	l.Level, l.Experimental = LevelLinks, false
 	l.Server = &Server{Tool: javaAnalyzer,
 		// Settings of the project, and what would run if it were asked to build.
 		Remove: []string{jvm.ConfigFile, "mvnw", "mvnw.cmd", "gradlew", "gradlew.bat"},
@@ -197,7 +208,28 @@ func javaProject(root, home string) (any, []string, error) {
 
 func cSharp() Language {
 	l := structure("cs", "C#", ".cs")
-	l.Tests = []string{"Test.cs", "Tests.cs"}
+	l.Tests, l.TestDirs = []string{"Test.cs", "Tests.cs"}, []string{"test", "tests"}
+	l.Level = LevelLinks
+	l.Server = &Server{Tool: roslyn, Args: []string{"--stdio", "--autoLoadProjects", "10000", "--telemetryLevel", "off", "--logLevel", "Warning"},
+		// It would restore packages from the network, and run programs that are a single file
+		// to learn what they need. dotnet.Describe leaves nothing it could do that with.
+		Settings: map[string]any{
+			"projects.dotnet_enable_automatic_restore": "false", "projects.dotnet_enable_file_based_programs": "false",
+			"projects.dotnet_load_on_demand": "false", "file_based_apps.dotnet_enable_automatic_discovery": "false",
+		},
+		// It writes the code of a library anew for each call into it.
+		Renames: regexp.MustCompile(`(?m)^\s*(?:global\s+)?using\s+(?:unsafe\s+)?@?(\w+)\s*=`),
+		Outside: true,
+		Setup: func(root, home string) (any, []string, error) {
+			notes, err := dotnet.Describe(root, home, dotnet.Find())
+			return nil, notes, err
+		},
+		SetupKey: func() string {
+			p := dotnet.Find()
+			return p.Root + " " + p.SDK + " " + p.Packages + " " + p.Downloaded()
+		},
+		Capabilities: map[string]any{"workspace": map[string]any{"configuration": true}},
+		Ready:        func(method string, _ []byte) bool { return method == "workspace/projectInitializationComplete" }}
 	return l
 }
 
@@ -363,6 +395,33 @@ func javaPackage(file, sha256 string, size int64) tools.Package {
 		program += ".exe"
 	}
 	return tools.Package{URL: "https://github.com/l0ng-ai/java-analyzer/releases/download/v0.3.32/java-analyzer-" + file, SHA256: sha256, Program: program, Size: size}
+}
+
+// roslyn is the language server of Microsoft, as published on NuGet. It is itself a
+// program of .NET, and reads projects with the SDK.
+var roslyn = tools.Tool{
+	ID: "roslyn", Name: "Roslyn", Command: "Microsoft.CodeAnalysis.LanguageServer", Version: roslynVersion, Major: 5, VersionArgs: []string{"--version"},
+	Env: func() ([]string, error) { return dotnet.Find().Env() },
+	Packages: map[string]tools.Package{
+		"linux/amd64":   roslynPackage("linux-x64", "hiECk5jwtKqn8RvClv355qJL/wCiT5z1CjWza/99wgKJj0oZ/drlKD8LVYQ7zKM3gPVC4tFXbA+SfQ7PzQlzPw==", 66639284),
+		"linux/arm64":   roslynPackage("linux-arm64", "kj87Xl6/ctaL70mM+q7X3FHuJ4fjrK0lr1H9usa2EAxF/asM8Sya3GmXiIcExCE/iqhNkcOvYKJhXc6ghdvtNw==", 63250046),
+		"darwin/amd64":  roslynPackage("osx-x64", "KtsZpvvq7t8KU0l+yFZaDhXx3MEnACjTan7I4e/QxC4HI165spiAVP3TO1dB/Eb7rfYTPQ89rbDnOiO08TAyyA==", 66880259),
+		"darwin/arm64":  roslynPackage("osx-arm64", "2Jb1K/zED//VPVrZQMk9TdYxKAPVpYFdQWyR5quBkwlDfOTfmmvOJUpvyknSn5gEvOhDxUaC8Jvw2mBhl2SOsw==", 63391176),
+		"windows/amd64": roslynPackage("win-x64", "+bE9gCtusnlR0SVlFdfc0remupBvkNf8y2NKNp7CrCDEfbZMgCfucEMyQ/c56BxxmVy8nKDxnYpL5KnziLWo1Q==", 66766070),
+		"windows/arm64": roslynPackage("win-arm64", "zZd+KlY+3TS8xXd9VNWZ0DRmutD/LaFyEODgHriBo7zLWEniyQVCUqFqCmJPoADzKkgLDxE3rLyWRaG60Mqqnw==", 64246274),
+	},
+}
+
+const roslynVersion = "5.13.0-1.26514.10"
+
+// roslynPackage is a package on NuGet; size is that of the download.
+func roslynPackage(platform, sha512 string, size int64) tools.Package {
+	id := "roslyn-language-server." + platform
+	program := "tools/net10.0/" + platform + "/Microsoft.CodeAnalysis.LanguageServer"
+	if strings.HasPrefix(platform, "win") {
+		program += ".exe"
+	}
+	return tools.Package{URL: "https://api.nuget.org/v3-flatcontainer/" + id + "/" + roslynVersion + "/" + id + "." + roslynVersion + ".nupkg", SHA512: sha512, Program: program, Size: size}
 }
 
 func npm(platform, sha512 string, size int64) tools.Package {

@@ -220,3 +220,14 @@ func TestWaitsUntilReady(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestSettings(t *testing.T) {
+	c := &Client{cfg: Config{Settings: map[string]any{"projects.restore": false}}}
+	b, _ := json.Marshal(c.answer("workspace/configuration", []byte(`{"items":[{"section":"other"},{"section":"projects.restore"}]}`)))
+	if string(b) != "[null,false]" {
+		t.Errorf("%s", b)
+	}
+	if got := c.answer("client/registerCapability", []byte(`{}`)); got != nil {
+		t.Errorf("%v", got)
+	}
+}
