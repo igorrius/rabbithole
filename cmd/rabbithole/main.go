@@ -369,11 +369,11 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 		case st.State == "ready" && st.Cached && st.Mode == analyzer.ModeFull:
 			step.Done("The code is already indexed, loaded in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready" && st.Cached:
-			step.Done("The code is already indexed, loaded in %.1f s, but some of it does not compile: routes may be incomplete", took)
+			step.Done("The code is already indexed, loaded in %.1f s, but some of it does not compile or could not be followed: routes may be incomplete", took)
 		case st.State == "ready" && st.Mode == analyzer.ModeFull:
 			step.Done("Indexed the code in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready":
-			step.Done("Indexed the code in %.1f s, but some of it does not compile: routes may be incomplete", took)
+			step.Done("Indexed the code in %.1f s, but some of it does not compile or could not be followed: routes may be incomplete", took)
 		case st.Total > 0:
 			step.Progress("checking packages, %d of %d", st.Done, st.Total)
 		case st.Stage == analyzer.StageCache:
