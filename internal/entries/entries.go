@@ -107,7 +107,8 @@ type Fact struct {
 	Key   *Value `json:"key,omitempty"`
 	Value *Value `json:"value,omitempty"`
 	// Within are the calls in whose function literals this place is, the outermost
-	// first, as far as the module is interested in them.
+	// first, as far as the module is interested in them. For Java they are the
+	// annotations of the classes around it.
 	Within []Call `json:"within,omitempty"`
 	// Constants by name, see Interests.
 	Constants map[string]string `json:"constants,omitempty"`

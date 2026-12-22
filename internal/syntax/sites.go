@@ -30,6 +30,11 @@ func (g *Grammar) Sites(path string, src []byte) ([]Site, error) {
 					out = append(out, Site{Line: int(p.Row) + 1, Col: int(p.Column) + 1, Off: int(name.StartByte()), When: strings.Join(when, ", ")})
 				}
 			}
+			if list := named(n); kind == "method_reference" && len(list) > 1 { // Orders::save of Java
+				name := list[len(list)-1]
+				p := name.StartPoint()
+				out = append(out, Site{Line: int(p.Row) + 1, Col: int(p.Column) + 1, Off: int(name.StartByte()), When: strings.Join(when, ", ")})
+			}
 			if kind == "token_tree" { // what a macro of Rust is given is not read as code
 				for _, name := range v.macroCalls(n) {
 					p := name.StartPoint()
@@ -77,6 +82,12 @@ func (v *view) calledName(n *ts.Node) *ts.Node {
 				return nil
 			}
 			n = list[0]
+		case kind == "scoped_type_identifier": // shop.Orders of Java has no fields
+			list := named(n)
+			if len(list) == 0 {
+				return nil
+			}
+			n = list[len(list)-1]
 		case v.pieceOf(n) == "name" && kind != "this" && kind != "self":
 			return n
 		default:
