@@ -45,7 +45,8 @@ type Grammar struct {
 	// members are accesses such as a.b: the field with the part before the name, and
 	// the one with the name.
 	members map[string][2]string
-	// calls are nodes that call something, and the field with what is called.
+	// calls are nodes that call something, and the field with what is called; "" where
+	// that is the first part and has no field.
 	calls map[string]string
 	// branches are nodes that make code run or not; and, or are counted everywhere.
 	branches set

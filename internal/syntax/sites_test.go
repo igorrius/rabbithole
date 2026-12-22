@@ -39,6 +39,7 @@ func TestSites(t *testing.T) {
 func TestCalledNames(t *testing.T) {
 	for path, c := range map[string]struct{ src, want string }{
 		"A.java": {"class A { void f() { this.svc.<String>find(x).trim(); new shop.Orders<String>(1); super.c(); list.map(Orders::save).map(this::own); } }", "map map trim find Orders c save own"},
+		"a.php":  {"<?php\nnew Shop (1); new \\App\\Orders (2); new static (); new class (1) {}; \\App\\save (1); $x->put (1); X::of (1);\n", "Shop Orders static save put of"},
 		"A.cs":   {"class A { async Task F() { await store?.Find<int>(id)!; new Shop.Order<int>(1); base.Add(); a.B().C(); } }", "Find Order Add C B"},
 	} {
 		g, _ := For(path)

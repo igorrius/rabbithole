@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Frame } from "../nav/nav";
+import { incompleteText, isBroken } from "../nav/analysisText";
 import { baseName, symbolLabel } from "../nav/symbols";
 import type { Analysis, Hint, Route, RouteTree as Tree } from "../types";
 import { hintsOn } from "../guide/hints";
@@ -118,7 +119,7 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
   };
 
   const message = panelMessage(analysis, tree, hasCode);
-  const incomplete = analysis.state === "ready" && analysis.mode !== "full" && analysis.mode !== "structure";
+  const incomplete = analysis.state === "ready" ? incompleteText(analysis) : "";
 
   const renderRow = (r: Row) => {
     const status = nodeStatus(r.node, reviewed);
@@ -193,9 +194,9 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
         )}
       </div>
       {incomplete && (
-        <div className="route-banner">
+        <div className={`route-banner${isBroken(analysis) ? "" : " calm"}`}>
           <div>
-            ⚠ {analysis.mode === "ast" ? "The code could not be type-checked: no call graph." : "Some code does not compile, or some calls could not be followed: routes may be incomplete."}
+            {incomplete}
             {analysis.problems.length > 0 && (
               <>
                 {" "}

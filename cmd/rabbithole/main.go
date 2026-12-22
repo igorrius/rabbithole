@@ -356,6 +356,14 @@ func (v *opened) Wait() {
 	v.WaitGuide()
 }
 
+// incomplete says why routes may be missing.
+func incomplete(problems []analyzer.Problem) string {
+	if len(problems) > 0 && !analyzer.Broken(problems) {
+		return "but some calls could not be followed: a few routes may be missing"
+	}
+	return "but some of it does not compile: routes may be incomplete"
+}
+
 // showAnalysis tells in the console how far the code analysis is.
 func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server) {
 	var step *console.Step
@@ -377,11 +385,11 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 		case st.State == "ready" && st.Cached && st.Mode == analyzer.ModeFull:
 			step.Done("The code is already indexed, loaded in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready" && st.Cached:
-			step.Done("The code is already indexed, loaded in %.1f s, but some of it does not compile or could not be followed: routes may be incomplete", took)
+			step.Done("The code is already indexed, loaded in %.1f s, %s", took, incomplete(st.Problems))
 		case st.State == "ready" && st.Mode == analyzer.ModeFull:
 			step.Done("Indexed the code in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready":
-			step.Done("Indexed the code in %.1f s, but some of it does not compile or could not be followed: routes may be incomplete", took)
+			step.Done("Indexed the code in %.1f s, %s", took, incomplete(st.Problems))
 		case st.Total > 0:
 			step.Progress("checking packages, %d of %d", st.Done, st.Total)
 		case st.Stage == analyzer.StageCache:

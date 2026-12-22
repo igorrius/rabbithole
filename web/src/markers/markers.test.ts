@@ -22,6 +22,7 @@ describe("markers", () => {
     const problems = [{ package: "shop", message: "go.mod requires go >= 1.99" }];
     expect(notChecked({ mode: "full", problems: [], languages: [] })).toBe("");
     expect(notChecked({ mode: "partial", problems, languages: [] })).toContain("missing tests and neighbors were not looked at");
+    expect(notChecked({ mode: "partial", problems: [{ package: "PHP", message: "1 of 9 calls", kind: "calls" }], languages: [] })).toMatch(/^Some calls could not be followed, so/);
     expect(notChecked({ mode: "ast", problems, languages: [] })).toContain("shop: go.mod requires go >= 1.99");
   });
   it("counts by file", () => {

@@ -15,9 +15,10 @@ import (
 // they are what the commit asks for: its lock file is the same. Each entry is linked
 // on its own, so that links to packages of the repository itself lead into the
 // exported commit and not into the working copy, which may hold other code.
-func libraries(l *lang.Libraries, repo, export string) {
+// Notes say which of them are not there, or not as the lock file asks.
+func libraries(l *lang.Libraries, repo, export string) (notes []string) {
 	if l == nil || repo == "" {
-		return
+		return nil
 	}
 	_ = filepath.WalkDir(export, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -30,12 +31,29 @@ func libraries(l *lang.Libraries, repo, export string) {
 			return nil
 		}
 		rel, err := filepath.Rel(export, filepath.Dir(p))
-		if err != nil || !sameFile(p, filepath.Join(repo, rel, d.Name())) {
+		if err != nil {
 			return nil
 		}
-		linkTree(l, filepath.Join(repo, rel), filepath.Join(export, rel), repo, export)
+		same := sameFile(p, filepath.Join(repo, rel, d.Name()))
+		if same {
+			linkTree(l, filepath.Join(repo, rel), filepath.Join(export, rel), repo, export)
+		}
+		if l.Check == nil {
+			return nil
+		}
+		note := l.Check(filepath.Join(export, rel))
+		if note != "" && !same {
+			note = d.Name() + " of your working copy is not that of the commit, so its libraries are not used and calls through their types are not followed"
+		}
+		if note != "" && rel != "." {
+			note = filepath.ToSlash(rel) + ": " + note
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
 		return nil
 	})
+	return notes
 }
 
 // maxDepth is how deep below a lock file installed libraries are looked for, as in

@@ -20,7 +20,7 @@ export function BehaviorPanel({ behavior, waiting, onRoute, onEffect }: Props) {
   if (!behavior) return <div className="empty">{waiting}</div>;
   return (
     <div className="behavior">
-      {behavior.partial && <div className="marker-missed">Some of the code does not compile on this computer, so something may be missing here.</div>}
+      {behavior.partial && <div className="marker-missed">Some of the code does not compile on this computer, or some calls could not be followed, so something may be missing here.</div>}
       {groups.length === 0 && <div className="empty">No entry point reads, writes or calls anything else than before. What it does with the data may still be different.</div>}
       {groups.map((g) => (
         <GroupRow key={`${g.status} ${g.routes[0].entry.kind} ${g.routes[0].entry.label}`} g={g} onRoute={onRoute} onEffect={onEffect} />

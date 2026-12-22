@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/cargo"
+	"github.com/igorrius/rabbithole/internal/composer"
 	"github.com/igorrius/rabbithole/internal/dotnet"
 	"github.com/igorrius/rabbithole/internal/jvm"
 	"github.com/igorrius/rabbithole/internal/tools"
@@ -58,6 +59,13 @@ type Server struct {
 	// that a file gives to others, such as "using O = Shop.Orders". Then only calls are
 	// followed whose name the repository declares, or a file gives: no others lead there.
 	Renames *regexp.Regexp
+	// Aliases is set where a call names what it calls: one of a name that the repository
+	// does not declare leads out of it, known to the server or not. The groups of the
+	// expression are names the code gives besides, such as "as other".
+	Aliases *regexp.Regexp
+	// Constructor is the method that making an object of a class runs, where the server
+	// leads to the class instead; "" if that is not looked at.
+	Constructor string
 	// Outside: the server starts in its private home, not in the project, because it runs
 	// programs from the current directory.
 	Outside bool
@@ -76,6 +84,11 @@ type Server struct {
 type Libraries struct {
 	Dir   string   // such as node_modules
 	Locks []string // files that pin their versions
+	// Check says in what the installed libraries differ from those a lock file asks for,
+	// or ""; nil if that cannot be told. Installed is the file it reads for that, from the
+	// directory of the lock file.
+	Check     func(project string) string
+	Installed string
 }
 
 // Levels of support; each includes those before it.
@@ -237,7 +250,10 @@ func php() Language {
 	l := structure("php", "PHP", ".php")
 	l.Level = LevelLinks
 	l.Server = &Server{Tool: phpantom, Args: []string{"--stdio"},
-		Libraries: &Libraries{Dir: "vendor", Locks: []string{"composer.lock"}},
+		Libraries:   &Libraries{Dir: "vendor", Locks: []string{composer.Lock}, Check: composer.Check, Installed: composer.Installed},
+		Constructor: "__construct",
+		// Imports and methods of traits, scopes of Eloquent, macros of Laravel.
+		Aliases: regexp.MustCompile(`(?i)\bas\s+(?:(?:public|protected|private)\s+)?(\w+)|\bfunction\s+scope(\w+)|\bmacro\(\s*['"](\w+)`),
 		// PHPStan and the other tools of a project run only in trusted workspaces, and only
 		// this file can trust one; it says nothing of that, and turns them off besides.
 		Home: map[string]string{"phpantom_lsp/.phpantom.toml": "[diagnostics]\nenabled = false\n\n[formatting]\nenabled = false\n"}}
