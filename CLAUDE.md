@@ -46,10 +46,12 @@ IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, 
   - `appdir`, `config` — application directory, `config.json`, `credentials.json` (secrets never leave it)
   - `store` — reviews in SQLite; released migrations never change
 - `web/` — React + TypeScript (Vite) SPA, built to `web/dist`, embedded via `go:embed`
+- `vscode/` — extension for VS Code: starts rabbithole with `--attached` and shows its page in a tab. Its half of the bridge is `src/page.ts`, that of the page is `web/src/editor/bridge.ts`; in a browser nothing of it is seen. No dependencies at run time
 
 ## Commands
 - `make build` — builds web then Go binary into `bin/rabbithole`
 - `go test ./...` — Go tests (need `git` and `go` on PATH)
+- `make vscode` — tests and packs the extension into `bin/rabbithole-vscode.vsix`; try it in a real editor, the page behaves differently in its frame
 - `cd web && npm test` — frontend unit tests (vitest)
 - `cd web && npm run e2e` — UI in the installed Chrome (Playwright, after `make build`): behavior, and layout rules measured in `web/e2e/tidy.ts`; screenshots of all panels land in `web/e2e/out`. A new panel or state belongs into `layout.e2e.ts`.
 
