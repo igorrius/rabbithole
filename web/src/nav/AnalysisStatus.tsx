@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ProgressPill } from "../layout/ProgressPill";
 import type { Analysis } from "../types";
 import { analysisText } from "./analysisText";
 
@@ -34,11 +35,9 @@ export function AnalysisStatus({ analysis }: { analysis: Analysis }) {
   if (running) {
     const part = analysis.total > 0 ? analysis.done / analysis.total : 0;
     return (
-      <span className="indexing" role="status" title="The diff is ready to read. Routes, navigation and surrounding code appear when indexing ends.">
-        <span className="indexing-bar" style={{ width: `${part * 100}%` }} />
-        <span className="spinner" />
+      <ProgressPill part={part} title="The diff is ready to read. Routes, navigation and surrounding code appear when indexing ends.">
         {analysisText(analysis, now)}
-      </span>
+      </ProgressPill>
     );
   }
   return justEnded ? (
