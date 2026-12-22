@@ -298,7 +298,7 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 		for _, l := range answers[i] {
 			if to := a.declAt(l); to != nil {
 				add(s, to.Sym.ID, analyzer.EdgeCall)
-			} else if a.inType(l) {
+			} else if a.typeAround(l) != nil {
 				abstract[l] = append(abstract[l], s)
 			} // else a library, a parameter, a variable
 		}
@@ -311,7 +311,11 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	if err != nil && (ctx.Err() != nil || !c.Alive()) {
 		return nil, 0, 0, err
 	}
+	if err := a.noteTypes(ctx, c, methods); err != nil {
+		return nil, 0, 0, err
+	}
 	for i, m := range methods {
+		a.note(m, impls[i])
 		for _, l := range impls[i] {
 			if to := a.declAt(l); to != nil {
 				for _, s := range abstract[m] {
@@ -330,20 +334,20 @@ func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyz
 	return edges, unresolved, total, nil
 }
 
-// inType reports whether a location is within a type of the repository, such as a
-// method of an interface.
-func (a *Analyzer) inType(l lsp.Location) bool {
+// typeAround returns the type of the repository a location is within, such as the
+// interface of a method, or nil.
+func (a *Analyzer) typeAround(l lsp.Location) *codeindex.Decl {
 	path, ok := a.relative(l.Path)
 	if !ok {
-		return false
+		return nil
 	}
 	line, _ := a.place(path, l.Range.Start)
 	for _, d := range a.Decls.AtLine(path, line) {
 		if d.Sym.Kind == analyzer.KindType {
-			return true
+			return d
 		}
 	}
-	return false
+	return nil
 }
 
 // places turns locations of the server into places to ask about.

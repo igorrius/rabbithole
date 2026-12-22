@@ -154,6 +154,44 @@ func TestValidateAndCalculateTotalsRejectsTooLargeOrders(t *testing.T) {
   // Two files of one name, neither of them changed.
   "internal/domain/orders/model.go": "package orders\n\n// Order is what a customer buys.\ntype Order struct{ ID string }\n",
   "internal/domain/payments/model.go": "package payments\n\n// Payment pays for an order.\ntype Payment struct{ ID string }\n",
+  // An interface with two implementations and one with a single one, all unchanged.
+  "internal/domain/ledger/ledger.go": `package ledger
+
+// Ledger keeps what was paid.
+type Ledger interface {
+	Book(amount int) error
+}
+
+type Clock interface{ Now() int }
+
+type Desk struct {
+	Ledger Ledger
+	Clock  Clock
+}
+
+func (d *Desk) Pay(amount int) error {
+	return d.Ledger.Book(amount + d.Clock.Now())
+}
+
+type wall struct{}
+
+func (wall) Now() int { return 1 }
+
+func New(l Ledger) *Desk { return &Desk{Ledger: l, Clock: wall{}} }
+`,
+  "internal/infrastructure/ledgers/ledgers.go": `package ledgers
+
+type Memory struct{ sum int }
+
+func (m *Memory) Book(amount int) error {
+	m.sum += amount
+	return nil
+}
+
+type Nothing struct{}
+
+func (Nothing) Book(int) error { return nil }
+`,
   // The handler comes in from elsewhere, as with wrappers in real services.
   "internal/interface/kafka/consumergroup/runner.go": `package consumergroup
 

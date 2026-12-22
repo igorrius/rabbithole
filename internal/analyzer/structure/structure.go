@@ -152,3 +152,8 @@ func (a *Analyzer) Declared(path string, src []byte, line int) (analyzer.Declare
 	}
 	return analyzer.Declared{}, false
 }
+
+// Implementations are not known: that a type has methods of the same names proves nothing.
+func (a *Analyzer) Implementations(analyzer.SymbolID) ([]analyzer.Symbol, error) {
+	return nil, fmt.Errorf("only the structure of %s code is known", a.lang.Name)
+}

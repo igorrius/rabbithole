@@ -57,6 +57,11 @@ describe("holds", () => {
 });
 
 describe("COMMANDS", () => {
+  it("needs Ctrl where a combination names it beside Alt", () => {
+    expect(commandFor(press("b", { ctrlKey: true, altKey: true }))?.id).toBe("implementations");
+    expect(commandFor(press("b", { altKey: true }))).toBeNull();
+    expect(commandFor(press("b", { ctrlKey: true }))?.id).toBe("definition");
+  });
   it("gives every key to one command only", () => {
     const keys = COMMANDS.flatMap((c) => c.keys);
     expect(new Set(keys).size).toBe(keys.length);

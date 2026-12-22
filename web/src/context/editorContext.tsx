@@ -14,11 +14,15 @@ import type { OnPick } from "../pick/fragment";
 import { MarkerLine, type MarkerActions } from "../markers/MarkerLine";
 import type { CodeSymbol, EntryMark, FileContext, Marker } from "../types";
 import { IfaceMarkWidget, ifaceMarks } from "./ifaceMarks";
+import { ImplMarkWidget, implMarks } from "./implMarks";
 import { annotationsFor, foldsFor, type Annotation } from "./annotations";
 import { CodeBlock } from "./CodeBlock";
 import { routeMarks, RouteMarkWidget } from "./routeMarks";
 
 const SHOWN_CALLERS = 3;
+
+/** What a key can ask about the name under the mouse. */
+export type NameCommand = "definition" | "usages" | "implementations" | "ask";
 
 export interface ContextHandlers {
   loadBlock: (symbolId: string) => Promise<string>;
@@ -29,6 +33,9 @@ export interface ContextHandlers {
   showUsages: (symbol: CodeSymbol, from: number) => void;
   definition: (t: CursorTarget, from: number) => void;
   usages: (t: CursorTarget, from: number) => void;
+  implementations: (t: CursorTarget, from: number) => void;
+  /** Leads to what implements a symbol, at a line. */
+  showImplementations: (symbol: CodeSymbol, at: { x: number; y: number }, from: number) => void;
   explain: (p: { path: string; line: number; col: number }, qualifier?: number) => Promise<Explained | null>;
   onPick: OnPick;
   /** held: Ctrl/Cmd is down. */
@@ -39,7 +46,7 @@ export interface ContextHandlers {
   markers: MarkerActions;
   markerName: (kind: string) => string;
   /** Set while the mouse is over a block: navigation keys then mean the name under it. */
-  underMouse: RefObject<((what: "definition" | "usages" | "ask") => boolean) | null>;
+  underMouse: RefObject<((what: NameCommand) => boolean) | null>;
 }
 
 function Callers({ a, h, from }: { a: Annotation; h: () => ContextHandlers; from: number }) {
@@ -166,6 +173,9 @@ function contextField(getDoc: () => DiffDoc, live: () => Live, measure: () => vo
     }
     for (const m of ifaceMarks(context?.implements ?? [], doc)) {
       out.push(Decoration.widget({ side: 0.6, widget: new IfaceMarkWidget(m) }).range(state.doc.line(m.index + 1).to));
+    }
+    for (const { index, mark } of implMarks(context?.implemented ?? [], doc)) {
+      out.push(Decoration.widget({ side: 0.6, widget: new ImplMarkWidget(mark, (at) => h().showImplementations(mark.symbol, at, mark.symbol.loc.line)) }).range(state.doc.line(index + 1).to));
     }
     for (const f of foldsFor(doc, keep, opened)) {
       const n = f.to - f.from + 1;

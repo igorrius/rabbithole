@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, type App } from "./app";
+import { clickWord, expect, test, type App } from "./app";
 import { expectTidy } from "./tidy";
 
 const CHECKOUT = "internal/application/checkout/checkout.go";
@@ -438,6 +438,20 @@ for (const { spacing, ...size } of SIZES) {
       await page.keyboard.press("u");
       await page.locator(".usages .test-code").waitFor();
       await look(page, ".usages", "usages");
+    });
+
+    test("implementations of an interface", async ({ review: page }) => {
+      await page.keyboard.press("ControlOrMeta+p");
+      await page.locator(".qo input").fill("internal/domain/ledger/ledger.go:16");
+      await page.locator(".qo-row").first().waitFor();
+      await page.keyboard.press("Enter");
+      await page.locator(".cm-impl-mark").first().waitFor();
+      await clickWord(page, "return d.Ledger.Book", "Book");
+      await page.locator(".pick-bar").getByRole("button", { name: "Implementations", exact: true }).waitFor();
+      await look(page, ".ide-center", "interface");
+      await page.keyboard.press("i");
+      await page.locator(".usages .qo-row").first().waitFor();
+      await look(page, ".usages", "implementations");
     });
 
     test("windows over the review", async ({ review: page }) => {

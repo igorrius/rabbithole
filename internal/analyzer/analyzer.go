@@ -353,6 +353,24 @@ type Implementing interface {
 	Implements(path string) []Implements
 }
 
+// Implemented is an interface of the repository, or a method of one, with what
+// implements it.
+type Implemented struct {
+	Symbol Symbol
+	By     []Symbol // never empty
+}
+
+// Fulfilling is an Analyzer that knows what implements the interfaces of the code.
+type Fulfilling interface {
+	// Implementations returns the types that implement an interface, or the methods
+	// that implement a method of one; production code comes first. None means that
+	// there are none in the code that was read, an error that it cannot be told.
+	Implementations(id SymbolID) ([]Symbol, error)
+	// Implemented lists the interfaces of a file and their methods that something
+	// implements, by place, as far as that is known without looking for it.
+	Implemented(path string) []Implemented
+}
+
 // Mentioning is an Analyzer that lists what code mentions.
 type Mentioning interface {
 	// Mentions returns what the lines from..to of a file mention, libraries included,

@@ -62,6 +62,7 @@ var (
 	_ analyzer.Reaching     = (*Analyzer)(nil)
 	_ analyzer.Mentioning   = (*Analyzer)(nil)
 	_ analyzer.Implementing = (*Analyzer)(nil)
+	_ analyzer.Fulfilling   = (*Analyzer)(nil)
 )
 
 // New returns an analyzer that keeps its temporary exports under cacheDir.
@@ -107,6 +108,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	names.Go(func() {
 		for _, pkgs := range loads {
 			a.indexNames(pkgs)
+			a.noteImplementations(pkgs)
 		}
 	})
 	a.noteInterfaces(loads)
