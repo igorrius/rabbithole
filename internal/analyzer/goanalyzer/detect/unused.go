@@ -4,13 +4,12 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 // Whether anything uses a declaration is found with the call graph, outside of this package.
-var unusedDetector = Detector{
-	ID: "unused", Name: "Dead and extra", run: findDeadCode,
-	About: "New code that nothing uses, or only tests, branches that can never run, and an interface with one implementation.",
-}
+var unusedDetector = Detector{codeindex.UnusedKind, findDeadCode}
 
 func findDeadCode(p *Pass) {
 	if p.Test {

@@ -4,19 +4,25 @@ import (
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 // Finding is something in a file that may be a mistake, as far as the syntax tells.
 type Finding struct {
-	Kind string // "floating", "cleanup"
+	// Kind is that of the marker, or "floating": a call whose result is dropped. Whether
+	// that is a promise is for the caller to find out.
+	Kind string
 	Line int
-	// Col is that of the called name, for "floating": whether the call returns a
-	// promise is for the caller to find out.
+	// Col is that of the called name, for "floating".
 	Col  int
 	Text string
+	// Helped: it is no news if the code calls a helper of tests, which may do what is missing.
+	Helped bool
 }
 
-// Findings lists calls whose result is dropped, and effects of hooks that are not undone.
+// Findings lists calls whose result is dropped, effects of hooks that are not undone, and
+// what else the language knows to look for.
 func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 	var out []Finding
 	err := g.parse(path, src, func(v *view) {
@@ -34,7 +40,7 @@ func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 				if name := v.calledName(v.field(n, f)); name != nil && v.g.hooks[v.text(name)] {
 					if started := v.unstopped(n); started != "" {
 						p := n.StartPoint()
-						out = append(out, Finding{Kind: "cleanup", Line: int(p.Row) + 1, Text: v.text(name) + " calls " + started + " and returns nothing that undoes it: it runs again after every change of its dependencies, and on unmount it keeps going"})
+						out = append(out, Finding{Kind: codeindex.ResourcesKind.ID, Line: int(p.Row) + 1, Text: v.text(name) + " calls " + started + " and returns nothing that undoes it: it runs again after every change of its dependencies, and on unmount it keeps going"})
 					}
 				}
 			}
@@ -43,6 +49,9 @@ func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 			}
 		}
 		walk(v.root)
+		if v.g.marks != nil {
+			out = append(out, v.g.marks(v, path)...)
+		}
 	})
 	return out, err
 }

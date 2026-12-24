@@ -4,13 +4,12 @@ import (
 	"go/ast"
 	"go/types"
 	"strings"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 // Which code the tests reach is found with the call graph, outside of this package.
-var testsDetector = Detector{
-	ID: "tests", Name: "Tests", run: findEmptyTests,
-	About: "Changed logic that no test reaches, tests that check nothing and tests that are always skipped.",
-}
+var testsDetector = Detector{codeindex.TestsKind, findEmptyTests}
 
 func findEmptyTests(p *Pass) {
 	if !p.Test {

@@ -5,12 +5,11 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
-var errorsDetector = Detector{
-	ID: "errors", Name: "Errors", run: findLostErrors,
-	About: "Errors that are thrown away, replaced by nil or skipped, and a panic that is swallowed. A comment on the line or above it counts as an explanation.",
-}
+var errorsDetector = Detector{codeindex.ErrorsKind, findLostErrors}
 
 func findLostErrors(p *Pass) {
 	if p.Test {

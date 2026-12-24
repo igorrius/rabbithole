@@ -54,9 +54,9 @@ func (r *reader) stub(body *ts.Node) bool {
 }
 
 // async reports whether a function is marked so.
-func (r *reader) async(fn *ts.Node) bool {
+func (v *view) async(fn *ts.Node) bool {
 	for _, c := range fn.Children() {
-		if !c.IsNamed() && r.text(c) == "async" {
+		if !c.IsNamed() && v.text(c) == "async" {
 			return true
 		}
 	}

@@ -23,14 +23,11 @@ import (
 // in memory; what they find in the whole commit is kept with the index. The rest
 // compares the change with its base or asks the call graph.
 
-var goneKind = analyzer.MarkerKind{ID: "gone", Name: "Gone",
-	About: "Protection the change has taken away: checks, locks, cleanup, time limits, and what tests made sure of. The marker stands where it was."}
-
 // MarkerKinds lists what Markers can find.
 func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
-	out := []analyzer.MarkerKind{codeindex.ContractKind, goneKind, codeindex.NeighborsKind}
+	out := []analyzer.MarkerKind{codeindex.ContractKind, codeindex.GoneKind, codeindex.NeighborsKind}
 	for _, d := range detect.All() {
-		out = append(out, analyzer.MarkerKind{ID: d.ID, Name: d.Name, About: d.About})
+		out = append(out, d.MarkerKind)
 	}
 	return out
 }
@@ -141,7 +138,7 @@ func (a *Analyzer) gone(ctx context.Context, files []diffparse.FileDiff) ([]anal
 	}
 	var out []analyzer.Marker
 	for _, f := range gone.Find(files, base) {
-		out = append(out, analyzer.Marker{Kind: goneKind.ID, Path: f.Path, Line: f.Line, Text: f.Text})
+		out = append(out, analyzer.Marker{Kind: codeindex.GoneKind.ID, Path: f.Path, Line: f.Line, Text: f.Text})
 	}
 	return out, nil
 }
