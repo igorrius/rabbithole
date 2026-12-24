@@ -85,11 +85,7 @@ func (s *Script) check() error {
 
 // run loads the module for one use.
 func (s *Script) run(ctx context.Context, log func(string), use func(*modrt.Instance) error) error {
-	e, err := modrt.Shared()
-	if err != nil {
-		return err
-	}
-	i, err := e.Load(ctx, s.code, func(_, line string) {
+	i, err := modrt.Shared().Load(ctx, s.code, func(_, line string) {
 		if log != nil {
 			log(shelf.Plain(line, 1000))
 		}
