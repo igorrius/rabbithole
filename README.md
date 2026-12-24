@@ -165,6 +165,18 @@ TypeScript and JavaScript have the same kinds, with what goes wrong there:
 | Tests | `.only` that leaves out all other tests, skipped tests, tests that check nothing. |
 | Hardcoded | Secrets and addresses. |
 
+PHP has them too, with the ways of Laravel, Symfony and WordPress:
+
+| Kind | What it points to |
+|---|---|
+| Contract | Another signature, a new `null` or `false` in the result, a new `throw` or `exit`. A new parameter with a default and a wider type are no news, and types added to old code are none either. |
+| Gone | Checks that ended a function or a request, also `abort_if` and `?? throw`; `authorize`, `can`, nonces and escaping; `middleware('auth')` of a route or a group, `#[IsGranted]`, a request class with rules; transactions and `lockForUpdate`; `catch`, `finally`, time limits, assertions and whole tests of PHPUnit and Pest. |
+| Errors | An empty `catch`, a failure replaced by an ordinary value, `@` before a call whose result nobody looks at, `@phpstan-ignore` without a reason, and `Exception` in a namespace without `\` or `use`: such a `catch` never catches anything. |
+| Resources | cURL and Guzzle without a timeout, a transaction that nothing rolls back. |
+| Dead and extra | `dd()` and `var_dump()` left over, new functions, private methods and plain classes whose name is nowhere else in the repository, conditions that are always the same, code after a `return`. |
+| Tests | Tests that check nothing, `assertTrue(true)` included, skipped tests without a reason, `->only()`. |
+| Hardcoded | Secrets, also as the default of `env()`, and addresses. |
+
 Next to the code, rabbithole looks at what is often the riskiest part of a change. These need no code analysis:
 
 | Kind | What it points to |
@@ -345,7 +357,7 @@ Dependencies come from your Go module cache, or are downloaded by your own `go` 
 
 **C#** works the same way through the [language server of Microsoft](https://github.com/dotnet/roslyn), installed from NuGet on request (67 MB). It is a program of .NET itself, so it needs the .NET SDK 10 or newer on your computer. Routes start at the code of `Program.cs` and at `Main`, at tests of xUnit, NUnit and MSTest, and at HTTP routes of ASP.NET Core: `[HttpGet]` and the like with the `[Route]` of the controller, and `app.MapGet(…)` with its groups; a call of an interface's method leads to its implementations. Project files can run any code, so .NET never sees them: rabbithole reads `.csproj`, `Directory.Build.props` and `Directory.Packages.props` as plain text, takes projects, packages and shared sources from them, and gives the server project files of its own that run nothing. Conditions in them are not evaluated, and what source generators and Razor pages produce is not seen. Libraries come from what NuGet has already downloaded (`~/.nuget/packages`); if something is missing, the banner says so. C# is still experimental: it has been tried on examples, not on a large real repository.
 
-If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript and JavaScript have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
+If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript and PHP have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
 
 One review can have several languages at once. How much is known of each is shown under **Programming languages**. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
 

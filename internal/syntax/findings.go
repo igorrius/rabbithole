@@ -19,6 +19,8 @@ type Finding struct {
 	Text string
 	// Helped: it is no news if the code calls a helper of tests, which may do what is missing.
 	Helped bool
+	// Unless is the name of a class: it is no news if the repository has it.
+	Unless string
 }
 
 // Findings lists calls whose result is dropped, effects of hooks that are not undone, and

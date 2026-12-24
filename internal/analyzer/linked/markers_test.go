@@ -196,3 +196,82 @@ export function renamed(b: number) {}
 		files: files{"tsconfig.json": "{}", "src/api.ts": "export function save(a: number, b: number) {}\n", "src/use.ts": callers}})
 	compare(t, got, []string{"contract src/api.ts:1 The signature has changed. It was: save(a: number) @use.ts:6"})
 }
+
+// What the syntax tells of PHP is known without PHPantom.
+func TestMarkersOfPHPWithoutTheProgram(t *testing.T) {
+	php, _ := lang.Of("a.php")
+	php.Server.Tool.Command = "no-such-program"
+	php.Server.Tool.ID = "none"
+	got := marked(t, New(php, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
+		old: files{"app/Pay.php": "<?php\nclass Pay\n{\n    public function pay($o)\n    {\n        if (!$o->open) { abort(403); }\n        send($o);\n    }\n}\n"},
+		files: files{
+			"app/Pay.php":            "<?php\nclass Pay\n{\n    public function pay($o)\n    {\n        send($o);\n    }\n}\n",
+			"app/Money.php":          "<?php\nnamespace App;\n\nclass Money\n{\n    public function add() { return $this->round(); }\n    private function round() { throw new Exception('x'); }\n    private function spare() { throw new RuntimeException('x'); }\n}\n",
+			"app/Exception.php":      "<?php\nnamespace App;\n\nclass Exception extends \\Exception {}\n",
+			"app/Order.php":          "<?php\nnamespace App;\n\nclass Order extends Model {}\n",
+			"app/Policies/P.php":     "<?php\nnamespace App\\Policies;\n\nclass OrderPolicy {}\n",
+			"app/helpers.php":        "<?php\nfunction format_money() {}\nfunction shown() {}\nfunction hooked() {}\nadd_action('init', 'hooked');\n",
+			"views/a.blade.php":      "<b>{{ shown() }}</b>\n",
+			"tests/Unit/AppTest.php": "<?php\nclass AppTest extends TestCase\n{\n    public function testAdds() { new Money(); }\n}\n",
+		},
+	})
+	compare(t, got, []string{"unused app/Money.php:4 Only tests use Money", "unused app/Money.php:8 Nothing uses Money.spare", "errors app/Money.php:8 RuntimeException is looked for",
+		"gone app/Pay.php:5 Pay.pay does not check !$o->open any more", "unused app/helpers.php:2 Nothing uses format_money"})
+}
+
+func TestContractOfPHP(t *testing.T) {
+	php, _ := lang.Of("a.php")
+	home := os.Getenv("RABBITHOLE_HOME")
+	if _, err := tools.Find(t.Context(), php.Server.Tool, home, os.Getenv("RABBITHOLE_PHPANTOM"), ""); err != nil {
+		t.Skipf("PHPantom is not there: %v", err)
+	}
+	const class = "<?php\nnamespace App;\n\nclass Api\n{\n%s}\n"
+	callers := `<?php
+namespace App;
+
+class User
+{
+    public function __construct(private Api $api) {}
+
+    public function run(): void
+    {
+        $this->api->swapped('a', 'b');
+        $this->api->optional(1);
+        $this->api->wider(1);
+        $this->api->required(1);
+        $this->api->missing(1)->id;
+        $this->api->typed(1);
+        $this->api->throws(1);
+        $this->api->nothing();
+        new Api();
+    }
+}
+`
+	old := fmt.Sprintf(class, `    public function swapped(string $from, string $to) {}
+    public function optional(int $a) {}
+    public function wider(int $a): int|string { return $a; }
+    public function required(int $a) {}
+    public function missing(int $a): Order { return find($a); }
+    public function typed($a) { return find($a); }
+    public function throws(int $a) { return $a; }
+    public function nothing(): void {}
+`)
+	now := fmt.Sprintf(class, `    public function swapped(string $to, string $from) {}
+    public function optional(int $a, ?string $b = null, ...$c) {}
+    public function wider(?int $a): int { return $a; }
+    public function required(int $a, string $b) {}
+    public function missing(int $a): ?Order { return find($a); }
+    public function typed(int $a): ?Order { return find($a); }
+    public function throws(int $a) { if ($a < 1) { throw new \Exception('a'); } return $a; }
+    public function nothing(): bool { return true; }
+`)
+	got := marked(t, New(php, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_PHPANTOM")}), versions{
+		old:   files{"src/Api.php": old, "src/User.php": callers},
+		files: files{"composer.json": phpShop["composer.json"], "src/Api.php": now, "src/User.php": callers}})
+	compare(t, got, []string{
+		"contract src/Api.php:6 Parameters of the same type have changed places, so old calls still compile. It was: swapped(string $from, string $to) @User.php:10",
+		"contract src/Api.php:9 The signature has changed. It was: required(int $a) @User.php:13",
+		"contract src/Api.php:10 Api.missing can now return null @User.php:14",
+		"contract src/Api.php:12 Api.throws can now throw an error @User.php:16",
+	})
+}

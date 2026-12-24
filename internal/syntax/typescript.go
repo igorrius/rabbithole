@@ -76,3 +76,7 @@ func outsideTS(path, name, text string) bool {
 // Outside whether something that is not in the code may use one.
 func (g *Grammar) Judges() bool                         { return g.outside != nil }
 func (g *Grammar) Outside(path, name, text string) bool { return g.outside(path, name, text) }
+
+// Inner reports whether a method can be used within its class only, as far as the
+// language has such methods.
+func (g *Grammar) Inner(text string) bool { return g.inner != nil && g.inner(text) }

@@ -523,6 +523,9 @@ var madeBy = regexp.MustCompile(`(?i)@generated|do not edit|auto-?generated|auto
 // generated reports whether the comments at the top of a file say that a program has made it.
 func (v *view) generated() bool {
 	for _, c := range named(v.root) {
+		if v.kind(c) == "php_tag" {
+			continue
+		}
 		if !isComment(v.kind(c)) {
 			return false
 		}

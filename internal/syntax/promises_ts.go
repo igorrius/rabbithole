@@ -159,8 +159,14 @@ func (g *Grammar) Touched(path string, src []byte, added map[int]bool) []int {
 		var walk func(n *ts.Node)
 		walk = func(n *ts.Node) {
 			if f, ok := v.g.calls[v.kind(n)]; ok {
-				if name := v.calledName(v.field(n, f)); name != nil && !added[firstRow(name)+1] {
-					args := v.field(n, "arguments")
+				called, args := v.field(n, f), v.field(n, "arguments")
+				if list := named(n); f == "" && len(list) > 0 { // "new" of PHP
+					called = list[0]
+					if last := list[len(list)-1]; v.kind(last) == "arguments" {
+						args = last
+					}
+				}
+				if name := v.calledName(called); name != nil && !added[firstRow(name)+1] {
 					if args == nil && strings.HasPrefix(v.kind(n), "jsx_") {
 						args = n
 					}

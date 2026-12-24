@@ -63,6 +63,9 @@ func (ix *Index) Contract(base *Decls, changed []analyzer.ChangedSymbol, added A
 			continue
 		}
 		for _, f := range news(old, now, FactNil) {
+			if slices.Contains(Texts(old.FactsOf(FactResult)), Unknown) && !slices.Contains(Texts(now.FactsOf(FactResult)), Unknown) {
+				break // the code says now what may have been so before
+			}
 			what := cmp.Or(f.Text, "nil")
 			if len(now.FactsOf(FactResult)) == 2 {
 				what += " without an error"
@@ -122,6 +125,9 @@ func signatureChange(old, now *Decl) string {
 		}
 	}
 	oldResults, results := Texts(old.FactsOf(FactResult)), Texts(now.FactsOf(FactResult))
+	if len(oldResults) == 1 && oldResults[0] == "void" {
+		oldResults = results // nobody has used it
+	}
 	if changed || !slices.EqualFunc(results, oldResults, within) {
 		return "The signature has changed"
 	}

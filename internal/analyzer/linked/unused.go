@@ -22,10 +22,10 @@ var (
 	passesOn = regexp.MustCompile(`export\s*\*[^"'\n]*from\s*["']([^"']+)["']`)
 	// besideTests are directories of helpers that are for tests only, and forTests names
 	// of functions that are there for them on purpose.
-	besideTests = regexp.MustCompile(`(^|/)(tests?|e2e|testing|test-utils|fixtures|mocks|__\w+__)/`)
+	besideTests = regexp.MustCompile(`(?i)(^|/)(tests?|e2e|testing|test-utils|fixtures|mocks|__\w+__)/`)
 	forTests    = regexp.MustCompile(`^_*(reset|clear)[A-Z]|ForTests?$|^__`)
 	// mentions are files besides code that may name something of it.
-	mentions = []string{".vue", ".svelte", ".astro", ".mdx", ".html", ".json", ".graphql"}
+	mentions = []string{".vue", ".svelte", ".astro", ".mdx", ".html", ".json", ".graphql", ".yaml", ".yml", ".xml", ".neon", ".twig", ".latte", ".phtml", ".inc", ".tpl"}
 )
 
 // unused finds new declarations that nothing mentions, and returns them.
@@ -34,11 +34,11 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 	wanted := map[string][]*codeindex.Decl{}
 	for _, c := range m.changed {
 		d := m.Decls.Syms[c.ID]
-		if c.Change != analyzer.Added || c.Test || besideTests.MatchString(c.Loc.Path) || d == nil || c.Kind == analyzer.KindMethod || c.Kind == analyzer.KindHandler {
+		if c.Change != analyzer.Added || c.Test || besideTests.MatchString(c.Loc.Path) || d == nil || c.Kind == analyzer.KindHandler {
 			continue
 		}
 		g, ok := syntax.For(c.Loc.Path)
-		if !ok || !g.Judges() || g.Generated(c.Loc.Path, m.read(c.Loc.Path)) || g.Outside(c.Loc.Path, c.Name, m.textOf(d)) {
+		if !ok || !g.Judges() || g.Generated(c.Loc.Path, m.read(c.Loc.Path)) || g.Outside(c.Loc.Path, c.Name, m.textOf(d)) || c.Kind == analyzer.KindMethod && !g.Inner(m.textOf(d)) {
 			continue
 		}
 		name := lastName(c.Name)
