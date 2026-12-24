@@ -3,6 +3,7 @@ package codeindex
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -49,7 +50,7 @@ func (ix *Index) Contract(base *Decls, changed []analyzer.ChangedSymbol, added A
 		if c.Kind != analyzer.KindFunc && c.Kind != analyzer.KindMethod {
 			continue
 		}
-		places := ix.leftAsTheyWere(c.ID, added)
+		places := ix.LeftAsTheyWere(c.ID, added)
 		line := now.Sym.Loc.Line
 		switch how := signatureChange(old, now); {
 		case how == "":
@@ -62,11 +63,11 @@ func (ix *Index) Contract(base *Decls, changed []analyzer.ChangedSymbol, added A
 			continue
 		}
 		for _, f := range news(old, now, FactNil) {
+			what := cmp.Or(f.Text, "nil")
 			if len(now.FactsOf(FactResult)) == 2 {
-				mark(f.Line, places, "%s can now return nil without an error", now.Sym.Name)
-			} else {
-				mark(f.Line, places, "%s can now return nil", now.Sym.Name)
+				what += " without an error"
 			}
+			mark(cmp.Or(f.Line, line), places, "%s can now return %s", now.Sym.Name, what)
 		}
 		for _, f := range news(old, now, FactStop) {
 			mark(f.Line, places, "%s can now %s", now.Sym.Name, f.Text)
@@ -78,9 +79,9 @@ func (ix *Index) Contract(base *Decls, changed []analyzer.ChangedSymbol, added A
 	return out
 }
 
-// leftAsTheyWere lists the places outside of tests that use a declaration and are
+// LeftAsTheyWere lists the places outside of tests that use a declaration and are
 // not written by the change.
-func (ix *Index) leftAsTheyWere(id analyzer.SymbolID, added AddedLines) []analyzer.Edge {
+func (ix *Index) LeftAsTheyWere(id analyzer.SymbolID, added AddedLines) []analyzer.Edge {
 	var out []analyzer.Edge
 	for _, e := range ix.In[id] {
 		if from, ok := ix.Symbol(e.From); ok && !from.Test && e.From != id && !added[e.Site.Path][e.Site.Line] {
@@ -90,29 +91,140 @@ func (ix *Index) leftAsTheyWere(id analyzer.SymbolID, added AddedLines) []analyz
 	return out
 }
 
-// signatureChange tells how the parameters and results differ, or "".
-func signatureChange(old, now *Decl) string {
-	split := func(d *Decl) (names, types []string) {
-		for _, p := range d.FactsOf(FactParam) {
-			name, typ, _ := strings.Cut(p.Text, " ")
-			names, types = append(names, name), append(types, typ)
-		}
-		return names, types
+// Unknown stands for a type the code does not say.
+const Unknown = "?"
+
+type param struct {
+	name, typ string
+	optional  bool
+}
+
+func (d *Decl) params() []param {
+	var out []param
+	for _, f := range d.FactsOf(FactParam) {
+		name, typ, _ := strings.Cut(f.Text, " ")
+		bare, optional := strings.CutSuffix(name, "?")
+		out = append(out, param{bare, typ, optional})
 	}
-	oldNames, oldTypes := split(old)
-	names, types := split(now)
-	if !slices.Equal(oldTypes, types) || !slices.Equal(Texts(old.FactsOf(FactResult)), Texts(now.FactsOf(FactResult))) {
+	return out
+}
+
+// signatureChange tells how the parameters and results differ, or "". What old calls
+// and their callers can do with is no change.
+func signatureChange(old, now *Decl) string {
+	was, is := old.params(), now.params()
+	changed := len(is) < len(was)
+	for i, p := range is {
+		if i >= len(was) {
+			changed = changed || !p.optional
+		} else {
+			changed = changed || was[i].optional && !p.optional || !within(was[i].typ, p.typ)
+		}
+	}
+	oldResults, results := Texts(old.FactsOf(FactResult)), Texts(now.FactsOf(FactResult))
+	if changed || !slices.EqualFunc(results, oldResults, within) {
 		return "The signature has changed"
 	}
-	if slices.Equal(oldNames, names) {
+	if len(was) != len(is) {
 		return ""
 	}
-	slices.Sort(oldNames)
-	slices.Sort(names)
-	if slices.Equal(oldNames, names) {
+	names := func(list []param) (out []string) {
+		for _, p := range list {
+			out = append(out, p.name)
+		}
+		return out
+	}
+	before, after := names(was), names(is)
+	if slices.Equal(before, after) {
+		return ""
+	}
+	slices.Sort(before)
+	slices.Sort(after)
+	if slices.Equal(before, after) {
 		return "Parameters of the same type have changed places, so old calls still compile"
 	}
 	return "" // a better name
+}
+
+// within reports whether every value of a type also is one of another, as far as their
+// texts tell: "A" is within "A | B".
+func within(typ, other string) bool {
+	if typ == other || typ == Unknown || other == Unknown {
+		return true
+	}
+	if has, ok := members(typ); ok {
+		if wants, ok := members(other); ok {
+			for name, w := range wants {
+				h, there := has[name]
+				if !there && !w.optional || there && (h.optional && !w.optional || !within(h.typ, w.typ)) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	all := alternatives(other)
+	return len(all) > 1 && !slices.ContainsFunc(alternatives(typ), func(t string) bool { return !slices.Contains(all, t) })
+}
+
+var remark = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+// members reads "{ a: A; b?: B }", a type that tells its members itself.
+func members(typ string) (map[string]param, bool) {
+	typ = strings.TrimSpace(remark.ReplaceAllString(typ, ""))
+	if !strings.HasPrefix(typ, "{") || !strings.HasSuffix(typ, "}") || strings.Contains(typ, "//") || len(split(typ, "|&")) > 1 {
+		return nil, false
+	}
+	out := map[string]param{}
+	for _, m := range split(typ[1:len(typ)-1], ";,") {
+		name, t, ok := strings.Cut(m, ":")
+		if !ok || strings.ContainsAny(name, "([{") {
+			return nil, false // a method, or the type of an index
+		}
+		name, optional := strings.CutSuffix(strings.TrimSpace(name), "?")
+		out[name] = param{name, strings.TrimSpace(t), optional}
+	}
+	return out, true
+}
+
+// alternatives splits "A | B<C | D>" into "A" and "B<C | D>".
+func alternatives(typ string) []string {
+	if strings.Contains(typ, "=>") {
+		return []string{typ}
+	}
+	return split(typ, "|")
+}
+
+// split cuts a type where one of some characters is outside of any brackets.
+func split(typ, at string) []string {
+	var out []string
+	depth, from := 0, 0
+	for i, r := range typ {
+		switch {
+		case strings.ContainsRune("<([{", r):
+			depth++
+		case r == '>' && i > 0 && typ[i-1] == '=': // an arrow
+		case strings.ContainsRune(">)]}", r):
+			depth--
+		case depth == 0 && strings.ContainsRune(at, r):
+			out = append(out, strings.TrimSpace(typ[from:i]))
+			from = i + 1
+		}
+	}
+	return slices.DeleteFunc(append(out, strings.TrimSpace(typ[from:])), func(s string) bool { return s == "" })
+}
+
+// WithoutAlternatives takes alternatives out of a type and tells which of them it had.
+func WithoutAlternatives(typ string, out ...string) (rest string, had []string) {
+	var kept []string
+	for _, t := range alternatives(typ) {
+		if slices.Contains(out, t) {
+			had = append(had, t)
+		} else {
+			kept = append(kept, t)
+		}
+	}
+	return strings.Join(kept, " | "), had
 }
 
 // renamed tells which names in formats are gone. A field often has the same name in

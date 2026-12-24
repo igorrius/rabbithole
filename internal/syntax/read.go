@@ -219,7 +219,10 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 				d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactEntry, Text: e, Line: d.Sym.Loc.Line})
 			}
 		}
-		if r.async(fn) {
+		if r.g.promises != nil {
+			d.Facts = append(d.Facts, r.g.promises(r, name, fn, body)...)
+		}
+		if r.async(fn) && len(d.FactsOf(codeindex.FactAsync)) == 0 {
 			d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactAsync, Line: d.Sym.Loc.Line})
 		}
 	}

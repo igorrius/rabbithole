@@ -139,6 +139,8 @@ export async function handle(user: User) {
 		{"catch of a promise", "a.ts", `function load() {
   return api.load(){{.catch(report)}};
 }`, "2 load does not catch errors any more"},
+		{"long call that is caught", "a.ts", "function send(id: string) {\n  post({{id}}<<\n    `/v1/some/long/path/of/the/api/${id}/that/does/not/fit`,\n    { signal: later, more: true },\n  >>).catch((e) => log(e));\n}", ""},
+		{"all are settled instead", "a.ts", "async function f(xs: X[]) {\n  {{try { await send(xs[0]); } catch (e) { tell(e); }}}<<tell(await Promise.allSettled(xs.map((x) => send(x))));>>\n}", ""},
 		{"time limit", "a.ts", `const load = () => fetch(url, { {{signal: AbortSignal.timeout(5000)}} });`, "1 load has no time limit any more: AbortSignal.timeout is gone"},
 		{"option with a time limit", "a.ts", `const client = axios.create({ baseURL: url{{, timeout: 5000}} });`, "1 client has no time limit any more: timeout is gone"},
 		{"lock", "a.ts", `async function add(n: number) {

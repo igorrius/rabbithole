@@ -26,7 +26,9 @@ IDE-like local code review tool for AI-generated code: Go in depth, TypeScript, 
   - `analyzer/structure` — `Analyzer` for languages of which only the syntax is known: no edges, ever; `analyzer/several` — joins the languages of a review, asks the one of the path or the symbol ID, starts only those the change touches
   - `lang` — languages as data: their files, tests and how they read settings. The server and the page ask it (`web/src/languages.ts`); a test fails when other packages compare with `.go`
   - `codeindex` — what a language has read of a commit, as plain data, and every answer that needs no more: navigation, search, similar code, effects, unused and untested code, contracts, neighbors, the saved index. It must not know any language; `goanalyzer` embeds it
-    - `goanalyzer/detect` — rules for markers, one file per kind; they say nothing when not certain. `contract.go` next to it notes what others rely on; `implement.go` notes what implements interfaces; `goanalyzer/gone` finds protection that a change has deleted, from the syntax alone
+    - `goanalyzer/detect` — rules for markers, one file per kind; they say nothing when not certain. `contract.go` next to it notes what others rely on; `implement.go` notes what implements interfaces; `goanalyzer/gone` reads Go for `gone`
+  - `gone` — finds protection that a change has deleted, from the syntax alone; languages read their functions for it (`syntax/protection_ts.go`). `hardcoded` — what secrets and addresses look like, in any language
+    - markers of TypeScript: `syntax/marks_ts.go` (one file is enough), `syntax/promises_ts.go` (what callers rely on), `analyzer/linked/markers.go` and `unused.go` (the whole repository)
   - `outside` — markers next to the Go code: migrations, dependencies, settings; needs no analyzer
   - `rules` — agreements of the user's team as JavaScript in the sandbox of `modrt`; their findings are markers. `shelf` keeps them, and modules, with the version before
   - `behavior` — what entry points do differently, from `Effects` of both versions (`goanalyzer/effects.go` finds them)

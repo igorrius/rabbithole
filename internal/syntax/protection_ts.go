@@ -177,7 +177,11 @@ func (v *view) callee(call *ts.Node) string {
 	if fn == nil {
 		return ""
 	}
-	return v.short(fn)
+	text := v.short(fn)
+	if name := v.calledName(fn); name != nil && !strings.HasSuffix(text, v.text(name)) {
+		return v.rootOf(fn) + "." + v.text(name) // too long to be shown
+	}
+	return text
 }
 
 // short is the code of a node in one line, cut if it is long.
@@ -213,6 +217,8 @@ func (r *tsProtection) call(f *gone.Function, n *ts.Node) {
 	switch {
 	case member && locks[name] || text == "navigator.locks.request":
 		r.add(f, gone.Lock, strings.TrimSuffix(text, "."+name), root, nil, n)
+	case text == "Promise.allSettled":
+		r.add(f, gone.Rescue, "does not catch errors", "", nil, n)
 	case text == "AbortSignal.timeout":
 		r.add(f, gone.Limit, text, "", nil, n)
 	case member && name == "catch":

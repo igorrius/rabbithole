@@ -17,3 +17,10 @@ func (g *Grammar) Protection(path, as string, src []byte) []*gone.Function {
 	}
 	return out
 }
+
+// Generated reports whether a file says that a program has made it.
+func (g *Grammar) Generated(path string, src []byte) bool {
+	made := false
+	_ = g.parse(path, src, func(v *view) { made = v.generated() }) // one that cannot be read says nothing
+	return made
+}

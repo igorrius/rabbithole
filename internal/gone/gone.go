@@ -285,8 +285,12 @@ func (c *change) lostChecks(was, is *Function, calls []string, say saying) {
 	say(gone[0].Line, "%s has lost %d checks: %s%s", is.Name, len(gone), strings.Join(texts, ", "), more)
 }
 
+// fewOf: fewer than one check of so many is not worth a word.
+const fewOf = 10
+
 func (c *change) weakerTest(was, is *Function, say saying) {
-	if !was.Case || is.Asserts >= was.Asserts || is.Loops > was.Loops || is.Helpers > was.Helpers {
+	// A few of very many are easily counted otherwise, or replaced by a better one.
+	if !was.Case || (was.Asserts-is.Asserts)*fewOf < was.Asserts || is.Loops > was.Loops || is.Helpers > was.Helpers {
 		return
 	}
 	for _, t := range was.of(Assert) {

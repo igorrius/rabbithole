@@ -35,9 +35,10 @@ type Analyzer struct {
 	lang lang.Language
 	cfg  Config
 
-	root   string // the exported commit
-	src    analyzer.Source
-	key    string // to save the result under, if it is new
+	root   string          // the exported commit
+	src    analyzer.Source // nil without a program, and once closed
+	code   analyzer.Source // what Load was given
+	key    string          // to save the result under, if it is new
 	tool   tools.Found
 	mu     sync.Mutex
 	client *lsp.Client // for navigation; started again when needed
@@ -81,6 +82,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	if progress == nil {
 		progress = func(analyzer.Progress) {}
 	}
+	a.code = src
 	st, err := a.Analyzer.Load(ctx, src, progress)
 	if err != nil {
 		return st, err

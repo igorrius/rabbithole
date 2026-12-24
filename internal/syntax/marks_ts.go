@@ -92,11 +92,59 @@ func (r *tsMarks) walk(n *ts.Node) {
 
 // harmless are calls where a failure needs no word: at the end of something, where
 // nothing is left to do about it, or that only prepare what will be asked for again.
-var harmless = regexp.MustCompile(`^(close|cancel|abort|release|disconnect|terminate|destroy|unsubscribe|unlink|rm|kill|play|pause|vibrate|(prefetch|preload|exitFullscreen|requestFullscreen|unlock)\w*)$`)
+var harmless = regexp.MustCompile(`^(close|cancel|abort|release|disconnect|terminate|destroy|unsubscribe|unlink|rm|kill|play|pause|vibrate|writeText|readText|json|waitFor\w*|(prefetch|preload|exitFullscreen|requestFullscreen|unlock)\w*)$`)
 
 // answers are calls whose failure means only that a value is not there: a text that is no
 // JSON, a storage the browser does not allow.
 var answers = regexp.MustCompile(`^(JSON\.|(window\.|globalThis\.)?(localStorage|sessionStorage|matchMedia)\b|URL$|RegExp$|BigInt$|atob$|btoa$|decodeURI|encodeURI|Intl\.|new Intl|CSS\.)`)
+
+// plain are calls that only put a value into another form.
+var plain = regexp.MustCompile(`^(Array|Object|Number|String|Boolean|Math|Date|parseInt|parseFloat|Map|Set)\b|(^|\.)(getAttribute|toString|trim|split|slice|replace|includes|startsWith|endsWith|test|match|map|filter|every|some|find|join|get|has|toLowerCase)$`)
+
+// excused reports whether what is tried fails only when a value is not there, or gives
+// the same result itself when it finds nothing.
+func (r *tsMarks) excused(tried *ts.Node, result string) bool {
+	if tried == nil {
+		return false
+	}
+	some, only, answer := false, true, false
+	r.calls(tried, func(call *ts.Node) {
+		text := r.what(call)
+		switch {
+		case answers.MatchString(text):
+			some, answer = true, true
+		case harmless.MatchString(lastName(text)):
+			some = true
+		case !plain.MatchString(text):
+			only = false
+		}
+	})
+	if some && only || answer && !strings.Contains(r.text(tried), "await ") {
+		return true
+	}
+	return result != "" && regexp.MustCompile(`(return|\|\||\?\?|:)\s*`+regexp.QuoteMeta(result)+`(\W|$)`).MatchString(r.text(tried))
+}
+
+// documented reports whether the comment above the function around a node says what
+// happens to errors.
+func (r *tsMarks) documented(n *ts.Node, result string) bool {
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		switch r.kind(p) {
+		case "function_declaration", "method_definition", "lexical_declaration", "export_statement":
+		default:
+			continue
+		}
+		above := p.PrevSibling()
+		if above == nil || !isComment(r.kind(above)) {
+			continue
+		}
+		text := r.text(above)
+		return aboutErrors.MatchString(text) || result != "" && strings.Contains(text, result)
+	}
+	return false
+}
+
+var aboutErrors = regexp.MustCompile(`(?i)fail|error|swallow|throw|catch|reject|помил|невдач|недоступн|ошибк|недоступ`)
 
 // caught looks at a catch clause that tells nobody.
 func (r *tsMarks) caught(n *ts.Node) {
@@ -104,18 +152,14 @@ func (r *tsMarks) caught(n *ts.Node) {
 	if body == nil || r.explained(n) {
 		return
 	}
-	only, some := true, false
-	r.calls(r.field(n.Parent(), "body"), func(call *ts.Node) {
-		some = true
-		text := r.what(call)
-		if !harmless.MatchString(lastName(text)) && !answers.MatchString(text) {
-			only = false
-		}
-	})
-	if some && only {
+	list := r.blockOf(body)
+	result := ""
+	if len(list) == 1 && r.kind(list[0]) == "return_statement" && len(named(list[0])) > 0 {
+		result = strings.Join(strings.Fields(r.text(named(list[0])[0])), "")
+	}
+	if r.excused(r.field(n.Parent(), "body"), result) || r.documented(n, result) {
 		return
 	}
-	list := r.blockOf(body)
 	if len(list) == 0 {
 		r.add(codeindex.ErrorsKind.ID, "The error is caught and forgotten: nobody learns that something went wrong", n)
 		return
@@ -129,8 +173,8 @@ func (r *tsMarks) caught(n *ts.Node) {
 	case "return_statement":
 		if value := named(last); len(value) == 0 {
 			r.add(codeindex.ErrorsKind.ID, "The error is lost: the caller cannot tell that something went wrong", last)
-		} else if text := strings.Join(strings.Fields(r.text(value[0])), ""); empty[text] {
-			r.add(codeindex.ErrorsKind.ID, "The error is lost: the caller gets "+text+", as if all went well", last)
+		} else if empty[result] {
+			r.add(codeindex.ErrorsKind.ID, "The error is lost: the caller gets "+result+", as if all went well", last)
 		}
 	}
 }
@@ -247,7 +291,7 @@ func (r *tsMarks) dropped(n, fn, handler *ts.Node) {
 		return
 	}
 	what := r.what(object)
-	if harmless.MatchString(lastName(what)) || what == "import" {
+	if harmless.MatchString(lastName(what)) || what == "import" || r.documented(n, "") {
 		return
 	}
 	r.add(codeindex.ErrorsKind.ID, "What goes wrong in "+what+" is thrown away here", handler)
