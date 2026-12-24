@@ -89,11 +89,21 @@ func (m *marking) findings(path string) {
 			if to := m.asyncCall(path, f.Line, f.Col); to != nil {
 				m.add(codeindex.ErrorsKind, path, f.Line, nil, "%s returns a promise that nothing waits for: what it throws is lost, and what follows may run before it ends", to.Sym.Name)
 			}
-		case f.Helped && m.helped(path, f.Line):
+		case f.Helped && m.helped(path, f.Line), f.Unless != "" && m.declares(f.Unless):
 		default:
 			m.out = append(m.out, analyzer.Marker{Kind: f.Kind, Path: path, Line: f.Line, Text: f.Text})
 		}
 	}
+}
+
+// declares reports whether the repository has a type of a name.
+func (m *marking) declares(name string) bool {
+	for _, d := range m.Decls.Syms {
+		if d.Sym.Kind == analyzer.KindType && lastName(d.Sym.Name) == name {
+			return true
+		}
+	}
+	return false
 }
 
 var checksSomething = regexp.MustCompile(`\b(expect|assert)|\bthrow\b`)

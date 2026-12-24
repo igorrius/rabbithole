@@ -14,30 +14,37 @@ import (
 // Places in TypeScript and JavaScript that a reviewer easily overlooks, as far as the
 // syntax tells for certain.
 
-type tsMarks struct {
+// marks are what is found in a file, in any language.
+type marks struct {
 	*view
 	test     bool
 	comments map[int]bool // rows that have one
-	revokes  bool         // the file gives up addresses of blobs
 	out      []Finding
+}
+
+type tsMarks struct {
+	marks
+	revokes bool // the file gives up addresses of blobs
 }
 
 func marksTS(v *view, path string) []Finding {
 	if v.generated() {
 		return nil
 	}
-	r := &tsMarks{view: v, test: lang.IsTest(path), comments: map[int]bool{}, revokes: strings.Contains(string(v.src), "revokeObjectURL")}
-	r.readComments(v.root)
+	r := &tsMarks{marks: marks{view: v, test: lang.IsTest(path), comments: map[int]bool{}}, revokes: strings.Contains(string(v.src), "revokeObjectURL")}
+	r.readComments(v.root, silenced, func(what string) string {
+		return "@ts-" + what + " keeps the compiler from telling about mistakes here, and nothing says why"
+	})
 	r.walk(v.root)
 	return r.out
 }
 
-func (r *tsMarks) add(kind, text string, at *ts.Node) {
+func (r *marks) add(kind, text string, at *ts.Node) {
 	r.out = append(r.out, Finding{Kind: kind, Line: firstRow(at) + 1, Text: text})
 }
 
 // explained reports whether the author has commented on a node: above it or on its lines.
-func (r *tsMarks) explained(n *ts.Node) bool {
+func (r *marks) explained(n *ts.Node) bool {
 	for row := firstRow(n) - 1; row <= lastRow(n); row++ {
 		if r.comments[row] {
 			return true
@@ -49,7 +56,8 @@ func (r *tsMarks) explained(n *ts.Node) bool {
 // silenced is an order to the compiler with nothing after it that says why.
 var silenced = regexp.MustCompile(`^(?://|/\*)\s*@ts-(ignore|nocheck|expect-error)\W*$`)
 
-func (r *tsMarks) readComments(n *ts.Node) {
+// readComments notes where comments are, and those that only silence a tool.
+func (r *marks) readComments(n *ts.Node, silenced *regexp.Regexp, say func(what string) string) {
 	var before *ts.Node
 	for _, c := range named(n) {
 		if isComment(r.kind(c)) {
@@ -57,11 +65,11 @@ func (r *tsMarks) readComments(n *ts.Node) {
 				r.comments[row] = true
 			}
 			if m := silenced.FindStringSubmatch(r.text(c)); m != nil && !r.test && (before == nil || !isComment(r.kind(before)) || lastRow(before)+1 < firstRow(c)) {
-				r.add(codeindex.ErrorsKind.ID, "@ts-"+m[1]+" keeps the compiler from telling about mistakes here, and nothing says why", c)
+				r.add(codeindex.ErrorsKind.ID, say(m[1]), c)
 			}
 		}
 		before = c
-		r.readComments(c)
+		r.readComments(c, silenced, say)
 	}
 }
 

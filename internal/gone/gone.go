@@ -151,6 +151,8 @@ type Thing struct {
 	Root  string   // the variable it begins with
 	Names []string // what a check is about, without the variable
 	Line  int
+	// Verb is what the function does not do any more, if it is not "call" or "lock".
+	Verb string
 
 	block int // of deleted and added lines without another one between them; 0: the line is the same
 }
@@ -194,14 +196,15 @@ func (c *change) lost(was, is *Function, say saying) {
 			}
 			if once(t.Text) {
 				calls = append(calls, t.Text)
-				say(t.Line, "%s does not call %s any more", is.Name, t.Text)
+				say(t.Line, "%s does not %s %s any more", is.Name, cmp.Or(t.Verb, "call"), t.Text)
 			}
 		case Lock:
-			if len(is.of(Lock)) > 0 || c.gains(Lock, func(x Thing) bool { return last(x.Text) == last(t.Text) }) {
+			// A transaction is no lock, although it protects from the same.
+			if slices.ContainsFunc(is.of(Lock), func(x Thing) bool { return x.Verb == t.Verb }) || c.gains(Lock, func(x Thing) bool { return last(x.Text) == last(t.Text) }) {
 				continue
 			}
 			if once("lock " + t.Text) {
-				say(t.Line, "%s does not lock %s any more", is.Name, t.Text)
+				say(t.Line, "%s does not %s %s any more", is.Name, cmp.Or(t.Verb, "lock"), t.Text)
 			}
 		case Cleanup:
 			if !is.Names[t.Root] || is.has(Cleanup, t.Text) || is.has(Plain, t.Text) {
@@ -385,5 +388,12 @@ func apply(src []byte, f diffparse.FileDiff) []byte {
 	return []byte(b.String())
 }
 
-// last is the last name of "a.b.C".
-func last(s string) string { return s[strings.LastIndexByte(s, '.')+1:] }
+// last is the last name of "a.b.C", "$a->b" and "A::b".
+func last(s string) string {
+	s = s[strings.LastIndexByte(s, '.')+1:]
+	for _, sep := range []string{"->", "::"} {
+		s = s[strings.LastIndex(s, sep)+1:]
+		s = strings.TrimPrefix(s, sep[1:])
+	}
+	return s
+}
