@@ -419,8 +419,8 @@ export function Page() {
 		got = append(got, fmt.Sprintf("%s %d:%d %.40s", f.Kind, f.Line, f.Col, f.Text))
 	}
 	// Whether a dropped result is a promise is for the analyzer to tell.
-	want := []string{"floating 3:3 save", "floating 7:10 catch", "floating 8:3 useEffect", "cleanup 8:0 useEffect calls setInterval and returns ", "floating 11:3 useEffect",
-		"floating 12:12 addEventListener", "floating 15:3 useEffect", "cleanup 15:0 useEffect calls subscribe and returns no", "floating 15:37 subscribe", "floating 16:3 useEffect"}
+	want := []string{"floating 3:3 save", "floating 7:10 catch", "floating 8:3 useEffect", "resources 8:0 useEffect calls setInterval and returns ", "floating 11:3 useEffect",
+		"floating 12:12 addEventListener", "floating 15:3 useEffect", "resources 15:0 useEffect calls subscribe and returns no", "floating 15:37 subscribe", "floating 16:3 useEffect"}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}

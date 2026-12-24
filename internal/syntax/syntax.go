@@ -17,6 +17,8 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
+	"github.com/igorrius/rabbithole/internal/gone"
 	"github.com/igorrius/rabbithole/internal/lang"
 )
 
@@ -66,6 +68,15 @@ type Grammar struct {
 	// hooks run a function with effects, which may return a function that undoes them;
 	// starts are calls in it that need that.
 	hooks, starts set
+	// promises lists what callers of a function rely on, see codeindex.Contract.
+	promises func(r *reader, name string, fn, body *ts.Node) []codeindex.Fact
+	// outside reports whether something that is not in the code may use a declaration, by
+	// its path, its name and its text. Without it nothing is said of unused ones.
+	outside func(path, name, text string) bool
+	// protection reads what protects the functions of a file, see Protection.
+	protection func(v *view, path, as string) []*gone.Function
+	// marks finds places in a file that a reviewer easily overlooks, see Findings.
+	marks func(v *view, path string) []Finding
 }
 
 // rule says what a node declares.

@@ -54,9 +54,9 @@ func (r *reader) stub(body *ts.Node) bool {
 }
 
 // async reports whether a function is marked so.
-func (r *reader) async(fn *ts.Node) bool {
+func (v *view) async(fn *ts.Node) bool {
 	for _, c := range fn.Children() {
-		if !c.IsNamed() && r.text(c) == "async" {
+		if !c.IsNamed() && v.text(c) == "async" {
 			return true
 		}
 	}
@@ -219,7 +219,10 @@ func (r *reader) declare(rl rule, n, whole *ts.Node, o owner, s *span) {
 				d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactEntry, Text: e, Line: d.Sym.Loc.Line})
 			}
 		}
-		if r.async(fn) {
+		if r.g.promises != nil {
+			d.Facts = append(d.Facts, r.g.promises(r, name, fn, body)...)
+		}
+		if r.async(fn) && len(d.FactsOf(codeindex.FactAsync)) == 0 {
 			d.Facts = append(d.Facts, codeindex.Fact{Kind: codeindex.FactAsync, Line: d.Sym.Loc.Line})
 		}
 	}
@@ -475,16 +478,6 @@ func (r *reader) features(name string, fn, body *ts.Node) ([]uint32, int) {
 	}
 	walk(body, "")
 	return out.Sorted(), branches
-}
-
-// operator returns the sign between two operands.
-func (r *reader) operator(n *ts.Node) string {
-	for _, c := range n.Children() {
-		if !c.IsNamed() {
-			return r.text(c)
-		}
-	}
-	return ""
 }
 
 func isLiteral(kind string) bool {

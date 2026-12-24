@@ -239,6 +239,7 @@ func TestGoneFromTests(t *testing.T) {
 	assert.Equal(t, 1, g())}}
 	assert.Equal(t, 1, h())
 }`, "a_test.go:4 TestA checks less than before: 2 of 3 checks are gone"},
+		{"one of many", "func TestA(t *testing.T) {\n" + strings.Repeat("\tassert.Equal(t, 1, h())\n", 10) + "\t{{assert.Equal(t, 1, g())}}\n}", ""},
 		{"replaced", `func TestA(t *testing.T) {
 	{{assert.Equal(t, 1, g())
 	assert.Equal(t, 1, h())}}<<check(t, g(), h())>>

@@ -4,12 +4,11 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
-var concurrencyDetector = Detector{
-	ID: "concurrency", Name: "Concurrency", run: findRaces,
-	About: "Goroutines that write to the same variable without a lock or never end, defer inside a loop, and work that ignores the context of its caller.",
-}
+var concurrencyDetector = Detector{codeindex.ConcurrencyKind, findRaces}
 
 func findRaces(p *Pass) {
 	if p.Test {

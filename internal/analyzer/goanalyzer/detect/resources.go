@@ -4,12 +4,11 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
-var resourcesDetector = Detector{
-	ID: "resources", Name: "Resources", run: findLeaks,
-	About: "Answers, rows and files that are never closed, a context that is never cancelled, HTTP clients and servers without a timeout.",
-}
+var resourcesDetector = Detector{codeindex.ResourcesKind, findLeaks}
 
 func findLeaks(p *Pass) {
 	if p.Test {

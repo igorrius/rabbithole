@@ -1,369 +1,33 @@
-// Package gone finds protection that a change has taken away: checks, locks,
-// cleanup and tests. What is not there any more is easily overlooked in a diff.
-//
-// It compares the syntax of both versions of the changed files, so it also works
-// where the code does not compile. It says nothing when the protection may have
-// moved or is written in another way.
+// Package gone says how Go writes the protection that package gone of rabbithole looks
+// for: checks, locks, deferred calls and tests.
 package gone
 
 import (
-	"cmp"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"maps"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/gone"
 )
-
-// Found is a place in the new version where something is missing.
-type Found struct {
-	Path string
-	Line int
-	Text string
-}
 
 // Find compares the changed files with the base, given by old path.
-func Find(files []diffparse.FileDiff, base map[string][]byte) []Found {
-	c := change{old: map[string]*function{}, now: map[string]*function{}}
-	block := 0
-	for _, f := range files {
-		if !strings.HasSuffix(f.Path(), ".go") || len(f.Hunks) == 0 {
-			continue
-		}
-		src := base[f.OldPath]
-		if f.OldPath != "" && src == nil {
-			continue
-		}
-		deleted, added := map[int]int{}, map[int]int{}
-		for _, h := range f.Hunks {
-			block++
-			for _, l := range h.Lines {
-				switch l.Kind {
-				case diffparse.KindDel:
-					deleted[l.OldNo] = block
-				case diffparse.KindAdd:
-					added[l.NewNo] = block
-				default:
-					block++
-				}
-			}
-		}
-		read(c.old, f.OldPath, path.Dir(f.Path()), src, deleted)
-		if f.NewPath != "" {
-			read(c.now, f.NewPath, path.Dir(f.Path()), apply(src, f), added)
-		}
-	}
-	for _, f := range c.now {
-		for _, t := range f.things {
-			if t.block > 0 {
-				c.gained = append(c.gained, t)
-			}
-		}
-	}
-
-	var out []Found
-	for _, id := range slices.Sorted(maps.Keys(c.old)) {
-		was, is := c.old[id], c.now[id]
-		if is == nil || is.generated {
-			continue
-		}
-		say := func(line int, format string, args ...any) {
-			p, n, _ := diffparse.Follow(files, was.path, line)
-			if p != is.path {
-				n = is.from // the function has moved to another file
-			}
-			out = append(out, Found{is.path, min(max(n, is.from), is.to), fmt.Sprintf(format, args...)})
-		}
-		if was.test {
-			c.weakerTest(was, is, say)
-		} else {
-			c.lost(was, is, say)
-		}
-	}
-	out = append(out, c.lostTests(files)...)
-	slices.SortStableFunc(out, func(x, y Found) int { return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line)) })
-	return out
+func Find(files []diffparse.FileDiff, base map[string][]byte) []gone.Found {
+	files = slices.DeleteFunc(slices.Clone(files), func(f diffparse.FileDiff) bool { return !strings.HasSuffix(f.Path(), ".go") })
+	return gone.Find(files, base, read)
 }
 
-type change struct {
-	old, now map[string]*function // by directory, receiver and name
-	gained   []thing              // on added lines
-}
-
-// function is a declared function, with the literals in it.
-type function struct {
-	path, dir, name string
-	from, to        int
-	test, generated bool
-	things          []thing
-	names           map[string]bool // every identifier in it
-	loops           int
-	asserts         int
-	givesT          int // calls of other code that get the t of a test
-}
-
-type kind int
-
-const (
-	check   kind = iota // a condition that ends the function with an error
-	call                // of a function that protects, by its name
-	lock                // what is locked
-	cleanup             // a deferred call
-	plain               // any call, to find a cleanup that is not deferred
-	rescue              // recover
-	limit               // a context with a time limit
-	assert              // a check of a test
-	branch              // any if or switch
-)
-
-type thing struct {
-	kind  kind
-	text  string
-	root  string   // the variable it begins with
-	names []string // what a check is about, without the variable
-	line  int
-	block int // of deleted and added lines without another one between them; 0: the line is the same
-}
-
-type saying func(line int, format string, args ...any)
-
-func (f *function) of(k kind) []thing {
-	var out []thing
-	for _, t := range f.things {
-		if t.kind == k {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-func (f *function) has(k kind, text string) bool {
-	return slices.ContainsFunc(f.things, func(t thing) bool { return t.kind == k && t.text == text })
-}
-
-func (c *change) gains(k kind, same func(thing) bool) bool {
-	return slices.ContainsFunc(c.gained, func(t thing) bool { return t.kind == k && same(t) })
-}
-
-func (c *change) lost(was, is *function, say saying) {
-	var calls []string // of functions that protect, and are gone
-	seen := map[string]bool{}
-	once := func(s string) bool {
-		first := !seen[s]
-		seen[s] = true
-		return first
-	}
-	for _, t := range was.things {
-		if t.block == 0 {
-			continue
-		}
-		switch t.kind {
-		case call:
-			if is.has(call, t.text) || c.gains(call, func(x thing) bool { return last(x.text) == last(t.text) }) || c.checksNow(is) {
-				continue
-			}
-			if once(t.text) {
-				calls = append(calls, t.text)
-				say(t.line, "%s does not call %s any more", is.name, t.text)
-			}
-		case lock:
-			if len(is.of(lock)) > 0 || c.gains(lock, func(x thing) bool { return last(x.text) == last(t.text) }) {
-				continue
-			}
-			if once("lock " + t.text) {
-				say(t.line, "%s does not lock %s any more", is.name, t.text)
-			}
-		case cleanup:
-			if !is.names[t.root] || is.has(cleanup, t.text) || is.has(plain, t.text) {
-				continue
-			}
-			if once("cleanup " + t.text) {
-				say(t.line, "%s does not call %s() at the end any more", is.name, t.text)
-			}
-		case rescue:
-			if len(is.of(rescue)) == 0 && !c.gains(rescue, func(thing) bool { return true }) && once("recover") {
-				say(t.line, "%s does not recover from a panic any more", is.name)
-			}
-		case limit:
-			if len(is.of(limit)) == 0 && !c.gains(limit, func(thing) bool { return true }) && once("limit") {
-				say(t.line, "%s has no time limit any more: %s is gone", is.name, t.text)
-			}
-		}
-	}
-	if !was.generated {
-		c.lostChecks(was, is, calls, say)
-	}
-}
-
-// asksOnly reports whether a condition is nothing but a call of one of the functions.
-func asksOnly(cond string, calls []string) bool {
-	cond = strings.TrimPrefix(cond, "!")
-	return strings.HasSuffix(cond, ")") && !strings.Contains(cond, "&&") && !strings.Contains(cond, "||") &&
-		slices.ContainsFunc(calls, func(f string) bool { return strings.HasPrefix(cond, f+"(") })
-}
-
-// checksNow reports whether the function has got a call that checks something: the
-// old checks may be there.
-func (c *change) checksNow(f *function) bool {
-	return slices.ContainsFunc(f.things, func(t thing) bool { return t.kind == call && t.block > 0 })
-}
-
-// manyChecks in one function are told in one marker.
-const manyChecks = 2
-
-// calls are gone and told already.
-func (c *change) lostChecks(was, is *function, calls []string, say saying) {
-	instead := map[int]int{} // new conditions in place of old ones, by block
-	for _, t := range is.of(branch) {
-		instead[t.block]++
-	}
-	var gone []thing
-	for _, t := range was.of(check) {
-		if t.block == 0 || is.has(check, t.text) || !is.names[t.root] || c.checksNow(is) || asksOnly(t.text, calls) {
-			continue
-		}
-		about := func(x thing) bool {
-			return slices.ContainsFunc(x.names, func(n string) bool { return slices.Contains(t.names, n) })
-		}
-		if c.gains(check, about) {
-			continue
-		}
-		if instead[t.block] > 0 {
-			instead[t.block]--
-			continue
-		}
-		gone = append(gone, t)
-	}
-	if len(gone) <= manyChecks {
-		for _, t := range gone {
-			say(t.line, "%s does not check %s any more", is.name, t.text)
-		}
-		return
-	}
-	var texts []string
-	for _, t := range gone {
-		texts = append(texts, t.text)
-	}
-	const shown = 4
-	more := ""
-	if len(texts) > shown {
-		texts, more = texts[:shown], fmt.Sprintf(" and %d more", len(gone)-shown)
-	}
-	say(gone[0].line, "%s has lost %d checks: %s%s", is.name, len(gone), strings.Join(texts, ", "), more)
-}
-
-func (c *change) weakerTest(was, is *function, say saying) {
-	if !isTest(was) || is.asserts >= was.asserts || is.loops > was.loops || is.givesT > was.givesT {
-		return
-	}
-	for _, t := range was.of(assert) {
-		if t.block > 0 {
-			n, are := was.asserts-is.asserts, "are"
-			if n == 1 {
-				are = "is"
-			}
-			say(t.line, "%s checks less than before: %d of %d checks %s gone", is.name, n, was.asserts, are)
-			return
-		}
-	}
-}
-
-func isTest(f *function) bool {
-	return f.test && strings.HasPrefix(f.name, "Test") && f.name != "TestMain"
-}
-
-// lostTests finds tests that are gone while the code they tried is still there.
-func (c *change) lostTests(files []diffparse.FileDiff) []Found {
-	came := map[string]int{} // new tests by directory
-	for id, f := range c.now {
-		if c.old[id] == nil && isTest(f) {
-			came[f.dir]++
-		}
-	}
-	gone := map[string][]*function{}
-	code := map[string]bool{} // names of functions that are gone
-	for id, f := range c.old {
-		switch {
-		case c.now[id] != nil:
-		case isTest(f):
-			gone[f.dir] = append(gone[f.dir], f)
-		case !f.test:
-			code[last(f.name)] = true
-		}
-	}
-	var out []Found
-	for dir, tests := range gone {
-		if came[dir] >= len(tests) {
-			continue // renamed, or written anew
-		}
-		slices.SortFunc(tests, func(x, y *function) int { return cmp.Or(cmp.Compare(x.path, y.path), cmp.Compare(x.from, y.from)) })
-		at := map[string]int{} // the marker of a file
-		others := map[string]int{}
-		for _, f := range tests {
-			needed := slices.ContainsFunc(slices.Collect(maps.Keys(code)), func(n string) bool { return f.names[n] })
-			p, line, _ := diffparse.Follow(files, f.path, f.from)
-			if needed || p == "" {
-				continue
-			}
-			if _, again := at[p]; again {
-				others[p]++
-				continue
-			}
-			at[p] = len(out)
-			out = append(out, Found{p, line, f.name})
-		}
-		for p, i := range at {
-			switch n := others[p]; n {
-			case 0:
-				out[i].Text += " is gone, and no new test has come for it"
-			case 1:
-				out[i].Text += " and 1 more test are gone, and fewer new ones have come"
-			default:
-				out[i].Text += fmt.Sprintf(" and %d more tests are gone, and fewer new ones have come", n)
-			}
-		}
-	}
-	return out
-}
-
-// apply makes the new version of a file from the old one.
-func apply(src []byte, f diffparse.FileDiff) []byte {
-	old := strings.SplitAfter(string(src), "\n")
-	var b strings.Builder
-	at := 1
-	for _, h := range f.Hunks {
-		first := h.OldStart
-		if h.OldLines == 0 {
-			first++ // the hunk comes after this line
-		}
-		for ; at < first && at <= len(old); at++ {
-			b.WriteString(old[at-1])
-		}
-		for _, l := range h.Lines {
-			if l.Kind != diffparse.KindDel {
-				b.WriteString(l.Text + "\n")
-			}
-		}
-		at = first + h.OldLines
-	}
-	for ; at <= len(old); at++ {
-		b.WriteString(old[at-1])
-	}
-	return []byte(b.String())
-}
-
-func read(into map[string]*function, p, dir string, src []byte, blocks map[int]int) {
+func read(p, as string, src []byte) []*gone.Function {
 	fset := token.NewFileSet()
 	file, _ := parser.ParseFile(fset, p, src, parser.ParseComments|parser.SkipObjectResolution)
 	if file == nil {
-		return
+		return nil
 	}
+	var out []*gone.Function
 	for _, d := range file.Decls {
 		d, ok := d.(*ast.FuncDecl)
 		if !ok || d.Body == nil {
@@ -374,23 +38,24 @@ func read(into map[string]*function, p, dir string, src []byte, blocks map[int]i
 			name = rootOf(d.Recv.List[0].Type) + "." + name
 		}
 		line := func(n token.Pos) int { return fset.PositionFor(n, false).Line }
-		f := &function{path: p, dir: dir, name: name, from: line(d.Pos()), to: line(d.End()), test: strings.HasSuffix(p, "_test.go"), generated: ast.IsGenerated(file), names: map[string]bool{}}
-		r := reader{f: f, src: src, offset: func(n token.Pos) int { return fset.PositionFor(n, false).Offset }, line: line, blocks: blocks}
+		test := strings.HasSuffix(p, "_test.go")
+		f := &gone.Function{Scope: path.Dir(as), Group: path.Dir(as), Name: name, From: line(d.Pos()), To: line(d.End()), Test: test,
+			Case: test && strings.HasPrefix(name, "Test") && name != "TestMain", Generated: ast.IsGenerated(file), Names: map[string]bool{}}
+		r := reader{f: f, src: src, offset: func(n token.Pos) int { return fset.PositionFor(n, false).Offset }, line: line}
 		r.read(d)
-		into[dir+" "+name] = f
+		out = append(out, f)
 	}
+	return out
 }
 
 type reader struct {
-	f            *function
+	f            *gone.Function
 	src          []byte
 	offset, line func(token.Pos) int
-	blocks       map[int]int
 }
 
-func (r *reader) add(k kind, text, root string, names []string, at ast.Node) {
-	n := r.line(at.Pos())
-	r.f.things = append(r.f.things, thing{k, text, root, names, n, r.blocks[n]})
+func (r *reader) add(k gone.Kind, text, root string, names []string, at ast.Node) {
+	r.f.Things = append(r.f.Things, gone.Thing{Kind: k, Text: text, Root: root, Names: names, Line: r.line(at.Pos())})
 }
 
 // protects are names of functions whose call is a check.
@@ -407,19 +72,19 @@ func (r *reader) read(d *ast.FuncDecl) {
 		switch n := n.(type) {
 		case *ast.Ident:
 			if n != d.Name {
-				r.f.names[n.Name] = true
+				r.f.Names[n.Name] = true
 			}
 		case *ast.ForStmt, *ast.RangeStmt:
-			r.f.loops++
+			r.f.Loops++
 		case *ast.IfStmt:
-			r.add(branch, "", "", nil, n)
+			r.add(gone.Branch, "", "", nil, n)
 			r.check(n)
 		case *ast.SwitchStmt:
-			r.add(branch, "", "", nil, n)
+			r.add(gone.Branch, "", "", nil, n)
 		case *ast.DeferStmt:
 			if sel, ok := n.Call.Fun.(*ast.SelectorExpr); ok && len(n.Call.Args) == 0 && !strings.HasSuffix(sel.Sel.Name, "nlock") {
 				if root := rootOf(sel.X); root != "" {
-					r.add(cleanup, r.text(sel), root, nil, n)
+					r.add(gone.Cleanup, r.text(sel), root, nil, n)
 				}
 			}
 		case *ast.CallExpr:
@@ -433,30 +98,30 @@ func (r *reader) call(n *ast.CallExpr) {
 	text := r.text(n.Fun)
 	name := last(text)
 	if x, ok := n.Fun.(*ast.Ident); ok && x.Name == "recover" {
-		r.add(rescue, text, "", nil, n)
+		r.add(gone.Rescue, "does not recover from a panic", "", nil, n)
 	}
 	sel, method := n.Fun.(*ast.SelectorExpr)
 	switch {
 	case method && (name == "Lock" || name == "RLock") && len(n.Args) == 0:
-		r.add(lock, r.text(sel.X), rootOf(sel.X), nil, n)
+		r.add(gone.Lock, r.text(sel.X), rootOf(sel.X), nil, n)
 	case text == "context.WithTimeout" || text == "context.WithDeadline":
-		r.add(limit, text, "", nil, n)
+		r.add(gone.Limit, text, "", nil, n)
 	}
-	if r.f.test {
+	if r.f.Test {
 		r.assertion(n, sel)
 		return
 	}
 	if method {
-		r.add(plain, text, rootOf(sel.X), nil, n)
+		r.add(gone.Plain, text, rootOf(sel.X), nil, n)
 	}
 	if protects.MatchString(name) && !builders.MatchString(text) {
-		r.add(call, text, "", nil, n)
+		r.add(gone.Call, text, "", nil, n)
 	}
 	for _, a := range n.Args {
 		switch a.(type) {
 		case *ast.Ident, *ast.SelectorExpr:
 			if t := r.text(a); middleware.MatchString(last(t)) && (name == "Use" || name == "With" || name == "Group") {
-				r.add(call, t, "", nil, n)
+				r.add(gone.Call, t, "", nil, n)
 			}
 		}
 	}
@@ -468,14 +133,14 @@ func (r *reader) assertion(n *ast.CallExpr, sel *ast.SelectorExpr) {
 	if sel != nil {
 		x := rootOf(sel.X)
 		if x == "t" && failing[sel.Sel.Name] || x == "assert" || x == "require" {
-			r.f.asserts++
-			r.add(assert, "", "", nil, n)
+			r.f.Asserts++
+			r.add(gone.Assert, "", "", nil, n)
 			return
 		}
 	}
 	for _, a := range n.Args {
 		if id, ok := a.(*ast.Ident); ok && id.Name == "t" {
-			r.f.givesT++
+			r.f.Helpers++
 		}
 	}
 }
@@ -487,7 +152,7 @@ func (r *reader) check(n *ast.IfStmt) {
 	}
 	names, root := operands(n.Cond)
 	if len(names) > 0 {
-		r.add(check, r.text(n.Cond), root, names, n)
+		r.add(gone.Check, r.text(n.Cond), root, names, n)
 	}
 }
 

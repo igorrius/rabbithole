@@ -106,28 +106,44 @@ func (a *Analyzer) read(path, as string, src []byte) (*codeindex.File, error) {
 
 // ChangedSymbols compares the changed files with their old versions.
 func (a *Analyzer) ChangedSymbols(ctx context.Context, files []diffparse.FileDiff) ([]analyzer.ChangedSymbol, error) {
-	base := codeindex.NewDecls(nil)
-	var mine []diffparse.FileDiff
+	base, err := a.Before(ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	return codeindex.Changed(a.Decls, base.Decls, base.Changed), nil
+}
+
+// Before is the old version of what a change touches.
+type Before struct {
+	Changed []diffparse.FileDiff // of the language
+	Sources map[string][]byte    // by old path
+	Decls   *codeindex.Decls
+}
+
+// Before reads the old versions of the changed files.
+func (a *Analyzer) Before(ctx context.Context, files []diffparse.FileDiff) (Before, error) {
+	out := Before{Sources: map[string][]byte{}, Decls: codeindex.NewDecls(nil)}
 	for _, f := range files {
 		if !a.own(f.Path()) || len(f.Hunks) == 0 {
 			continue
 		}
-		mine = append(mine, f)
+		out.Changed = append(out.Changed, f)
 		if f.OldPath == "" || f.OldPath == "/dev/null" || !a.lang.Has(f.OldPath) {
 			continue
 		}
 		old, err := a.src.BaseFiles(ctx, dirOf(f.OldPath), func(p string) bool { return p == f.OldPath })
 		if err != nil {
-			return nil, fmt.Errorf("the old version of %s: %w", f.OldPath, err)
+			return out, fmt.Errorf("the old version of %s: %w", f.OldPath, err)
 		}
 		// A file that was moved keeps its declarations under the new path.
 		if src, ok := old[f.OldPath]; ok {
+			out.Sources[f.OldPath] = src
 			if read, err := a.read(f.OldPath, f.Path(), src); err == nil {
-				base.Add(f.OldPath, read)
+				out.Decls.Add(f.OldPath, read)
 			}
 		}
 	}
-	return codeindex.Changed(a.Decls, base, mine), nil
+	return out, nil
 }
 
 func dirOf(p string) string {

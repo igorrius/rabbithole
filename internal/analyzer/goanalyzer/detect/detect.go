@@ -7,12 +7,14 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"github.com/igorrius/rabbithole/internal/analyzer"
 )
 
 // Detector looks for one kind of places in a file.
 type Detector struct {
-	ID, Name, About string
-	run             func(*Pass)
+	analyzer.MarkerKind
+	run func(*Pass)
 }
 
 // All lists the detectors in the order people see them.

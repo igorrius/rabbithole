@@ -4,24 +4,19 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/igorrius/rabbithole/internal/codeindex"
+	"github.com/igorrius/rabbithole/internal/hardcoded"
 )
 
-var hardcodeDetector = Detector{
-	ID: "hardcode", Name: "Hardcoded", run: findHardcoded,
-	About: "Secrets, addresses, limits and durations in the middle of the code that belong into settings or deserve a name. Secrets are never shown here.",
-}
+var hardcodeDetector = Detector{codeindex.HardcodedKind, findHardcoded}
 
 var (
-	secretName  = regexp.MustCompile(`(?i)(password|passwd|secret|api_?key|token|private_?key|credentials?)$`)
-	secretValue = regexp.MustCompile(`^(AKIA[0-9A-Z]{16}|gh[pousr]_\w{30,}|github_pat_\w{30,}|glpat-[\w-]{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
-	placeholder = regexp.MustCompile(`(?i)example|changeme|placeholder|xxx|your|dummy|[<>{}%$ ]|://`)
 	// settingName are functions whose arguments are default values of settings.
 	settingName = regexp.MustCompile(`(?i)default|env|flag|^(Or|String|StringVar|StringP|StringVarP|Duration|DurationVar|DurationVarP|IntVar|IntVarP)$`)
-	knownHosts  = regexp.MustCompile(`(?i)^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?|www\.w3\.org|schemas\..*|json-schema\.org|.*\.?example(\.(com|org|net))?|.*\.(test|invalid|localhost))$`)
 )
 
 func findHardcoded(p *Pass) {
@@ -40,10 +35,10 @@ func findHardcoded(p *Pass) {
 // secrets looks everywhere, constants included.
 func (p *Pass) secrets() {
 	named := func(name string, value ast.Expr) {
-		s, ok := text(value)
-		if ok && secretName.MatchString(name) && len(s) >= 8 && strings.ContainsAny(s, "0123456789") && strings.ContainsAny(strings.ToLower(s), "abcdefghijklmnopqrstuvwxyz") &&
-			!placeholder.MatchString(s) && !secretValue.MatchString(s) && !p.explained(value) {
-			p.report(value, "The value of "+name+" looks like a secret. In the history of git it stays for good")
+		if s, ok := text(value); ok && !p.explained(value) {
+			if found := hardcoded.Named(name, s); found != "" {
+				p.report(value, found)
+			}
 		}
 	}
 	ast.Inspect(p.File, func(n ast.Node) bool {
@@ -67,15 +62,9 @@ func (p *Pass) secrets() {
 			}
 			named(key, n.Value)
 		case *ast.BasicLit:
-			s, ok := text(n)
-			if !ok {
-				break
-			}
-			if secretValue.MatchString(s) {
-				p.report(n, "This looks like a secret. In the history of git it stays for good")
-			} else if u, err := url.Parse(s); err == nil && u.Host != "" && u.User != nil {
-				if pw, has := u.User.Password(); has && pw != "" && !placeholder.MatchString(pw) && !knownHosts.MatchString(u.Hostname()) {
-					p.report(n, "This address has a password in it. In the history of git it stays for good")
+			if s, ok := text(n); ok {
+				if found := hardcoded.Value(s); found != "" {
+					p.report(n, found)
 				}
 			}
 		}
@@ -124,9 +113,9 @@ func (p *Pass) unnamed(body *ast.BlockStmt) {
 				p.limit(n, n.Y, n.X)
 			}
 		case *ast.BasicLit:
-			if s, ok := text(n); ok && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")) && !strings.ContainsAny(s, " \n") {
-				if u, err := url.Parse(s); err == nil && strings.Contains(u.Hostname(), ".") && u.User == nil && !knownHosts.MatchString(u.Hostname()) && !p.explained(n) {
-					p.report(n, "The address of "+u.Hostname()+" is fixed here: another environment cannot have its own")
+			if s, ok := text(n); ok && !p.explained(n) {
+				if found := hardcoded.Address(s); found != "" {
+					p.report(n, found)
 				}
 			}
 		}
