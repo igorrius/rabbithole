@@ -477,16 +477,6 @@ func (r *reader) features(name string, fn, body *ts.Node) ([]uint32, int) {
 	return out.Sorted(), branches
 }
 
-// operator returns the sign between two operands.
-func (r *reader) operator(n *ts.Node) string {
-	for _, c := range n.Children() {
-		if !c.IsNamed() {
-			return r.text(c)
-		}
-	}
-	return ""
-}
-
 func isLiteral(kind string) bool {
 	switch kind {
 	case "string", "number", "integer", "float", "encapsed_string", "regex", "character_literal":
