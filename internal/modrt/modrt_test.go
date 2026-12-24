@@ -14,16 +14,12 @@ import (
 
 func load(t *testing.T, source string, l Limits) (*Instance, error) {
 	t.Helper()
-	e, err := New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := New()
 	i, err := e.Load(t.Context(), source, nil, l)
 	t.Cleanup(func() {
 		if i != nil {
 			i.Close()
 		}
-		_ = e.Close()
 	})
 	return i, err
 }
@@ -188,11 +184,7 @@ func TestCallsDoNotGrowMemory(t *testing.T) {
 // Every run of a module takes an instance of its own, so a closed one must
 // give all of its memory back.
 func TestClosedInstancesFreeTheirMemory(t *testing.T) {
-	e, err := New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = e.Close() })
+	e := New()
 	run := func(n int) uint64 {
 		t.Helper()
 		for range n {
@@ -221,11 +213,7 @@ func TestClosedInstancesFreeTheirMemory(t *testing.T) {
 
 // So must one stopped by its time limit.
 func TestStoppedInstancesFreeTheirMemory(t *testing.T) {
-	e, err := New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = e.Close() })
+	e := New()
 	run := func(n int) int64 {
 		t.Helper()
 		for range n {
@@ -254,13 +242,13 @@ func TestStoppedInstancesFreeTheirMemory(t *testing.T) {
 	}
 }
 
-// A module neither writes to the disk nor leaves files for another one.
+// A module neither writes to the disk nor leaves files for another one, and
+// neither does the engine: nobody would remove what it left.
 func TestNoFiles(t *testing.T) {
-	e, err := New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = e.Close() })
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	t.Chdir(t.TempDir()) // what an engine without a directory of its own could mount
+	e := New()
 	i, err := e.Load(t.Context(), `export function write() {
   let f = null;
   try { f = std.open("/left.txt", "w") } catch {}
@@ -275,14 +263,15 @@ func TestNoFiles(t *testing.T) {
 	if got, err := i.Call(t.Context(), "write", nil); err != nil || string(got) != `"refused"` {
 		t.Errorf("%s, %v", got, err)
 	}
+	for _, dir := range []string{temp, "."} {
+		if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+			t.Errorf("left in %s: %v, %v", dir, left, err)
+		}
+	}
 }
 
 func BenchmarkLoadAndCall(b *testing.B) {
-	e, err := New()
-	if err != nil {
-		b.Fatal(err)
-	}
-	defer func() { _ = e.Close() }()
+	e := New()
 	for b.Loop() {
 		i, err := e.Load(b.Context(), `export function one() { return 1 }`, nil, Limits{})
 		if err != nil {

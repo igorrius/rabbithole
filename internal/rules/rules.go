@@ -141,11 +141,7 @@ func New(ctx context.Context, code string) (*Rule, error) {
 }
 
 func (r *Rule) run(ctx context.Context, log func(string), use func(*modrt.Instance) error) error {
-	e, err := modrt.Shared()
-	if err != nil {
-		return err
-	}
-	i, err := e.Load(ctx, r.code, func(_, line string) {
+	i, err := modrt.Shared().Load(ctx, r.code, func(_, line string) {
 		if log != nil {
 			log(shelf.Plain(line, 1000))
 		}

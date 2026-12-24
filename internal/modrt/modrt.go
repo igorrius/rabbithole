@@ -1,9 +1,9 @@
 // Package modrt runs a module's JavaScript in QuickJS compiled to WASM, on wazero.
 //
-// The sandbox is the WASM boundary: an instance mounts a directory that does not
-// exist as its file system, has no network, environment or process, and no way to
-// call rabbithole. It gets JSON and returns JSON. Every call runs under a time limit;
-// an instance that ran out of time is dead and must be loaded again.
+// The sandbox is the WASM boundary: an instance has no file system, network,
+// environment or process, and no way to call rabbithole. It gets JSON and returns
+// JSON. Every call runs under a time limit; an instance that ran out of time is
+// dead and must be loaded again.
 //
 // Derived from internal/modrt of https://github.com/igorrius/homelander-bot
 // (Apache License 2.0). Changed: the host API and everything that served it are gone.
@@ -14,8 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,7 +23,7 @@ import (
 )
 
 // Shared is one engine for everybody: compiling QuickJS takes half a second, once.
-var Shared = sync.OnceValues(New)
+var Shared = sync.OnceValue(New)
 
 // Output gets what the module prints (print, console.log,
 // std.out): level is "info" for stdout and "error" for stderr, one line at a
@@ -82,28 +80,18 @@ type JSError struct {
 
 func (e *JSError) Error() string { return e.Message }
 
-// Engine loads modules. QuickJS always has its std and os objects, so what
-// instances mount is a path inside an empty directory of the engine that never
-// exists: opening, writing and listing fail, and no module leaves files for another.
+// Engine loads modules. QuickJS always has its std and os objects, but no
+// directory is mounted for them (qjs mounts one only when Option.CWD is set, which
+// must stay empty): opening, writing and listing fail, and no module leaves files
+// for another.
 type Engine struct {
-	root string // the empty directory
-	dir  string // root/none: mounted, never created
 	warm sync.Once
 	werr error
 }
 
 // New returns an engine. The QuickJS WASM is compiled on the first Load (about
 // half a second), not here.
-func New() (*Engine, error) {
-	dir, err := os.MkdirTemp("", "rabbithole-modrt-")
-	if err != nil {
-		return nil, fmt.Errorf("modrt: empty directory: %w", err)
-	}
-	return &Engine{root: dir, dir: filepath.Join(dir, "none")}, nil
-}
-
-// Close removes the engine's directory. Instances must be closed first.
-func (e *Engine) Close() error { return os.RemoveAll(e.root) }
+func New() *Engine { return &Engine{} }
 
 // Instance is one loaded module.
 type Instance struct {
@@ -127,7 +115,7 @@ func (e *Engine) Load(ctx context.Context, source string, out Output, l Limits) 
 	// than a module's time limit; it is not the module's time.
 	e.warm.Do(func() {
 		var rt *qjs.Runtime
-		rt, e.werr = qjs.New(qjs.Option{CWD: e.dir, Context: context.Background(), CloseOnContextDone: true})
+		rt, e.werr = qjs.New(qjs.Option{Context: context.Background(), CloseOnContextDone: true})
 		if e.werr == nil {
 			rt.Close()
 		}
@@ -159,7 +147,6 @@ func (e *Engine) Load(ctx context.Context, source string, out Output, l Limits) 
 		}
 	}()
 	i.rt, err = qjs.New(qjs.Option{
-		CWD:                e.dir, // never the process's directory: the module would read its files
 		Context:            run,
 		CloseOnContextDone: true, // the time limit; qjs ignores MaxExecutionTime
 		MemoryLimit:        l.Memory,
