@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/creack/pty v1.1.24
-	github.com/igorrius/qjs v0.2.0
+	github.com/igorrius/qjs v0.2.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/odvcencio/gotreesitter v0.59.0
 	golang.org/x/mod v0.44.0
