@@ -400,6 +400,48 @@ test.describe("the question never covers the highlighted code", () => {
     });
 });
 
+test("the code asked about stays in sight while the notes of a file just opened settle", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(() => {
+    // Frames come slowly, as on a busy computer: the editor holds its place for long.
+    window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 80);
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+  });
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
+  await page.reload();
+  await open(page, CHECKOUT);
+  await word(page, "if quantity < 1", "1").click();
+  await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".pick-bar.asking")).toBeVisible();
+  await page.waitForTimeout(1500); // until nothing is held any more
+  const outside = await page.evaluate(() => {
+    const area = document.querySelector(".diff-host > .cm-editor .cm-scroller")!.getBoundingClientRect();
+    const r = document.querySelector(".cm-picked")!.getBoundingClientRect();
+    return Math.max(0, Math.round(area.top - r.top), Math.round(r.bottom - area.bottom));
+  });
+  expect(outside).toBe(0);
+});
+
+test("code asked about in a block between the lines is scrolled into sight", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
+  await page.reload();
+  await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();
+  await page.locator('.ctx-toggle[aria-expanded="false"]').first().click();
+  const name = page.locator(".ctx-code [data-i]", { hasText: /^quantity$/ }).first();
+  await name.waitFor();
+  await page.waitForTimeout(500); // the block has its height
+  // How far the name goes past the lower edge of the code.
+  const past = () => name.evaluate((e) => Math.round(e.getBoundingClientRect().bottom - e.closest(".cm-scroller")!.getBoundingClientRect().bottom));
+  await page.setViewportSize({ width: 1280, height: 720 + (await past()) - 8 }); // the edge cuts the name
+  await expect.poll(past).toBe(8);
+  const box = (await name.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 3);
+  await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".pick-bar.asking")).toBeVisible();
+  await expect.poll(past).toBeLessThanOrEqual(0);
+});
+
 test("the list of usages is filtered by typing and closed with one Esc", async ({ review: page }) => {
   await open(page, CHECKOUT);
   await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();

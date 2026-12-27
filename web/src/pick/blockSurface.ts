@@ -1,3 +1,5 @@
+import { EditorView } from "@codemirror/view";
+import { scrollHeld } from "../diff/steady";
 import { lineSpans, type Fragment, type Spot, type Surface } from "./fragment";
 import { offsetsOf, spotAt } from "./textPlace";
 
@@ -66,7 +68,11 @@ export function blockSurface(pre: HTMLElement, text: string, path: string, first
       const end = (row: DOMRect) => Math.min(right, textEnd(pre, row) ?? right);
       return { x: seen[0].left, top: begins ? r.top : top, bottom: seen[0].bottom, end: end(seen[0]), begins, last, widest: Math.max(...seen.map(end)), right, area: { top: area.top, bottom: area.bottom } };
     },
-    scrollBy: (dy) => pre.closest(".cm-scroller")?.scrollBy({ top: dy, behavior: "instant" }),
+    scrollBy: (dy) => {
+      const editor = pre.closest<HTMLElement>(".cm-editor"); // an element inside it is not enough to find it
+      const view = editor && EditorView.findFromDOM(editor);
+      if (view) scrollHeld(view, dy);
+    },
     holds: (e, f) => {
       if (!(e.target instanceof Node) || !pre.contains(e.target)) return false;
       const rows = rangesOf(pre, text, firstLine, f).flatMap((x) => [...x.getClientRects()]);
