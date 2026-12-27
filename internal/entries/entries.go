@@ -108,7 +108,8 @@ type Fact struct {
 	Value *Value `json:"value,omitempty"`
 	// Within are the calls in whose function literals this place is, the outermost
 	// first, as far as the module is interested in them. For Java and C#
-	// they are the annotations of the classes around it, or the groups of a path.
+	// they are the annotations of the classes around it, or the groups of a path;
+	// for PHP also the calls before it in the same expression.
 	Within []Call `json:"within,omitempty"`
 	// Constants by name, see Interests.
 	Constants map[string]string `json:"constants,omitempty"`
@@ -132,6 +133,9 @@ type Call struct {
 	Args []Value `json:"args"`
 	// Named are arguments given by name, as in Python: methods=["POST"].
 	Named map[string]Value `json:"named,omitempty"`
+	// Then are the calls made on its result in the same expression, as far as the
+	// module is interested in them: only(…) of Route::resource(…)->only(…) in PHP.
+	Then []Call `json:"then,omitempty"`
 }
 
 // Value is an expression.
@@ -172,6 +176,12 @@ type Run struct {
 	Value string `json:"value,omitempty"`
 	// Method of the value runs, not the value itself.
 	Method string `json:"method,omitempty"`
+	// Types are qualified names of a class written in a string, which no server
+	// understands, the likeliest first. Of the last also its end is enough if only one
+	// class of the repository has it.
+	Types []string `json:"types,omitempty"`
+	// Optional: the type may well not have the method, and then nothing is missing.
+	Optional bool `json:"optional,omitempty"`
 	// Around: the function around the fact runs, such as a loop that reads messages.
 	Around bool `json:"around,omitempty"`
 }

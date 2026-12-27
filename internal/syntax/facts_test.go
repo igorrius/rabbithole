@@ -3,6 +3,7 @@ package syntax
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -136,5 +137,55 @@ urlpatterns = [path("orders/<int:id>/", views.detail, name="d"), path("", index)
 	want := `FastAPI.get /orders/{id} @get_order|APIRouter.post f"/items/{x}" @post_item|Flask.route /hello @hello 2 methods|.path orders/<int:id>/ > views.detail|.path  > index`
 	if strings.Join(got, "|") != want {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestFactsOfPHPChains(t *testing.T) {
+	const src = `<?php
+use Illuminate\Support\Facades\Route;
+
+Route::group(['prefix' => 'admin'], function () {
+    Route::prefix('old')->name('x')->group(function () {
+        Route::resource('posts', 'PostController')->names('p')->only(['store']);
+    });
+    Route::get('/a', 'A@b')->name('a');
+});
+Route::middleware('web')->get('/c', fn () => Route::put('/never', 'N'));
+other(Route::get('/d', 'D@d'));
+`
+	var in entries.Interests
+	for _, name := range []string{"group", "prefix", "resource", "only", "get"} {
+		in.Calls = append(in.Calls, entries.Func{Pkg: `Illuminate\Support\Facades`, Recv: "Route", Name: name})
+	}
+	g, _ := For("web.php")
+	facts, err := g.Facts("web.php", []byte(src), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(list []entries.Call) string {
+		var out []string
+		for _, c := range list {
+			out = append(out, c.Func.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	var got []string
+	ids := map[string]bool{}
+	for _, f := range facts {
+		ids[f.ID] = true
+		got = append(got, fmt.Sprintf("%s %d:%d in [%s] then [%s]", f.Call.Func.Name, f.At.Line, f.At.Col, names(f.Within), names(f.Call.Then)))
+	}
+	want := []string{
+		"group 4:1 in [] then []",
+		"prefix 5:5 in [group] then [group]",
+		"group 5:38 in [group,prefix] then []",
+		"resource 6:9 in [group,prefix,group] then [only]",
+		"only 6:65 in [group,prefix,group,resource] then []",
+		"get 8:5 in [group] then []",
+		"get 10:27 in [] then []",
+		"get 11:7 in [] then []",
+	}
+	if !slices.Equal(got, want) || len(ids) != len(want) {
+		t.Errorf("%s", strings.Join(got, "\n"))
 	}
 }

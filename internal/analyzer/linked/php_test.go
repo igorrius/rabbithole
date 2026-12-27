@@ -39,10 +39,13 @@ class Orders
     }
 }
 `,
-	"src/Lost.php":         "<?php\nnamespace App;\n\nclass Lost\n{\n    public function scopeActive($q) { return strlen('x'); }\n    public function any($x, $how) { return [$x->first(), $x->active(), $how()]; }\n}\n",
-	"routes/web.php":       "<?php\nuse Illuminate\\Support\\Facades\\Route;\nuse App\\Orders;\n\nRoute::post('/orders', [Orders::class, 'save']);\nRoute::get('/ping', function () {\n    return (new Orders(new \\App\\Memory()))->save(2);\n});\n",
-	"tests/OrdersTest.php": "<?php\nuse App\\Orders;\n\nclass OrdersTest extends TestCase\n{\n    public function testSaves(): void\n    {\n        (new Orders(new \\App\\Memory()))->save(1);\n    }\n}\n",
-	"public/index.php":     "<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n\nuse App\\Memory;\nuse App\\Orders;\n\n(new Orders(new Memory()))->save(1);\n",
+	"src/Lost.php":   "<?php\nnamespace App;\n\nclass Lost\n{\n    public function scopeActive($q) { return strlen('x'); }\n    public function any($x, $how) { return [$x->first(), $x->active(), $how()]; }\n}\n",
+	"routes/web.php": "<?php\nuse Illuminate\\Support\\Facades\\Route;\nuse App\\Orders;\n\nRoute::post('/orders', [Orders::class, 'save']);\nRoute::get('/ping', function () {\n    return (new Orders(new \\App\\Memory()))->save(2);\n});\nRoute::group(['prefix' => 'admin', 'namespace' => 'Admin'], function () {\n    Route::resource('goods', 'GoodsController');\n    Route::get('/goods/lost', 'GoodsController@lost');\n    Route::controller(Orders::class)->group(function () {\n        Route::get('/check', 'check');\n    });\n});\n",
+	"app/Http/Controllers/Admin/GoodsController.php": "<?php\nnamespace App\\Http\\Controllers\\Admin;\n\nclass GoodsController extends Base\n{\n    public function store()\n    {\n        return 1;\n    }\n}\n",
+	"app/Http/Controllers/Admin/Base.php":            "<?php\nnamespace App\\Http\\Controllers\\Admin;\n\nclass Base\n{\n    public function index()\n    {\n        return 2;\n    }\n}\n",
+	"app/Http/Controllers/GoodsController.php":       "<?php\nnamespace App\\Http\\Controllers;\n\nclass GoodsController\n{\n    public function show()\n    {\n        return 3;\n    }\n}\n",
+	"tests/OrdersTest.php":                           "<?php\nuse App\\Orders;\n\nclass OrdersTest extends TestCase\n{\n    public function testSaves(): void\n    {\n        (new Orders(new \\App\\Memory()))->save(1);\n    }\n}\n",
+	"public/index.php":                               "<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n\nuse App\\Memory;\nuse App\\Orders;\n\n(new Orders(new Memory()))->save(1);\n",
 }
 
 func TestPHP(t *testing.T) {
@@ -89,9 +92,13 @@ func TestPHP(t *testing.T) {
 		entries = append(entries, string(e.Kind)+" "+e.Label+" "+string(e.Symbol))
 	}
 	slices.Sort(entries)
-	want := []string{"main public/index.php php:public/index.php#", "php-http GET /ping php:routes/web.php#$GET /ping", "php-http POST /orders php:src/Orders.php#Orders.save", "test OrdersTest.testSaves php:tests/OrdersTest.php#OrdersTest.testSaves"}
+	want := []string{"main public/index.php php:public/index.php#", "php-http GET /admin/check php:src/Orders.php#Orders.check", "php-http GET /admin/goods php:app/Http/Controllers/Admin/Base.php#Base.index", "php-http GET /ping php:routes/web.php#$GET /ping", "php-http POST /admin/goods php:app/Http/Controllers/Admin/GoodsController.php#GoodsController.store", "php-http POST /orders php:src/Orders.php#Orders.save", "test OrdersTest.testSaves php:tests/OrdersTest.php#OrdersTest.testSaves"}
 	if !slices.Equal(entries, want) {
 		t.Errorf("%q", entries)
+	}
+	// Only what is written as a method is missing; a resource need not have all of its own.
+	if len(st.Unseen) != 1 || st.Unseen[0].Label != "GET /admin/goods/lost" {
+		t.Errorf("unseen: %+v", st.Unseen)
 	}
 	if _, err := os.Stat("/tmp/pwned-by-review"); err == nil {
 		t.Error("a tool of the project has run")
