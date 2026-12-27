@@ -144,9 +144,9 @@ const (
 	Cleanup             // a call that is made in any case at the end
 	Plain               // any call, to find a cleanup that is made in another way
 	Rescue              // failures are caught; Text says what the function does not do without it, Root may name what fails
-	Limit               // a limit of time
+	Limit               // a limit of time; Root may name what it is for
 	Assert              // a check of a test
-	Branch              // any if or switch
+	Branch              // any if or switch; Text may be what it asks
 	Care                // something is done with care; Root is a name the function has when it does that without
 	Guard               // a condition of a template that asks for a right; Names are what it shows
 )
@@ -228,11 +228,15 @@ func (c *change) lost(was, is *Function, say saying) {
 				say(t.Line, "%s %s any more", is.Name, t.Text)
 			}
 		case Limit:
+			if t.Root != "" && !is.Names[t.Root] {
+				continue // what took so long is gone too
+			}
 			if len(is.of(Limit)) == 0 && !c.gains(Limit, func(Thing) bool { return true }) && once("limit") {
 				say(t.Line, "%s has no time limit any more: %s is gone", is.Name, t.Text)
 			}
 		case Care:
-			if is.Names[t.Root] && !c.gains(Plain, func(x Thing) bool { return slices.Contains(t.Names, x.Text) }) && once("care "+t.Text) {
+			again := func(x Thing) bool { return x.Kind == Plain && slices.Contains(t.Names, x.Text) }
+			if is.Names[t.Root] && !slices.ContainsFunc(is.Things, again) && !c.gains(Plain, again) && once("care "+t.Text) {
 				say(t.Line, "%s does not %s %s any more", is.Name, t.Verb, t.Text)
 			}
 		case Guard:
@@ -287,7 +291,7 @@ func (c *change) lostChecks(was, is *Function, calls []string, say saying) {
 	}
 	var gone []Thing
 	for _, t := range was.of(Check) {
-		if t.block == 0 || is.has(Check, t.Text) || !is.Names[t.Root] || c.checksNow(is) || asksOnly(t.Text, calls) {
+		if t.block == 0 || is.has(Check, t.Text) || is.has(Branch, t.Text) || !is.Names[t.Root] || c.checksNow(is) || asksOnly(t.Text, calls) {
 			continue
 		}
 		about := func(x Thing) bool {

@@ -245,6 +245,18 @@ func TestIDs(t *testing.T) {
 	}
 }
 
+func TestSignatureHasNoComments(t *testing.T) {
+	for path, src := range map[string]string{
+		"a.py": "def f(  # noqa: C901\n    a: int,  # first\n    b='#',\n):\n    pass\n",
+		"a.ts": "function f(a: number, /* second */ b: string) {}\n",
+	} {
+		want := map[string]string{"a.py": "f(a: int, b='#')", "a.ts": "f(a: number, b: string)"}[path]
+		if got := read(t, path, src).Decls[0].Sym.Signature; got != want {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestTests(t *testing.T) {
 	if f := read(t, "a/orders.test.ts", "function helper() { x(); }\n"); !f.Test || !f.Decls[0].Sym.Test {
 		t.Error("not seen as test code")

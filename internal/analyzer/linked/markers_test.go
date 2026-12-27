@@ -114,9 +114,7 @@ func compare(t *testing.T, got, want []string) {
 
 // What the syntax tells is known without the program of the language.
 func TestMarkersWithoutTheProgram(t *testing.T) {
-	ts, _ := lang.Of("a.ts")
-	ts.Server.Tool.Command = "no-such-program"
-	ts.Server.Tool.ID = "none"
+	ts := withoutProgram("a.ts")
 	got := marked(t, New(ts, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
 		old: files{"src/a.ts": "export function pay(o: Order) {\n  if (!o.paid) throw new Error(\"x\");\n  send(o);\n}\n", "src/b.ts": "import { pay } from \"./a\";\npay(1);\n"},
 		files: files{
@@ -199,9 +197,7 @@ export function renamed(b: number) {}
 
 // What the syntax tells of PHP is known without PHPantom.
 func TestMarkersOfPHPWithoutTheProgram(t *testing.T) {
-	php, _ := lang.Of("a.php")
-	php.Server.Tool.Command = "no-such-program"
-	php.Server.Tool.ID = "none"
+	php := withoutProgram("a.php")
 	got := marked(t, New(php, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
 		old: files{"app/Pay.php": "<?php\nclass Pay\n{\n    public function pay($o)\n    {\n        if (!$o->open) { abort(403); }\n        send($o);\n    }\n}\n",
 			"views/f.blade.php": "<form method=\"POST\">\n  @csrf\n  <b>{{ $o->note }}</b>\n</form>\n"},
@@ -276,5 +272,84 @@ class User
 		"contract src/Api.php:9 The signature has changed. It was: required(int $a) @User.php:13",
 		"contract src/Api.php:10 Api.missing can now return null @User.php:14",
 		"contract src/Api.php:12 Api.throws can now throw an error @User.php:16",
+	})
+}
+
+// What the syntax tells of Python is known without ty.
+func TestMarkersOfPythonWithoutTheProgram(t *testing.T) {
+	py := withoutProgram("a.py")
+	got := marked(t, New(py, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
+		old: files{"shop/pay.py": "def pay(o):\n    if not o.open:\n        raise Closed(o)\n    send(o)\n"},
+		files: files{
+			"shop/pay.py":      "def pay(o):\n    send(o)\n",
+			"shop/money.py":    "from functools import cache\n\n\nclass Money:\n    def add(self):\n        return self._round()\n\n    def _round(self):\n        pass\n\n    def _spare(self):\n        pass\n\n    def total(self):\n        pass\n\n\nclass Order(Model):\n    def _hook(self):\n        pass\n\n\n@cache\ndef rate():\n    pass\n\n\n@app.get('/')\ndef index():\n    pass\n\n\nLIMIT = 5\n\n\ndef shown():\n    pass\n\n\ndef started():\n    pass\n",
+			"pyproject.toml":   "[project.scripts]\nshop = \"shop.money:started\"\n",
+			"shop/index.html":  "{{ shown() }}\n",
+			"tests/test_it.py": "def test_adds():\n    Money()\n",
+		},
+	})
+	compare(t, got, []string{"unused shop/money.py:4 Only tests use Money", "unused shop/money.py:11 Nothing uses Money._spare", "unused shop/money.py:24 Nothing uses rate", "unused shop/money.py:33 Nothing uses LIMIT", "gone shop/pay.py:1 pay does not check not o.open any more"})
+}
+
+func TestContractOfPython(t *testing.T) {
+	py, _ := lang.Of("a.py")
+	home := os.Getenv("RABBITHOLE_HOME")
+	if _, err := tools.Find(t.Context(), py.Server.Tool, home, os.Getenv("RABBITHOLE_TY"), ""); err != nil {
+		t.Skipf("ty is not there: %v", err)
+	}
+	callers := `from shop import api
+
+
+def use():
+    api.swapped("a", "b")
+    api.swapped(source="a", to="b")
+    api.optional(1)
+    api.required(1)
+    api.renamed(first=1)
+    api.renamed(1)
+    api.missing(1).id
+    api.throws(1)
+    if api.allowed(1):
+        api.Order(1)
+
+
+async def wait():
+    await api.allowed(1)
+    api.later()
+`
+	old := `def swapped(source: str, to: str): ...; pass
+def optional(a: int): return a
+def required(a: int): return a
+def renamed(first: int): return first
+def missing(a: int) -> Order: return find(a)
+def throws(a: int): return a
+def allowed(a: int) -> bool: return True
+async def later(): return 1
+class Order:
+    def __init__(self, a): self.a = a
+`
+	now := `def swapped(to: str, source: str): ...; pass
+def optional(a: int, b: str | None = None, *, c=1, **d): return a
+def required(a: int, *, b: str): return a
+def renamed(second: int): return second
+def missing(a: int) -> Order | None: return find(a)
+def throws(a: int): raise ValueError(a)
+async def allowed(a: int) -> bool: return True
+async def later(): return 1
+class Order:
+    def __init__(self, a, b): self.a = a
+`
+	got := marked(t, New(py, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TY")}), versions{
+		old:   files{"shop/api.py": old, "shop/use.py": strings.Replace(callers, "    api.later()\n", "", 1)},
+		files: files{"pyproject.toml": "[project]\nname = \"shop\"\n", "shop/__init__.py": "", "shop/api.py": now, "shop/use.py": callers}})
+	compare(t, got, []string{
+		"contract shop/api.py:1 Parameters of the same type have changed places, so old calls still compile. It was: swapped(source: str, to: str) @use.py:5",
+		"contract shop/api.py:3 The signature has changed. It was: required(a: int) @use.py:8",
+		"contract shop/api.py:4 renamed has no parameter first any more, and old calls still give it by that name @use.py:9",
+		"contract shop/api.py:5 missing can now return None @use.py:11",
+		"contract shop/api.py:6 throws can now raise an error @use.py:12",
+		"contract shop/api.py:7 allowed is async now, and old calls do not await it @use.py:13",
+		"contract shop/api.py:10 The signature has changed. It was: __init__(self, a) @use.py:14",
+		"errors shop/use.py:19 later is async and nothing awaits it, so it never runs",
 	})
 }

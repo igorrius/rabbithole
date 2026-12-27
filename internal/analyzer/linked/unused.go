@@ -25,7 +25,7 @@ var (
 	besideTests = regexp.MustCompile(`(?i)(^|/)(tests?|e2e|testing|test-utils|fixtures|mocks|__\w+__)/`)
 	forTests    = regexp.MustCompile(`^_*(reset|clear)[A-Z]|ForTests?$|^__`)
 	// mentions are files besides code that may name something of it.
-	mentions = []string{".vue", ".svelte", ".astro", ".mdx", ".html", ".json", ".graphql", ".yaml", ".yml", ".xml", ".neon", ".twig", ".latte", ".phtml", ".inc", ".tpl"}
+	mentions = []string{".vue", ".svelte", ".astro", ".mdx", ".html", ".json", ".graphql", ".yaml", ".yml", ".xml", ".neon", ".twig", ".latte", ".phtml", ".inc", ".tpl", ".toml", ".cfg", ".ini", ".sh", ".tf", ".ipynb", ".j2", ".jinja", ".jinja2"}
 )
 
 // unused finds new declarations that nothing mentions, and returns them.
@@ -38,7 +38,7 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 			continue
 		}
 		g, ok := syntax.For(c.Loc.Path)
-		if !ok || !g.Judges() || g.Generated(c.Loc.Path, m.read(c.Loc.Path)) || g.Outside(c.Loc.Path, c.Name, m.textOf(d)) || c.Kind == analyzer.KindMethod && !g.Inner(m.textOf(d)) {
+		if !ok || !g.Judges() || g.Generated(c.Loc.Path, m.read(c.Loc.Path)) || g.Outside(c.Loc.Path, c.Name, m.textOf(d)) || c.Kind == analyzer.KindMethod && !g.Inner(m.textOf(d), m.classOf(d)) {
 			continue
 		}
 		name := lastName(c.Name)
@@ -91,6 +91,20 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 		}
 	}
 	return dead, nil
+}
+
+// classOf is the source of the class a method is in, or "".
+func (m *marking) classOf(d *codeindex.Decl) string {
+	at := strings.LastIndexByte(d.Sym.Name, '.')
+	if at < 0 {
+		return ""
+	}
+	for _, c := range m.Decls.Files[d.Sym.Loc.Path].Decls {
+		if c.Sym.Kind == analyzer.KindType && c.Sym.Name == d.Sym.Name[:at] {
+			return m.textOf(c)
+		}
+	}
+	return ""
 }
 
 // stem is a path as an import may write it: without the extension, and that of the

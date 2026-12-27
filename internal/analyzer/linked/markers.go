@@ -93,7 +93,11 @@ func (m *marking) findings(path string) {
 		case !m.added[path][f.Line]:
 		case f.Kind == "floating":
 			if to := m.asyncCall(path, f.Line, f.Col); to != nil {
-				m.add(codeindex.ErrorsKind, path, f.Line, nil, "%s returns a promise that nothing waits for: what it throws is lost, and what follows may run before it ends", to.Sym.Name)
+				text := "%s returns a promise that nothing waits for: what it throws is lost, and what follows may run before it ends"
+				if m.lang.Lazy {
+					text = "%s is async and nothing awaits it, so it never runs"
+				}
+				m.add(codeindex.ErrorsKind, path, f.Line, nil, text, to.Sym.Name)
 			}
 		case f.Helped && m.helped(path, f.Line), f.Unless != "" && m.declares(f.Unless):
 		default:
@@ -112,7 +116,7 @@ func (m *marking) declares(name string) bool {
 	return false
 }
 
-var checksSomething = regexp.MustCompile(`\b(expect|assert)|\bthrow\b`)
+var checksSomething = regexp.MustCompile(`\b(expect|assert)|\b(throw|raise)\b`)
 
 // helped reports whether a test calls something that may check for it. Without calls
 // that is not known, so it may.
@@ -174,7 +178,7 @@ func (m *marking) contract() {
 		}
 		written[path] = all
 	}
-	m.out = append(m.out, m.Contract(m.base.Decls, m.changed, written)...)
+	m.out = append(m.out, m.named(written)...)
 	for _, c := range m.changed {
 		old, now := m.base.Decls.Syms[c.ID], m.Decls.Syms[c.ID]
 		if c.Change != analyzer.Modified || c.Test || old == nil || now == nil || len(old.FactsOf(codeindex.FactAsync)) > 0 || len(now.FactsOf(codeindex.FactAsync)) == 0 {
@@ -185,9 +189,72 @@ func (m *marking) contract() {
 			return !ok || !g.Unwaited(e.Site.Path, m.read(e.Site.Path), e.Site.Line, e.Site.Col)
 		})
 		if len(places) > 0 {
-			m.add(codeindex.ContractKind, now.Sym.Loc.Path, now.Sym.Loc.Line, places, "%s returns a promise now, and old calls do not wait for it", now.Sym.Name)
+			text := "%s returns a promise now, and old calls do not wait for it"
+			if m.lang.Lazy {
+				text = "%s is async now, and old calls do not await it"
+			}
+			m.add(codeindex.ContractKind, now.Sym.Loc.Path, now.Sym.Loc.Line, places, text, now.Sym.Name)
 		}
 	}
+}
+
+// named are the markers of Contract, seen with the names calls give to parameters where a
+// language has that: another order does no harm to such a call, but another name does.
+func (m *marking) named(written codeindex.AddedLines) []analyzer.Marker {
+	given := func(e analyzer.Edge) (syntax.Given, bool) {
+		g, ok := syntax.For(e.Site.Path)
+		if !ok {
+			return syntax.Given{}, false
+		}
+		return g.Given(e.Site.Path, m.read(e.Site.Path), e.Site.Line, e.Site.Col)
+	}
+	var out []analyzer.Marker
+	told := map[string]bool{} // places of functions with another signature
+	for _, x := range m.Contract(m.base.Decls, m.changed, written) {
+		if strings.HasPrefix(x.Text, codeindex.OtherOrder) {
+			x.Places = slices.DeleteFunc(x.Places, func(e analyzer.Edge) bool {
+				c, ok := given(e)
+				return ok && c.All && c.Positional < 2
+			})
+			if len(x.Places) == 0 {
+				continue
+			}
+		}
+		if strings.HasPrefix(x.Text, codeindex.OtherOrder) || strings.HasPrefix(x.Text, codeindex.OtherSignature) {
+			told[fmt.Sprint(x.Path, x.Line)] = true
+		}
+		out = append(out, x)
+	}
+	for _, c := range m.changed {
+		old, now := m.base.Decls.Syms[c.ID], m.Decls.Syms[c.ID]
+		if c.Change != analyzer.Modified || c.Test || old == nil || now == nil || told[fmt.Sprint(now.Sym.Loc.Path, now.Sym.Loc.Line)] {
+			continue
+		}
+		names := codeindex.Texts(now.FactsOf(codeindex.FactKeyword))
+		if slices.Contains(names, "**") {
+			continue
+		}
+		lost := slices.DeleteFunc(codeindex.Texts(old.FactsOf(codeindex.FactKeyword)), func(n string) bool { return n == "**" || slices.Contains(names, n) })
+		var used []string
+		places := slices.DeleteFunc(m.LeftAsTheyWere(c.ID, written), func(e analyzer.Edge) bool {
+			call, _ := given(e)
+			keeps := false
+			for _, n := range call.Names {
+				if slices.Contains(lost, n) {
+					keeps = true
+					if !slices.Contains(used, n) {
+						used = append(used, n)
+					}
+				}
+			}
+			return !keeps
+		})
+		if len(places) > 0 {
+			out = append(out, analyzer.Marker{Kind: codeindex.ContractKind.ID, Path: now.Sym.Loc.Path, Line: now.Sym.Loc.Line, Places: places,
+				Text: fmt.Sprintf("%s has no parameter %s any more, and old calls still give it by that name", now.Sym.Name, strings.Join(used, ", "))})
+		}
+	}
+	return out
 }
 
 // neighbors finds steps that similar code takes. Not every call is known, so a step the

@@ -394,7 +394,32 @@ func (r *reader) head(rl rule, kind analyzer.Kind, n, whole, id, body *ts.Node) 
 	if to < from {
 		return word
 	}
-	return oneLine(word + string(r.src[from:to]))
+	return oneLine(word + r.withoutComments(n, from, to))
+}
+
+// withoutComments returns the text between two places of a node. On one line, a
+// comment would look like a part of the code after it.
+func (r *reader) withoutComments(n *ts.Node, from, to int) string {
+	var b strings.Builder
+	var walk func(n *ts.Node)
+	walk = func(n *ts.Node) {
+		if int(n.EndByte()) <= from || int(n.StartByte()) >= to {
+			return
+		}
+		if kind := r.kind(n); kind == "comment" || kind == "line_comment" || kind == "block_comment" {
+			if at := int(n.StartByte()); at >= from {
+				b.Write(r.src[from:at])
+				from = min(int(n.EndByte()), to)
+			}
+			return
+		}
+		for _, c := range n.Children() {
+			walk(c)
+		}
+	}
+	walk(n)
+	b.Write(r.src[from:to])
+	return b.String()
 }
 
 // keyword returns the last word of n before a child, such as "interface ".

@@ -80,4 +80,4 @@ func (g *Grammar) Outside(path, name, text string) bool { return g.outside(path,
 
 // Inner reports whether a method can be used within its class only, as far as the
 // language has such methods.
-func (g *Grammar) Inner(text string) bool { return g.inner != nil && g.inner(text) }
+func (g *Grammar) Inner(text, class string) bool { return g.inner != nil && g.inner(text, class) }

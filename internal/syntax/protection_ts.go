@@ -243,7 +243,7 @@ func (r *tsProtection) call(f *gone.Function, n *ts.Node) {
 
 // alone reports whether a call is a statement of its own, awaited or not.
 func (v *view) alone(n *ts.Node) bool {
-	if p := n.Parent(); p != nil && v.kind(p) == "await_expression" {
+	if p := n.Parent(); p != nil && (v.kind(p) == "await_expression" || v.kind(p) == "await") {
 		n = p
 	}
 	return v.statement(n)
@@ -501,11 +501,13 @@ func (v *view) rootOf(n *ts.Node) string {
 		switch v.kind(n) {
 		case "identifier", "this":
 			return v.text(n)
-		case "member_expression", "subscript_expression":
+		case "member_expression", "subscript_expression", "attribute":
 			n = v.field(n, "object")
-		case "call_expression":
+		case "subscript": // of Python
+			n = v.field(n, "value")
+		case "call_expression", "call":
 			n = v.field(n, "function")
-		case "parenthesized_expression", "non_null_expression", "await_expression", "as_expression":
+		case "parenthesized_expression", "non_null_expression", "await_expression", "as_expression", "await":
 			list := named(n)
 			if len(list) == 0 {
 				return ""

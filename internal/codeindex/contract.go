@@ -24,6 +24,12 @@ func news(base, head *Decl, kind string) []Fact {
 	return slices.DeleteFunc(head.FactsOf(kind), func(f Fact) bool { return slices.Contains(old, f.Text) })
 }
 
+// What Contract says first of a function that is called in another way now.
+const (
+	OtherSignature = "The signature has changed"
+	OtherOrder     = "Parameters of the same type have changed places, so old calls still compile"
+)
+
 // Contract compares the changed declarations with the base.
 func (ix *Index) Contract(base *Decls, changed []analyzer.ChangedSymbol, added AddedLines) []analyzer.Marker {
 	exported := map[analyzer.SymbolID]bool{}
@@ -129,7 +135,7 @@ func signatureChange(old, now *Decl) string {
 		oldResults = results // nobody has used it
 	}
 	if changed || !slices.EqualFunc(results, oldResults, within) {
-		return "The signature has changed"
+		return OtherSignature
 	}
 	if len(was) != len(is) {
 		return ""
@@ -147,7 +153,7 @@ func signatureChange(old, now *Decl) string {
 	slices.Sort(before)
 	slices.Sort(after)
 	if slices.Equal(before, after) {
-		return "Parameters of the same type have changed places, so old calls still compile"
+		return OtherOrder
 	}
 	return "" // a better name
 }
@@ -178,11 +184,11 @@ var remark = regexp.MustCompile(`(?s)/\*.*?\*/`)
 // members reads "{ a: A; b?: B }", a type that tells its members itself.
 func members(typ string) (map[string]param, bool) {
 	typ = strings.TrimSpace(remark.ReplaceAllString(typ, ""))
-	if !strings.HasPrefix(typ, "{") || !strings.HasSuffix(typ, "}") || strings.Contains(typ, "//") || len(split(typ, "|&")) > 1 {
+	if !strings.HasPrefix(typ, "{") || !strings.HasSuffix(typ, "}") || strings.Contains(typ, "//") || len(Split(typ, "|&")) > 1 {
 		return nil, false
 	}
 	out := map[string]param{}
-	for _, m := range split(typ[1:len(typ)-1], ";,") {
+	for _, m := range Split(typ[1:len(typ)-1], ";,") {
 		name, t, ok := strings.Cut(m, ":")
 		if !ok || strings.ContainsAny(name, "([{") {
 			return nil, false // a method, or the type of an index
@@ -198,11 +204,11 @@ func alternatives(typ string) []string {
 	if strings.Contains(typ, "=>") {
 		return []string{typ}
 	}
-	return split(typ, "|")
+	return Split(typ, "|")
 }
 
-// split cuts a type where one of some characters is outside of any brackets.
-func split(typ, at string) []string {
+// Split cuts a type where one of some characters is outside of any brackets.
+func Split(typ, at string) []string {
 	var out []string
 	depth, from := 0, 0
 	for i, r := range typ {

@@ -191,12 +191,13 @@ type Fact struct {
 // Kinds of facts. All are optional: what a language does not say is not judged.
 const (
 	// What other code can rely on, see Contract.
-	FactParam  = "param"  // "name type", or "name? type" if calls may leave it out
-	FactResult = "result" // type
-	FactError  = "error"  // a named error it returns
-	FactNil    = "nil"    // it returns nil and no error; the text is how the language calls it
-	FactStop   = "stop"   // it ends more than itself, such as the program: "panic"
-	FactName   = "name"   // "json id": a field in a format
+	FactParam   = "param"   // "name type", or "name? type" if calls may leave it out
+	FactKeyword = "keyword" // a parameter calls may give by its name; "**" takes any
+	FactResult  = "result"  // type
+	FactError   = "error"   // a named error it returns
+	FactNil     = "nil"     // it returns nil and no error; the text is how the language calls it
+	FactStop    = "stop"    // it ends more than itself, such as the program: "panic"
+	FactName    = "name"    // "json id": a field in a format
 
 	FactInterface = "iface"    // a method that some interface asks for, so its callers may be out of sight
 	FactBranches  = "branches" // how many a function has

@@ -194,6 +194,19 @@ PHP has them too, with the ways of Laravel, Symfony and WordPress:
 
 Blade templates are read as well. **Gone** notices a form that has lost its `@csrf`, content that is still there without the `@can`, `@auth`, `@role` or `@if($user->can(…))` around it, and a value that was escaped with `{{ }}` and is shown with `{!! !!}` now. The other rules look at the code in `@php` and `{{ }}`, and `@dd` or `@dump` left over is dead and extra code.
 
+Python has them with the ways of Django, FastAPI and Flask:
+
+| Kind | What it points to |
+|---|---|
+| Contract | Another signature, also a parameter renamed while old calls give it by its name, a function that is `async` now and is called without `await`, a new `None` in the result, a new `raise` or `sys.exit`. A new parameter with a default and types added to old code are no news. |
+| Gone | Checks that ended a function, `assert` in code included; decorators such as `@login_required`, `Depends(…)`, permission classes, mixins and middleware; `has_perm` and the like, `raise_for_status()`, `yaml.safe_load`; transactions, `select_for_update` and locks; `except`, `finally`, time limits, assertions and whole tests of pytest and unittest. |
+| Errors | `except` that forgets the error, a failure replaced by an ordinary value, a bare `except`, `suppress(Exception)`, `return` in `finally`, results of `gather(return_exceptions=True)` nobody looks at, `raise NotImplemented`, `# type: ignore` without a reason. |
+| Concurrency | Blocking calls such as `time.sleep` and `requests` in `async` functions, a task of `create_task` that nothing keeps, a default value such as `[]` that the function changes, so that all calls share it. |
+| Resources | Requests, `urlopen` and SMTP without a timeout, a file that is never closed, a lock that stays locked after an error. |
+| Dead and extra | `breakpoint()` left over, new functions, constants, private methods and plain classes whose name is nowhere else in the repository, conditions that are always the same, code after a `return`. |
+| Tests | Tests that check nothing, `assert (x, "text")`, which is always true, `mock.called_once()` instead of `assert_called_once()`, `raises(Exception)`, skipped tests without a reason. |
+| Hardcoded | Secrets and addresses. |
+
 Next to the code, rabbithole looks at what is often the riskiest part of a change. These need no code analysis:
 
 | Kind | What it points to |
@@ -376,7 +389,7 @@ Dependencies come from your Go module cache, or are downloaded by your own `go` 
 
 **C#** works the same way through the [language server of Microsoft](https://github.com/dotnet/roslyn), installed from NuGet on request (67 MB). It is a program of .NET itself, so it needs the .NET SDK 10 or newer on your computer. Routes start at the code of `Program.cs` and at `Main`, at tests of xUnit, NUnit and MSTest, and at HTTP routes of ASP.NET Core: `[HttpGet]` and the like with the `[Route]` of the controller, and `app.MapGet(…)` with its groups; a call of an interface's method leads to its implementations. Project files can run any code, so .NET never sees them: rabbithole reads `.csproj`, `Directory.Build.props` and `Directory.Packages.props` as plain text, takes projects, packages and shared sources from them, and gives the server project files of its own that run nothing. Conditions in them are not evaluated, and what source generators and Razor pages produce is not seen. Libraries come from what NuGet has already downloaded (`~/.nuget/packages`); if something is missing, the banner says so. C# is still experimental: it has been tried on examples, not on a large real repository.
 
-If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript and PHP have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
+If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript, PHP and Python have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
 
 One review can have several languages at once. How much is known of each is shown under **Programming languages**. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
 

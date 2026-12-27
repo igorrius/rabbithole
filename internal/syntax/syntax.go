@@ -74,8 +74,9 @@ type Grammar struct {
 	// outside reports whether something that is not in the code may use a declaration, by
 	// its path, its name and its text. Without it nothing is said of unused ones.
 	outside func(path, name, text string) bool
-	// inner reports whether a method can be used within its class only, by its text.
-	inner func(text string) bool
+	// inner reports whether a method can be used within its class only, by its text and
+	// that of the class.
+	inner func(text, class string) bool
 	// protection reads what protects the functions of a file, see Protection.
 	protection func(v *view, path, as string) []*gone.Function
 	// marks finds places in a file that a reviewer easily overlooks, see Findings.
