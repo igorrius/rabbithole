@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/cargo"
 	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/syntax"
@@ -39,7 +40,7 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 			continue
 		}
 		g, ok := syntax.For(c.Loc.Path)
-		if !ok || !g.Judges() || g.Generated(c.Loc.Path, m.read(c.Loc.Path)) || g.Outside(c.Loc.Path, c.Name, m.textOf(d)) || c.Kind == analyzer.KindMethod && !g.Inner(m.textOf(d), m.classOf(d)) {
+		if !ok || !g.Judges() || g.Generated(c.Loc.Path, m.read(c.Loc.Path)) || g.Outside(c.Loc.Path, c.Name, m.textOf(d)) || g.Exports(m.textOf(d)) && m.published(c.Loc.Path) || c.Kind == analyzer.KindMethod && !g.Inner(m.textOf(d), m.classOf(d)) {
 			continue
 		}
 		name := lastName(c.Name)
@@ -65,11 +66,22 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 			passed[m.stem(path.Join(path.Dir(p), string(x[1])))] = true
 		}
 		test := lang.IsTest(p) || besideTests.MatchString(p)
+		var parts *syntax.Parts // read only when the file has one of the names
+		within := func(list [][2]int, at int) bool {
+			return slices.ContainsFunc(list, func(r [2]int) bool { return r[0] <= at && at < r[1] })
+		}
 		for _, at := range identifiers.FindAllIndex(src, -1) {
 			for _, d := range wanted[string(src[at[0]:at[1]])] {
+				if parts == nil {
+					parts = &syntax.Parts{}
+					if g, ok := syntax.For(p); ok {
+						*parts = g.Parts(p, src)
+					}
+				}
 				switch {
 				case p == d.Sym.Loc.Path && d.Start <= at[0] && at[0] < d.End:
-				case test:
+				case d.Sym.Kind == analyzer.KindType && within(parts.Of[d.Sym.Name], at[0]): // a type does not use itself
+				case test || within(parts.Tests, at[0]):
 					tested[d] = true
 				default:
 					used[d] = true
@@ -92,6 +104,18 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 		}
 	}
 	return dead, nil
+}
+
+// published reports whether a file belongs to a package that other repositories may use.
+func (m *marking) published(file string) bool {
+	for dir := path.Dir(file); ; dir = path.Dir(dir) {
+		if src := m.read(path.Join(dir, "Cargo.toml")); len(src) > 0 {
+			return cargo.Published(src)
+		}
+		if dir == "." || dir == "/" {
+			return false
+		}
+	}
 }
 
 // classOf is the source of the class a method is in, or "".

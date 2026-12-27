@@ -30,10 +30,18 @@ func init() {
 			"impl_item":        {name: "type", holds: true},
 			"mod_item":         {name: "-"},
 		},
-		leading:  of("attribute_item"),
-		members:  map[string][2]string{"field_expression": {"value", "field"}, "scoped_identifier": {"path", "name"}, "scoped_type_identifier": {"path", "name"}},
-		calls:    map[string]string{"call_expression": "function", "macro_invocation": "macro"},
-		branches: of("if_expression", "match_arm", "for_expression", "while_expression", "loop_expression"),
+		typed:      true,
+		marks:      marksRust,
+		protection: protectionRust,
+		promises:   promisesRust,
+		outside:    outsideRust,
+		inner:      innerRust,
+		parts:      partsRust,
+		exports:    exportsRust,
+		leading:    of("attribute_item"),
+		members:    map[string][2]string{"field_expression": {"value", "field"}, "scoped_identifier": {"path", "name"}, "scoped_type_identifier": {"path", "name"}},
+		calls:      map[string]string{"call_expression": "function", "macro_invocation": "macro"},
+		branches:   of("if_expression", "match_arm", "for_expression", "while_expression", "loop_expression"),
 		test: func(v *view, lead []*ts.Node) bool {
 			for _, n := range lead {
 				if v.kind(n) == "attribute_item" {

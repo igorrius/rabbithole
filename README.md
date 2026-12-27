@@ -233,6 +233,19 @@ C# has them with the ways of ASP.NET Core, Entity Framework, xUnit, NUnit and MS
 | Tests | Tests that check nothing, `ThrowsAny<Exception>`, a check of an `async` function without `await`, skipped tests without a reason. |
 | Hardcoded | Secrets, also as a default value, and addresses. |
 
+Rust has them with the ways of tokio, axum, Actix Web, Rocket, sqlx and Diesel. What the compiler finds by itself is left to it:
+
+| Kind | What it points to |
+|---|---|
+| Contract | Another number of parameters, parameters of one type that have changed places, a function that is `async` now while old calls do not await it, a new `panic!`, `assert!` or `process::exit`. |
+| Gone | Checks that ended a function, `ensure!`, `let … else` and `ok_or(…)?` included; attributes such as `#[has_role]`, `#[validate]` and `#[serde(skip_serializing)]`; extractors such as `AuthUser`, `Claims` and `Valid`; layers for sign-in and limits; transactions, `for_update` and locks; `error_for_status()`, handled errors, time limits, assertions and whole tests. |
+| Errors | `Err(_) => {}`, a failure replaced by `Ok(())` or an empty value, `let _ =` before `commit()` or `write_all()`, `map_err(\|_\| …)` that forgets the cause, `unwrap()` on the network or a file in a function that returns a `Result`, a spawned task whose error nobody sees, `todo!()`, `unsafe` without a `// SAFETY:` comment, a future that nothing awaits. |
+| Concurrency | `std::thread::sleep` and `reqwest::blocking` in `async` functions, a lock of `std` held over an `.await`, `static mut`, `unsafe impl Send` without a reason. |
+| Resources | `reqwest` without a timeout. |
+| Dead and extra | `dbg!()` left over, new functions, types and `pub` methods whose name is nowhere else in the repository, conditions that are always the same, code after a `return`. In a package for crates.io, what is `pub` is left out. |
+| Tests | Tests that check nothing, `matches!(…)` without `assert!`, `#[should_panic]` that any panic satisfies, `#[ignore]` without a reason. |
+| Hardcoded | Secrets, also as a default value, and addresses. |
+
 Next to the code, rabbithole looks at what is often the riskiest part of a change. These need no code analysis:
 
 | Kind | What it points to |
@@ -415,7 +428,7 @@ Dependencies come from your Go module cache, or are downloaded by your own `go` 
 
 **C#** works the same way through the [language server of Microsoft](https://github.com/dotnet/roslyn), installed from NuGet on request (67 MB). It is a program of .NET itself, so it needs the .NET SDK 10 or newer on your computer. Routes start at the code of `Program.cs` and at `Main`, at tests of xUnit, NUnit and MSTest, and at HTTP routes of ASP.NET Core: `[HttpGet]` and the like with the `[Route]` of the controller, and `app.MapGet(…)` with its groups; a call of an interface's method leads to its implementations. Project files can run any code, so .NET never sees them: rabbithole reads `.csproj`, `Directory.Build.props` and `Directory.Packages.props` as plain text, takes projects, packages and shared sources from them, and gives the server project files of its own that run nothing. Conditions in them are not evaluated, and what source generators and Razor pages produce is not seen. Libraries come from what NuGet has already downloaded (`~/.nuget/packages`); if something is missing, the banner says so. C# is still experimental: it has been tried on examples, not on a large real repository.
 
-If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript, PHP, Python, Java and C# have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
+If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript, PHP, Python, Java, C# and Rust have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
 
 One review can have several languages at once. How much is known of each is shown under **Programming languages**. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
 

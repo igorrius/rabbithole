@@ -150,3 +150,19 @@ func TestRead(t *testing.T) {
 		}
 	}
 }
+
+func TestPublished(t *testing.T) {
+	for text, want := range map[string]bool{
+		"[package]\nname = \"a\"\nlicense = \"MIT\"\ndescription = \"x\"\n":                    true,
+		"[package]\nname = \"a\"\nlicense.workspace = true\ndescription = \"x\"\n":             true,
+		"[package]\nname = \"a\"\nlicense = \"MIT\"\n":                                         false,
+		"[package]\nname = \"a\"\nlicense = \"MIT\"\ndescription = \"x\"\npublish = false\n":   false,
+		"[package]\nname = \"a\"\nlicense = \"MIT\"\ndescription = \"x\"\npublish = []\n":      false,
+		"[package]\nname = \"a\"\nlicense = \"MIT\"\ndescription = \"x\"\npublish = [\"b\"]\n": true,
+		"[package\n": true,
+	} {
+		if got := Published([]byte(text)); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+}
