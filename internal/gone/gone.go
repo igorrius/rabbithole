@@ -279,7 +279,7 @@ func (c *change) lost(was, is *Function, say saying) {
 				say(t.Line, "%s does not %s %s any more", is.Name, cmp.Or(t.Verb, "lock"), t.Text)
 			}
 		case Cleanup:
-			if !is.Names[t.Root] || is.has(Cleanup, t.Text) || is.has(Plain, t.Text) {
+			if !is.Names[t.Root] || is.has(Cleanup, t.Text) || is.has(Plain, t.Text) || seen["lock a lock on "+t.Text[:max(strings.LastIndexByte(t.Text, '.'), 0)]] {
 				continue
 			}
 			if once("cleanup " + t.Text) {

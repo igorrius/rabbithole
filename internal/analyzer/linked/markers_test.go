@@ -447,3 +447,84 @@ func TestOverloads(t *testing.T) {
 		t.Error("a new overload, or another signature")
 	}
 }
+
+// What the syntax tells of C# is known without its server.
+func TestMarkersOfCSharpWithoutTheProgram(t *testing.T) {
+	cs := withoutProgram("A.cs")
+	got := marked(t, New(cs, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
+		old: files{"Shop/Pay.cs": "class Pay {\n    void Run(Order o) {\n        if (!o.Open) throw new Closed();\n        Send(o);\n    }\n}\n"},
+		files: files{
+			"Shop/Pay.cs":         "class Pay {\n    void Run(Order o) {\n        Send(o);\n    }\n}\n",
+			"Shop/Money.cs":       "class Money {\n    int Add() { return Round(); }\n    private int Round() { return 1; }\n    private int Spare() { return 2; }\n    private int Shown() { return 2; }\n}\n",
+			"Shop/View.cs":        "class ViewModel {\n    int Run() { return 1; }\n}\n",
+			"Shop/Api.cs":         "[ApiController]\nclass Api {\n    int Run() { return 1; }\n}\n",
+			"Shop/Old.cs":         "class Old {\n    void F() {\n        try { G(); } catch { }\n    }\n}\n",
+			"Shop/Main.xaml":      "<Page x:DataType=\"shop:ViewModel\" Text=\"{Binding Shown}\"/>\n",
+			"tests/MoneyTests.cs": "class MoneyTests {\n    [Fact] void Adds() { Assert.Equal(1, new Money().Add()); }\n}\n",
+		},
+	})
+	compare(t, got, []string{"unused Shop/Money.cs:1 Only tests use Money", "unused Shop/Money.cs:4 Nothing uses Money.Spare",
+		"unused Shop/Old.cs:1 Nothing uses Old", "errors Shop/Old.cs:3 ", "gone Shop/Pay.cs:2 Pay.Run does not check !o.Open any more"})
+}
+
+func TestContractOfCSharp(t *testing.T) {
+	cs, _ := lang.Of("A.cs")
+	home, program := os.Getenv("RABBITHOLE_HOME"), os.Getenv("RABBITHOLE_ROSLYN")
+	if _, err := tools.Find(t.Context(), cs.Server.Tool, home, program, ""); err != nil {
+		t.Skipf("the server of C# is not there: %v", err)
+	}
+	class := func(name, body string) string {
+		return "using System;\nusing System.Threading.Tasks;\nnamespace Shop;\npublic class " + name + "\n{\n" + body + "}\n"
+	}
+	callers := class("Use", `    public void Run(Api api)
+    {
+        api.Swapped("a", "b");
+        api.Swapped(source: "a", target: "b");
+        api.Wider(1);
+        api.Required(1);
+        api.Renamed(first: 1);
+        api.Renamed(1);
+        api.Missing(1).ToString();
+        api.Fails(1);
+        api.Later(1);
+        api.More(1);
+        api.Now(1);
+    }
+`)
+	old := class("Api", `    public void Swapped(string source, string target) { }
+    public void Wider(int a) { }
+    public void Required(int a) { }
+    public void Renamed(int first) { }
+    public string Missing(int a) => Find(a);
+    public int Fails(int a) { return a; }
+    public void Later(int a) { }
+    public void More(int a) { }
+    public async Task Now(int a) { await Task.Yield(); }
+    string Find(int a) => "";
+`)
+	now := class("Api", `    public void Swapped(string target, string source) { }
+    public void Wider(long a, int b = 1, params string[] c) { }
+    public void Required(int a, string b) { }
+    public void Renamed(int second) { }
+    public string? Missing(int a) => Find(a);
+    public int Fails(int a) { throw new InvalidOperationException(); }
+    public async Task Later(int a) { await Task.Yield(); }
+    public void More(string a) { }
+    public void More(int a) { }
+    public async Task Now(int a) { await Task.Yield(); }
+    string Find(int a) => "";
+`)
+	project := `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>`
+	got := marked(t, New(cs, Config{Home: home, CacheDir: t.TempDir(), Program: program}), versions{
+		old:   files{"Shop/Api.cs": old, "Shop/Use.cs": strings.Replace(callers, "        api.Now(1);\n", "", 1)},
+		files: files{"Shop/Shop.csproj": project, "Shop/Api.cs": now, "Shop/Use.cs": callers}})
+	compare(t, got, []string{
+		"contract Shop/Api.cs:6 Parameters of the same type have changed places, so old calls still compile. It was: void Swapped(string source, string target) @Use.cs:8",
+		"contract Shop/Api.cs:8 The signature has changed. It was: void Required(int a) @Use.cs:11",
+		"contract Shop/Api.cs:9 Api.Renamed has no parameter first any more, and old calls still give it by that name @Use.cs:12",
+		"contract Shop/Api.cs:10 Api.Missing can now return null @Use.cs:14",
+		"contract Shop/Api.cs:11 Api.Fails can now throw an error @Use.cs:15",
+		"contract Shop/Api.cs:12 Api.Later returns a task now, and old calls do not wait for it @Use.cs:16",
+		"errors Shop/Use.cs:18 Api.Now returns a task that nothing waits for",
+	})
+}

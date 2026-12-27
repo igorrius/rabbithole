@@ -234,6 +234,7 @@ func cSharp() Language {
 	l := structure("cs", "C#", ".cs")
 	l.Tests, l.TestDirs = []string{"Test.cs", "Tests.cs"}, []string{"test", "tests"}
 	l.Level = LevelLinks
+	l.Async = Async{"%s returns a task that nothing waits for: what it throws is lost, and what follows may run before it ends", "%s returns a task now, and old calls do not wait for it"}
 	l.Server = &Server{Tool: roslyn, Args: []string{"--stdio", "--autoLoadProjects", "10000", "--telemetryLevel", "off", "--logLevel", "Warning"},
 		// It would restore packages from the network, and run programs that are a single file
 		// to learn what they need. dotnet.Describe leaves nothing it could do that with.

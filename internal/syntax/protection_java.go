@@ -4,7 +4,7 @@ import "regexp"
 
 // The ways of Spring, Jakarta EE and Bean Validation.
 var javaGuards = &bracesGuards{
-	protects: regexp.MustCompile(`^(check|verify|validate|ensure|authori[sz]e|authenticate|sanitize|escape|require|assert)(d|r|s)?([A-Z_0-9]\w*)?$` +
+	protects: regexp.MustCompile(`^(check|verify|validate|ensure|authori[sz]e|authenticate|sanitize|escape|assert)(d|r|s)?([A-Z_0-9]\w*)?$|^require([A-Z_0-9]\w*)?$` +
 		`|^(has(Any)?(Permission|Role|Access|Authority|Scope)\w*|is(Admin|Allowed|Authori[sz]ed|Granted|Authenticated|Permitted)|authenticated|fullyAuthenticated|denyAll|requiresSecure|tryConsume|acquirePermission)$`),
 	ignores:      of("checkNotModified"),
 	asserts:      regexp.MustCompile(`^(Assert|Preconditions|Validate)\.\w+$|^MessageDigest\.isEqual$`),

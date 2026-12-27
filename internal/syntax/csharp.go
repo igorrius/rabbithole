@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -46,6 +47,16 @@ func init() {
 				return EntryMain
 			}
 			return ""
+		},
+		marks:      marksBraces(csharpWords),
+		promises:   promisesBraces(csharpPromises),
+		protection: protectionBraces(csharpGuards),
+		typed:      true,
+		outside:    outsideCSharp,
+		inner:      innerBraces,
+		given: func(v *view, call *ts.Node) Given {
+			args, names := v.arguments(call)
+			return Given{len(args) - len(names), slices.Sorted(maps.Keys(names)), true}
 		},
 	})
 }
