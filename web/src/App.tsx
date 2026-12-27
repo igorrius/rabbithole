@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import type { EditorView } from "@codemirror/view";
 import { hasLinks, isCode, noLinks, setAnalyzed, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
-import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Implementations, Marker, Review, RouteTree as Tree, Usages } from "./types";
+import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Implementations, Input, Marker, Review, RouteTree as Tree, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
@@ -42,6 +42,8 @@ import { keepModule, takeModule } from "./modules/after";
 import { ModulesWindow } from "./modules/ModulesWindow";
 import { Composer } from "./guide/Composer";
 import { RulesWindow } from "./rules/RulesWindow";
+import { InputPanel } from "./input/InputPanel";
+import { countValues } from "./input/input";
 import { MarkersPanel } from "./markers/MarkersPanel";
 import { kindName, notChecked, questionAbout } from "./markers/markers";
 import { useMarkers } from "./markers/useMarkers";
@@ -182,6 +184,12 @@ export function App() {
   const [noBehavior, setNoBehavior] = useState("");
   useEffect(() => {
     if (analysis.state === "ready") api.behavior().then(setBehavior, (e) => setNoBehavior(`The two versions could not be compared: ${(e as Error).message ?? e}`));
+  }, [analysis.state]);
+
+  const [input, setInput] = useState<Input | null>(null);
+  const [noInput, setNoInput] = useState("");
+  useEffect(() => {
+    if (analysis.state === "ready") api.input().then(setInput, (e) => setNoInput(`The ways of values could not be read: ${(e as Error).message ?? e}`));
   }, [analysis.state]);
 
   const reloadComments = useCallback(() => api.comments().then(setComments), []);
@@ -432,7 +440,7 @@ export function App() {
 
   /** The entry point of a difference, and from there to a place. */
   const openBehavior = useCallback(
-    ({ entry }: BehaviorRoute, to?: Frame) => {
+    ({ entry }: Pick<BehaviorRoute, "entry">, to?: Frame) => {
       const route = tree?.routes.find((r) => r.entry.kind === entry.kind && r.entry.label === entry.label);
       const { site, label } = entry;
       const first = route ? framesTo(route, []) : [{ path: site.path, line: site.line, col: site.col, label, range: { from: site.line - 5, to: site.line + 5 } }];
@@ -1158,6 +1166,9 @@ export function App() {
               <div className={`tab${bottom === "behavior" ? " active" : ""}`} onClick={() => setBottom("behavior")} title="What entry points read, write and call now, and did not before">
                 Behavior{behavior && ` (${behavior.routes.length})`}
               </div>
+              <div className={`tab${bottom === "input" ? " active" : ""}`} onClick={() => setBottom("input")} title="Where values from requests go, and what checks them on the way">
+                Input{input?.known && ` (${countValues(input.routes)})`}
+              </div>
               <div className={`tab${bottom === "comments" ? " active" : ""}`} onClick={() => setBottom("comments")} title={openTalks > 0 ? `${comments.length} of yours, ${openTalks} open discussions in ${review.headRef}` : undefined}>
                 Comments ({comments.length}
                 {openTalks > 0 && ` + ${openTalks}`})
@@ -1184,6 +1195,13 @@ export function App() {
                   waiting={noBehavior || (analysis.state === "running" || analysis.state === "ready" ? "Comparing with the code before the change…" : "This needs the code analysis, and there is none for this review.")}
                   onRoute={(r) => openBehavior(r)}
                   onEffect={(r, e) => openBehavior(r, { ...symbolFrame(e.at), line: e.line, col: 1 })}
+                />
+              ) : bottom === "input" ? (
+                <InputPanel
+                  input={input}
+                  waiting={noInput || (analysis.state === "running" || analysis.state === "ready" ? "The code is being analyzed…" : "This needs the code analysis, and there is none for this review.")}
+                  onRoute={(entry) => openBehavior({ entry })}
+                  onStep={(entry, s) => openBehavior({ entry }, { ...symbolFrame(s.symbol), line: s.line, col: 1 })}
                 />
               ) : bottom === "markers" ? (
                 <MarkersPanel

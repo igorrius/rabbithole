@@ -183,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 	s.startRoutes(api)
 	s.ruleRoutes(api)
 	s.behaviorRoutes(api)
+	s.inputRoutes(api)
 	s.draftRoutes(api)
 	api.HandleFunc("POST /api/guide/ask", s.handleAsk)
 	api.HandleFunc("GET /api/guide/who", s.handleWho)

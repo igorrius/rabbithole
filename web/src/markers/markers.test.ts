@@ -43,6 +43,7 @@ describe("markers", () => {
   });
   it("says what the places are", () => {
     expect(placesCount(marker("1", "contract", { total: 1 }))).toBe("1 place uses it as before");
+    expect(placesCount(marker("1", "input", { total: 3 }))).toBe("3 steps on its way");
     expect(placesCount(marker("1", "neighbors", { total: 5 }))).toBe("5 to compare with");
   });
 });

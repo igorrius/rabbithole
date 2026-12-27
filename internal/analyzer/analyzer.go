@@ -351,6 +351,45 @@ type Reaching interface {
 	Effects(id SymbolID) []Effect
 }
 
+// Spot is a line of a declaration.
+type Spot struct {
+	Symbol SymbolID `json:"symbol"`
+	Path   string   `json:"path"`
+	Line   int      `json:"line"`
+}
+
+// Check is a place that compares a value or parses it.
+type Check struct {
+	Spot
+	Text string `json:"text"` // as the code has it
+	// Weak: it only tells whether there is something at all.
+	Weak bool `json:"weak,omitempty"`
+}
+
+// Flow is the way of a value from a request into an SQL statement.
+type Flow struct {
+	Entry SymbolID `json:"entry"` // what handles the request
+	Value string   `json:"value"` // as the client calls it, "" for all of what was sent
+	// Kind is "number", "date" and the like for what cannot be any text, else "".
+	Kind string `json:"kind,omitempty"`
+	// Text: it becomes a part of the statement itself, not a value given along with it.
+	Text bool   `json:"text,omitempty"`
+	SQL  string `json:"sql"` // what the statement does: "writes orders"
+	// Steps are where the value is read, the calls it is passed to, and the statement.
+	Steps  []Spot  `json:"steps"`
+	Checks []Check `json:"checks"` // on the way there
+	// Ruled: a tag of its field says what is allowed.
+	Ruled bool `json:"ruled,omitempty"`
+	// InPath: it is a part of the address, so it says what the request is about.
+	InPath bool `json:"inPath,omitempty"`
+}
+
+// Tracing is an Analyzer that follows what users send.
+type Tracing interface {
+	// Flows returns those of the whole commit, by entry point.
+	Flows() []Flow
+}
+
 // Use is a place where something declared elsewhere is mentioned.
 type Use struct {
 	Symbol Symbol

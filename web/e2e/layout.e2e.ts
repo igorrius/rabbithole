@@ -197,6 +197,28 @@ for (const { spacing, ...size } of SIZES) {
       await look(page, ".ide-bottom", "behavior to its end");
     });
 
+    test("where values from requests go", async ({ review: page }) => {
+      const symbol = { id: "m.F", name: "ARepositoryWithALongName.SaveWhatTheCustomerHasOrdered", pkg: "example.com/shop/internal/infrastructure/postgres", signature: "", kind: "method", loc: { path: CHECKOUT, line: 9, col: 6 } };
+      const step = (line: number) => ({ symbol, line });
+      const end = (sql: string, text = false) => ({ sql, text, steps: [step(9), step(10), step(11), step(12)] });
+      const entry = (i: number) => ({ symbol: "m.F", kind: "http", tag: "http", label: `POST /api/v1/organizations/{organization}/warehouses/{id}/actions/${i}`, site: symbol.loc });
+      const check = (i: number, weak = false) => ({ ...step(10 + i), text: `utf8.RuneCountInString(in.TheNameOfTheCustomer${i}) > maxLengthOfTheNameOfACustomer`, weak });
+      const values = [
+        { name: "sort", checks: [], ends: [end("reads orders", true)] },
+        { name: "delivery.address.additionalInformation", checks: [], ends: [end("writes a_table_with_a_name_longer_than_usual_for_tables")] },
+        { name: "customer", checks: [0, 1, 2, 3, 4].map((i) => check(i, i > 3)), ends: ["orders", "customers", "invoices", "audit_log"].map((t) => end(`writes ${t}`)) },
+        { name: "quantity", kind: "number", checks: [], ends: [end("writes orders")] },
+      ];
+      await page.route("**/api/input", (r) => r.fulfill({ json: { known: true, partial: true, routes: [{ entries: [entry(1), entry(2)], values }] } }));
+      await page.reload();
+      await page.locator(".bottom-tabs .tab", { hasText: "Input (4)" }).click();
+      await look(page, ".ide-bottom", "input");
+      await page.getByRole("button", { name: "4 more" }).click();
+      await expect(page.locator(".input-value", { hasText: "customer" }).locator(".input-check")).toHaveCount(5);
+      await page.locator(".bottom-body").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await look(page, ".ide-bottom", "input to its end");
+    });
+
     test("rules of the team", async ({ review: page }) => {
       const place = (i: number) => ({ path: "internal/interface/http/handlers/a_file_with_a_rather_long_name_that_does_not_fit.go", line: 10 + i, text: `SaveWhatTheCustomerHasOrdered${i} begins a transaction itself instead of taking the one from the context` });
       const rule = { id: "tx", name: "Transactions", description: "Repositories take the transaction from the context and never begin one of their own, so that a use case can put several of them together.", version: 2, by: "Claude", changedAt: "2026-12-16T10:00:00Z", code: "export const info = () => ({});\n".repeat(30), previous: true };

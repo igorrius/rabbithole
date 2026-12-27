@@ -4,7 +4,7 @@ import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
-import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, Discussion, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Implementations, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, Outgoing, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SendResult, SettingsInfo, Side, UpdateState, Usages, FoundTool, LanguageTool } from "./types";
+import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, Discussion, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Implementations, Input, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, Outgoing, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SendResult, SettingsInfo, Side, UpdateState, Usages, FoundTool, LanguageTool } from "./types";
 
 /** Reads the one-time token from ?t= and removes it from the address bar. */
 export function takeToken(): string {
@@ -147,6 +147,7 @@ export function createApi(token: string) {
     /** The changed functions, those to read first in front. */
     start: () => call<RatedFunction[]>("GET", "/api/start"),
     /** What entry points do differently; the answer comes once the base was analyzed, too. */
+    input: () => call<Input>("GET", "/api/input"),
     behavior: () => call<Behavior>("GET", "/api/behavior"),
     /** Files that usually change together with those of the change. */
     companions: () => call<Companion[]>("GET", "/api/companions"),

@@ -29,6 +29,7 @@ type snapshot struct {
 	TypeUses []int
 	Entries  []analyzer.Entry
 	Found    []int // see foundWidth
+	Flows    []analyzer.Flow
 }
 
 type fileSnapshot struct {
@@ -64,7 +65,7 @@ const (
 
 // Encode packs an index for later runs.
 func (ix *Index) Encode() ([]byte, error) {
-	s := snapshot{Status: ix.Status, Entries: ix.Entries}
+	s := snapshot{Status: ix.Status, Entries: ix.Entries, Flows: ix.Traced}
 	numbers := map[string]int{}
 	num := func(v string) int {
 		n, ok := numbers[v]
@@ -253,7 +254,12 @@ func Decode(data []byte) (ix *Index, err error) {
 	for v := range slices.Chunk(s.Found, foundWidth) {
 		ix.Found = append(ix.Found, Found{Kind: str(v[0]), Path: str(v[1]), Line: v[2], Text: str(v[3])})
 	}
-	ix.Entries, ix.Status = s.Entries, s.Status
+	ix.Entries, ix.Status, ix.Traced = s.Entries, s.Status, s.Flows
+	for i := range ix.Traced {
+		if ix.Traced[i].Checks == nil {
+			ix.Traced[i].Checks = []analyzer.Check{}
+		}
+	}
 	if ix.Status.Problems == nil {
 		ix.Status.Problems = []analyzer.Problem{} // gob does not keep empty lists
 	}

@@ -31,6 +31,7 @@ type graphBuilder struct {
 	problems []analyzer.Problem
 	impls    map[*types.Func][]*codeindex.Decl // implementations of interface methods, per load
 	conds    map[string][]condition            // by file
+	flows    []analyzer.Flow
 }
 
 type siteKey struct {
@@ -99,7 +100,13 @@ func (g *graphBuilder) addVTA(pkgs []*packages.Package) (err error) {
 	}()
 	prog, _ := ssautil.Packages(pkgs, ssa.InstantiateGenerics|ssa.BuildSerially) // skips ill-typed packages
 	prog.Build()
-	cg := vta.CallGraph(ssautil.AllFunctions(prog), nil) // nil: start from CHA, computed on demand
+	all := ssautil.AllFunctions(prog)
+	cg := vta.CallGraph(all, nil) // nil: start from CHA, computed on demand
+	defer func() {
+		if err == nil {
+			err = g.trace(pkgs, prog, all, cg)
+		}
+	}()
 	for _, n := range cg.Nodes {
 		for _, e := range n.Out {
 			if e.Site == nil || e.Site.Common().StaticCallee() != nil {

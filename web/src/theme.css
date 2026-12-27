@@ -435,6 +435,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .effect.gained .effect-sign { color: var(--add-fg); }
 .effect.lost .effect-sign { color: var(--del-fg); }
 .effect-more { margin-left: 20px; }
+.input-value { padding: 3px 0 4px; overflow-wrap: anywhere; }
+.input-name { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.input-verdict { font-size: 12px; color: var(--fg2); }
+.input-verdict.warn { color: var(--warn, var(--fg)); }
+.input-verdict.bad { color: var(--del-fg); }
+.input-check { color: var(--add-fg); }
 .behavior-note { padding-top: 8px; font-size: 12px; }
 
 .next { position: relative; display: flex; flex: none; }
