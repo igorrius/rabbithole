@@ -203,8 +203,10 @@ func TestMarkersOfPHPWithoutTheProgram(t *testing.T) {
 	php.Server.Tool.Command = "no-such-program"
 	php.Server.Tool.ID = "none"
 	got := marked(t, New(php, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
-		old: files{"app/Pay.php": "<?php\nclass Pay\n{\n    public function pay($o)\n    {\n        if (!$o->open) { abort(403); }\n        send($o);\n    }\n}\n"},
+		old: files{"app/Pay.php": "<?php\nclass Pay\n{\n    public function pay($o)\n    {\n        if (!$o->open) { abort(403); }\n        send($o);\n    }\n}\n",
+			"views/f.blade.php": "<form method=\"POST\">\n  @csrf\n  <b>{{ $o->note }}</b>\n</form>\n"},
 		files: files{
+			"views/f.blade.php":      "<form method=\"POST\">\n  <b>{!! $o->note !!}</b>\n</form>\n@dd($o)\n",
 			"app/Pay.php":            "<?php\nclass Pay\n{\n    public function pay($o)\n    {\n        send($o);\n    }\n}\n",
 			"app/Money.php":          "<?php\nnamespace App;\n\nclass Money\n{\n    public function add() { return $this->round(); }\n    private function round() { throw new Exception('x'); }\n    private function spare() { throw new RuntimeException('x'); }\n}\n",
 			"app/Exception.php":      "<?php\nnamespace App;\n\nclass Exception extends \\Exception {}\n",
@@ -216,7 +218,8 @@ func TestMarkersOfPHPWithoutTheProgram(t *testing.T) {
 		},
 	})
 	compare(t, got, []string{"unused app/Money.php:4 Only tests use Money", "unused app/Money.php:8 Nothing uses Money.spare", "errors app/Money.php:8 RuntimeException is looked for",
-		"gone app/Pay.php:5 Pay.pay does not check !$o->open any more", "unused app/helpers.php:2 Nothing uses format_money"})
+		"gone app/Pay.php:5 Pay.pay does not check !$o->open any more", "unused app/helpers.php:2 Nothing uses format_money",
+		"gone views/f.blade.php:2 The form does not have @csrf any more", "gone views/f.blade.php:2 f.blade.php does not escape $o->note any more", "unused views/f.blade.php:4 dd() shows data"})
 }
 
 func TestContractOfPHP(t *testing.T) {

@@ -124,9 +124,14 @@ type Function struct {
 	Loops     int
 	Asserts   int
 	Helpers   int // calls of other code that may check something for a test
+	// Shown is what a template shows, by its text.
+	Shown map[string]Shown
 
 	path string
 }
+
+// Shown tells how often a template shows something, and under how many conditions in all.
+type Shown struct{ Times, Conditions int }
 
 // Kind of a Thing.
 type Kind int
@@ -142,6 +147,8 @@ const (
 	Limit               // a limit of time
 	Assert              // a check of a test
 	Branch              // any if or switch
+	Care                // something is done with care; Root is a name the function has when it does that without
+	Guard               // a condition of a template that asks for a right; Names are what it shows
 )
 
 // Thing is found in a function.
@@ -149,7 +156,7 @@ type Thing struct {
 	Kind  Kind
 	Text  string
 	Root  string   // the variable it begins with
-	Names []string // what a check is about, without the variable
+	Names []string // what a check is about, without the variable; for Care, calls that replace it elsewhere
 	Line  int
 	// Verb is what the function does not do any more, if it is not "call" or "lock".
 	Verb string
@@ -224,11 +231,36 @@ func (c *change) lost(was, is *Function, say saying) {
 			if len(is.of(Limit)) == 0 && !c.gains(Limit, func(Thing) bool { return true }) && once("limit") {
 				say(t.Line, "%s has no time limit any more: %s is gone", is.Name, t.Text)
 			}
+		case Care:
+			if is.Names[t.Root] && !c.gains(Plain, func(x Thing) bool { return slices.Contains(t.Names, x.Text) }) && once("care "+t.Text) {
+				say(t.Line, "%s does not %s %s any more", is.Name, t.Verb, t.Text)
+			}
+		case Guard:
+			if c.unguarded(was, is, t) && once("guard "+t.Text) {
+				say(t.Line, "%s does not ask %s any more, and what stood behind it is still there", is.Name, t.Text)
+			}
 		}
 	}
 	if !was.Generated {
 		c.lostChecks(was, is, calls, say)
 	}
+}
+
+// unguarded reports whether most of what a guard has shown is still there, under fewer
+// conditions than before. Another condition in its place may ask the same.
+func (c *change) unguarded(was, is *Function, guard Thing) bool {
+	if c.gains(Guard, func(x Thing) bool { return x.Text == guard.Text }) {
+		return false
+	}
+	open := 0
+	for _, s := range guard.Names {
+		old, now := was.Shown[s], is.Shown[s]
+		if now.Times >= old.Times && now.Conditions < old.Conditions &&
+			!slices.ContainsFunc(is.of(Guard), func(x Thing) bool { return x.block > 0 && slices.Contains(x.Names, s) }) {
+			open++
+		}
+	}
+	return open > 0 && open*2 >= len(guard.Names)
 }
 
 // asksOnly reports whether a condition is nothing but a call of one of the functions.

@@ -28,6 +28,15 @@ var (
 )
 
 func marksPHP(v *view, path string) []Finding {
+	if !isBlade(path) {
+		return marksOfPHP(v, path)
+	}
+	var out []Finding
+	_ = v.g.parse(path, readBlade(string(v.src)).php(true), func(v *view) { out = marksOfPHP(v, path) }) // nothing is known of one that cannot be read
+	return out
+}
+
+func marksOfPHP(v *view, path string) []Finding {
 	if v.generated() {
 		return nil
 	}

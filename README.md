@@ -177,6 +177,8 @@ PHP has them too, with the ways of Laravel, Symfony and WordPress:
 | Tests | Tests that check nothing, `assertTrue(true)` included, skipped tests without a reason, `->only()`. |
 | Hardcoded | Secrets, also as the default of `env()`, and addresses. |
 
+Blade templates are read as well. **Gone** notices a form that has lost its `@csrf`, content that is still there without the `@can`, `@auth`, `@role` or `@if($user->can(…))` around it, and a value that was escaped with `{{ }}` and is shown with `{!! !!}` now. The other rules look at the code in `@php` and `{{ }}`, and `@dd` or `@dump` left over is dead and extra code.
+
 Next to the code, rabbithole looks at what is often the riskiest part of a change. These need no code analysis:
 
 | Kind | What it points to |

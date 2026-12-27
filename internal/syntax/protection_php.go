@@ -27,6 +27,13 @@ type phpProtection struct {
 }
 
 func protectionPHP(v *view, p, as string) []*gone.Function {
+	if isBlade(p) {
+		return protectionBlade(v, p, as)
+	}
+	return protectionOfPHP(v, p, as)
+}
+
+func protectionOfPHP(v *view, p, as string) []*gone.Function {
 	r := &phpProtection{view: v, as: as, test: lang.IsTest(p), controller: strings.Contains(as, "Controller"), made: v.generated(), seen: map[string]int{}}
 	r.children(v.root, r.function(path.Base(as), v.root, false))
 	return r.out
