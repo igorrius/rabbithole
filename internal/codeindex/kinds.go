@@ -12,7 +12,7 @@ var (
 	ResourcesKind = analyzer.MarkerKind{ID: "resources", Name: "Resources",
 		About: "Answers, rows and files that are never closed, a context that is never cancelled, HTTP clients and servers without a timeout, effects of components that are never undone."}
 	ConcurrencyKind = analyzer.MarkerKind{ID: "concurrency", Name: "Concurrency",
-		About: "Goroutines that write to the same variable without a lock or never end, defer inside a loop, work that ignores the context of its caller, async functions given to code that does not wait for them."}
+		About: "Goroutines that write to the same variable without a lock or never end, defer inside a loop, work that ignores the context of its caller, async functions given to code that does not wait for them, calls that hold up all other async work, and default values that all calls share."}
 	UnusedKind = analyzer.MarkerKind{ID: "unused", Name: "Dead and extra",
 		About: "New code that nothing uses, or only tests, branches that can never run, and an interface with one implementation."}
 	TestsKind = analyzer.MarkerKind{ID: "tests", Name: "Tests",

@@ -163,4 +163,4 @@ func outsidePHP(path, name, text string) bool {
 	return m != nil && !strings.HasSuffix(m[1], "Exception")
 }
 
-func innerPHP(text string) bool { return phpInner.MatchString(text) }
+func innerPHP(text, _ string) bool { return phpInner.MatchString(text) }

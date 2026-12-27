@@ -186,7 +186,7 @@ func TestOutsideOfPHP(t *testing.T) {
 			t.Errorf("%s %s: %v", tt.path, tt.text, got)
 		}
 	}
-	if !g.Inner("/** x */\n    private static function f() {}") || g.Inner("public function f() { /* private function */ }") {
+	if !g.Inner("/** x */\n    private static function f() {}", "") || g.Inner("public function f() { /* private function */ }", "") {
 		t.Error("inner")
 	}
 }

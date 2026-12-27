@@ -193,29 +193,34 @@ func (v *view) headOf(fn *ts.Node) *ts.Node {
 	return fn
 }
 
+// callAt returns the call with its name at a place, or nil.
+func (v *view) callAt(line, col int) *ts.Node {
+	var find func(n *ts.Node) *ts.Node
+	find = func(n *ts.Node) *ts.Node {
+		if firstRow(n) > line-1 || lastRow(n) < line-1 {
+			return nil
+		}
+		for _, c := range named(n) {
+			if found := find(c); found != nil {
+				return found
+			}
+		}
+		if f, ok := v.g.calls[v.kind(n)]; ok && f == "function" {
+			if name := v.calledName(v.field(n, f)); name != nil && firstRow(name) == line-1 && int(name.StartPoint().Column) == col-1 {
+				return n
+			}
+		}
+		return nil
+	}
+	return find(v.root)
+}
+
 // Unwaited reports whether the code uses the result of the call with its name at a place
 // as if it were no promise.
 func (g *Grammar) Unwaited(path string, src []byte, line, col int) bool {
 	unwaited := false
 	_ = g.parse(path, src, func(v *view) { // nothing is said of a file that cannot be read
-		var find func(n *ts.Node) *ts.Node
-		find = func(n *ts.Node) *ts.Node {
-			if firstRow(n) > line-1 || lastRow(n) < line-1 {
-				return nil
-			}
-			for _, c := range named(n) {
-				if found := find(c); found != nil {
-					return found
-				}
-			}
-			if v.kind(n) == "call_expression" {
-				if name := v.calledName(v.field(n, "function")); name != nil && firstRow(name) == line-1 && int(name.StartPoint().Column) == col-1 {
-					return n
-				}
-			}
-			return nil
-		}
-		call := find(v.root)
+		call := v.callAt(line, col)
 		if call == nil {
 			return
 		}
@@ -228,6 +233,10 @@ func (g *Grammar) Unwaited(path string, src []byte, line, col int) bool {
 			at, p = p, p.Parent()
 		}
 		if p == nil {
+			return
+		}
+		if v.g.id == "py" {
+			unwaited = v.unwaitedPY(at, p)
 			return
 		}
 		switch v.kind(p) {

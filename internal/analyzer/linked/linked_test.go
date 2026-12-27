@@ -269,10 +269,18 @@ func TestSavedIndex(t *testing.T) {
 	}
 }
 
+// withoutProgram is the language of a file whose server is not installed. It has a
+// server of its own: the one of the language is shared by all tests.
+func withoutProgram(path string) lang.Language {
+	l, _ := lang.Of(path)
+	server := *l.Server
+	server.Tool.Command, server.Tool.ID = "no-such-program", "none"
+	l.Server = &server
+	return l
+}
+
 func TestWithoutTheProgram(t *testing.T) {
-	ts, _ := lang.Of("a.ts")
-	ts.Server.Tool.Command = "no-such-program"
-	ts.Server.Tool.ID = "none"
+	ts := withoutProgram("a.ts")
 	a := New(ts, Config{Home: t.TempDir(), CacheDir: t.TempDir()})
 	t.Setenv("PATH", "")
 	st, err := a.Load(t.Context(), shop, nil)

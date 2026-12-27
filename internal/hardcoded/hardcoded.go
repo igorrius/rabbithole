@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	secretName  = regexp.MustCompile(`(?i)(password|passwd|secret|api_?key|token|private_?key|credentials?)$`)
+	secretName  = regexp.MustCompile(`(?i)(password|passwd|secret|api_?key|secret_?key|token|private_?key|credentials?)$`)
 	secretValue = regexp.MustCompile(`^(AKIA[0-9A-Z]{16}|gh[pousr]_\w{30,}|github_pat_\w{30,}|glpat-[\w-]{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY-----`)
 	placeholder = regexp.MustCompile(`(?i)example|changeme|placeholder|xxx|your|dummy|[<>{}%$ ]|://`)
 	knownHosts  = regexp.MustCompile(`(?i)^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?|www\.w3\.org|schemas\..*|json-schema\.org|.*\.?example(\.(com|org|net))?|.*\.(test|invalid|localhost))$`)

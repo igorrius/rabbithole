@@ -35,6 +35,8 @@ type Language struct {
 	// Settings matches code that reads an environment variable, with the name in
 	// double quotes; "" if that is not known. git grep has to understand it, too.
 	Settings string `json:"-"`
+	// Lazy: an async function runs only once something awaits it.
+	Lazy bool `json:"-"`
 	// Server tells what names stand for; without it only the structure is known.
 	Server *Server `json:"-"`
 }
@@ -131,7 +133,8 @@ func typeScript() Language {
 func python() Language {
 	l := structure("py", "Python", ".py", ".pyi")
 	l.Level = LevelLinks
-	l.Server = &Server{Tool: ty, Args: []string{"server"},
+	l.Lazy = true
+	l.Server = &Server{Tool: ty, Args: []string{"server"}, Constructor: "__init__",
 		Libraries: &Libraries{Dir: ".venv", Locks: []string{"uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "requirements.txt"}}}
 	l.Tests, l.TestStarts, l.TestDirs = []string{"_test.py", "conftest.py"}, []string{"test_"}, []string{"tests"}
 	return l

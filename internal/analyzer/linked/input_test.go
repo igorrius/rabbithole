@@ -45,9 +45,7 @@ func inputsOf(t *testing.T, name, program string, src files) (flows, markers []s
 
 // Without its server nothing is known of calls, so no flows mean nothing.
 func TestTracesOnlyWithCalls(t *testing.T) {
-	ts, _ := lang.Of("a.ts")
-	ts.Server.Tool.Command = "no-such-program"
-	ts.Server.Tool.ID = "none"
+	ts := withoutProgram("a.ts")
 	a := New(ts, Config{Home: t.TempDir(), CacheDir: t.TempDir()})
 	t.Cleanup(a.Close)
 	if _, err := a.Load(t.Context(), files{"a.ts": "export const a = 1;\n"}, nil); err != nil {
