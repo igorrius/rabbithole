@@ -6,6 +6,7 @@ import { PathText } from "../nav/PathText";
 import type { Comment } from "../types";
 import { CommentText } from "./CommentBox";
 import { byState, STATUS, toConfirm, unchecked } from "./checks";
+import { MovedBadge } from "./MovedBadge";
 import type { CommentsCheck } from "./useCheck";
 
 interface Props {
@@ -39,7 +40,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
           {c.line}
         </span>
         <span className="cp-body" onClick={(e) => e.target instanceof Element && e.target.closest(".guide-link") && e.stopPropagation()}>
-          <CommentText c={c} text={c.body.split("\n")[0]} links={links} onOpen={onOpen} />
+          <MovedBadge from={c.movedFrom} /> <CommentText c={c} text={c.body.split("\n")[0]} links={links} onOpen={onOpen} />
         </span>
         {(c.headSha !== head || c.settled) && (
           <span className="cp-tools" onClick={(e) => e.stopPropagation()}>

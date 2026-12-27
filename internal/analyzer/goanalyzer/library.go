@@ -4,12 +4,14 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"path/filepath"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
+	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
 // libraryDirs names the directories of all packages by what people know them as:
@@ -31,6 +33,15 @@ func libraryDirs(roots []*packages.Package) map[string]string {
 		dirs[filepath.Dir(p.GoFiles[0])] = name
 	})
 	return dirs
+}
+
+// Outline lists the declarations of a source.
+func (a *Analyzer) Outline(p string, src []byte) []analyzer.Symbol {
+	ix := codeindex.NewDecls(nil)
+	if _, ok := addFile(ix, p, src, path.Dir(p)); !ok {
+		return nil
+	}
+	return ix.Files[p].Symbols()
 }
 
 // Declared finds the declaration whose name is on a line, also a field or an

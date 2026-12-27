@@ -16,6 +16,16 @@ import (
 
 // What only some languages can do. The others are left out.
 
+// Outline works before Load, too, and in all languages.
+func (a *Analyzer) Outline(path string, src []byte) []analyzer.Symbol {
+	for _, p := range a.all {
+		if o, ok := p.Analyzer.(analyzer.Outlining); ok && p.Language.Has(path) {
+			return o.Outline(path, src)
+		}
+	}
+	return nil
+}
+
 // Close lets the parts end what they keep running, such as a language server.
 func (a *Analyzer) Close() {
 	for _, p := range a.all {

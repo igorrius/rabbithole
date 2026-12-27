@@ -147,6 +147,8 @@ export interface Comment {
   updatedAt: string;
   /** The line it is about has changed since. */
   outdated: boolean;
+  /** The file it was written in, if its function is in another one now. */
+  movedFrom?: string;
   /** Confirmed by the reviewer: nothing is left to do. */
   settled: boolean;
   /** What is known about it for the current head. */
@@ -164,6 +166,8 @@ export interface Discussion {
   /** 0 if there is no line for it. */
   line: number;
   outdated: boolean;
+  /** The file it was written in, if its function is in another one now. */
+  movedFrom?: string;
   resolved: boolean;
   /** It can be resolved, and opened again. */
   resolvable: boolean;

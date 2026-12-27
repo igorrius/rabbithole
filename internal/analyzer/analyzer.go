@@ -293,6 +293,13 @@ type Analyzer interface {
 	References(id SymbolID, limit int) (locs []Location, total int)
 }
 
+// Outlining is an Analyzer that lists what a single source declares.
+type Outlining interface {
+	// Outline returns the declarations with their lines; nil if nothing is known of
+	// the language. It does not need Load.
+	Outline(path string, src []byte) []Symbol
+}
+
 // MarkerKind is something a reviewer easily overlooks, see Marker.
 type MarkerKind struct {
 	ID    string `json:"id"`

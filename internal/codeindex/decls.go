@@ -36,6 +36,15 @@ type File struct {
 	Decls []*Decl // in source order; handlers follow
 }
 
+// Symbols returns the declarations without what else is known of them.
+func (f *File) Symbols() []analyzer.Symbol {
+	out := make([]analyzer.Symbol, len(f.Decls))
+	for i, d := range f.Decls {
+		out[i] = d.Sym
+	}
+	return out
+}
+
 // Decls holds the declarations of one commit, built from syntax only.
 type Decls struct {
 	Mods  []Module // deepest first

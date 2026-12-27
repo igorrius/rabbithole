@@ -169,6 +169,14 @@ func (a *Analyzer) Declared(path string, src []byte, line int) (analyzer.Declare
 	return analyzer.Declared{}, false
 }
 
+// Outline needs only the source.
+func (a *Analyzer) Outline(path string, src []byte) []analyzer.Symbol {
+	if g, ok := syntax.For(path); ok {
+		return g.Outline(path, src)
+	}
+	return nil
+}
+
 // Implementations are not known: that a type has methods of the same names proves nothing.
 func (a *Analyzer) Implementations(analyzer.SymbolID) ([]analyzer.Symbol, error) {
 	return nil, fmt.Errorf("only the structure of %s code is known", a.lang.Name)

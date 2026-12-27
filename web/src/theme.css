@@ -341,7 +341,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .kind-badge.kind-remark { color: var(--warn); }
 .comment-card.kind-remark { border-left-color: var(--warn); }
 .kind-badge.kind-note { color: var(--fg2); }
-.outdated-badge { font-size: 11px; color: var(--fg2); font-style: italic; }
+.outdated-badge, .moved-badge { font-size: 11px; color: var(--fg2); font-style: italic; }
+.comment-card .moved-badge, .talk-line .moved-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .outdated { opacity: 0.6; }
 
@@ -371,7 +372,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .talk-line:hover .talk-source { background: var(--bg); }
 .talk-author { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
 .talk-text { flex: 1 1 90px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.talk-more, .talk-line .outdated-badge { flex: none; color: var(--fg2); font-size: 12px; }
+.talk-more, .talk-line .outdated-badge, .talk-line .moved-badge { flex: none; color: var(--fg2); font-size: 12px; }
 .talk-note { padding: 6px 10px 0; border-top: 1px solid var(--border); }
 .talk-by { margin-bottom: 4px; }
 .talk-by a { color: var(--fg2); font-size: 12px; }

@@ -26,6 +26,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/history"
 	"github.com/igorrius/rabbithole/internal/mcpserver"
 	"github.com/igorrius/rabbithole/internal/modules"
+	"github.com/igorrius/rabbithole/internal/moved"
 	"github.com/igorrius/rabbithole/internal/rules"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -89,6 +90,7 @@ type Server struct {
 
 	deltasMu sync.Mutex
 	deltas   map[string][]diffparse.FileDiff // see since
+	outlines map[string]*moved.File          // see outline
 	checking sync.Mutex
 	sending  sync.Mutex
 

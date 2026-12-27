@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CodeLinks } from "../guide/names";
 import { Linked } from "../guide/Rendered";
 import { STATUS, toConfirm } from "./checks";
+import { MovedBadge } from "./MovedBadge";
 import { COMMENT_KINDS, type Comment, type CommentKind } from "../types";
 
 interface BoxProps {
@@ -106,6 +107,7 @@ export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, on
       ) : (
         c.outdated && <span className="outdated-badge">the line has changed</span>
       )}
+      <MovedBadge from={c.movedFrom} />
       <span className="comment-body">
         <CommentText c={c} links={links} onOpen={onOpen} />
       </span>
