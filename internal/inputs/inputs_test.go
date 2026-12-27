@@ -35,7 +35,9 @@ func read(t *testing.T, src map[string]string) *repo {
 
 func (r *repo) Callees(path string, line, col int) []*inputs.Func {
 	text := strings.Split(r.src[path], "\n")[line-1][col-1:]
-	end := strings.IndexFunc(text, func(c rune) bool { return !strings.ContainsRune("_$", c) && (c < '0' || c > '9') && (c|32 < 'a' || c|32 > 'z') })
+	end := strings.IndexFunc(text, func(c rune) bool {
+		return !strings.ContainsRune("_$", c) && (c < '0' || c > '9') && (c|32 < 'a' || c|32 > 'z')
+	})
 	return r.find(func(f *inputs.Func) bool { return end > 0 && f.Name == text[:end] })
 }
 
