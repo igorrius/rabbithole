@@ -93,11 +93,7 @@ func (m *marking) findings(path string) {
 		case !m.added[path][f.Line]:
 		case f.Kind == "floating":
 			if to := m.asyncCall(path, f.Line, f.Col); to != nil {
-				text := "%s returns a promise that nothing waits for: what it throws is lost, and what follows may run before it ends"
-				if m.lang.Lazy {
-					text = "%s is async and nothing awaits it, so it never runs"
-				}
-				m.add(codeindex.ErrorsKind, path, f.Line, nil, text, to.Sym.Name)
+				m.add(codeindex.ErrorsKind, path, f.Line, nil, m.lang.Async.Dropped, to.Sym.Name)
 			}
 		case f.Helped && m.helped(path, f.Line), f.Unless != "" && m.declares(f.Unless):
 		default:
@@ -178,6 +174,9 @@ func (m *marking) contract() {
 		}
 		written[path] = all
 	}
+	all := m.changed
+	m.changed = slices.DeleteFunc(slices.Clone(all), func(c analyzer.ChangedSymbol) bool { return overloaded(m.base.Decls, m.Decls, c.ID) })
+	defer func() { m.changed = all }()
 	m.out = append(m.out, m.named(written)...)
 	for _, c := range m.changed {
 		old, now := m.base.Decls.Syms[c.ID], m.Decls.Syms[c.ID]
@@ -189,13 +188,23 @@ func (m *marking) contract() {
 			return !ok || !g.Unwaited(e.Site.Path, m.read(e.Site.Path), e.Site.Line, e.Site.Col)
 		})
 		if len(places) > 0 {
-			text := "%s returns a promise now, and old calls do not wait for it"
-			if m.lang.Lazy {
-				text = "%s is async now, and old calls do not await it"
-			}
-			m.add(codeindex.ContractKind, now.Sym.Loc.Path, now.Sym.Loc.Line, places, text, now.Sym.Name)
+			m.add(codeindex.ContractKind, now.Sym.Loc.Path, now.Sym.Loc.Line, places, m.lang.Async.Now, now.Sym.Name)
 		}
 	}
+}
+
+// overloaded reports whether a function only seems to have other parameters: functions of
+// one name are told apart by their order in the file, and one with the old ones is there.
+func overloaded(base, head *codeindex.Decls, id analyzer.SymbolID) bool {
+	old, now := base.Syms[id], head.Syms[id]
+	if old == nil || now == nil || head.Files[now.Sym.Loc.Path] == nil {
+		return false
+	}
+	want := codeindex.Texts(old.FactsOf(codeindex.FactParam))
+	return !slices.Equal(want, codeindex.Texts(now.FactsOf(codeindex.FactParam))) &&
+		slices.ContainsFunc(head.Files[now.Sym.Loc.Path].Decls, func(d *codeindex.Decl) bool {
+			return d != now && d.Sym.Name == now.Sym.Name && slices.Equal(want, codeindex.Texts(d.FactsOf(codeindex.FactParam)))
+		})
 }
 
 // named are the markers of Contract, seen with the names calls give to parameters where a

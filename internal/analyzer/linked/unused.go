@@ -25,7 +25,8 @@ var (
 	besideTests = regexp.MustCompile(`(?i)(^|/)(tests?|e2e|testing|test-utils|fixtures|mocks|__\w+__)/`)
 	forTests    = regexp.MustCompile(`^_*(reset|clear)[A-Z]|ForTests?$|^__`)
 	// mentions are files besides code that may name something of it.
-	mentions = []string{".vue", ".svelte", ".astro", ".mdx", ".html", ".json", ".graphql", ".yaml", ".yml", ".xml", ".neon", ".twig", ".latte", ".phtml", ".inc", ".tpl", ".toml", ".cfg", ".ini", ".sh", ".tf", ".ipynb", ".j2", ".jinja", ".jinja2"}
+	mentions = []string{".vue", ".svelte", ".astro", ".mdx", ".html", ".json", ".graphql", ".yaml", ".yml", ".xml", ".neon", ".twig", ".latte", ".phtml", ".inc", ".tpl", ".toml", ".cfg", ".ini", ".sh", ".tf", ".ipynb", ".j2", ".jinja", ".jinja2",
+		".jsp", ".jspx", ".xhtml", ".ftl", ".fxml", ".properties", ".kt", ".kts", ".groovy", ".gradle", ".scala", ".cshtml", ".razor", ".xaml", ".axaml", ".csproj", ".props", ".resx", ".vb", ".fs"}
 )
 
 // unused finds new declarations that nothing mentions, and returns them.
@@ -49,7 +50,7 @@ func (m *marking) unused() (map[analyzer.SymbolID]bool, error) {
 	}
 	files, err := m.code.Files(m.ctx, func(p string) bool {
 		_, code := lang.Of(p) // a program in another language may run it by its name
-		return code || slices.Contains(mentions, path.Ext(p))
+		return code || slices.Contains(mentions, path.Ext(p)) || strings.Contains("/"+p, "/META-INF/")
 	})
 	if err != nil {
 		return nil, fmt.Errorf("look for uses: %w", err)

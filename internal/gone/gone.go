@@ -33,13 +33,15 @@ type Reader func(path, p string, src []byte) []*Function
 // does not have are left out, unless they are new.
 func Find(files []diffparse.FileDiff, base map[string][]byte, read Reader) []Found {
 	c := change{old: map[string]*Function{}, now: map[string]*Function{}}
-	note := func(into map[string]*Function, path, p string, src []byte, blocks map[int]int) {
+	old, now := map[string][]*Function{}, map[string][]*Function{}
+	note := func(into map[string][]*Function, path, p string, src []byte, blocks map[int]int) {
 		for _, f := range read(path, p, src) {
 			f.path = path
 			for i := range f.Things {
 				f.Things[i].block = blocks[f.Things[i].Line]
 			}
-			into[f.Scope+" "+f.Name] = f
+			id := f.Scope + " " + f.Name
+			into[id] = append(into[id], f)
 		}
 	}
 	block := 0
@@ -65,14 +67,16 @@ func Find(files []diffparse.FileDiff, base map[string][]byte, read Reader) []Fou
 				}
 			}
 		}
-		note(c.old, f.OldPath, f.Path(), src, deleted)
+		note(old, f.OldPath, f.Path(), src, deleted)
 		if f.NewPath != "" {
-			note(c.now, f.NewPath, f.Path(), apply(src, f), added)
+			note(now, f.NewPath, f.Path(), apply(src, f), added)
 		}
 	}
-	for _, f := range c.now {
+	c.pair(old, now)
+	for id, f := range c.now {
+		f.since(c.old[id])
 		for _, t := range f.Things {
-			if t.block > 0 {
+			if t.fresh {
 				c.gained = append(c.gained, t)
 			}
 		}
@@ -104,7 +108,44 @@ func Find(files []diffparse.FileDiff, base map[string][]byte, read Reader) []Fou
 
 type change struct {
 	old, now map[string]*Function // by scope and name
-	gained   []Thing              // on added lines
+	gained   []Thing              // what is fresh
+}
+
+// pair finds the same function in both versions. Of several with one name, those with the
+// same parameters are the same, and what is left is if there is only one in both.
+func (c *change) pair(old, now map[string][]*Function) {
+	for id, list := range old {
+		others := slices.Clone(now[id])
+		if len(list) == 1 && len(others) == 1 {
+			c.old[id], c.now[id] = list[0], others[0]
+			delete(now, id)
+			continue
+		}
+		var left []*Function
+		for i, f := range list {
+			at := slices.IndexFunc(others, func(x *Function) bool { return x.Params == f.Params })
+			if at < 0 {
+				left = append(left, f)
+				continue
+			}
+			own := fmt.Sprintf("%s %d", id, i)
+			c.old[own], c.now[own] = f, others[at]
+			others = slices.Delete(others, at, at+1)
+		}
+		if len(left) == 1 && len(others) == 1 {
+			c.old[id], c.now[id] = left[0], others[0]
+			left, others = nil, nil
+		}
+		for i, f := range left {
+			c.old[fmt.Sprintf("%s old %d", id, i)] = f
+		}
+		now[id] = others
+	}
+	for id, list := range now {
+		for i, f := range list {
+			c.now[fmt.Sprintf("%s new %d", id, i)] = f
+		}
+	}
 }
 
 // Function is a piece of code with a name, such as a function or a test.
@@ -112,6 +153,9 @@ type Function struct {
 	// Scope is where its name means it: functions of the same scope and name are the
 	// same in both versions.
 	Scope, Name string
+	// Params are the types of its parameters, where several functions of a scope can have
+	// the same name.
+	Params string
 	// Group is where code and its tests belong together, such as a directory.
 	Group    string
 	From, To int
@@ -161,7 +205,28 @@ type Thing struct {
 	// Verb is what the function does not do any more, if it is not "call" or "lock".
 	Verb string
 
-	block int // of deleted and added lines without another one between them; 0: the line is the same
+	fresh bool // on an added line, and the function has more of them than before
+	block int  // of deleted and added lines without another one between them; 0: the line is the same
+}
+
+// since finds what is new in a function. What stands on a changed line may have been there.
+func (f *Function) since(was *Function) {
+	type thing struct {
+		kind Kind
+		text string
+	}
+	more := map[thing]int{}
+	for _, t := range f.Things {
+		more[thing{t.Kind, t.Text}]++
+	}
+	if was != nil {
+		for _, t := range was.Things {
+			more[thing{t.Kind, t.Text}]--
+		}
+	}
+	for i, t := range f.Things {
+		f.Things[i].fresh = t.block > 0 && (t.Text == "" || more[thing{t.Kind, t.Text}] > 0)
+	}
 }
 
 type saying func(line int, format string, args ...any)
@@ -277,7 +342,7 @@ func asksOnly(cond string, calls []string) bool {
 // checksNow reports whether the function has got a call that checks something: the
 // old checks may be there.
 func (c *change) checksNow(f *Function) bool {
-	return slices.ContainsFunc(f.Things, func(t Thing) bool { return t.Kind == Call && t.block > 0 })
+	return slices.ContainsFunc(f.Things, func(t Thing) bool { return t.Kind == Call && t.fresh })
 }
 
 // manyChecks in one function are told in one marker.
@@ -287,7 +352,9 @@ const manyChecks = 2
 func (c *change) lostChecks(was, is *Function, calls []string, say saying) {
 	instead := map[int]int{} // new conditions in place of old ones, by block
 	for _, t := range is.of(Branch) {
-		instead[t.block]++
+		if t.fresh {
+			instead[t.block]++
+		}
 	}
 	var gone []Thing
 	for _, t := range was.of(Check) {

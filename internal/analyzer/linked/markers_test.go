@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/lang"
+	"github.com/igorrius/rabbithole/internal/syntax"
 	"github.com/igorrius/rabbithole/internal/tools"
 )
 
@@ -352,4 +354,96 @@ class Order:
 		"contract shop/api.py:10 The signature has changed. It was: __init__(self, a) @use.py:14",
 		"errors shop/use.py:19 later is async and nothing awaits it, so it never runs",
 	})
+}
+
+// What the syntax tells of Java is known without java-analyzer.
+func TestMarkersOfJavaWithoutTheProgram(t *testing.T) {
+	java := withoutProgram("A.java")
+	const dir = "src/main/java/shop/"
+	got := marked(t, New(java, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
+		old: files{dir + "Pay.java": "class Pay {\n    void pay(Order o) {\n        if (!o.open()) throw new Closed();\n        send(o);\n    }\n}\n"},
+		files: files{
+			dir + "Pay.java":                    "class Pay {\n    void pay(Order o) {\n        send(o);\n    }\n}\n",
+			dir + "Money.java":                  "class Money {\n    int add() { return round(); }\n    private int round() { return 1; }\n    private int spare() { return 2; }\n    @PostConstruct private void init() { }\n}\n",
+			dir + "Jobs.java":                   "class Jobs {\n    int run() { return 1; }\n}\n",
+			dir + "Api.java":                    "@RestController\nclass Api {\n    int run() { return 1; }\n}\n",
+			dir + "Old.java":                    "class Old {\n    void f() {\n        try { g(); } catch (Exception e) { }\n    }\n}\n",
+			"src/main/resources/app.properties": "job=shop.Jobs\n",
+			"src/test/java/shop/MoneyTest.java": "class MoneyTest {\n    @Test void adds() { assertEquals(1, new Money().add()); }\n}\n",
+		},
+	})
+	compare(t, got, []string{
+		"unused " + dir + "Money.java:1 Only tests use Money", "unused " + dir + "Money.java:4 Nothing uses Money.spare",
+		"unused " + dir + "Old.java:1 Nothing uses Old", "errors " + dir + "Old.java:3 ",
+		"gone " + dir + "Pay.java:2 Pay.pay does not check !o.open() any more"})
+}
+
+func TestContractOfJava(t *testing.T) {
+	java, _ := lang.Of("A.java")
+	home, program := os.Getenv("RABBITHOLE_HOME"), os.Getenv("RABBITHOLE_JAVA_ANALYZER")
+	if _, err := tools.Find(t.Context(), java.Server.Tool, home, program, ""); err != nil {
+		t.Skipf("java-analyzer is not there: %v", err)
+	}
+	const dir = "src/main/java/shop/"
+	class := func(name, body string) string { return "package shop;\n\nclass " + name + " {\n" + body + "}\n" }
+	callers := class("Use", `    void use(Api api) {
+        api.swapped("a", "b");
+        api.wider(1);
+        api.required(1);
+        api.missing(1).id();
+        api.fails(1);
+        api.later(1);
+        api.more(1);
+        api.now(1);
+    }
+`)
+	old := class("Api", `    void swapped(String from, String to) { }
+    void wider(int a) { }
+    void required(int a) { }
+    Order missing(int a) { return find(a); }
+    int fails(int a) { return a; }
+    void later(int a) { }
+    void more(int a) { }
+    Mono<Order> now(int a) { return x; }
+`)
+	now := class("Api", `    void swapped(String to, String from) { }
+    void wider(long a) { }
+    void required(int a, String b) { }
+    Order missing(int a) { return a > 1 ? find(a) : null; }
+    int fails(int a) { throw new IllegalStateException(); }
+    Mono<Void> later(int a) { return x; }
+    void more(String a) { }
+    void more(int a) { }
+    Mono<Order> now(int a) { return x; }
+`)
+	got := marked(t, New(java, Config{Home: home, CacheDir: t.TempDir(), Program: program}), versions{
+		old:   files{dir + "Api.java": old, dir + "Use.java": strings.Replace(callers, "        api.now(1);\n", "", 1)},
+		files: files{"pom.xml": "<project><modelVersion>4.0.0</modelVersion><groupId>shop</groupId><artifactId>shop</artifactId><version>1</version></project>", dir + "Api.java": now, dir + "Use.java": callers}})
+	compare(t, got, []string{
+		"contract " + dir + "Api.java:4 Parameters of the same type have changed places, so old calls still compile. It was: swapped(String from, String to) @Use.java:5",
+		"contract " + dir + "Api.java:6 The signature has changed. It was: required(int a) @Use.java:7",
+		"contract " + dir + "Api.java:7 Api.missing can now return null @Use.java:8",
+		"contract " + dir + "Api.java:8 Api.fails can now throw an error @Use.java:9",
+		"contract " + dir + "Api.java:9 Api.later returns a Mono or Flux now, and old calls do not subscribe to it, so it does not run there @Use.java:10",
+		"errors " + dir + "Use.java:12 Api.now returns a Mono or Flux that nothing subscribes to, so it never runs",
+	})
+}
+
+// A new overload in front of the others gets their ID, but nobody calls it yet.
+func TestOverloads(t *testing.T) {
+	read := func(src string) *codeindex.Decls {
+		g, _ := syntax.For("A.java")
+		f, err := g.Read("A.java", "A.java", []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := codeindex.NewDecls(nil)
+		d.Add("A.java", f)
+		return d
+	}
+	old := read("class A {\n  void f(int a) { }\n  void g(int a) { }\n}\n")
+	now := read("class A {\n  void f(String a) { }\n  void f(int a) { }\n  void g(String a) { }\n}\n")
+	if !overloaded(old, now, "java:A.java#A.f") || overloaded(old, now, "java:A.java#A.g") {
+		t.Error("a new overload, or another signature")
+	}
 }

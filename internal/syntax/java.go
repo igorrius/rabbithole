@@ -48,5 +48,11 @@ func init() {
 			}
 			return ""
 		},
+		marks:      marksBraces(javaWords),
+		promises:   promisesBraces(javaPromises),
+		protection: protectionBraces(javaGuards),
+		typed:      true,
+		outside:    outsideJava,
+		inner:      innerBraces,
 	})
 }
