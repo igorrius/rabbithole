@@ -132,6 +132,12 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	}
 	a.Seal(edges, nil)
 	a.Status = st
+	if a.Traced, err = a.trace(ctx); err != nil {
+		if ctx.Err() != nil {
+			return st, err
+		}
+		a.warn(err)
+	}
 	go a.idle()
 	return st, nil
 }

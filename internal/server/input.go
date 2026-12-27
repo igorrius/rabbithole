@@ -55,7 +55,7 @@ func (s *Server) input() inputResp {
 	st, _ := s.an.get()
 	resp := inputResp{Routes: []inputRoute{}, Partial: st.Mode != analyzer.ModeFull}
 	t, ok := s.d.Analyzer.(analyzer.Tracing)
-	if !ok {
+	if !ok || !t.Traces() {
 		return resp
 	}
 	resp.Known = true

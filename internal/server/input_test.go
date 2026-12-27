@@ -9,6 +9,8 @@ import (
 // tracingAnalyzer knows two values that GET / writes, one of them through changed code.
 type tracingAnalyzer struct{ stubAnalyzer }
 
+func (tracingAnalyzer) Traces() bool { return true }
+
 func (tracingAnalyzer) Flows() []analyzer.Flow {
 	through := func(line int) []analyzer.Spot {
 		return []analyzer.Spot{{Symbol: "m.Caller0", Path: "a/b/c.go", Line: 1}, {Symbol: "m.A", Path: "a.go", Line: line}}
@@ -23,6 +25,11 @@ func (tracingAnalyzer) Flows() []analyzer.Flow {
 		{Entry: "m.Unknown", Value: "lost", SQL: "writes a", Steps: through(3)},
 	}
 }
+
+// silentAnalyzer is one of a language whose values are not followed.
+type silentAnalyzer struct{ tracingAnalyzer }
+
+func (silentAnalyzer) Traces() bool { return false }
 
 func TestInput(t *testing.T) {
 	open := func(a analyzer.Analyzer) (got inputResp) {
@@ -48,6 +55,9 @@ func TestInput(t *testing.T) {
 	}
 	if count.Kind != "number" || len(count.Ends[0].Steps) != 2 || count.Ends[0].Steps[1].Line != 3 {
 		t.Errorf("%+v", count)
+	}
+	if got := open(silentAnalyzer{}); got.Known || len(got.Routes) != 0 {
+		t.Errorf("one that has nothing to follow with: %+v", got)
 	}
 	if got := open(stubAnalyzer{}); got.Known || got.Routes == nil {
 		t.Errorf("an analyzer that cannot tell: %+v", got)

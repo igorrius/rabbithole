@@ -59,3 +59,14 @@ func TestCalledNames(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionAt(t *testing.T) {
+	src := "app.get('/a', (req) => 1);\napp.get('/b', wrap(async (req) => 2));\napp.get('/c', pipe((a) => 3, (b) => 4));\napp.get('/d', named);\n"
+	g, _ := For("a.ts")
+	for at, want := range map[string]string{"(req) => 1": "(req) => 1", "wrap(": "async (req) => 2", "pipe(": "", "named": ""} {
+		span, ok := g.FunctionAt("a.ts", []byte(src), strings.Index(src, at))
+		if got := src[span.Start:span.End]; ok != (want != "") || got != want {
+			t.Errorf("%s: %q %v", at, got, ok)
+		}
+	}
+}
