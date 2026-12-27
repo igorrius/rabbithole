@@ -2,6 +2,7 @@ import { StateEffect, StateField, type EditorState, type Extension } from "@code
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { isCode } from "../languages";
 import type { DiffDoc } from "../diff/diffDoc";
+import { scrollHeld } from "../diff/steady";
 import { byteCol, utf16Col } from "../nav/columns";
 import { lineSpans, type Fragment, type OnPick, type Spot, type Surface } from "./fragment";
 
@@ -79,7 +80,7 @@ export function editorSurface(view: EditorView, path: string, getDoc: () => Diff
         area,
       };
     },
-    scrollBy: (dy) => view.scrollDOM.scrollBy({ top: dy, behavior: "instant" }),
+    scrollBy: (dy) => scrollHeld(view, dy),
     holds: (e, f) => {
       const line = e.target instanceof Element ? e.target.closest(".cm-line") : null;
       if (!line || !view.contentDOM.contains(line)) return false;

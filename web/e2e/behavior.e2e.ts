@@ -400,6 +400,67 @@ test.describe("the question never covers the highlighted code", () => {
     });
 });
 
+test("the code asked about stays in sight while the notes of a file just opened settle", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(() => {
+    // Frames come slowly, as on a busy computer: the editor holds its place for long.
+    window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 80);
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+  });
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
+  await page.reload();
+  await open(page, CHECKOUT);
+  await word(page, "if quantity < 1", "1").click();
+  await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".pick-bar.asking")).toBeVisible();
+  await page.waitForTimeout(1500); // until nothing is held any more
+  const outside = await page.evaluate(() => {
+    const area = document.querySelector(".diff-host > .cm-editor .cm-scroller")!.getBoundingClientRect();
+    const r = document.querySelector(".cm-picked")!.getBoundingClientRect();
+    return Math.max(0, Math.round(area.top - r.top), Math.round(r.bottom - area.bottom));
+  });
+  expect(outside).toBe(0);
+});
+
+for (const how of ["click", "drag"])
+  test(`the first ${how} in a block just opened picks its code`, async ({ review: page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.reload();
+    await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();
+    await page.locator('.ctx-toggle[aria-expanded="false"]').first().click(); // it takes the focus from the code
+    const name = page.locator(".ctx-code [data-i]", { hasText: /^quantity$/ }).first();
+    await name.waitFor();
+    await page.waitForTimeout(500); // the block has its height
+    const box = (await name.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 2, y);
+    await page.mouse.down();
+    await page.waitForTimeout(100); // a hand is not as fast as a program
+    if (how === "drag") await page.mouse.move(box.x + box.width - 2, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator(".pick-bar").getByRole("button", { name: "Usages", exact: true })).toBeVisible({ timeout: 3000 });
+  });
+
+test("code asked about in a block between the lines is scrolled into sight", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
+  await page.reload();
+  await page.locator('.tree-file[title="internal/interface/http/handlers/handlers.go"]').click();
+  await page.locator('.ctx-toggle[aria-expanded="false"]').first().click();
+  const name = page.locator(".ctx-code [data-i]", { hasText: /^quantity$/ }).first();
+  await name.waitFor();
+  await page.waitForTimeout(500); // the block has its height
+  // How far the name goes past the lower edge of the code.
+  const past = () => name.evaluate((e) => Math.round(e.getBoundingClientRect().bottom - e.closest(".cm-scroller")!.getBoundingClientRect().bottom));
+  await page.setViewportSize({ width: 1280, height: 720 + (await past()) - 4 }); // the edge cuts the name; the handle between the panels takes a part of the rest
+  await expect.poll(past).toBe(4);
+  const box = (await name.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 2, { delay: 60 });
+  await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".pick-bar.asking")).toBeVisible();
+  await expect.poll(past).toBeLessThanOrEqual(0);
+});
+
 test("the list of usages is filtered by typing and closed with one Esc", async ({ review: page }) => {
   await open(page, CHECKOUT);
   await word(page, "func ValidateAndCalculateTotals", "ValidateAndCalculateTotals").click();

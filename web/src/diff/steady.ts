@@ -12,6 +12,15 @@ export function releaseScroll(view: EditorView) {
   holds.delete(view);
 }
 
+/** Scrolls on purpose: a correction in progress goes on from the new place instead of taking the scrolling back. */
+export function scrollHeld(view: EditorView, dy: number) {
+  const { scrollDOM } = view;
+  const before = scrollDOM.scrollTop;
+  scrollDOM.scrollBy({ top: dy, behavior: "instant" });
+  const hold = holds.get(view);
+  if (hold) hold.top -= scrollDOM.scrollTop - before; // less than asked for at the end of the file
+}
+
 /**
  * Runs an update that inserts lines or widgets and keeps the line being read at
  * the same height on screen: the cursor line if it is visible, else the first
@@ -42,7 +51,7 @@ export function holdScroll(view: EditorView, run: () => (pos: number) => number)
       read: () => top(after) ?? view.documentTop + view.lineBlockAt(after).top,
       write: (now) => {
         if (holds.get(view) !== hold) return;
-        if (Math.abs(now - before) >= 1) scroller.scrollTop += now - before;
+        if (Math.abs(now - hold.top) >= 1) scroller.scrollTop += now - hold.top;
         if (--frames > 0) requestAnimationFrame(correct);
         else holds.delete(view);
       },

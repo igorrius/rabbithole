@@ -1,3 +1,5 @@
+import { EditorView } from "@codemirror/view";
+import { scrollHeld } from "../diff/steady";
 import { lineSpans, type Fragment, type Spot, type Surface } from "./fragment";
 import { offsetsOf, spotAt } from "./textPlace";
 
@@ -66,7 +68,11 @@ export function blockSurface(pre: HTMLElement, text: string, path: string, first
       const end = (row: DOMRect) => Math.min(right, textEnd(pre, row) ?? right);
       return { x: seen[0].left, top: begins ? r.top : top, bottom: seen[0].bottom, end: end(seen[0]), begins, last, widest: Math.max(...seen.map(end)), right, area: { top: area.top, bottom: area.bottom } };
     },
-    scrollBy: (dy) => pre.closest(".cm-scroller")?.scrollBy({ top: dy, behavior: "instant" }),
+    scrollBy: (dy) => {
+      const editor = pre.closest<HTMLElement>(".cm-editor"); // an element inside it is not enough to find it
+      const view = editor && EditorView.findFromDOM(editor);
+      if (view) scrollHeld(view, dy);
+    },
     holds: (e, f) => {
       if (!(e.target instanceof Node) || !pre.contains(e.target)) return false;
       const rows = rangesOf(pre, text, firstLine, f).flatMap((x) => [...x.getClientRects()]);
@@ -75,17 +81,41 @@ export function blockSurface(pre: HTMLElement, text: string, path: string, first
   };
 }
 
+/** How far a place is from the start of the text, or null if it is not in the <pre>. */
+function offsetIn(pre: HTMLElement, node: Node, at: number): number | null {
+  if (!pre.contains(node)) return null;
+  const before = document.createRange();
+  before.setStart(pre, 0);
+  before.setEnd(node, at);
+  return before.toString().length;
+}
+
 /** What is selected in the <pre>, or where the click was. */
 export function selectionIn(pre: HTMLElement, text: string, firstLine: number): [Spot, Spot] | null {
   const sel = window.getSelection();
   if (!sel?.rangeCount) return null;
   const r = sel.getRangeAt(0);
-  if (!pre.contains(r.startContainer) || !pre.contains(r.endContainer)) return null;
-  const offset = (node: Node, at: number) => {
-    const before = document.createRange();
-    before.setStart(pre, 0);
-    before.setEnd(node, at);
-    return before.toString().length;
+  const from = offsetIn(pre, r.startContainer, r.startOffset);
+  const to = offsetIn(pre, r.endContainer, r.endOffset);
+  return from === null || to === null ? null : [spotAt(text, firstLine, from), spotAt(text, firstLine, to)];
+}
+
+/** A place on the screen. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** The same from where the button went down and up: an editor that gets the focus with the click takes the selection away. */
+export function betweenPoints(pre: HTMLElement, text: string, firstLine: number, down: Point, up: Point): [Spot, Spot] | null {
+  const offset = ({ x, y }: Point) => {
+    if (document.caretPositionFromPoint) {
+      const p = document.caretPositionFromPoint(x, y);
+      return p && offsetIn(pre, p.offsetNode, p.offset);
+    }
+    const r = document.caretRangeFromPoint?.(x, y); // older browsers
+    return r ? offsetIn(pre, r.startContainer, r.startOffset) : null;
   };
-  return [spotAt(text, firstLine, offset(r.startContainer, r.startOffset)), spotAt(text, firstLine, offset(r.endContainer, r.endOffset))];
+  const [a, b] = [offset(down), offset(up)];
+  return a === null || b === null ? null : [spotAt(text, firstLine, Math.min(a, b)), spotAt(text, firstLine, Math.max(a, b))];
 }
