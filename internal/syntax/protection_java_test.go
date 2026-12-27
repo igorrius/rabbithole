@@ -50,6 +50,7 @@ func TestProtectionOfJava(t *testing.T) {
 		{"synchronized method", "Orders.java", "class Orders {\n  {{synchronized }}void add() { n++; }\n}", "2 Orders.add does not hold a lock on this any more"},
 		{"lock in another way", "Orders.java", "class Orders {\n  {{synchronized }}void add() { <<lock.lock(); try { >>n++;<< } finally { lock.unlock(); }>> }\n}", ""},
 		{"finally", "Orders.java", in("    var c = connect();\n    {{try { copy(c); } finally { c.close(); }}}<<copy(c);>>"), "4 Orders.save does not call c.close() at the end any more"},
+		{"time in finally", "Orders.java", in("    {{try { copy(c); } finally { log.debug(clock.millis()); }}}<<copy(c); log.info(clock);>>"), ""},
 		{"try instead of finally", "Orders.java", in("    {{var c = connect();\n    try { copy(c); } finally { c.close(); }}}<<try (var c = connect()) { copy(c); }>>"), ""},
 		{"catch", "Orders.java", in("    {{try { load(); } catch (IOException e) { log.warn(e); }}}<<load();>>"), "3 Orders.save does not catch errors any more"},
 		{"catch that only throws", "Orders.java", in("    {{try { load(); } catch (IOException e) { throw new E(e); }}}<<load();>>"), ""},

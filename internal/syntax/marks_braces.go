@@ -244,10 +244,10 @@ func (r *bracesMarks) calls(n *ts.Node) {
 	if r.leftOver[name] && !r.explained(n) {
 		r.add(codeindex.UnusedKind.ID, name+"() stops the program for a developer: it looks left over from a search for a mistake", n)
 	}
-	if release := r.locks[lastName(name)]; release != "" && strings.Contains(name, ".") && len(args) == 0 && r.statement(n) {
+	if release := r.locks[lastName(name)]; release != "" && strings.Contains(name, ".") && (r.statement(n) || r.kind(n.Parent()) == "await_expression" && r.statement(n.Parent())) {
 		r.taken(n, strings.TrimSuffix(name, "."+lastName(name)), release)
 	}
-	if len(args) > 0 && r.services.MatchString(name) {
+	if len(args) > 0 && r.services.MatchString(name) && !errorType.MatchString(r.src) {
 		if s, _ := r.written(args[0]); !r.fixture && !r.explained(n) {
 			if found := hardcoded.Address(s); found != "" {
 				r.add(codeindex.HardcodedKind.ID, found, args[0])
@@ -267,6 +267,9 @@ func (r *bracesMarks) taken(n *ts.Node, lock, release string) {
 	for _, c := range r.callsIn(fn) {
 		if r.called(c) != lock+"."+release {
 			continue
+		}
+		if args, _ := r.arguments(c); len(args) > 0 {
+			return // no lock, or one of many
 		}
 		released = true
 		if same(c.Parent().PrevSibling(), n.Parent()) {
@@ -433,6 +436,12 @@ func (r *bracesMarks) unreachable(list []*ts.Node) {
 // bracesChecks are names of calls that fail when something is not as it should be.
 var bracesChecks = regexp.MustCompile(`(?i)assert|expect|should|verif|check|validat|ensure|fail|throws|snapshot|approv|receive|inspect|compare|match|await(ility)?\.|until|stepverifier|^then`)
 
+const anyMistake = "Any mistake passes this check, also one of the test itself: it should name the error"
+
+// errorType is code with an error of its own: an address there names what went wrong, and
+// nobody calls it.
+var errorType = regexp.MustCompile(`\bclass\s+\w+(Exception|Error)\b`)
+
 func (r *bracesMarks) testCall(n *ts.Node, name string, args []*ts.Node) {
 	if !r.statement(n) && r.kind(n.Parent()) != "await_expression" || r.explained(n) {
 		return
@@ -442,7 +451,7 @@ func (r *bracesMarks) testCall(n *ts.Node, name string, args []*ts.Node) {
 		return
 	}
 	if r.anyError.MatchString(strings.Join(strings.Fields(r.text(n)), "")) && r.view.alone(n) {
-		r.add(codeindex.TestsKind.ID, "Any mistake passes this check, also one of the test itself: it should name the error", n)
+		r.add(codeindex.TestsKind.ID, anyMistake, n)
 	}
 }
 

@@ -6,6 +6,7 @@ import "regexp"
 var javaGuards = &bracesGuards{
 	protects: regexp.MustCompile(`^(check|verify|validate|ensure|authori[sz]e|authenticate|sanitize|escape|require|assert)(d|r|s)?([A-Z_0-9]\w*)?$` +
 		`|^(has(Any)?(Permission|Role|Access|Authority|Scope)\w*|is(Admin|Allowed|Authori[sz]ed|Granted|Authenticated|Permitted)|authenticated|fullyAuthenticated|denyAll|requiresSecure|tryConsume|acquirePermission)$`),
+	ignores:      of("checkNotModified"),
 	asserts:      regexp.MustCompile(`^(Assert|Preconditions|Validate)\.\w+$|^MessageDigest\.isEqual$`),
 	guards:       regexp.MustCompile(`^(PreAuthorize|PostAuthorize|PreFilter|PostFilter|Secured|RolesAllowed|DenyAll|Authenticated|Requires(Permissions?|Roles?|Authentication|User)|HasPermission|Valid|Validated|RateLimit\w*|CircuitBreaker|Bulkhead|CsrfProtection|Lock|Version)$`),
 	rules:        regexp.MustCompile(`^(NotNull|NotBlank|NotEmpty|Size|Min|Max|Positive\w*|Negative\w*|Pattern|Email|Digits|Past\w*|Future\w*|DecimalM(in|ax)|Length|Range|AssertTrue|AssertFalse|URL|UUID)$`),

@@ -1,7 +1,6 @@
 package syntax
 
 import (
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -320,7 +319,7 @@ type Given struct {
 // Given reads the call with its name at a place, for languages whose calls may name
 // parameters.
 func (g *Grammar) Given(path string, src []byte, line, col int) (out Given, ok bool) {
-	if g.id != "py" {
+	if g.given == nil {
 		return out, false
 	}
 	_ = g.parse(path, src, func(v *view) { // nothing is said of a file that cannot be read
@@ -328,8 +327,7 @@ func (g *Grammar) Given(path string, src []byte, line, col int) (out Given, ok b
 		if call == nil {
 			return
 		}
-		args, byName, all := v.pyArgs(call)
-		out, ok = Given{len(args), slices.Sorted(maps.Keys(byName)), all}, true
+		out, ok = g.given(v, call), true
 	})
 	return out, ok
 }

@@ -30,16 +30,18 @@ var javaWords = &bracesWords{
 	leftOver: of(),
 	noError:  regexp.MustCompile(`(?i)smoke|crash|contextLoads|compiles|(no|not|n't|without|never)_?(\w+_?)?(rais|throw|fail|error|exception|break|warn)|does_?nothing|no_?op|(works|parses|loads|runs|starts|succeeds)$|benchmark`),
 	skips:    regexp.MustCompile(`^(Disabled|Ignore)$`),
-	anyError: regexp.MustCompile(`^(\w+\.)?assertThrows\((Exception|Throwable|RuntimeException)\.class,|^assertThatThrownBy\([^;]*\)$`),
+	anyError: regexp.MustCompile(`^(\w+\.)?assertThrows\((Exception|Throwable|RuntimeException)\.class,`),
 	alone: func(r *bracesMarks, call *ts.Node, name string) string {
 		args, _ := r.arguments(call)
 		if len(args) == 0 {
 			return ""
 		}
 		switch last := lastName(name); {
-		case last == "assertThat" && len(args) == 1 && strings.Contains(r.src, "assertj"), last == "assertThatThrownBy" && len(args) == 1,
-			last == "verify" && strings.Contains(r.src, "org.mockito") && len(args) <= 2 && !strings.Contains(r.src, "void verify("):
+		case last == "assertThat" && len(args) == 1 && strings.Contains(r.src, "assertj"),
+			(name == "verify" || name == "Mockito.verify") && strings.Contains(r.src, "org.mockito") && len(args) <= 2 && !strings.Contains(r.src, "void verify("):
 			return last + "(" + r.short(args[0]) + ") alone checks nothing: it only begins a check"
+		case last == "assertThatThrownBy" && len(args) == 1:
+			return anyMistake
 		}
 		return ""
 	},

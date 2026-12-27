@@ -420,8 +420,8 @@ func TestContractOfJava(t *testing.T) {
 		old:   files{dir + "Api.java": old, dir + "Use.java": strings.Replace(callers, "        api.now(1);\n", "", 1)},
 		files: files{"pom.xml": "<project><modelVersion>4.0.0</modelVersion><groupId>shop</groupId><artifactId>shop</artifactId><version>1</version></project>", dir + "Api.java": now, dir + "Use.java": callers}})
 	compare(t, got, []string{
-		"contract " + dir + "Api.java:4 Parameters of the same type have changed places, so old calls still compile. It was: swapped(String from, String to) @Use.java:5",
-		"contract " + dir + "Api.java:6 The signature has changed. It was: required(int a) @Use.java:7",
+		"contract " + dir + "Api.java:4 Parameters of the same type have changed places, so old calls still compile. It was: void swapped(String from, String to) @Use.java:5",
+		"contract " + dir + "Api.java:6 The signature has changed. It was: void required(int a) @Use.java:7",
 		"contract " + dir + "Api.java:7 Api.missing can now return null @Use.java:8",
 		"contract " + dir + "Api.java:8 Api.fails can now throw an error @Use.java:9",
 		"contract " + dir + "Api.java:9 Api.later returns a Mono or Flux now, and old calls do not subscribe to it, so it does not run there @Use.java:10",

@@ -18,6 +18,7 @@ import (
 // bracesGuards are the names that protect in one of the languages.
 type bracesGuards struct {
 	protects *regexp.Regexp // calls that protect, by their last names
+	ignores  set            // and those that only have such a name
 	asserts  *regexp.Regexp // the same by the whole of what is called, such as "Assert.notNull"
 	guards   *regexp.Regexp // annotations that let only some calls or values through
 	// rules are annotations for values; other tools have some of the same names, so
@@ -31,6 +32,7 @@ type bracesGuards struct {
 	loops                *regexp.Regexp // annotations that run a test several times
 	checks               *regexp.Regexp // calls that check something in a test
 	refuses              *regexp.Regexp // calls that end with an error when something is not there
+	attributes           bool           // written as [Authorize]
 	closes               []string       // methods with which something is given back
 }
 
@@ -93,15 +95,19 @@ func (r *bracesProtection) define(n, id *ts.Node, f *gone.Function) *gone.Functi
 
 func (r *bracesProtection) annotated(f *gone.Function, n *ts.Node) {
 	for _, a := range r.annotations(n) {
+		text := "@" + a.name
+		if r.attributes {
+			text = "[" + a.name + "]"
+		}
 		switch {
 		case r.test:
 			if r.loops.MatchString(a.name) {
 				f.Loops++
 			}
 		case r.transactions.MatchString(a.name):
-			r.add(f, gone.Thing{Kind: gone.Lock, Text: "@" + a.name, Verb: "run in"}, a.node)
+			r.add(f, gone.Thing{Kind: gone.Lock, Text: text, Verb: "run in"}, a.node)
 		case r.guards.MatchString(a.name), r.ruled && r.rules.MatchString(a.name):
-			r.add(f, gone.Thing{Kind: gone.Call, Text: "@" + a.name, Verb: "have"}, a.node)
+			r.add(f, gone.Thing{Kind: gone.Call, Text: text, Verb: "have"}, a.node)
 		}
 	}
 }
@@ -141,7 +147,9 @@ func (r *bracesProtection) walk(n *ts.Node, f *gone.Function) {
 			branch.Text = r.short(cond)
 		}
 		r.add(f, branch, n)
-		if cond != nil && r.fails(r.steps(r.field(n, "consequence")), cond) {
+		if cond != nil && strings.Contains(r.text(cond), "ModelState.IsValid") && !r.test {
+			r.add(f, gone.Thing{Kind: gone.Call, Text: "ModelState.IsValid", Verb: "check"}, n)
+		} else if cond != nil && r.fails(r.steps(r.field(n, "consequence")), cond) {
 			r.check(f, cond, r.short(cond), n)
 		}
 	case "switch_expression", "switch_statement", "ternary_expression", "conditional_expression":
@@ -235,6 +243,9 @@ func (r *bracesProtection) call(f *gone.Function, n *ts.Node) {
 		return
 	}
 	if strings.HasPrefix(text, "new ") {
+		if args, _ := r.arguments(n); text == "new CancellationTokenSource" && len(args) > 0 {
+			r.add(f, gone.Thing{Kind: gone.Limit, Text: "CancellationTokenSource"}, n)
+		}
 		if r.begins.MatchString(text) {
 			r.add(f, gone.Thing{Kind: gone.Lock, Text: "a transaction", Verb: "run in"}, n)
 		}
@@ -250,15 +261,23 @@ func (r *bracesProtection) call(f *gone.Function, n *ts.Node) {
 		r.add(f, gone.Thing{Kind: gone.Branch}, n)
 		r.check(f, r.receiver(n), text+"()", n)
 	case r.locks.MatchString(text):
-		r.add(f, gone.Thing{Kind: gone.Lock, Text: "a lock on " + strings.TrimSuffix(text, "."+name), Verb: "hold"}, n)
+		on := strings.TrimSuffix(text, "."+name)
+		if args, _ := r.arguments(n); on == "Monitor" && len(args) > 0 {
+			on = r.madeOf(args[0])
+		}
+		r.add(f, gone.Thing{Kind: gone.Lock, Text: "a lock on " + on, Verb: "hold"}, n)
 	case r.begins.MatchString(text):
 		r.add(f, gone.Thing{Kind: gone.Lock, Text: "a transaction", Verb: "run in"}, n)
 	case bracesLimit.MatchString(name):
 		r.add(f, gone.Thing{Kind: gone.Limit, Text: name}, n)
+	case r.ignores[name]:
 	case r.protects.MatchString(name), r.asserts.MatchString(text):
 		r.add(f, gone.Thing{Kind: gone.Call, Text: short}, n)
 	}
 }
+
+// tidies are names of calls that give something back or put it in order.
+var tidies = regexp.MustCompile(`(?i)close|release|unlock|dispose|shutdown|stop|delete|remove|clear|reset|end$|finish|restore|cancel|disconnect|rollback|commit|destroy|free|return|clean|pop|leave|exit|detach|unregister|decrement|countDown|^set(AutoCommit|ContextClassLoader|Interrupts)$`)
 
 func (r *bracesProtection) try(f *gone.Function, n *ts.Node) {
 	if r.test {
@@ -274,7 +293,7 @@ func (r *bracesProtection) try(f *gone.Function, n *ts.Node) {
 			keeps = keeps || len(list) == 0 || r.kind(list[len(list)-1]) != "throw_statement"
 		case "finally_clause":
 			for _, call := range r.callsIn(c) {
-				if on := r.receiver(call); on != nil && r.firstName(on) != "" {
+				if on := r.receiver(call); on != nil && r.firstName(on) != "" && tidies.MatchString(lastName(r.called(call))) {
 					r.add(f, gone.Thing{Kind: gone.Cleanup, Text: r.called(call), Root: r.firstName(on)}, call)
 				}
 			}
