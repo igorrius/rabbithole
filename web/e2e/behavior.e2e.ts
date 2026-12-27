@@ -433,10 +433,10 @@ test("code asked about in a block between the lines is scrolled into sight", asy
   await page.waitForTimeout(500); // the block has its height
   // How far the name goes past the lower edge of the code.
   const past = () => name.evaluate((e) => Math.round(e.getBoundingClientRect().bottom - e.closest(".cm-scroller")!.getBoundingClientRect().bottom));
-  await page.setViewportSize({ width: 1280, height: 720 + (await past()) - 8 }); // the edge cuts the name
-  await expect.poll(past).toBe(8);
+  await page.setViewportSize({ width: 1280, height: 720 + (await past()) - 4 }); // the edge cuts the name; the handle between the panels takes a part of the rest
+  await expect.poll(past).toBe(4);
   const box = (await name.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + 3);
+  await page.mouse.click(box.x + box.width / 2, box.y + 2);
   await page.locator(".pick-bar").getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".pick-bar.asking")).toBeVisible();
   await expect.poll(past).toBeLessThanOrEqual(0);
