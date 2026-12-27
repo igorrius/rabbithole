@@ -220,6 +220,19 @@ Java has them with the ways of Spring, Jakarta EE and JUnit:
 | Tests | Tests that check nothing, `assertThat(x)` alone, `assertThrows(Exception.class, …)`, skipped tests without a reason. |
 | Hardcoded | Secrets, also as a default value, and addresses. |
 
+C# has them with the ways of ASP.NET Core, Entity Framework, xUnit, NUnit and MSTest:
+
+| Kind | What it points to |
+|---|---|
+| Contract | Another signature, also a parameter renamed while old calls give it by its name, a new `null` in the result, a new `throw`, a function that returns a `Task` now while old calls do not wait for it. A wider type, a new parameter with a default and a new overload are no news. |
+| Gone | Checks that ended a function, `?? throw` included; attributes such as `[Authorize]`, `[ValidateAntiForgeryToken]` and `[Required]`; calls like `ThrowIfNull`, `IsInRole` and `UseAuthorization`; transactions, `lock` and semaphores; `catch`, `finally`, `using`, time limits, assertions and whole tests. |
+| Errors | An empty `catch`, a failure replaced by an ordinary value, `throw e`, which forgets where the error comes from, a new error that does not name its cause, `async void` outside of event handlers, a task that nothing waits for. |
+| Concurrency | `.Result`, `.Wait()` and `Thread.Sleep` in `async` functions, `async` functions given to `ForEach`, `Parallel.For` or `StartNew`, which do not wait for them, a static `Random`. |
+| Resources | Files and connections that are never closed, a new `HttpClient` in a `using`, a lock that stays locked after an error. |
+| Dead and extra | `Debugger.Break()` left over, new private methods and plain classes whose name is nowhere else in the repository, conditions that are always the same, code after a `return`. |
+| Tests | Tests that check nothing, `ThrowsAny<Exception>`, a check of an `async` function without `await`, skipped tests without a reason. |
+| Hardcoded | Secrets, also as a default value, and addresses. |
+
 Next to the code, rabbithole looks at what is often the riskiest part of a change. These need no code analysis:
 
 | Kind | What it points to |
@@ -402,7 +415,7 @@ Dependencies come from your Go module cache, or are downloaded by your own `go` 
 
 **C#** works the same way through the [language server of Microsoft](https://github.com/dotnet/roslyn), installed from NuGet on request (67 MB). It is a program of .NET itself, so it needs the .NET SDK 10 or newer on your computer. Routes start at the code of `Program.cs` and at `Main`, at tests of xUnit, NUnit and MSTest, and at HTTP routes of ASP.NET Core: `[HttpGet]` and the like with the `[Route]` of the controller, and `app.MapGet(…)` with its groups; a call of an interface's method leads to its implementations. Project files can run any code, so .NET never sees them: rabbithole reads `.csproj`, `Directory.Build.props` and `Directory.Packages.props` as plain text, takes projects, packages and shared sources from them, and gives the server project files of its own that run nothing. Conditions in them are not evaluated, and what source generators and Razor pages produce is not seen. Libraries come from what NuGet has already downloaded (`~/.nuget/packages`); if something is missing, the banner says so. C# is still experimental: it has been tried on examples, not on a large real repository.
 
-If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript, PHP, Python and Java have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
+If the program for a language is not installed, its files are read by their syntax alone. You get colors, the changed functions and classes in their own part of the routes panel, **Start here** by size and branches, similar code, picking whole pieces of code, and a guide that knows what has changed. What names stand for is not known then, so there is no navigation and no routes, and only TypeScript, JavaScript, PHP, Python, Java and C# have those [markers](#markers) that need the syntax alone, and rabbithole says so instead of guessing.
 
 One review can have several languages at once. How much is known of each is shown under **Programming languages**. All of this is new: please [report](https://github.com/igorrius/rabbithole/issues) what looks wrong.
 

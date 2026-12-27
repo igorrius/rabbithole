@@ -61,6 +61,10 @@ func marksBraces(w *bracesWords) func(v *view, path string) []Finding {
 		r := &bracesMarks{marks: marks{view: v, test: lang.IsTest(path), comments: map[int]bool{}}, bracesWords: w, src: string(v.src), fixture: bracesFixture.MatchString(path)}
 		r.readComments(v.root, noSilencer, func(string) string { return "" })
 		r.walk(v.root)
+		// So often in one file it is a habit.
+		if other := slices.DeleteFunc(slices.Clone(r.out), func(f Finding) bool { return f.Text == anyMistake }); len(r.out)-len(other) >= habit {
+			r.out = other
+		}
 		return r.out
 	}
 }
@@ -411,6 +415,9 @@ func (r *bracesMarks) conditions(n *ts.Node) {
 
 // unreachable finds a statement after one that always leaves.
 func (r *bracesMarks) unreachable(list []*ts.Node) {
+	if len(list) > 0 && strings.Contains(r.text(list[0].Parent()), "\n#") {
+		return // what #if leaves out is not known, and it may cut a statement in two
+	}
 	left := false
 	for _, s := range list {
 		kind := r.kind(s)
@@ -435,6 +442,8 @@ func (r *bracesMarks) unreachable(list []*ts.Node) {
 
 // bracesChecks are names of calls that fail when something is not as it should be.
 var bracesChecks = regexp.MustCompile(`(?i)assert|expect|should|verif|check|validat|ensure|fail|throws|snapshot|approv|receive|inspect|compare|match|await(ility)?\.|until|stepverifier|^then`)
+
+const habit = 5
 
 const anyMistake = "Any mistake passes this check, also one of the test itself: it should name the error"
 
