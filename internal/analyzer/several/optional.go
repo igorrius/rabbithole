@@ -98,6 +98,14 @@ func (a *Analyzer) Effects(id analyzer.SymbolID) []analyzer.Effect {
 	return nil
 }
 
+// Traces reports whether one of the languages can.
+func (a *Analyzer) Traces() bool {
+	return slices.ContainsFunc(a.ready, func(p Part) bool {
+		t, ok := p.Analyzer.(analyzer.Tracing)
+		return ok && t.Traces()
+	})
+}
+
 // Flows returns those of all languages.
 func (a *Analyzer) Flows() []analyzer.Flow {
 	var out []analyzer.Flow

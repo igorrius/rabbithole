@@ -19,6 +19,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/gone"
+	"github.com/igorrius/rabbithole/internal/inputs"
 	"github.com/igorrius/rabbithole/internal/lang"
 )
 
@@ -79,6 +80,8 @@ type Grammar struct {
 	protection func(v *view, path, as string) []*gone.Function
 	// marks finds places in a file that a reviewer easily overlooks, see Findings.
 	marks func(v *view, path string) []Finding
+	// lower turns a node into the form in which values are followed, see Code.
+	lower func(l *lowerer, n *ts.Node) *inputs.Node
 }
 
 // rule says what a node declares.

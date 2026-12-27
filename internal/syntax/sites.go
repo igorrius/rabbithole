@@ -136,6 +136,24 @@ type Span struct {
 	Line, Col, LastLine int
 }
 
+// wrapped returns the only function a call is given, as in asyncHandler(async (req, res)
+// => {…}): that is what handles the request, and the call only adds to it.
+func (v *view) wrapped(n *ts.Node) *ts.Node {
+	if v.kind(n) != "call_expression" {
+		return nil
+	}
+	var out *ts.Node
+	for _, a := range named(v.field(n, "arguments")) {
+		if f := v.function(a); f == a {
+			if out != nil {
+				return nil
+			}
+			out = a
+		}
+	}
+	return out
+}
+
 // FunctionAt returns the function written at an offset, such as a handler given as
 // an arrow function.
 func (g *Grammar) FunctionAt(path string, src []byte, off int) (Span, bool) {
@@ -150,7 +168,14 @@ func (g *Grammar) FunctionAt(path string, src []byte, off int) (Span, bool) {
 			if int(n.StartByte()) != off {
 				return
 			}
-			if v.function(n) == n {
+			fn := v.function(n)
+			if fn == nil {
+				fn = v.wrapped(n)
+			} else if fn != n {
+				fn = nil
+			}
+			if fn != nil {
+				n, off := fn, int(fn.StartByte())
 				p := n.StartPoint()
 				out, found = Span{Start: off, End: int(n.EndByte()), Line: int(p.Row) + 1, Col: int(p.Column) + 1, LastLine: lastRow(n) + 1}, true
 				return

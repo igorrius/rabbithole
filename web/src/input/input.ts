@@ -5,7 +5,7 @@ export function verdict(v: InputValue): { text: string; tone: "bad" | "warn" | "
   const strong = v.checks.some((c) => !c.weak);
   if (v.ends.some((e) => e.text)) return strong ? { text: "part of the SQL text, compared before", tone: "warn" } : { text: "part of the SQL text, not compared with anything", tone: "bad" };
   if (v.kind) return { text: `can only be: ${v.kind}`, tone: "" };
-  if (v.ruled) return { text: "a tag of the field has a rule", tone: "" };
+  if (v.ruled) return { text: "a rule says what is allowed", tone: "" };
   if (strong) return { text: "", tone: "" };
   return v.checks.length ? { text: "only checked for being empty", tone: "warn" } : { text: "nothing checks it", tone: "warn" };
 }

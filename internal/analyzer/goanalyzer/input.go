@@ -18,6 +18,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/codeindex"
 )
 
+// Traces: values are always followed in Go.
+func (a *Analyzer) Traces() bool { return true }
+
 // trace follows what the registered entry points get into SQL. When it fails, only
 // that is missing.
 func (g *graphBuilder) trace(pkgs []*packages.Package, prog *ssa.Program, all map[*ssa.Function]bool, cg *callgraph.Graph) (err error) {

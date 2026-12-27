@@ -386,6 +386,8 @@ type Flow struct {
 
 // Tracing is an Analyzer that follows what users send.
 type Tracing interface {
+	// Traces is false if it cannot tell of this code, so that no flows mean nothing.
+	Traces() bool
 	// Flows returns those of the whole commit, by entry point.
 	Flows() []Flow
 }

@@ -49,6 +49,7 @@ func init() {
 		promises:   promisesTS,
 		protection: protectionTS,
 		marks:      marksTS,
+		lower:      lowerTS,
 		outside:    outsideTS,
 		hooks:      of("useEffect", "useLayoutEffect"),
 		starts:     of("addEventListener", "setInterval", "subscribe", "observe", "connect", "WebSocket", "EventSource", "BroadcastChannel"),

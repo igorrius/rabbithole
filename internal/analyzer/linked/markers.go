@@ -16,14 +16,19 @@ import (
 	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/gone"
+	"github.com/igorrius/rabbithole/internal/inputs"
 	"github.com/igorrius/rabbithole/internal/syntax"
 )
 
 // MarkerKinds lists what Markers can find, in the order people see them. The kinds are
 // those of Go: in the panel they are the same subject.
 func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
-	return []analyzer.MarkerKind{codeindex.ContractKind, codeindex.GoneKind, codeindex.NeighborsKind, codeindex.ErrorsKind, codeindex.ResourcesKind,
+	kinds := []analyzer.MarkerKind{codeindex.ContractKind, codeindex.GoneKind, codeindex.NeighborsKind, codeindex.ErrorsKind, codeindex.ResourcesKind,
 		codeindex.ConcurrencyKind, codeindex.UnusedKind, codeindex.TestsKind, codeindex.HardcodedKind}
+	if inputs.Knows(a.lang.ID) {
+		kinds = append(kinds, codeindex.InputKind)
+	}
+	return kinds
 }
 
 // marking finds the markers of one change.
@@ -58,6 +63,7 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 	m.gone()
 	m.contract()
 	m.neighbors(dead)
+	m.out = append(m.out, m.InputMarkers(m.added)...)
 	slices.SortStableFunc(m.out, func(x, y analyzer.Marker) int {
 		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Line, y.Line))
 	})
