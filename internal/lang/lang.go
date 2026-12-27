@@ -35,10 +35,16 @@ type Language struct {
 	// Settings matches code that reads an environment variable, with the name in
 	// double quotes; "" if that is not known. git grep has to understand it, too.
 	Settings string `json:"-"`
-	// Lazy: an async function runs only once something awaits it.
-	Lazy bool `json:"-"`
+	// Async says what goes wrong when code does not wait for a function that needs it.
+	Async Async `json:"-"`
 	// Server tells what names stand for; without it only the structure is known.
 	Server *Server `json:"-"`
+}
+
+// Async are texts of markers, with %s for the name of the function.
+type Async struct {
+	Dropped string // a call whose result nothing uses
+	Now     string // the function was not async before, and its calls are as they were
 }
 
 // Server is the language server of a language.
@@ -117,6 +123,7 @@ var all = []Language{Go, typeScript(), python(), rust(), java(), cSharp(), php()
 func typeScript() Language {
 	l := structure("ts", "TypeScript/JavaScript", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 	l.Level = LevelLinks
+	l.Async = Async{"%s returns a promise that nothing waits for: what it throws is lost, and what follows may run before it ends", "%s returns a promise now, and old calls do not wait for it"}
 	l.Server = &Server{Tool: tsc, Args: []string{"--lsp", "--stdio"},
 		// Otherwise it runs npm to fetch types of libraries from the network.
 		Options:   map[string]any{"userPreferences": map[string]any{"disableAutomaticTypeAcquisition": true}},
@@ -133,7 +140,7 @@ func typeScript() Language {
 func python() Language {
 	l := structure("py", "Python", ".py", ".pyi")
 	l.Level = LevelLinks
-	l.Lazy = true
+	l.Async = Async{"%s is async and nothing awaits it, so it never runs", "%s is async now, and old calls do not await it"}
 	l.Server = &Server{Tool: ty, Args: []string{"server"}, Constructor: "__init__",
 		Libraries: &Libraries{Dir: ".venv", Locks: []string{"uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "requirements.txt"}}}
 	l.Tests, l.TestStarts, l.TestDirs = []string{"_test.py", "conftest.py"}, []string{"test_"}, []string{"tests"}
@@ -178,6 +185,7 @@ func java() Language {
 	l := structure("java", "Java", ".java")
 	l.Tests, l.TestDirs = []string{"Test.java", "Tests.java", "IT.java"}, []string{"test"}
 	l.Level, l.Experimental = LevelLinks, false
+	l.Async = Async{"%s returns a Mono or Flux that nothing subscribes to, so it never runs", "%s returns a Mono or Flux now, and old calls do not subscribe to it, so it does not run there"}
 	l.Server = &Server{Tool: javaAnalyzer,
 		// Settings of the project, and what would run if it were asked to build.
 		Remove: []string{jvm.ConfigFile, "mvnw", "mvnw.cmd", "gradlew", "gradlew.bat"},

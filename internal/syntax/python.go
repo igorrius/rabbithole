@@ -1,6 +1,9 @@
 package syntax
 
 import (
+	"maps"
+	"slices"
+
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/python"
 
@@ -9,6 +12,10 @@ import (
 
 func init() {
 	register(&Grammar{
+		given: func(v *view, call *ts.Node) Given {
+			args, byName, all := v.pyArgs(call)
+			return Given{len(args), slices.Sorted(maps.Keys(byName)), all}
+		},
 		id:   "py",
 		load: func(string) *ts.Language { return python.Language() },
 		decls: map[string]rule{

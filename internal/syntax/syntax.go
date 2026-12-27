@@ -79,6 +79,10 @@ type Grammar struct {
 	inner func(text, class string) bool
 	// protection reads what protects the functions of a file, see Protection.
 	protection func(v *view, path, as string) []*gone.Function
+	// given reads a call where it may name parameters, see Given.
+	given func(v *view, call *ts.Node) Given
+	// typed: a compiler has to accept the code, so what is async is used as such.
+	typed bool
 	// marks finds places in a file that a reviewer easily overlooks, see Findings.
 	marks func(v *view, path string) []Finding
 	// lower turns a node into the form in which values are followed, see Code.

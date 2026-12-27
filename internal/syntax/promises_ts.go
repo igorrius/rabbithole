@@ -205,7 +205,7 @@ func (v *view) callAt(line, col int) *ts.Node {
 				return found
 			}
 		}
-		if f, ok := v.g.calls[v.kind(n)]; ok && f == "function" {
+		if f, ok := v.g.calls[v.kind(n)]; ok && (f == "function" || v.g.typed) {
 			if name := v.calledName(v.field(n, f)); name != nil && firstRow(name) == line-1 && int(name.StartPoint().Column) == col-1 {
 				return n
 			}
@@ -235,7 +235,11 @@ func (g *Grammar) Unwaited(path string, src []byte, line, col int) bool {
 		if p == nil {
 			return
 		}
-		if v.g.id == "py" {
+		switch {
+		case v.g.typed: // the compiler finds every other use
+			unwaited = v.kind(p) == "expression_statement"
+			return
+		case v.g.id == "py":
 			unwaited = v.unwaitedPY(at, p)
 			return
 		}
