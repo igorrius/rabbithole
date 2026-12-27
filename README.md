@@ -100,6 +100,12 @@ A diff shows other lines, the **Behavior** tab shows what entry points do differ
 
 The code before the change is analyzed for it in the background, once everything else is ready, and saved like the other index. Calls into libraries are not followed: one that rabbithole does not know is named itself, such as `calls rates.Desk.Ask`. "Nothing else than before" is about what the code reads, writes and calls; what it does with the data may still be different.
 
+### Input
+
+"`in` has been validated somewhere" is easily believed in a review. The **Input** tab shows it: which values a request brings, which SQL they end in, and what compares them on the way. `name` of `POST /projects` goes through `Service.Create` and `Repo.Insert` to `writes projects`, and `len(in.Name) > 100` in `project.go:41` looks at it. Every step and every check is a link. Only values whose way leads through the changed lines are listed, those that nothing checks first.
+
+It works in Go, for handlers of `net/http` and chi, gRPC methods, and handlers of gin, echo, fiber and Connect that a module finds; SQL is recognized in `database/sql`, pgx, sqlx, gorm, squirrel and interfaces shaped like them. Fields of structures are told apart. A number, a date or a UUID counts as checked by its type, and a comparison with an empty value is named as no more than that. What the server has put into the context itself is not input. Values are not followed through global variables, queues, caches or what is read back from the database, and whether a check is the right one is for you to say.
+
 ### What to read next
 
 The button **Next** beside the path of your dive, or `G`, leads through the whole change: to changed code that is called from the function at the cursor, then back to what you have left out on the way, then on to the next function of **Start here**. Rest the mouse on it to see where it leads and why.
@@ -145,6 +151,7 @@ Some things are easily overlooked in a diff, most of all in code written by AI. 
 | Contract | A changed function that promises something else, with the places outside the change that still use it as before: another signature, parameters in another order, a new `nil` or `panic`, an error that is gone. Also changed names in JSON and other formats. |
 | Gone | Protection the change has taken away, shown where it was: a check that ended a function with an error, a lock, a deferred cleanup, a time limit, recovery from a panic, checks of tests and whole tests. It is silent when the same may have moved elsewhere in the change. |
 | Neighbors | New code that leaves out a step nearly all similar code around it takes, such as `33 of 37 other handlers of changes under /v1/orders call actorFrom, this one does not`, with the places to compare. Handlers are compared within one part of the API, methods within one type, and what reads is kept apart from what changes something. A step is told once, even when several such groups take it. |
+| Input | What a request brings and nothing on the way looks at: a value that becomes a part of the SQL text and is not compared with what is allowed, or any text that is written to the database. IDs and other values that only choose a row are left out. |
 | Errors | Errors that are thrown away, replaced by `nil` or skipped, and a swallowed panic. A comment on the line or above it counts as an explanation. |
 | Resources | Answers, rows and files that are never closed, a context that is never cancelled, HTTP clients and servers without a timeout. |
 | Concurrency | Goroutines that write to one variable without a lock or never end, `defer` inside a loop, a new context where the one of the caller is at hand. |

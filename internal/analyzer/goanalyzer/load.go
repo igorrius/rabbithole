@@ -60,6 +60,7 @@ var (
 	_ analyzer.Marking      = (*Analyzer)(nil)
 	_ analyzer.Measuring    = (*Analyzer)(nil)
 	_ analyzer.Reaching     = (*Analyzer)(nil)
+	_ analyzer.Tracing      = (*Analyzer)(nil)
 	_ analyzer.Mentioning   = (*Analyzer)(nil)
 	_ analyzer.Implementing = (*Analyzer)(nil)
 	_ analyzer.Fulfilling   = (*Analyzer)(nil)
@@ -125,6 +126,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 		return analyzer.Status{}, ctx.Err()
 	}
 	a.Seal(gb.finish())
+	a.Traced = gb.flows
 	st.Problems = append(st.Problems, gb.problems...)
 	a.summarize(&st, loads)
 	a.Entries = append(a.Entries, a.declaredEntries(a.Entries, st.Mode != analyzer.ModeAST)...)

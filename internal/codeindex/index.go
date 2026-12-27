@@ -26,6 +26,7 @@ type Index struct {
 	Entries []analyzer.Entry
 	Found   []Found // in the whole commit, not only in a change
 	Status  analyzer.Status
+	Traced  []analyzer.Flow // see Flows
 
 	likeOnce sync.Once
 	like     *likeness // see likeness

@@ -52,16 +52,17 @@ export const asHint = (m: Marker): Hint => ({ id: m.id, path: m.path, line: m.li
 export const kindName = (kinds: MarkerKind[], id: string): string => kinds.find((k) => k.id === id)?.name ?? id;
 
 /** What the places of a marker are. */
-export const placesAre = (m: Marker): string => (m.kind === "neighbors" ? "as in" : "still used as before in");
+export const placesAre = (m: Marker): string => ({ neighbors: "as in", input: "its way:" }[m.kind] ?? "still used as before in");
 
 export function placesCount({ kind, total }: Marker): string {
   if (kind === "neighbors") return `${total} to compare with`;
+  if (kind === "input") return `${total} ${total === 1 ? "step" : "steps"} on its way`;
   return `${total === 1 ? "1 place uses" : `${total} places use`} it as before`;
 }
 
 /** What the guide is asked about a marker: the rules only suspect, the guide can read the code. */
 export function questionAbout(m: Marker): string {
   const places = m.places.map((p) => `${p.site.path}:${p.site.line}`);
-  const used = places.length ? `\n${m.kind === "neighbors" ? "The others call it at" : "Used at"}: ${places.join(", ")}${m.total > places.length ? ` and ${m.total - places.length} more places` : ""}.` : "";
+  const used = places.length ? `\n${{ neighbors: "The others call it at", input: "Its way from the request to the database" }[m.kind] ?? "Used at"}: ${places.join(", ")}${m.total > places.length ? ` and ${m.total - places.length} more places` : ""}.` : "";
   return `${m.text}${/[.!?]$/.test(m.text) ? "" : "."}${used}\n\nIs this a real problem here, and what would you do about it?`;
 }

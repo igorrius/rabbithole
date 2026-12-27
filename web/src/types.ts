@@ -346,6 +346,41 @@ export interface Behavior {
   partial: boolean;
 }
 
+/** A line in a function. */
+export interface InputStep {
+  symbol: CodeSymbol;
+  line: number;
+}
+
+/** Something a client sends, and where it goes. */
+export interface InputValue {
+  /** As the client calls it, "" for all of what was sent. */
+  name: string;
+  /** "number", "date" and the like, for what cannot be any text. */
+  kind?: string;
+  /** A tag of its field says what is allowed. */
+  ruled?: boolean;
+  /** weak: it only tells whether there is something. */
+  checks: (InputStep & { text: string; weak?: boolean })[];
+  ends: InputEnd[];
+}
+
+export interface InputEnd {
+  /** What the statement does: "writes orders". */
+  sql: string;
+  /** The value is a part of the statement itself. */
+  text?: boolean;
+  steps: InputStep[];
+}
+
+/** Where values from requests go, as far as the change is on their way. */
+export interface Input {
+  routes: { entries: BehaviorRoute["entry"][]; values: InputValue[] }[];
+  /** False if no language of the change can tell. */
+  known: boolean;
+  partial: boolean;
+}
+
 /** A file that usually changes with one of the change, but has not this time. */
 export interface Companion {
   path: string;

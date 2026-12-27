@@ -25,7 +25,7 @@ import (
 
 // MarkerKinds lists what Markers can find.
 func (a *Analyzer) MarkerKinds() []analyzer.MarkerKind {
-	out := []analyzer.MarkerKind{codeindex.ContractKind, codeindex.GoneKind, codeindex.NeighborsKind}
+	out := []analyzer.MarkerKind{codeindex.ContractKind, codeindex.GoneKind, codeindex.NeighborsKind, codeindex.InputKind}
 	for _, d := range detect.All() {
 		out = append(out, d.MarkerKind)
 	}
@@ -109,6 +109,7 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 		return nil, err
 	}
 	out = append(out, lost...)
+	out = append(out, a.InputMarkers(added)...)
 	if a.Status.Mode == analyzer.ModeFull {
 		out = append(out, a.UnlikeNeighbors(changed)...)
 		out = append(out, a.Untested(changed, dead)...)

@@ -98,6 +98,17 @@ func (a *Analyzer) Effects(id analyzer.SymbolID) []analyzer.Effect {
 	return nil
 }
 
+// Flows returns those of all languages.
+func (a *Analyzer) Flows() []analyzer.Flow {
+	var out []analyzer.Flow
+	for _, p := range a.ready {
+		if t, ok := p.Analyzer.(analyzer.Tracing); ok {
+			out = append(out, t.Flows()...)
+		}
+	}
+	return out
+}
+
 // Mentions returns what lines of a file mention.
 func (a *Analyzer) Mentions(path string, from, to int) []analyzer.Use {
 	if m, ok := a.ofPath(path).(analyzer.Mentioning); ok {
