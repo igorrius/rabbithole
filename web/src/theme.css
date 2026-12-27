@@ -342,6 +342,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .comment-card.kind-remark { border-left-color: var(--warn); }
 .kind-badge.kind-note { color: var(--fg2); }
 .outdated-badge, .moved-badge { font-size: 11px; color: var(--fg2); font-style: italic; }
+.comment-card .moved-badge, .talk-line .moved-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .outdated { opacity: 0.6; }
 
