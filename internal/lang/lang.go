@@ -37,6 +37,9 @@ type Language struct {
 	Settings string `json:"-"`
 	// Async says what goes wrong when code does not wait for a function that needs it.
 	Async Async `json:"-"`
+	// Strict: the compiler turns no value into one of another type, so it finds every old
+	// call that does not fit another type of a parameter or a result.
+	Strict bool `json:"-"`
 	// Server tells what names stand for; without it only the structure is known.
 	Server *Server `json:"-"`
 }
@@ -150,7 +153,8 @@ func python() Language {
 func rust() Language {
 	l := structure("rs", "Rust", ".rs")
 	l.TestDirs = []string{"tests"}
-	l.Level = LevelLinks
+	l.Level, l.Strict = LevelLinks, true
+	l.Async = Async{"%s is async and nothing awaits it, so it never runs", "%s is async now, and old calls do not await it"}
 	l.Server = &Server{Tool: rustAnalyzer,
 		// It would take settings from the project, among them commands to run.
 		Remove: []string{"rust-analyzer.toml", ".rust-analyzer.toml", "rust-toolchain", "rust-toolchain.toml", ".cargo"},

@@ -78,6 +78,25 @@ func outsideTS(path, name, text string) bool {
 func (g *Grammar) Judges() bool                         { return g.outside != nil }
 func (g *Grammar) Outside(path, name, text string) bool { return g.outside(path, name, text) }
 
+// Exports reports whether a declaration is there for other packages, as far as the language
+// says so.
+func (g *Grammar) Exports(text string) bool { return g.exports != nil && g.exports(text) }
+
+// Parts are places in a file, as the offsets of their start and end.
+type Parts struct {
+	Tests [][2]int            // for the tests of the file only, next to its code
+	Of    map[string][][2]int // code of a type, outside of its declaration
+}
+
+// Parts finds them, where a language has any.
+func (g *Grammar) Parts(path string, src []byte) (out Parts) {
+	if g.parts == nil {
+		return out
+	}
+	_ = g.parse(path, src, func(v *view) { out = g.parts(v) }) // a file that cannot be read has none
+	return out
+}
+
 // Inner reports whether a method can be used within its class only, as far as the
 // language has such methods.
 func (g *Grammar) Inner(text, class string) bool { return g.inner != nil && g.inner(text, class) }

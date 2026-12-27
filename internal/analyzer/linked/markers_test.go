@@ -528,3 +528,72 @@ func TestContractOfCSharp(t *testing.T) {
 		"errors Shop/Use.cs:18 Api.Now returns a task that nothing waits for",
 	})
 }
+
+func TestMarkersOfRustWithoutTheProgram(t *testing.T) {
+	rust := withoutProgram("a.rs")
+	got := marked(t, New(rust, Config{Home: t.TempDir(), CacheDir: t.TempDir()}), versions{
+		old: files{"shop/src/pay.rs": "pub fn run(o: Order) -> Result<(), Error> {\n    if !o.open { return Err(Error::Closed); }\n    send(o)\n}\n"},
+		files: files{
+			"shop/Cargo.toml":   "[package]\nname = \"shop\"\nlicense = \"MIT\"\ndescription = \"x\"\npublish = false\n",
+			"shop/src/pay.rs":   "pub fn run(o: Order) -> Result<(), Error> {\n    send(o)\n}\n",
+			"shop/src/money.rs": "pub fn add() -> i32 { round() }\nfn round() -> i32 { 1 }\npub fn spare() -> i32 { 2 }\npub struct Money;\nimpl Money {\n    pub fn lost(&self) {}\n    fn of_a_trait(&self) {}\n}\n#[cfg(test)]\nmod tests {\n    use super::{add, Money};\n    #[test]\n    fn adds() { assert_eq!(add(), 1); }\n}\n",
+			"shop/src/old.rs":   "fn main() {\n    if let Err(_) = go(1) {}\n}\n",
+			"lib/Cargo.toml":    "[package]\nname = \"lib\"\nlicense.workspace = true\ndescription = \"x\"\n",
+			"lib/src/lib.rs":    "pub fn for_others() {}\npub(crate) fn for_us() {}\n",
+		},
+	})
+	compare(t, got, []string{"unused lib/src/lib.rs:2 Nothing uses for_us", "unused shop/src/money.rs:1 Only tests use add", "unused shop/src/money.rs:3 Nothing uses spare",
+		"unused shop/src/money.rs:4 Only tests use Money", "unused shop/src/money.rs:6 Nothing uses Money.lost",
+		"errors shop/src/old.rs:2 ", "gone shop/src/pay.rs:1 run does not check !o.open any more"})
+}
+
+func TestContractOfRust(t *testing.T) {
+	rust, _ := lang.Of("a.rs")
+	home, program := os.Getenv("RABBITHOLE_HOME"), os.Getenv("RABBITHOLE_RUST_ANALYZER")
+	if _, err := tools.Find(t.Context(), rust.Server.Tool, home, program, ""); err != nil {
+		t.Skipf("rust-analyzer is not there: %v", err)
+	}
+	callers := `use crate::api::*;
+
+pub fn run() {
+    swapped("a", "b");
+    wider("a");
+    required(1);
+    missing(1).unwrap();
+    fails(1);
+    later(1);
+    let _ = later(2);
+    retyped(1);
+    now(1);
+}
+`
+	old := `pub fn swapped(source: &str, target: &str) {}
+pub fn wider(a: &str) {}
+pub fn required(a: i32) {}
+pub fn missing(a: i32) -> Option<i32> { Some(a) }
+pub fn fails(a: i32) -> i32 { a }
+pub fn later(a: i32) {}
+pub fn retyped(a: i32) {}
+pub async fn now(a: i32) {}
+`
+	now := `pub fn swapped(target: &str, source: &str) {}
+pub fn wider(a: impl AsRef<str>) {}
+pub fn required(a: i32, b: i32) {}
+pub fn missing(a: i32) -> Option<i32> { Some(a) }
+pub fn fails(a: i32) -> i32 { panic!("no") }
+pub async fn later(a: i32) {}
+pub fn retyped(a: i64) {}
+pub async fn now(a: i32) {}
+`
+	got := marked(t, New(rust, Config{Home: home, CacheDir: t.TempDir(), Program: program}), versions{
+		old: files{"src/api.rs": old, "src/calls.rs": strings.Replace(callers, "    now(1);\n", "", 1)},
+		files: files{"Cargo.toml": "[package]\nname = \"shop\"\nversion = \"1.0.0\"\nedition = \"2021\"\n", "src/lib.rs": "pub mod api;\npub mod calls;\n",
+			"src/api.rs": now, "src/calls.rs": callers}})
+	compare(t, got, []string{
+		"contract src/api.rs:1 Parameters of the same type have changed places, so old calls still compile. It was: swapped(source: &str, target: &str) @calls.rs:4",
+		"contract src/api.rs:3 The signature has changed. It was: required(a: i32) @calls.rs:6",
+		"contract src/api.rs:5 fails can now panic @calls.rs:8",
+		"contract src/api.rs:6 later is async now, and old calls do not await it @calls.rs:9 @calls.rs:10",
+		"errors src/calls.rs:12 now is async and nothing awaits it, so it never runs",
+	})
+}

@@ -282,6 +282,23 @@ func parse(p string) (*manifest, error) {
 	return &m, nil
 }
 
+// Published reports whether a manifest is one of a package for crates.io, which takes none
+// without a license and a description.
+func Published(manifest []byte) bool {
+	var m struct {
+		Package map[string]any `toml:"package"`
+	}
+	if err := toml.Unmarshal(manifest, &m); err != nil {
+		return true // nothing is certain then
+	}
+	if p, said := m.Package["publish"]; said {
+		if list, ok := p.([]any); p == false || ok && len(list) == 0 {
+			return false
+		}
+	}
+	return m.Package["license"] != nil && m.Package["description"] != nil
+}
+
 // above returns dir or the nearest directory above it, up to root, that is ok.
 func above(root, dir string, ok func(string) bool) string {
 	for {

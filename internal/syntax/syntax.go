@@ -77,6 +77,11 @@ type Grammar struct {
 	// inner reports whether a method can be used within its class only, by its text and
 	// that of the class.
 	inner func(text, class string) bool
+	// exports reports whether other packages may use a declaration if this one is a library
+	// that is published, by its text.
+	exports func(text string) bool
+	// parts splits a file whose places say what the code in them is for.
+	parts func(v *view) Parts
 	// protection reads what protects the functions of a file, see Protection.
 	protection func(v *view, path, as string) []*gone.Function
 	// given reads a call where it may name parameters, see Given.

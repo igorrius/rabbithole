@@ -237,7 +237,7 @@ func (g *Grammar) Unwaited(path string, src []byte, line, col int) bool {
 		}
 		switch {
 		case v.g.typed: // the compiler finds every other use
-			unwaited = v.kind(p) == "expression_statement"
+			unwaited = v.kind(p) == "expression_statement" || v.rustDrops(p)
 			return
 		case v.g.id == "py":
 			unwaited = v.unwaitedPY(at, p)

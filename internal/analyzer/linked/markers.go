@@ -218,6 +218,13 @@ func (m *marking) named(written codeindex.AddedLines) []analyzer.Marker {
 		return g.Given(e.Site.Path, m.read(e.Site.Path), e.Site.Line, e.Site.Col)
 	}
 	var out []analyzer.Marker
+	retyped := map[string]bool{}
+	for _, c := range m.changed {
+		old, now := m.base.Decls.Syms[c.ID], m.Decls.Syms[c.ID]
+		if m.lang.Strict && old != nil && now != nil && len(old.FactsOf(codeindex.FactParam)) == len(now.FactsOf(codeindex.FactParam)) {
+			retyped[fmt.Sprint(now.Sym.Loc.Path, now.Sym.Loc.Line)] = true
+		}
+	}
 	told := map[string]bool{} // places of functions with another signature
 	for _, x := range m.Contract(m.base.Decls, m.changed, written) {
 		if strings.HasPrefix(x.Text, codeindex.OtherOrder) {
@@ -228,6 +235,9 @@ func (m *marking) named(written codeindex.AddedLines) []analyzer.Marker {
 			if len(x.Places) == 0 {
 				continue
 			}
+		}
+		if strings.HasPrefix(x.Text, codeindex.OtherSignature) && retyped[fmt.Sprint(x.Path, x.Line)] {
+			continue
 		}
 		if strings.HasPrefix(x.Text, codeindex.OtherOrder) || strings.HasPrefix(x.Text, codeindex.OtherSignature) {
 			told[fmt.Sprint(x.Path, x.Line)] = true

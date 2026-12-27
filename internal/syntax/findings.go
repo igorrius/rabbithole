@@ -32,7 +32,7 @@ func (g *Grammar) Findings(path string, src []byte) ([]Finding, error) {
 		walk = func(n *ts.Node) {
 			kind := v.kind(n)
 			// A call that is a statement of its own: some grammars wrap it, some do not.
-			if field, ok := v.g.calls[kind]; ok && v.statement(n) && v.kind(v.field(n, field)) != "await_expression" {
+			if field, ok := v.g.calls[kind]; ok && v.dropped(n) && v.kind(v.field(n, field)) != "await_expression" {
 				if name := v.calledName(v.field(n, field)); name != nil {
 					p := name.StartPoint()
 					out = append(out, Finding{Kind: "floating", Line: int(p.Row) + 1, Col: int(p.Column) + 1, Text: v.text(name)})
@@ -71,6 +71,14 @@ func (v *view) statement(n *ts.Node) bool {
 		return true
 	}
 	return false
+}
+
+// dropped reports whether nothing uses the value of a call.
+func (v *view) dropped(n *ts.Node) bool {
+	if p := n.Parent(); v.g.id == "rs" { // the last expression of a block is its value
+		return p != nil && (v.kind(p) == "expression_statement" || v.rustDrops(p))
+	}
+	return v.statement(n)
 }
 
 // unstopped returns what a hook starts in its function, if that function returns
