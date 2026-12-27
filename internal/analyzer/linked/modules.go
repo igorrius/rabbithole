@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -144,8 +145,14 @@ func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 		if d == "" {
 			d = a.runs(answers[i])
 		}
+		if len(f.Run.Types) > 0 {
+			d = a.typeOf(ctx, f.Run.Types)
+		}
 		if d != "" && f.Run.Method != "" {
-			d = a.method(d, f.Run.Method)
+			d = a.inherited(ctx, d, f.Run.Method)
+			if d == "" && f.Run.Optional {
+				continue
+			}
 		}
 		if d == "" {
 			a.Status.Unseen = append(a.Status.Unseen, e)
@@ -157,6 +164,72 @@ func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 			a.Entries = append(a.Entries, e)
 		}
 	}
+}
+
+// typeOf finds a class of the repository by its qualified names, see entries.Run.Types.
+func (a *Analyzer) typeOf(ctx context.Context, names []string) analyzer.SymbolID {
+	last := names[len(names)-1]
+	var ending []analyzer.SymbolID
+	found := map[string]analyzer.SymbolID{}
+	for id, d := range a.Decls.Syms {
+		if d.Sym.Kind != analyzer.KindType || !slices.ContainsFunc(names, func(n string) bool { return n[strings.LastIndexByte(n, '\\')+1:] == d.Sym.Name }) {
+			continue
+		}
+		src, err := a.source(ctx, d.Sym.Loc.Path)
+		if err != nil {
+			continue
+		}
+		full := d.Sym.Name
+		if m := namespace.FindSubmatch(src); m != nil {
+			full = string(m[1]) + `\` + full
+		}
+		found[full] = id
+		if strings.HasSuffix(`\`+full, `\`+last) {
+			ending = append(ending, id)
+		}
+	}
+	for _, n := range names {
+		if id, ok := found[n]; ok {
+			return id
+		}
+	}
+	if len(ending) == 1 {
+		return ending[0]
+	}
+	return ""
+}
+
+var namespace = regexp.MustCompile(`(?m)^[ \t]*(?:<\?php\s+)?namespace\s+([\w\\]+)`)
+
+// inherited returns a method of a type or of what it extends.
+func (a *Analyzer) inherited(ctx context.Context, typ analyzer.SymbolID, name string) analyzer.SymbolID {
+	for range 5 {
+		if d := a.method(typ, name); d != "" {
+			return d
+		}
+		t := a.Decls.Syms[typ]
+		if t == nil {
+			return ""
+		}
+		g, ok := syntax.For(t.Sym.Loc.Path)
+		if !ok {
+			return ""
+		}
+		src, err := a.source(ctx, t.Sym.Loc.Path)
+		if err != nil {
+			return ""
+		}
+		f, err := g.Code(t.Sym.Loc.Path, src)
+		if err != nil || f == nil || f.Parents[t.Sym.Name] == "" {
+			return ""
+		}
+		up := a.typeOf(ctx, []string{f.Parents[t.Sym.Name]})
+		if up == "" || up == typ {
+			return ""
+		}
+		typ = up
+	}
+	return ""
 }
 
 // method returns a method of a type, by its name, or "".

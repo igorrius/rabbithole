@@ -1,6 +1,7 @@
 package reactroutermod
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/igorrius/rabbithole/internal/entries"
@@ -36,7 +37,7 @@ func TestDetect(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("%d: %+v", i, got[i])
 		}
 	}

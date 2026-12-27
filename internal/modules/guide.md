@@ -13,13 +13,15 @@ interests() says which places to look for:
 detect({facts}) gets one fact per place, in the order of the code, and returns the entry points. A fact has:
 - id, kind ("call", "literal" or "table"), at {path, line, col}, in (the function around it)
 - call {func {pkg, recv, name}, args}, or type and fields {Name: value}, or key and value
-- within: the calls in whose function literals this place is, for prefixes of groups
+- within: the calls in whose function literals this place is, for prefixes of groups; in PHP also those before it in Route::a()->b(), and call.then has those after it
 - constants {name: value}
 A value has id, text (as in the code), const (the value of a string constant, if known), type, param (the type of the parameter), methods (what an interface parameter requires), items (the values of a slice literal).
 
 An entry point is {fact: fact.id, label, run}. The label is what people recognize: "consume orders.created", "cron @daily cleanup". Use const if there is one, otherwise text. run says what is started:
 - {value: v.id}: the function that this value is, such as a method value, a function literal, or a function wrapped by middleware
 - {value: v.id, method: "Handle"}: this method of the value; if only an interface is known, of the type in the repository that implements it, if there is just one
+- {types: ["App\\Http\\Orders"], method: "show"}: a class that the code names in a string, in PHP; the likeliest name first
+- with optional: true nothing is said if the class has no such method
 - {around: true}: the function around the place, for loops that read messages
 Which declaration that is, rabbithole finds out by itself.
 
