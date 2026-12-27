@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MovedBadge } from "../comments/MovedBadge";
 import { STATUS } from "../comments/checks";
 import type { CodeLinks } from "../guide/names";
 import { Linked, Rendered } from "../guide/Rendered";
@@ -107,6 +108,7 @@ export function DiscussionCard({ d, service, links, onOpen, onResolve, onReply, 
         <span className="talk-author">{d.notes[0].author}</span>
         <span className="talk-text">{open ? "" : beginning(d.notes[0].body)}</span>
         {d.check && !d.resolved && <span className={`status status-${d.check.status}`}>{STATUS[d.check.status]}</span>}
+        <MovedBadge from={d.movedFrom} />
         {d.outdated && <span className="outdated-badge">the line has changed</span>}
         {more && <span className="talk-more">{more}</span>}
       </button>

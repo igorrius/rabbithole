@@ -30,6 +30,8 @@ type Comment struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Outdated: the line it is about has changed since.
 	Outdated bool `json:"outdated"`
+	// MovedFrom is the file it was written in, if its function is in another one now.
+	MovedFrom string `json:"movedFrom,omitempty"`
 	// Settled: the reviewer has confirmed that nothing is left to do.
 	Settled bool `json:"settled"`
 	// Check is what is known about it for the current head, or nil.

@@ -206,6 +206,15 @@ func (g *Grammar) Declared(path string, src []byte, line int) (analyzer.Declared
 	return analyzer.Declared{}, false
 }
 
+// Outline lists the declarations of a source.
+func (g *Grammar) Outline(path string, src []byte) []analyzer.Symbol {
+	f, err := g.Read(path, path, src)
+	if err != nil {
+		return nil
+	}
+	return f.Symbols()
+}
+
 // commentOf returns the text of the comment code starts with.
 func commentOf(code []byte) string {
 	var out []string

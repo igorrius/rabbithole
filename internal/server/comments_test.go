@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/igorrius/rabbithole/internal/analyzer/goanalyzer"
 	"github.com/igorrius/rabbithole/internal/config"
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/guide"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -104,4 +106,47 @@ func TestPlaceFollowsTheCode(t *testing.T) {
 	if got := string(movePlace([]byte(`{"stack":5}`), d)); got != `{"stack":5}` {
 		t.Errorf("other data: %s", got)
 	}
+}
+
+// A comment and a discussion go along with a function that was moved to another file.
+func TestCommentsFollowTheirFunction(t *testing.T) {
+	f := newFixture(t, nil)
+	f.srv.d.Analyzer = goanalyzer.New("")
+	dir := strings.TrimSpace(string(must(f.srv.d.Git.Run(t.Context(), "rev-parse", "--show-toplevel"))))
+	before := f.srv.d.Res.HeadSHA
+	write(t, dir, map[string]string{"a.go": "package a\n\nvar B = 1\n", "moved.go": "package a\n\n// Two.\n\nfunc A() int { return 2 }\n"})
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", "move A")
+	add := func(line int, body string) {
+		t.Helper()
+		if _, err := f.srv.d.Store.AddComment(t.Context(), store.Comment{Key: f.srv.key, HeadSHA: before, Path: "a.go", Side: "new", Line: line, Kind: "remark", Body: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(1, "package")
+	add(3, "function")
+	f.srv.d.Res.HeadSHA = strings.TrimSpace(string(must(f.srv.d.Git.Run(t.Context(), "rev-parse", "HEAD"))))
+	f.srv.d.Request = &fakeRequest{discussions: func() ([]forge.Discussion, error) {
+		return []forge.Discussion{{ID: "d", Path: "a.go", Side: "new", Line: 3, Commit: before, Notes: []forge.Note{{Author: "ann", Body: "Why?"}}}}, nil
+	}}
+
+	list := decode[[]store.Comment](t, f.do(t, "GET", "/api/comments", nil))
+	if len(list) != 2 || list[0].Path != "a.go" || list[0].Outdated || list[0].MovedFrom != "" {
+		t.Fatalf("%+v", list)
+	}
+	if c := list[1]; c.Path != "moved.go" || c.Line != 5 || c.Outdated || c.MovedFrom != "a.go" {
+		t.Errorf("%+v", c)
+	}
+	var got discussionsResp
+	f.get(t, "/api/discussions", &got)
+	if d := got.Discussions[0]; d.Path != "moved.go" || d.Line != 5 || d.Outdated || d.MovedFrom != "a.go" {
+		t.Errorf("%+v", d)
+	}
+}
+
+func must(b []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return b
 }

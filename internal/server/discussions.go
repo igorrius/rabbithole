@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -258,11 +257,12 @@ func (s *Server) placeDiscussion(ctx context.Context, d *forge.Discussion) {
 	if !commitSHA.MatchString(d.Commit) {
 		return
 	}
-	delta, err := s.since(ctx, d.Commit)
-	if err != nil {
-		return // the commit is gone, for example after a rebase
+	p, err := s.follow(ctx, d.Commit, d.Path, line)
+	if err != nil || p.Path == "" {
+		return // the commit is gone, for example after a rebase, or the file is
 	}
-	if path, now, same := diffparse.Follow(delta, d.Path, line); path != "" {
-		d.Path, d.Line, d.Outdated = path, now, !same
+	if p.Moved {
+		d.MovedFrom = d.Path
 	}
+	d.Path, d.Line, d.Outdated = p.Path, p.Line, !p.Same
 }

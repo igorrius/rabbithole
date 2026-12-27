@@ -7,10 +7,13 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/guidance"
+	"github.com/igorrius/rabbithole/internal/moved"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -55,15 +58,59 @@ func (s *Server) place(ctx context.Context, c *store.Comment) {
 	if !c.Outdated || c.Side != "new" {
 		return
 	}
-	d, err := s.since(ctx, c.HeadSHA)
+	p, err := s.follow(ctx, c.HeadSHA, c.Path, c.Line)
 	if err != nil {
 		return // the commit is gone, for example after a rebase
 	}
-	path, line, same := diffparse.Follow(d, c.Path, c.Line)
-	if path != "" {
-		c.Path, c.Line = path, line
+	if p.Moved {
+		c.MovedFrom = c.Path
 	}
-	c.Outdated = !same
+	if p.Path != "" {
+		c.Path, c.Line = p.Path, p.Line
+	}
+	c.Outdated = !p.Same
+}
+
+// follow finds a line of an earlier head commit in this one. A function that was
+// moved takes its lines along.
+func (s *Server) follow(ctx context.Context, from, path string, line int) (moved.Place, error) {
+	d, err := s.since(ctx, from)
+	if err != nil {
+		return moved.Place{}, err
+	}
+	read := func(sha string) func(string) *moved.File {
+		return func(p string) *moved.File { return s.outline(ctx, sha, p) }
+	}
+	return moved.Versions{Delta: d, Old: read(from), New: read(s.d.Res.HeadSHA)}.Find(path, line), nil
+}
+
+// outline reads what a file of a commit declares, or returns nil if that is not known.
+func (s *Server) outline(ctx context.Context, sha, path string) *moved.File {
+	o, ok := s.d.Analyzer.(analyzer.Outlining)
+	if !ok {
+		return nil
+	}
+	s.deltasMu.Lock()
+	defer s.deltasMu.Unlock()
+	key := sha + ":" + path
+	if f, ok := s.outlines[key]; ok {
+		return f
+	}
+	src, err := s.d.Git.Show(ctx, sha, path)
+	if ctx.Err() != nil {
+		return nil // nothing is learned of the file
+	}
+	var f *moved.File
+	if err == nil {
+		if decls := o.Outline(path, src); decls != nil {
+			f = &moved.File{Lines: strings.Split(string(src), "\n"), Decls: decls}
+		}
+	}
+	if s.outlines == nil {
+		s.outlines = map[string]*moved.File{}
+	}
+	s.outlines[key] = f
+	return f
 }
 
 type checkResp struct {

@@ -34,7 +34,9 @@ type Discussion struct {
 	Commit string `json:"-"`
 	// Outdated: the line has changed since, or cannot be found.
 	Outdated bool `json:"outdated"`
-	Resolved bool `json:"resolved"`
+	// MovedFrom is the file it was written in, if its function is in another one now.
+	MovedFrom string `json:"movedFrom,omitempty"`
+	Resolved  bool   `json:"resolved"`
 	// Thread names it when it is resolved or opened again; empty if that cannot be done.
 	Thread string `json:"-"`
 	// Comment is the one of this review it began with, or 0.
