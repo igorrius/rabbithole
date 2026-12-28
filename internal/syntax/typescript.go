@@ -50,6 +50,8 @@ func init() {
 		protection: protectionTS,
 		marks:      marksTS,
 		lower:      lowerTS,
+		found:      (*lowerer).scanTS,
+		takes:      (*lowerer).functionTS,
 		outside:    outsideTS,
 		hooks:      of("useEffect", "useLayoutEffect"),
 		starts:     of("addEventListener", "setInterval", "subscribe", "observe", "connect", "WebSocket", "EventSource", "BroadcastChannel"),

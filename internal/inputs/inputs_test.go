@@ -81,8 +81,32 @@ func (r *repo) Global(path, name string) *inputs.Node {
 	return nil
 }
 
+func (r *repo) Type(name string) *inputs.Type {
+	for _, f := range r.files {
+		if t := f.Types[name]; t != nil {
+			return t
+		}
+	}
+	return nil
+}
+
+func (r *repo) Derived(base, arg string) string {
+	for _, f := range r.files {
+		for name, t := range f.Types {
+			if slices.ContainsFunc(t.Bases, func(b string) bool { return strings.HasPrefix(b, base+"<"+arg+",") || b == base+"<"+arg+">" }) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
 // flows of the function "handle": "name [kind] > what it does at the lines | checks".
 func flows(t *testing.T, language string, src map[string]string) []string {
+	return flowsOf(t, language, "", src)
+}
+
+func flowsOf(t *testing.T, language, route string, src map[string]string) []string {
 	t.Helper()
 	r := read(t, src)
 	h := r.find(func(f *inputs.Func) bool { return f.Name == "handle" })
@@ -90,7 +114,7 @@ func flows(t *testing.T, language string, src map[string]string) []string {
 		t.Fatalf("%d handlers", len(h))
 	}
 	var out []string
-	for _, f := range inputs.New(language, r).Follow(h[0], false) {
+	for _, f := range inputs.New(language, r).Follow(h[0], route, false) {
 		s := f.Name
 		if s == "" {
 			s = "*"

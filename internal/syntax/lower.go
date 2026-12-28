@@ -16,7 +16,7 @@ func (g *Grammar) Code(path string, src []byte) (*inputs.File, error) {
 	if g.lower == nil {
 		return nil, nil
 	}
-	out := &inputs.File{Path: path, Globals: map[string]*inputs.Node{}, Parents: map[string]string{}}
+	out := &inputs.File{Path: path, Globals: map[string]*inputs.Node{}, Parents: map[string]string{}, Types: map[string]*inputs.Type{}}
 	err := g.parse(path, src, func(v *view) {
 		l := &lowerer{view: v, out: out}
 		l.scan(v.root)
@@ -153,12 +153,26 @@ func (l *lowerer) nothing(n *ts.Node, op string) bool {
 		return false
 	}
 	switch strings.ToLower(l.text(n)) {
-	case "null", "undefined", "''", `""`, "``", "0", "false", "true", "[]", "'undefined'", `"undefined"`, `"string"`, "'string'", `"object"`, "'object'":
+	case "null", "undefined", "''", `""`, "``", "0", "false", "true", "[]", "'undefined'", `"undefined"`, `"string"`, "'string'", `"object"`, "'object'", "string.empty":
 		return true
 	case "1":
 		return op == "<" || op == ">="
 	}
 	return false
+}
+
+// scan finds the functions, constants and classes of a file.
+func (l *lowerer) scan(n *ts.Node) {
+	for _, c := range named(n) {
+		l.g.found(l, c)
+	}
+}
+
+// functionNode is a function that is written as a value.
+func (l *lowerer) functionNode(n *ts.Node) *inputs.Node {
+	out := l.at(n, inputs.Function)
+	out.Fn = l.g.takes(l, n)
+	return out
 }
 
 // function lowers one with its parameters.

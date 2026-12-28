@@ -28,6 +28,8 @@ func init() {
 		promises:   promisesPHP,
 		marks:      marksPHP,
 		lower:      lowerPHP,
+		found:      (*lowerer).scanPHP,
+		takes:      (*lowerer).functionPHP,
 		outside:    outsidePHP,
 		inner:      innerPHP,
 		branches:   of("if_statement", "else_if_clause", "for_statement", "foreach_statement", "while_statement", "do_statement", "case_statement", "match_conditional_expression", "catch_clause", "conditional_expression"),

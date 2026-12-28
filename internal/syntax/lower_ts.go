@@ -10,17 +10,6 @@ import (
 	"github.com/igorrius/rabbithole/internal/inputs"
 )
 
-// scan finds the functions, constants and classes of a file.
-func (l *lowerer) scan(n *ts.Node) {
-	for _, c := range named(n) {
-		if l.g.id == "php" {
-			l.scanPHP(c)
-		} else {
-			l.scanTS(c)
-		}
-	}
-}
-
 func (l *lowerer) scanTS(n *ts.Node) {
 	switch l.kind(n) {
 	case "class_declaration", "abstract_class_declaration", "class":
@@ -347,7 +336,7 @@ func lowerTS(l *lowerer, n *ts.Node) *inputs.Node {
 }
 
 func (l *lowerer) later(n *ts.Node) int {
-	if l.kind(n) == "function_declaration" {
+	if k := l.kind(n); k == "function_declaration" || k == "local_function_statement" {
 		return 0
 	}
 	return 1
@@ -358,16 +347,6 @@ func firstOf(list []*ts.Node) *ts.Node {
 		return nil
 	}
 	return list[0]
-}
-
-func (l *lowerer) functionNode(n *ts.Node) *inputs.Node {
-	out := l.at(n, inputs.Function)
-	if l.g.id == "php" {
-		out.Fn = l.functionPHP(n)
-	} else {
-		out.Fn = l.functionTS(n)
-	}
-	return out
 }
 
 func (l *lowerer) switchTS(n *ts.Node) *inputs.Node {

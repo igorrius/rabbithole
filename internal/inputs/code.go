@@ -39,6 +39,8 @@ const (
 	Return             // X[0]
 	Stop               // what follows is not reached
 	Block              // X, one after the other
+	Each               // a list of X[3], for each X[1] of X[0] for which X[2] holds
+	With               // X[0] with the entries of X[1]
 )
 
 // Node is a piece of code.
@@ -46,8 +48,11 @@ type Node struct {
 	Op               Op
 	Name, Text, Kind string
 	Weak             bool
-	X                []*Node
-	Fn               *Func
+	// New: a Var that is declared here; Text is its type. One whose Kind is "class" is the
+	// class of the object.
+	New bool
+	X   []*Node
+	Fn  *Func
 	// Line and Off are where it begins; for a call, Line and Col are those of its name.
 	Line, Col, Off int
 }
@@ -61,14 +66,45 @@ type Func struct {
 	Params     []Param
 	Body       *Node
 	Start, End int
+	// Marks are the annotations, attributes or decorators above it, as calls.
+	Marks []*Node
+	// Returns is the type of its result, where that is declared.
+	Returns string
+	// Extends: it is called on its first parameter.
+	Extends bool
 }
 
-// Param of a function.
+// Param of a function. In languages with classes of fields, "[]T" is the type of any list
+// of T, and what else is around a type is left out.
 type Param struct {
 	Target  *Node // a Var or a Pattern
 	Type    string
 	Default *Node
 	Rest    bool
+	Keys    bool // it gets the arguments given by a name no other one has
+	Marks   []*Node
+}
+
+// Type is a class as far as its fields matter.
+type Type struct {
+	Path, Name string
+	Fields     []Attr
+	Marks      []*Node
+	// Bases are what it is made from, with their arguments: "Repository<Order,Long>".
+	Bases []string
+	Enum  bool
+	// Built: it has a constructor of its own.
+	Built bool
+}
+
+// Attr is a field of a class.
+type Attr struct {
+	Name, Type string
+	Marks      []*Node
+	Default    *Node
+	Text       string // all of it
+	Path       string
+	Open       bool // others can set it
 }
 
 // File is what is known of one.
@@ -79,6 +115,8 @@ type File struct {
 	Globals map[string]*Node
 	// Parents of the classes of a file: the last part of the name, or "".
 	Parents map[string]string
+	// Types by name, in languages where fields are declared.
+	Types map[string]*Type
 }
 
 // Pos is a place in the code.
@@ -112,6 +150,11 @@ type Code interface {
 	Method(class, name string) *Func
 	// Global returns a constant of a file, or nil.
 	Global(path, name string) *Node
+	// Type returns a class by the last part of its name, or nil.
+	Type(name string) *Type
+	// Derived returns the class that is made from another one for a type, such as the
+	// validator of an order, or "".
+	Derived(base, arg string) string
 }
 
 // Kinds of values that cannot be any text, as people read them.
@@ -121,4 +164,5 @@ const (
 	KindDate   = "date"
 	KindID     = "UUID"
 	KindQuoted = "quoted"
+	KindChoice = "one of a list"
 )
