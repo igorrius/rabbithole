@@ -36,6 +36,9 @@ func init() {
 		outside:    outsidePY,
 		inner:      innerPY,
 		marks:      marksPY,
+		lower:      lowerPY,
+		found:      (*lowerer).scanPY,
+		takes:      (*lowerer).functionPY,
 		branches:   of("if_statement", "elif_clause", "for_statement", "while_statement", "except_clause", "case_clause", "conditional_expression"),
 	})
 }

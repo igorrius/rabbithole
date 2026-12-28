@@ -49,6 +49,9 @@ func init() {
 			return ""
 		},
 		marks:      marksBraces(javaWords),
+		lower:      lowerJava,
+		found:      (*lowerer).scanJava,
+		takes:      (*lowerer).functionJava,
 		promises:   promisesBraces(javaPromises),
 		protection: protectionBraces(javaGuards),
 		typed:      true,

@@ -158,3 +158,172 @@ class Orders
 		t.Errorf("%s", strings.Join(markers, "\n"))
 	}
 }
+
+func compareFlows(t *testing.T, flows, markers, want, marks []string) {
+	t.Helper()
+	slices.Sort(flows)
+	if !slices.Equal(flows, want) {
+		t.Errorf("%s", strings.Join(flows, "\n"))
+	}
+	if len(markers) != len(marks) {
+		t.Fatalf("%s", strings.Join(markers, "\n"))
+	}
+	for i, m := range marks {
+		if !strings.Contains(markers[i], m) {
+			t.Errorf("%s", markers[i])
+		}
+	}
+}
+
+func TestInputPython(t *testing.T) {
+	flows, markers := inputsOf(t, "a.py", "", files{
+		"shop/__init__.py": "",
+		"shop/web.py": `from fastapi import APIRouter
+from shop.models import NewOrder
+from shop.orders import Orders
+
+router = APIRouter()
+orders = Orders()
+
+
+@router.post("/orders")
+def store(order: NewOrder):
+    return orders.create(order.name, order.note)
+
+
+@router.get("/orders")
+def index(sort: str = "id"):
+    return orders.sorted(sort)
+`,
+		"shop/models.py": "from pydantic import BaseModel, Field\n\n\nclass NewOrder(BaseModel):\n    name: str = Field(max_length=100)\n    note: str\n",
+		"shop/orders.py": `from shop.db import cursor
+
+
+class Orders:
+    def create(self, name: str, note: str) -> None:
+        cursor.execute("INSERT INTO orders (name, note) VALUES (%s, %s)", (name, note))
+
+    def sorted(self, by: str) -> None:
+        cursor.execute(f"SELECT * FROM orders ORDER BY {by}")
+`,
+		"shop/db.py": "cursor = None\n",
+	})
+	compareFlows(t, flows, markers, []string{
+		"#index: sort > reads orders [index:15 index:16 sorted:9]",
+		"#store: name > writes orders [store:10 store:11 create:6] | name: str = Field(max_length=100)",
+		"#store: note > writes orders [store:10 store:11 create:6]",
+	}, []string{"orders.py:9 `sort` from the request becomes a part of the SQL text", "web.py:10 `note` from the request: the code writes orders"})
+}
+
+func TestInputJava(t *testing.T) {
+	const at = "src/main/java/shop/"
+	flows, markers := inputsOf(t, "A.java", "", files{
+		"pom.xml": "<project><modelVersion>4.0.0</modelVersion><groupId>shop</groupId><artifactId>shop</artifactId><version>1</version></project>",
+		at + "OrderController.java": `package shop;
+
+import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+
+@RestController
+@RequestMapping("/orders")
+public class OrderController {
+    private final Orders orders;
+
+    OrderController(Orders orders) { this.orders = orders; }
+
+    @PostMapping
+    public void store(@Valid @RequestBody NewOrder order) {
+        orders.create(order.name(), order.getNote());
+    }
+
+    @GetMapping
+    public Object index(@RequestParam String sort) {
+        return orders.sorted(sort);
+    }
+}
+`,
+		at + "NewOrder.java": "package shop;\n\nimport jakarta.validation.constraints.Size;\n\npublic class NewOrder {\n    @Size(max = 100) private String name;\n    private String note;\n    public String name() { return name; }\n    public String getNote() { return note; }\n}\n",
+		at + "Orders.java":   "package shop;\n\npublic interface Orders {\n    void create(String name, String note);\n    Object sorted(String by);\n}\n",
+		at + "JdbcOrders.java": `package shop;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+public class JdbcOrders implements Orders {
+    private final JdbcTemplate jdbc;
+
+    JdbcOrders(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @Override
+    public void create(String name, String note) {
+        jdbc.update("INSERT INTO orders (name, note) VALUES (?, ?)", name, note);
+    }
+
+    @Override
+    public Object sorted(String by) {
+        return jdbc.queryForList("SELECT * FROM orders ORDER BY " + by);
+    }
+}
+`,
+	})
+	compareFlows(t, flows, markers, []string{
+		"#OrderController.index: sort > reads orders [index:19 index:20 sorted:17]",
+		"#OrderController.store: name > writes orders [store:14 store:15 create:12] | @Size(max = 100)",
+		"#OrderController.store: note > writes orders [store:14 store:15 create:12]",
+	}, []string{"JdbcOrders.java:17 `sort` from the request becomes a part of the SQL text", "OrderController.java:14 `note` from the request: the code writes orders"})
+}
+
+func TestInputCSharp(t *testing.T) {
+	flows, markers := inputsOf(t, "A.cs", os.Getenv("RABBITHOLE_ROSLYN"), files{
+		"Shop.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>`,
+		"OrdersController.cs": `using Microsoft.AspNetCore.Mvc;
+
+namespace Shop;
+
+[Route("orders")]
+public class OrdersController(IOrders orders) : ControllerBase
+{
+    [HttpPost("")]
+    public void Store([FromBody] NewOrder order)
+    {
+        orders.Create(order);
+    }
+
+    [HttpGet("")]
+    public void Index(string sort) => orders.Sorted(sort);
+}
+`,
+		"Program.cs":  "using Shop;\n\nvar app = WebApplication.CreateBuilder(args).Build();\napp.MapDelete(\"/orders\", (string name, IOrders orders) => orders.Forget(name));\napp.Run();\n",
+		"NewOrder.cs": "using System.ComponentModel.DataAnnotations;\n\nnamespace Shop;\n\npublic class NewOrder\n{\n    [StringLength(100)] public string Name { get; set; } = \"\";\n    public string Note { get; set; } = \"\";\n}\n",
+		"Orders.cs": `using System.Data.Common;
+
+namespace Shop;
+
+public interface IOrders
+{
+    void Create(NewOrder order);
+    void Sorted(string by);
+    void Forget(string name);
+}
+
+public class Orders(DbConnection db) : IOrders
+{
+    public void Create(NewOrder order) => db.Execute("INSERT INTO orders (name, note) VALUES (@Name, @Note)", order);
+
+    public void Sorted(string by)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = $"SELECT * FROM orders ORDER BY {by}";
+        cmd.ExecuteReader();
+    }
+
+    public void Forget(string name) => db.Execute($"DELETE FROM orders WHERE name = '{name}'");
+}
+`,
+	})
+	compareFlows(t, flows, markers, []string{
+		"#$DELETE /orders: name > writes orders [$DELETE /orders:4 Forget:23]",
+		"#OrdersController.Index: sort > reads orders [Index:15 Sorted:19]",
+		"#OrdersController.Store: Name > writes orders [Store:9 Store:11 Create:14] | StringLength(100)",
+		"#OrdersController.Store: Note > writes orders [Store:9 Store:11 Create:14]",
+	}, []string{"Orders.cs:19 `sort` from the request becomes a part of the SQL text", "Orders.cs:23 `name` from the request becomes a part of the SQL text", "OrdersController.cs:9 `Note` from the request: the code writes orders"})
+}

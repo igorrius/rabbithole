@@ -65,6 +65,13 @@ type value struct {
 	result bool
 	class  string // it is this type
 	fn     *closure
+	// static: it is the class itself, not something made from it.
+	static bool
+	// loaded: the row was read from the database, so what is put into it can be saved.
+	loaded bool
+	// column: it stands for one of a table, in a condition that the database checks.
+	column bool
+	grows  bool // it is a text that is put together by calls
 }
 
 type closure struct {
@@ -163,6 +170,9 @@ func unite(depth int, list ...*value) *value {
 		}
 		out.request = out.request || v.request
 		out.result = out.result || v.result
+		out.loaded = out.loaded || v.loaded
+		out.column = out.column || v.column
+		out.grows = out.grows || v.grows
 		if len(v.text) > len(out.text) {
 			out.text = v.text
 		}
@@ -202,6 +212,12 @@ func (v *value) key(b *strings.Builder, depth int) {
 	if v.request {
 		b.WriteByte('R')
 	}
+	if v.loaded {
+		b.WriteByte('L')
+	}
+	if v.static {
+		b.WriteByte('S')
+	}
 	if v.fn != nil {
 		b.WriteString(v.fn.fn.Path + strconv.Itoa(v.fn.fn.Start))
 	}
@@ -210,6 +226,36 @@ func (v *value) key(b *strings.Builder, depth int) {
 		v.fields[k].key(b, depth+1)
 		b.WriteByte('}')
 	}
+}
+
+// plain reports whether nothing of a request is in a value, nor a function, which may know
+// of one.
+func (v *value) plain(depth int) bool {
+	if v == nil {
+		return true
+	}
+	if v.request || v.fn != nil || len(v.labels) > 0 || depth > maxNested {
+		return false
+	}
+	for _, f := range v.fields {
+		if !f.plain(depth + 1) {
+			return false
+		}
+	}
+	return true
+}
+
+// copy is a value of its own: what is put into it is not seen by others.
+func (v *value) copy(depth int) *value {
+	if v == nil || depth > maxNested {
+		return v
+	}
+	out := *v
+	out.fields = nil
+	for k, f := range v.fields {
+		out.set(k, f.copy(depth+1))
+	}
+	return &out
 }
 
 // env holds the variables of a function.

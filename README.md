@@ -104,13 +104,16 @@ The code before the change is analyzed for it in the background, once everything
 
 "`in` has been validated somewhere" is easily believed in a review. The **Input** tab shows it: which values a request brings, which SQL they end in, and what compares them on the way. `name` of `POST /projects` goes through `Service.Create` and `Repo.Insert` to `writes projects`, and `len(in.Name) > 100` in `project.go:41` looks at it. Every step and every check is a link. Only values whose way leads through the changed lines are listed, those that nothing checks first.
 
-It works in three languages, from the handlers that the modules for entry points find:
+It works in six languages, from the handlers that the modules for entry points find:
 
 - **Go**: `net/http` and chi, gRPC, gin, echo, fiber and Connect; SQL of `database/sql`, pgx, sqlx, gorm, squirrel and interfaces shaped like them.
 - **TypeScript and JavaScript**: Express and Fastify, and handlers of Koa, Hono and React Router if a module of yours finds them; SQL of pg, mysql2, better-sqlite3 and what is called like them, Prisma, Drizzle, Kysely, Knex, and `` sql`…` ``, whose values are no part of the text. What zod and other validators look at counts as checked.
 - **PHP**: Laravel and Symfony; SQL of Eloquent and the query builder, PDO, mysqli and Doctrine. The rules of `validate()` and of form requests are shown as checks, and `integer`, `date` and the like as types.
+- **Python**: FastAPI, Flask and Django; SQL of the DB-API and psycopg, SQLAlchemy, the Django ORM and Peewee. Limits of Pydantic fields count as checks.
+- **Java**: Spring and JAX-RS; SQL of JDBC, `JdbcTemplate`, JPA and Hibernate, Spring Data and MyBatis annotations. Bean Validation counts where `@Valid` asks for it. Queries in XML files are not read.
+- **C#**: ASP.NET Core with controllers and `app.MapGet`; SQL of ADO.NET, Dapper and Entity Framework, also through MediatR. Annotations of data and FluentValidation are shown as checks.
 
-Go is followed with the types the compiler knows. TypeScript and PHP are read as they are written, with the calls their language servers find, so a value that goes through a function of a library rabbithole does not know is lost there: a way that is shown is there, but some may be missing.
+Go is followed with the types the compiler knows. The others are read as they are written, with the calls their language servers find, so a value that goes through a function of a library rabbithole does not know is lost there: a way that is shown is there, but some may be missing. Where more than four classes could answer a call, as with a bus of commands, none is followed. Python handlers written as classes, as in Flask-RESTful and Django, are not found as entry points yet.
 
 Fields of structures and objects are told apart. A number, a date or a UUID counts as checked by its type, and a comparison with an empty value is named as no more than that. What the server has put into the context itself is not input. Values are not followed through global variables, queues, caches or what is read back from the database, and whether a check is the right one is for you to say.
 

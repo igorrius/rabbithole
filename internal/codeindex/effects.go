@@ -50,7 +50,7 @@ func (ix *Index) Effects(id analyzer.SymbolID) []analyzer.Effect {
 var (
 	sqlStart   = regexp.MustCompile(`(?i)^\s*(with|select|insert|update|delete|merge|replace|create|alter|drop|truncate)\s`)
 	sqlComment = regexp.MustCompile(`(?m)--.*$|(?s)/\*.*?\*/`)
-	sqlName    = `((?:[\w"` + "`" + `]+\.)?[\w"` + "`" + `%]+)`
+	sqlName    = `((?:[\w"\[\]` + "`" + `]+\.)?[\w"\[\]` + "`" + `%]+)`
 	sqlWrites  = regexp.MustCompile(`(?i)\b(?:insert\s+(?:or\s+\w+\s+|ignore\s+)?into|replace\s+into|merge\s+into|truncate(?:\s+table)?|delete\s+from)\s+` + sqlName + `|\bupdate\s+(?:only\s+)?` + sqlName + `(?:\s+(?:as\s+)?\w+)?\s+set\b`)
 	sqlReads   = regexp.MustCompile(`(?i)\b(delete\s+)?(?:from|join)\s+(?:only\s+|lateral\s+)?` + sqlName)
 	sqlSchema  = regexp.MustCompile(`(?i)^\s*(create|alter|drop)\s+(?:unique\s+)?(table|index|view|type|schema)\b`)
@@ -77,7 +77,7 @@ func SQLEffects(s string) []string {
 	}
 	var out []string
 	add := func(verb, table string) {
-		table = strings.ToLower(strings.NewReplacer(`"`, "", "`", "").Replace(table))
+		table = strings.ToLower(strings.NewReplacer(`"`, "", "`", "", "[", "", "]", "").Replace(table))
 		switch {
 		case named[table] || table == "set" || table == "select" || table == "unnest" || table == "generate_series":
 			return

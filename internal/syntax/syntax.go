@@ -92,6 +92,9 @@ type Grammar struct {
 	marks func(v *view, path string) []Finding
 	// lower turns a node into the form in which values are followed, see Code.
 	lower func(l *lowerer, n *ts.Node) *inputs.Node
+	// found keeps what a node declares for that, and takes reads a function.
+	found func(l *lowerer, n *ts.Node)
+	takes func(l *lowerer, n *ts.Node) *inputs.Func
 }
 
 // rule says what a node declares.

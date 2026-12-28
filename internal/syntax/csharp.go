@@ -49,6 +49,9 @@ func init() {
 			return ""
 		},
 		marks:      marksBraces(csharpWords),
+		lower:      lowerCS,
+		found:      (*lowerer).scanCS,
+		takes:      (*lowerer).functionCS,
 		promises:   promisesBraces(csharpPromises),
 		protection: protectionBraces(csharpGuards),
 		typed:      true,

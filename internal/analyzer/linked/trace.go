@@ -26,7 +26,8 @@ func (a *Analyzer) trace(ctx context.Context) (flows []analyzer.Flow, err error)
 			flows, err = nil, fmt.Errorf("the way of what users send could not be followed: %v", r)
 		}
 	}()
-	c := &code{Analyzer: a, ctx: ctx, files: map[string]*inputs.File{}, calls: map[analyzer.Location][]analyzer.SymbolID{}}
+	c := &code{Analyzer: a, ctx: ctx, files: map[string]*inputs.File{}, calls: map[analyzer.Location][]analyzer.SymbolID{},
+		types: map[string][]*codeindex.Decl{}, derived: map[string]string{}, methods: map[string]*inputs.Func{}}
 	follower := inputs.New(a.lang.ID, c)
 	if follower == nil {
 		return nil, nil
@@ -38,10 +39,20 @@ func (a *Analyzer) trace(ctx context.Context) (flows []analyzer.Flow, err error)
 	}
 	for _, d := range a.Decls.Syms {
 		if d.Sym.Kind == analyzer.KindType {
-			c.types = append(c.types, d)
+			name := lastName(d.Sym.Name)
+			c.types[name] = append(c.types[name], d)
 		}
 	}
-	slices.SortFunc(c.types, func(x, y *codeindex.Decl) int { return strings.Compare(string(x.Sym.ID), string(y.Sym.ID)) })
+	for name, list := range c.types {
+		slices.SortFunc(list, func(x, y *codeindex.Decl) int { return strings.Compare(string(x.Sym.ID), string(y.Sym.ID)) })
+		for _, d := range list {
+			for _, m := range madeFrom.FindAllStringSubmatch(d.Sym.Signature, -1) {
+				if of := m[1] + "<" + m[2]; c.derived[of] == "" || name < c.derived[of] {
+					c.derived[of] = name
+				}
+			}
+		}
+	}
 	done := map[analyzer.SymbolID]bool{}
 	for _, e := range a.Entries {
 		if ctx.Err() != nil {
@@ -55,7 +66,7 @@ func (a *Analyzer) trace(ctx context.Context) (flows []analyzer.Flow, err error)
 		if fn == nil {
 			continue
 		}
-		for _, f := range follower.Follow(fn, c.ruled(e, fn)) {
+		for _, f := range follower.Follow(fn, e.Label, c.ruled(e, fn)) {
 			out := analyzer.Flow{Entry: e.Symbol, Value: f.Name, Kind: f.Kind, Text: f.Text, SQL: f.SQL, Ruled: f.Ruled, InPath: f.InPath, Checks: []analyzer.Check{}}
 			for _, p := range f.Steps {
 				if s, ok := c.spot(p); ok && (len(out.Steps) == 0 || out.Steps[len(out.Steps)-1] != s) {
@@ -83,8 +94,13 @@ type code struct {
 	ctx   context.Context
 	files map[string]*inputs.File
 	calls map[analyzer.Location][]analyzer.SymbolID // by their place
-	types []*codeindex.Decl
+	types map[string][]*codeindex.Decl              // by their last names
+	// derived are the classes that are made from another one for a type: "Validator<Order".
+	derived map[string]string
+	methods map[string]*inputs.Func
 }
+
+var madeFrom = regexp.MustCompile(`(\w+)\s*<\s*(\w+)\s*[,>]`)
 
 func (c *code) file(path string) *inputs.File {
 	f, ok := c.files[path]
@@ -161,15 +177,7 @@ func (c *code) Callees(path string, line, col int) []*inputs.Func {
 }
 
 // class finds the types of a name.
-func (c *code) class(name string) []*codeindex.Decl {
-	var out []*codeindex.Decl
-	for _, d := range c.types {
-		if lastName(d.Sym.Name) == name {
-			out = append(out, d)
-		}
-	}
-	return out
-}
+func (c *code) class(name string) []*codeindex.Decl { return c.types[name] }
 
 // Parent returns what a class extends.
 func (c *code) Parent(class string) (string, bool) {
@@ -183,6 +191,16 @@ func (c *code) Parent(class string) (string, bool) {
 
 // Method returns a method of a class, also of one it extends.
 func (c *code) Method(class, name string) *inputs.Func {
+	key := class + "." + name
+	fn, ok := c.methods[key]
+	if !ok {
+		fn = c.method(class, name)
+		c.methods[key] = fn
+	}
+	return fn
+}
+
+func (c *code) method(class, name string) *inputs.Func {
 	for range 5 {
 		for _, d := range c.class(class) {
 			if fn := c.function(d.Sym.ID + analyzer.SymbolID("."+name)); fn != nil {
@@ -213,6 +231,21 @@ func (c *code) Global(path, name string) *inputs.Node {
 		}
 	}
 	return nil
+}
+
+// Type returns a class with its fields.
+func (c *code) Type(name string) *inputs.Type {
+	for _, d := range c.class(name) {
+		if f := c.file(d.Sym.Loc.Path); f != nil && f.Types[name] != nil {
+			return f.Types[name]
+		}
+	}
+	return nil
+}
+
+// Derived returns the class that is made from another one for a type.
+func (c *code) Derived(base, arg string) string {
+	return c.derived[base+"<"+arg]
 }
 
 func (c *code) spot(p inputs.Pos) (analyzer.Spot, bool) {
