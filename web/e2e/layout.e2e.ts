@@ -10,7 +10,7 @@ const discussions = {
   discussions: [
     { id: "g", path: "", side: "new", line: 0, outdated: false, resolved: false, notes: [note("Olena Kovalenko", "## Looks good\n\nTwo questions about the limits below.")] },
     { id: "a", path: CHECKOUT, side: "new", line: 13, outdated: false, resolved: false, resolvable: true, check: { status: "partly", reason: `${CHECKOUT}:14 refuses them, but the caller in internal/interface/http/handlers/handlers.go:11 still cannot tell why.`, by: "guide" }, notes: [note("Olena Kovalenko", LONG), note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", "Good point, `ValidateAndCalculateTotals` should return an error:\n\n```go\nif quantity > Limit { return 0 } // a line of code that is longer than the panel, so it scrolls inside of its own block\n```")] },
-    { id: "b", path: CHECKOUT, side: "new", line: 14, outdated: true, movedFrom: "internal/application/orders/validate_and_calculate_totals_of_wholesale_orders.go", resolved: false, resolvable: true, check: { status: "fixed", reason: "", by: "guide" }, notes: [note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", LONG), note("ann", "Yes"), note("ann", "Done")] },
+    { id: "b", path: CHECKOUT, side: "new", line: 14, outdated: true, movedFrom: "internal/application/orders/validate_and_calculate_totals_of_wholesale_orders.go", renamedFrom: "ValidateAndCalculateTotals", resolved: false, resolvable: true, check: { status: "fixed", reason: "", by: "guide" }, notes: [note("Maksym Oleksandrovych Verkhovynets-Zahorodnii", LONG), note("ann", "Yes"), note("ann", "Done")] },
     { id: "c", path: CHECKOUT, side: "new", line: 11, outdated: false, resolved: true, resolvable: true, notes: [note("ann", "Is this exported on purpose?")] },
   ],
 };

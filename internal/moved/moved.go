@@ -1,5 +1,5 @@
 // Package moved finds a line of an earlier commit in a later one, also when the
-// function it is in has been moved to another place or another file.
+// function it is in has been moved to another place or another file, or renamed.
 //
 // A diff follows lines; it shows moved code as deleted here and added there. This
 // package looks for the declaration around the line. It says nothing when it is not
@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 	"github.com/igorrius/rabbithole/internal/diffparse"
@@ -19,6 +20,17 @@ const (
 	// alike is the share of the lines a declaration in another place must have kept:
 	// functions of the same name are often different ones.
 	alike = 0.5
+	// renamedAlike is the same for one with another name, in both directions: only the
+	// code says that it is the same one.
+	renamedAlike = 0.6
+	// apart is how much better it must be than the next one that comes into question.
+	apart = 0.1
+	// minKept lines must be the same: many short functions look alike.
+	minKept = 4
+	// minOwn of them must be in no other place of the old file, unless nearly everything
+	// is the same: handling errors looks alike everywhere.
+	minOwn  = 2
+	exactly = 0.9
 	// maxCells limits the comparison of two declarations, lines by lines.
 	maxCells = 4_000_000
 )
@@ -45,6 +57,8 @@ type Place struct {
 	Same bool
 	// Moved: its declaration is in another file now.
 	Moved bool
+	// Was is the name its declaration had, if it has been renamed.
+	Was string
 }
 
 // Find follows a line.
@@ -68,7 +82,7 @@ func (v Versions) Find(path string, line int) Place {
 			return p
 		}
 		switch list := now.named(d.Name); len(list) {
-		case 0: // it has left the file, or has another name
+		case 0: // it has left the file, or has another name; see below
 		case 1:
 			n := list[0]
 			if _, name, stays := diffparse.Follow(v.Delta, path, d.Loc.Line); holds(n, at) && (same || stays && name == n.Loc.Line) {
@@ -82,15 +96,27 @@ func (v Versions) Find(path string, line int) Place {
 			return p // which one it was is not certain
 		}
 	}
-	if there, m, ok := v.elsewhere(old, d); ok {
-		p = Place{Path: there, Moved: there != to}
+	there, m, found := v.elsewhere(old, d)
+	was := ""
+	if found == 0 {
+		if there, m, found = v.renamed(path, old, d, to); found == 1 {
+			was = d.Name
+			if p.Same && there == to && holds(m.to, at) {
+				p.Was = was
+				return p
+			}
+		}
+	}
+	if found == 1 {
+		p = Place{Path: there, Moved: there != to, Was: was}
 		p.Line, p.Same = m.line(line)
 	}
 	return p
 }
 
-// elsewhere finds the only declaration that is new in its file and is d.
-func (v Versions) elsewhere(old *File, d analyzer.Symbol) (path string, m match, ok bool) {
+// elsewhere finds the declarations that are new in their file and are d by name and
+// code. The first is of use only if it is the only one.
+func (v Versions) elsewhere(old *File, d analyzer.Symbol) (path string, m match, found int) {
 	word := last(d.Name)
 	var exact, similar []match
 	paths := map[int]string{}
@@ -131,10 +157,144 @@ func (v Versions) elsewhere(old *File, d analyzer.Symbol) (path string, m match,
 	if len(exact) == 0 {
 		exact = similar
 	}
-	if len(exact) != 1 {
-		return "", match{}, false
+	if len(exact) == 0 {
+		return "", match{}, 0
 	}
-	return paths[exact[0].id], exact[0], true
+	return paths[exact[0].id], exact[0], len(exact)
+}
+
+// renamed finds the declaration that has the code of d under a name that is new in its
+// file. Another one must not have nearly as much of it, on either side: of similar
+// functions one may have been deleted and another one renamed.
+func (v Versions) renamed(from string, old *File, d analyzer.Symbol, to string) (path string, m match, found int) {
+	code := telling(old.code(d))
+	if len(code) < minKept {
+		return "", match{}, 0
+	}
+	next := 0.0
+	for _, f := range v.Delta {
+		if f.NewPath == "" || f.NewPath != to && !touches(f, code, true) {
+			continue
+		}
+		now, before := v.New(f.NewPath), (*File)(nil)
+		if f.OldPath != "" {
+			before = v.Old(f.OldPath)
+		}
+		if now == nil || f.OldPath != "" && before == nil {
+			continue
+		}
+		for _, n := range now.Decls {
+			if !similarKind(d, n) || before != nil && len(before.named(n.Name)) > 0 {
+				continue
+			}
+			c, ok := compare(old, d, now, n)
+			if !ok || c.both() <= next {
+				continue
+			}
+			if c.both() > m.both() {
+				next, m, path = m.both(), c, f.NewPath
+			} else {
+				next = c.both()
+			}
+		}
+	}
+	if m.both() < renamedAlike || m.kept < minKept || m.both()-next < apart {
+		return "", match{}, 0
+	}
+	if m.both() < exactly && m.own(old) < minOwn {
+		return "", match{}, 0
+	}
+	now := v.New(path)
+	code = telling(now.code(m.to))
+	for _, f := range v.Delta {
+		if f.OldPath == "" || f.OldPath != from && f.NewPath != path && !touches(f, code, false) {
+			continue
+		}
+		before, after := v.Old(f.OldPath), (*File)(nil)
+		if f.NewPath != "" {
+			after = v.New(f.NewPath)
+		}
+		if before == nil {
+			continue
+		}
+		for _, o := range before.Decls {
+			if f.OldPath == from && o.Loc == d.Loc || !similarKind(o, m.to) || after != nil && len(after.named(o.Name)) > 0 {
+				continue
+			}
+			if c, ok := compare(before, o, now, m.to); ok && m.both()-c.both() < apart {
+				return "", match{}, 0
+			}
+		}
+	}
+	return path, m, 1
+}
+
+func similarKind(a, b analyzer.Symbol) bool {
+	return callable(a) && callable(b) || a.Kind == analyzer.KindType && b.Kind == analyzer.KindType
+}
+
+// telling returns the lines that are more than punctuation, without indentation.
+func telling(code []string) (out []string) {
+	for _, l := range code {
+		if says(l) {
+			out = append(out, strings.TrimSpace(l))
+		}
+	}
+	return out
+}
+
+func says(line string) bool {
+	return strings.ContainsFunc(line, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+}
+
+// touches reports whether a change of a file adds, or deletes, a good part of the code.
+// It saves reading files that have nothing to do with it. Lines git has taken for
+// others are missing, so it asks for less than has to be the same in the end.
+func touches(f diffparse.FileDiff, code []string, added bool) bool {
+	lines := map[string]bool{}
+	for _, h := range f.Hunks {
+		for _, l := range h.Lines {
+			if added && l.OldNo == 0 || !added && l.NewNo == 0 {
+				lines[strings.TrimSpace(l.Text)] = true
+			}
+		}
+	}
+	n := 0
+	for _, l := range code {
+		if lines[l] {
+			n++
+		}
+	}
+	return float64(n) >= renamedAlike/2*float64(len(code))
+}
+
+// replaceWord replaces a name where it stands alone.
+func replaceWord(line, name, with string) string {
+	if name == "" || name == with || !strings.Contains(line, name) {
+		return line
+	}
+	part := func(r rune) bool { return r == '_' || r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	var out strings.Builder
+	rest, before := line, rune(0)
+	for {
+		i := strings.Index(rest, name)
+		if i < 0 {
+			out.WriteString(rest)
+			return out.String()
+		}
+		if i > 0 {
+			before, _ = utf8.DecodeLastRuneInString(rest[:i])
+		}
+		after, _ := utf8.DecodeRuneInString(rest[i+len(name):])
+		out.WriteString(rest[:i])
+		if part(before) || part(after) {
+			out.WriteString(name)
+		} else {
+			out.WriteString(with)
+		}
+		before, _ = utf8.DecodeLastRuneInString(name)
+		rest = rest[i+len(name):]
+	}
 }
 
 // adds reports whether a change of a file adds a line with the text.
@@ -205,14 +365,34 @@ type match struct {
 	id       int
 	from, to analyzer.Symbol
 	lines    []int   // for each line of from its index in to, or -1
-	share    float64 // of the lines that say something
+	same     []bool  // whether it is the same but for the name of the declaration
+	kept     int     // lines that say something and are in both
+	share    float64 // of those of from
+	covers   float64 // of those of to
+}
+
+// both is the share in the version that has more besides.
+func (m match) both() float64 { return min(m.share, m.covers) }
+
+// own counts the lines in both versions that are nowhere else in the old file.
+func (m match) own(old *File) (n int) {
+	times := map[string]int{}
+	for _, l := range old.Lines {
+		times[strings.TrimSpace(l)]++
+	}
+	for i, at := range m.lines {
+		if l := strings.TrimSpace(old.Lines[m.from.Loc.StartLine-1+i]); at >= 0 && says(l) && times[l] == 1 {
+			n++
+		}
+	}
+	return n
 }
 
 // line returns where a line of from is, or was.
 func (m match) line(line int) (int, bool) {
 	i := line - m.from.Loc.StartLine
 	if i < len(m.lines) && m.lines[i] >= 0 {
-		return m.to.Loc.StartLine + m.lines[i], true
+		return m.to.Loc.StartLine + m.lines[i], m.same[i]
 	}
 	next := 0
 	for _, at := range m.lines[:min(i, len(m.lines))] {
@@ -223,11 +403,16 @@ func (m match) line(line int) (int, bool) {
 	return min(m.to.Loc.StartLine+next, m.to.Loc.EndLine), false
 }
 
-// compare finds the longest sequence of lines two declarations have in common.
+// compare finds the longest sequence of lines two declarations have in common. Where
+// they name themselves, another name makes no difference.
 func compare(old *File, d analyzer.Symbol, now *File, n analyzer.Symbol) (match, bool) {
 	a, b := old.code(d), now.code(n)
 	if len(a) == 0 || len(b) == 0 || (len(a)+1)*(len(b)+1) > maxCells {
 		return match{}, false
+	}
+	raw := slices.Clone(a)
+	for i, l := range a {
+		a[i] = replaceWord(l, last(d.Name), last(n.Name))
 	}
 	w := len(b) + 1
 	best := make([]int32, (len(a)+1)*w) // of the rest from i and j on
@@ -240,27 +425,29 @@ func compare(old *File, d analyzer.Symbol, now *File, n analyzer.Symbol) (match,
 			}
 		}
 	}
-	m := match{from: d, to: n, lines: make([]int, len(a))}
-	kept, all := 0, 0
+	m := match{from: d, to: n, lines: make([]int, len(a)), same: make([]bool, len(a))}
+	all := 0
 	for i, j := 0, 0; i < len(a); i++ {
 		m.lines[i] = -1
 		for j < len(b) && a[i] != b[j] && best[i*w+j] == best[i*w+j+1] {
 			j++
 		}
-		says := strings.ContainsFunc(a[i], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
-		if says {
+		if says(a[i]) {
 			all++
 		}
 		if j < len(b) && a[i] == b[j] {
-			m.lines[i] = j
+			m.lines[i], m.same[i] = j, raw[i] == b[j]
 			j++
-			if says {
-				kept++
+			if says(a[i]) {
+				m.kept++
 			}
 		}
 	}
 	if all > 0 {
-		m.share = float64(kept) / float64(all)
+		m.share = float64(m.kept) / float64(all)
+	}
+	if n := len(telling(b)); n > 0 {
+		m.covers = float64(m.kept) / float64(n)
 	}
 	return m, true
 }

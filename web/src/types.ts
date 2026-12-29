@@ -149,6 +149,8 @@ export interface Comment {
   outdated: boolean;
   /** The file it was written in, if its function is in another one now. */
   movedFrom?: string;
+  /** The name its function had then, if it has another one now. */
+  renamedFrom?: string;
   /** Confirmed by the reviewer: nothing is left to do. */
   settled: boolean;
   /** What is known about it for the current head. */
@@ -168,6 +170,8 @@ export interface Discussion {
   outdated: boolean;
   /** The file it was written in, if its function is in another one now. */
   movedFrom?: string;
+  /** The name its function had then, if it has another one now. */
+  renamedFrom?: string;
   resolved: boolean;
   /** It can be resolved, and opened again. */
   resolvable: boolean;

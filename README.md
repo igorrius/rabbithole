@@ -303,7 +303,9 @@ The report opens in the language from the settings, and everything you copy is i
 
 rabbithole follows the branch while you review. Commits in the repository are noticed within seconds, pushed ones within a minute if the range names a remote branch (not with `--no-fetch`). The new version is prepared in the background, and the code on the screen stays until you press **Show**. Then your place, comments, reviewed marks and threads are kept, and comments move with their lines.
 
-A comment also follows its function when that is moved within the file or to another one, which a diff shows as deleted here and added there. It then says **moved from** and the old file. This works for discussions of a merge request, too, and in all languages, without a language server. The function has to keep its name and at least half of its lines, and there must be only one such place; otherwise the comment stays where it was, as **the line has changed**.
+A comment also follows its function when that is moved within the file or to another one, which a diff shows as deleted here and added there. It then says **moved from** and the old file. This works for discussions of a merge request, too, and in all languages, without a language server. The function has to keep its name and at least half of its lines, and there must be only one such place.
+
+A function that was renamed keeps its comments as well, in the same place or in another one, and they say **renamed from** and the old name. Since only the code can tell that it is the same function, more of it has to be the same: at least 60 % of the lines of both versions, four or more of them, and no other function may be nearly as similar. When it is not certain, the comment stays where it was, as **the line has changed**.
 
 ### Keys
 

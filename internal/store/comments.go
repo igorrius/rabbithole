@@ -32,6 +32,8 @@ type Comment struct {
 	Outdated bool `json:"outdated"`
 	// MovedFrom is the file it was written in, if its function is in another one now.
 	MovedFrom string `json:"movedFrom,omitempty"`
+	// RenamedFrom is the name its function had then, if it has another one now.
+	RenamedFrom string `json:"renamedFrom,omitempty"`
 	// Settled: the reviewer has confirmed that nothing is left to do.
 	Settled bool `json:"settled"`
 	// Check is what is known about it for the current head, or nil.

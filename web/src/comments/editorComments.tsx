@@ -122,7 +122,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
       for (const d of talks.get(i) ?? [])
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
-          widget: new ReactWidget(`talk${d.id}:${d.outdated}:${d.movedFrom}:${d.resolvable}:${d.check?.status}:${d.notes.map((n) => n.body).join("\n")}`, () => (
+          widget: new ReactWidget(`talk${d.id}:${d.outdated}:${d.movedFrom}:${d.renamedFrom}:${d.resolvable}:${d.check?.status}:${d.notes.map((n) => n.body).join("\n")}`, () => (
             <DiscussionCard
               d={d}
               service={live().h.service}
@@ -136,7 +136,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
           )),
         }));
       for (const c of byLine.get(i) ?? []) {
-        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.movedFrom}:${c.check?.status}:${c.sent?.link}:${h.openThere.has(c.id)}`;
+        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.movedFrom}:${c.renamedFrom}:${c.check?.status}:${c.sent?.link}:${h.openThere.has(c.id)}`;
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
           widget: new ReactWidget(key, () => (
