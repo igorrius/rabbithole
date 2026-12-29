@@ -40,7 +40,7 @@ type Module struct{}
 func (Module) Info() entries.Info {
 	return entries.Info{
 		ID: "python-http", Name: "HTTP routes of FastAPI, Flask and Django", Tag: "http",
-		Description: "Functions and classes decorated with @app.get(…) or @app.route(…), app.add_url_rule(…), resources of Flask-RESTful and Flask-RESTX, path(…) of Django with functions and class-based views, and routers of Django REST framework.",
+		Description: "Functions and classes decorated with @app.get(…) or @app.route(…), app.add_url_rule(…), the prefixes of blueprints and routers, resources of Flask-RESTful and Flask-RESTX, path(…) and include(…) of Django with functions and class-based views, and routers of Django REST framework.",
 		Libraries:   []string{"fastapi", "flask", "django", "flask-restful", "flask-restx", "flask-smorest", "djangorestframework"}, Languages: []string{"py"},
 	}
 }
@@ -62,13 +62,26 @@ func (Module) Interests() entries.Interests {
 	add(resources, "add_resource", "resource")
 	add(routers, "register")
 	in.Calls = append(in.Calls, entries.Func{Pkg: "django.urls", Name: "path"}, entries.Func{Pkg: "django.urls", Name: "re_path"},
-		entries.Func{Pkg: "django.conf.urls", Name: "url"}, entries.Func{Pkg: "rest_framework.decorators", Name: "action"})
+		entries.Func{Pkg: "django.conf.urls", Name: "url"}, entries.Func{Pkg: "django.conf.urls.i18n", Name: "i18n_patterns"},
+		entries.Func{Pkg: "rest_framework.decorators", Name: "action"})
+	for _, lib := range slices.Sorted(maps.Keys(made)) {
+		for _, c := range made[lib] {
+			in.Calls = append(in.Calls, entries.Func{Pkg: lib, Name: c})
+		}
+	}
+	add(map[string][]string{"flask_restx": {"Api"}, "flask_restplus": {"Api"}}, "namespace")
+	for _, name := range slices.Sorted(maps.Keys(hangers)) {
+		for _, on := range hangers[name] {
+			on.Name = name
+			in.Calls = append(in.Calls, on)
+		}
+	}
 	return in
 }
 
 // Detect finds routes.
 func (Module) Detect(facts entries.Facts) ([]entries.Found, error) {
-	d := &detector{}
+	d := &detector{at: newPrefixes(facts.Facts)}
 	for _, f := range facts.Facts {
 		if f.Kind == entries.FactCall && f.Call.Func.Name == "register" {
 			d.register(f)
@@ -78,12 +91,21 @@ func (Module) Detect(facts entries.Facts) ([]entries.Found, error) {
 		if f.Kind != entries.FactCall {
 			continue
 		}
-		d.fact = f.ID
+		d.fact, d.prefixes = f.ID, nil
+		switch c := f.Call; {
+		case c.Func.Recv == "" && c.Func.Pkg != "" && slices.Contains(made[c.Func.Pkg], c.Func.Name), c.Func.Name == "namespace", hangers[c.Func.Name] != nil:
+			continue // they say where routes are, see prefixes
+		case strings.HasPrefix(c.Func.Pkg, "django."):
+			d.prefixes = d.at.django(f)
+		case c.Func.Name == "register", c.Func.Name == "action": // they have their paths from registered
+		default:
+			d.prefixes = d.at.of(c.On)
+		}
 		switch c := f.Call; {
 		case strings.HasPrefix(c.Func.Pkg, "django."):
 			d.django(c)
 		case c.Func.Name == "register":
-			d.router(c)
+			d.router(f)
 		case c.Func.Name == "action":
 			d.action(f)
 		case c.Func.Name == "add_url_rule":
@@ -107,14 +129,27 @@ func (Module) Detect(facts entries.Facts) ([]entries.Found, error) {
 }
 
 type detector struct {
+	at   *prefixes
 	fact string
-	out  []entries.Found
+	// prefixes of the fact; what adds routes with paths of their own leaves them out.
+	prefixes []string
+	out      []entries.Found
 	// under are the paths of the classes that routers know, by the names of the classes.
 	under map[string][]string
 }
 
 func (d *detector) add(method, path string, run entries.Run) {
-	d.out = append(d.out, entries.Found{Fact: d.fact, Label: method + " " + path, Run: run})
+	if d.prefixes == nil {
+		d.out = append(d.out, entries.Found{Fact: d.fact, Label: method + " " + path, Run: run})
+		return
+	}
+	for _, p := range d.prefixes {
+		full := join(p, path)
+		if full == "" {
+			full = "/"
+		}
+		d.out = append(d.out, entries.Found{Fact: d.fact, Label: method + " " + full, Run: run})
+	}
 }
 
 // method adds one of a class, if the class has it.
@@ -192,10 +227,28 @@ var (
 
 // django is path("x/", view).
 func (d *detector) django(c *entries.Call) {
-	if len(c.Args) < 2 || c.Args[0].Const == nil || strings.HasPrefix(c.Args[1].Text, "include(") {
+	if len(c.Args) < 2 || c.Args[0].Const == nil {
 		return
 	}
-	path := "/" + strings.TrimPrefix(*c.Args[0].Const, "/")
+	if _, ok := included(c); ok {
+		return
+	}
+	prefixes := d.prefixes
+	d.prefixes = nil
+	for _, p := range prefixes {
+		d.view(c, rooted(under(p, *c.Args[0].Const)))
+	}
+}
+
+// rooted is a path of Django with the slash that it leaves out.
+func rooted(path string) string {
+	if strings.HasPrefix(path, unknown) {
+		return path
+	}
+	return "/" + strings.TrimPrefix(path, "/")
+}
+
+func (d *detector) view(c *entries.Call, path string) {
 	class, function, as := handler(c.Args[1])
 	if class == nil {
 		d.add("ANY", path, entries.Run{Value: function.ID})
@@ -238,48 +291,51 @@ func (d *detector) hooks(class entries.Value, many, one string, has func(action 
 	}
 }
 
-// registered are the paths of router.register("orders", Orders).
-func registered(c *entries.Call) (many, one string, ok bool) {
+// registered are the paths of router.register("orders", Orders), without that of a single
+// record.
+func (d *detector) registered(f entries.Fact) []string {
+	c := f.Call
 	if len(c.Args) < 2 {
-		return "", "", false
+		return nil
 	}
 	path, ok := pathOf(c.Args[0])
 	if !ok {
-		return "", "", false
+		return nil
 	}
 	if path = strings.Trim(path, "/"); path != "" {
 		path += "/"
 	}
-	if !strings.HasPrefix(path, unknown) {
-		path = "/" + path
+	var out []string
+	for _, p := range d.at.router(f) {
+		out = append(out, rooted(under(p, path)))
 	}
-	return path, path + "{pk}/", true
+	return out
 }
 
 func (d *detector) register(f entries.Fact) {
-	if many, _, ok := registered(f.Call); ok {
+	for _, many := range d.registered(f) {
 		if d.under == nil {
 			d.under = map[string][]string{}
 		}
 		class := lastName(f.Call.Args[1].Text)
-		d.under[class] = append(d.under[class], many)
+		if !slices.Contains(d.under[class], many) {
+			d.under[class] = append(d.under[class], many)
+		}
 	}
 }
 
-func (d *detector) router(c *entries.Call) {
-	many, one, ok := registered(c)
-	if !ok {
-		return
-	}
-	class := c.Args[1]
-	for _, a := range actions {
-		path := many
-		if a.one {
-			path = one
+func (d *detector) router(f entries.Fact) {
+	for _, many := range d.registered(f) {
+		one, class := many+"{pk}/", f.Call.Args[1]
+		for _, a := range actions {
+			path := many
+			if a.one {
+				path = one
+			}
+			d.method(a.verb, path, class, a.method, "")
 		}
-		d.method(a.verb, path, class, a.method, "")
+		d.hooks(class, many, one, func(string) bool { return true })
 	}
-	d.hooks(class, many, one, func(string) bool { return true })
 }
 
 // action is a method that @action makes a route of. Its class is registered elsewhere.

@@ -61,7 +61,7 @@ func TestClasses(t *testing.T) {
 		{"a wrapper of its own", "from flask_restful import Api\nclass ApiExt(Api):\n    def add_org_resource(self, resource, *urls, **kwargs):\n        urls = [scoped(u) for u in urls]\n        return self.add_resource(resource, *urls, **kwargs)\n    def other(self, a, b):\n        return self.add_resource(b, a)\napi = ApiExt()\napi.add_org_resource(Orders, '/orders')\napi.other('/no', Orders)\n",
 			flask("/orders", "Orders")},
 		{"flask-restx", "from flask_restx import Namespace, Resource, Api\napi = Api()\nns = api.namespace('orders')\nother = Namespace('x')\n@ns.route('/a')\nclass A(Resource):\n    pass\n@other.route('/b')\nclass B(Resource):\n    pass\n",
-			append(flask("/a", "A"), flask("/b", "B")...)},
+			append(flask("/orders/a", "A"), flask("/x/b", "B")...)},
 		{"smorest", "from flask_smorest import Blueprint\nblp = Blueprint('o', __name__)\n@blp.route('/a')\nclass A(MethodView):\n    pass\n@blp.route('/b', methods=['POST'])\ndef b():\n    pass\n",
 			append(flask("/a", "A"), "POST /b > b")},
 		{"method view", "from flask import Flask\napp = Flask(__name__)\nview = Orders.as_view('orders')\napp.add_url_rule('/orders', view_func=view, methods=['GET', 'POST'])\napp.add_url_rule('/a', 'a', login_required(A.as_view('a')), methods=['GET'])\napp.add_url_rule('/f', view_func=f)\n",

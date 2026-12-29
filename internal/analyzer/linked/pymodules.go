@@ -88,6 +88,20 @@ func (p *pyModules) from(file string) syntax.Elsewhere {
 }
 
 func (p *pyModules) made(from, module, name string, depth int) (syntax.Made, bool) {
+	if name == "" {
+		file := p.file(from, module)
+		return syntax.Made{At: file}, file != ""
+	}
+	if m, ok := p.name(from, module, name, depth); ok {
+		return m, true
+	}
+	// from shop import urls
+	file := p.file(from, syntax.Submodule(module, name))
+	return syntax.Made{At: file}, file != ""
+}
+
+// name finds what a module has made or imported.
+func (p *pyModules) name(from, module, name string, depth int) (syntax.Made, bool) {
 	file := p.file(from, module)
 	if file == "" || depth > maxImports {
 		return syntax.Made{}, false
