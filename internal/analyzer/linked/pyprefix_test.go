@@ -110,6 +110,26 @@ func TestPythonPrefixes(t *testing.T) {
 			"app/routers/users.py": "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/me')\ndef me():\n    pass\n",
 			"app/api.py":           "from fastapi import APIRouter\nfrom app.routers import users\napi_router = APIRouter()\napi_router.include_router(users.router, prefix='/users', tags=['users'])\n",
 		}, "GET /|GET /items/own|GET /items/own/{id}|GET /sub/s|GET …/users/me"},
+		{"constants", files{
+			"app/main.py":     "from fastapi import FastAPI\nfrom app import a, b, c, paths\nfrom app.paths import V1\nBASE = '/api'\napp = FastAPI()\napp.include_router(a.router, prefix=BASE)\napp.include_router(b.router, prefix=paths.V2)\napp.include_router(c.router, prefix=V1 + '/c')\n",
+			"app/paths.py":    "ROOT: str = '/v'\nV1 = f'{ROOT}1'\nV2 = f\"{ROOT}2\"\n",
+			"app/a.py":        "from fastapi import APIRouter\nOWN = '/own'\nrouter = APIRouter(prefix=f'{OWN}/a')\n@router.get('/x')\ndef x():\n    pass\n",
+			"app/b.py":        "from fastapi import APIRouter\nPATH = '/y'\nrouter = APIRouter()\n@router.get(PATH)\ndef y():\n    pass\n",
+			"app/c.py":        "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/z')\ndef z():\n    pass\n",
+			"app/__init__.py": "",
+		}, "GET /api/own/a/x|GET /v1/c/z|GET /v2/y"},
+		{"constants: what is not certain", files{
+			"app/main.py": "from fastapi import FastAPI\nfrom app import a, b, c, d, e, paths\napp = FastAPI()\nTWICE = '/one'\nTWICE = '/two'\nLOOP = '/l'\nfor LOOP in names:\n    pass\nPARAM = '/p'\n" +
+				"if debug:\n    MAYBE = '/m'\napp.include_router(a.router, prefix=TWICE)\napp.include_router(b.router, prefix=MAYBE)\napp.include_router(c.router, prefix=LOOP)\n" +
+				"def setup(PARAM):\n    app.include_router(d.router, prefix=PARAM)\napp.include_router(e.router, prefix=f'{paths.BACK}/{paths.WIDE:>3}')\n",
+			"app/paths.py":    "FORTH = BACK\nBACK = FORTH\nWIDE = '/w'\n",
+			"app/a.py":        "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/a')\ndef a():\n    pass\n",
+			"app/b.py":        "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/b')\ndef b():\n    pass\n",
+			"app/c.py":        "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/c')\ndef c():\n    pass\n",
+			"app/d.py":        "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/d')\ndef d():\n    pass\n",
+			"app/e.py":        "from fastapi import APIRouter\nrouter = APIRouter()\n@router.get('/e')\ndef e():\n    pass\n",
+			"app/__init__.py": "",
+		}, "GET …/a|GET …/b|GET …/c|GET …/d|GET …/e"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			if got := strings.Join(labelsOf(t, x.src), "|"); got != x.want {

@@ -24,6 +24,8 @@ type Made struct {
 	// At is where it was made, see entries.Value.Origin; "" for a class. It is all that is
 	// known of a list or a module of the repository.
 	At string
+	// Const is the text of a name that stands for one, see constants.
+	Const *string
 }
 
 func (m Made) method(name string) entries.Func {
