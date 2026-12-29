@@ -104,7 +104,9 @@ type facter struct {
 	// Of Python: calls whose results names were given, and what other files have made.
 	given map[string]*ts.Node
 	from  Elsewhere
-	deep  bool // the value of a name is being read
+	deep  bool                // the value of a name is being read
+	bound map[string]int      // how often names are bound
+	texts map[string]*ts.Node // what names of the module are given
 }
 
 func (v *view) facter(path string, from Elsewhere) *facter {
@@ -114,6 +116,9 @@ func (v *view) facter(path string, from Elsewhere) *facter {
 		f.pythonClasses()
 	}
 	f.made()
+	if v.g.id == "py" {
+		f.constants()
+	}
 	return f
 }
 
@@ -351,7 +356,7 @@ func (f *facter) value(n *ts.Node) entries.Value {
 	}
 	out := entries.Value{ID: f.id(n), Text: text}
 	if f.g.id == "py" {
-		out.Call, out.Origin = f.pythonCall(n), f.origin(n)
+		out.Call, out.Origin, out.Const = f.pythonCall(n), f.origin(n), f.constant(n, 0)
 	}
 	switch kind {
 	case "jsx_expression", "parenthesized_expression", "as_expression", "satisfies_expression":
@@ -381,13 +386,12 @@ func (f *facter) value(n *ts.Node) entries.Value {
 			out.ID = f.id(list[0])
 		}
 	case "string":
-		// An f-string of Python has interpolations in it.
-		interpolated := slices.ContainsFunc(named(n), func(c *ts.Node) bool { return f.kind(c) == "interpolation" })
-		if !interpolated {
-			s := strings.TrimLeft(f.text(n), "rRbBuUfF")
-			s = strings.Trim(s, "\"'")
-			out.Const = &s
+		if f.g.id == "py" { // see constant
+			break
 		}
+		s := strings.TrimLeft(f.text(n), "rRbBuUfF")
+		s = strings.Trim(s, "\"'")
+		out.Const = &s
 	case "template_string":
 		if len(named(n)) <= 1 && !strings.Contains(text, "${") {
 			s := strings.Trim(text, "`")
