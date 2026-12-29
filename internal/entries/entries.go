@@ -53,7 +53,9 @@ type Func struct {
 // Interests say which places of the code a module wants to know about. Types are
 // written as "import/path.Name", pointers as "*import/path.Name".
 type Interests struct {
-	// Calls of these functions.
+	// Calls of these functions. In Python one with only a Name asks for the calls of a
+	// method with that name on what is not known, such as a parameter; their Func has only
+	// the Name too.
 	Calls []Func `json:"calls,omitempty"`
 	// CallsWith are calls of functions that have a parameter of one of these types.
 	CallsWith []string `json:"callsWith,omitempty"`
@@ -109,7 +111,8 @@ type Fact struct {
 	// Within are the calls in whose function literals this place is, the outermost
 	// first, as far as the module is interested in them. For Java and C#
 	// they are the annotations of the classes around it, or the groups of a path;
-	// for PHP also the calls before it in the same expression.
+	// for PHP also the calls before it in the same expression; for Python the calls
+	// in whose arguments it is.
 	Within []Call `json:"within,omitempty"`
 	// Constants by name, see Interests.
 	Constants map[string]string `json:"constants,omitempty"`
@@ -118,6 +121,8 @@ type Fact struct {
 	// Decorates is the function a decorator call stands above, as @app.get("/x") in
 	// Python; its ID is that of the name. It may be a class, see Value.Class.
 	Decorates *Value `json:"decorates,omitempty"`
+	// Part is the list this place is in, if a name was given to it, as Value.Origin (Python).
+	Part string `json:"part,omitempty"`
 }
 
 // Place in the code; lines and columns start at 1.
@@ -136,8 +141,7 @@ type Call struct {
 	// Then are the calls made on its result in the same expression, as far as the
 	// module is interested in them: only(…) of Route::resource(…)->only(…) in PHP.
 	Then []Call `json:"then,omitempty"`
-	// On is what a method is called on, for calls that are values: Orders of
-	// Orders.as_view("orders").
+	// On is what a method is called on: Orders of Orders.as_view("orders"). So far for Python.
 	On *Value `json:"on,omitempty"`
 }
 
@@ -161,6 +165,11 @@ type Value struct {
 	Call *Call `json:"call,omitempty"`
 	// Class: it is the name of a class that is decorated (Python).
 	Class bool `json:"class,omitempty"`
+	// Origin is where the object was made that a name stands for, also in another file: the
+	// ID of a call or of a list. For an attribute of such an object, as router.urls, it is
+	// that of the object, and for a module of the repository, also one named in a string as
+	// "shop.urls", the path of its file (Python).
+	Origin string `json:"origin,omitempty"`
 }
 
 // String is the value of a constant, otherwise the code.

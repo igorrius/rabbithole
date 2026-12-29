@@ -49,6 +49,7 @@ func (g *Grammar) FactsFrom(path string, src []byte, in entries.Interests, from 
 			out = f.phpFacts(calls)
 			return
 		}
+		var within []entries.Call // only for Python
 		var walk func(n *ts.Node, parent string)
 		walk = func(n *ts.Node, parent string) {
 			kind := v.kind(n)
@@ -56,7 +57,7 @@ func (g *Grammar) FactsFrom(path string, src []byte, in entries.Interests, from 
 				return
 			}
 			if field, ok := v.g.calls[kind]; ok {
-				if fn, ok := f.imported(v.field(n, field)); ok && calls[fn] {
+				if fn, ok := f.asked(v.field(n, field), calls); ok {
 					fact := entries.Fact{ID: f.id(n), Kind: entries.FactCall, At: f.place(n), Call: f.call(fn, n)}
 					if kind := v.kind(n.Parent()); kind == "decorator" {
 						if def := v.field(n.Parent().Parent(), "definition"); def != nil {
@@ -65,6 +66,11 @@ func (g *Grammar) FactsFrom(path string, src []byte, in entries.Interests, from 
 							}
 						}
 						fact.In = f.classAround(n)
+					}
+					if g.id == "py" {
+						fact.Call.On, fact.Part, fact.Within = f.on(n), f.listAround(n), slices.Clone(within)
+						within = append(within, *fact.Call)
+						defer func() { within = within[:len(within)-1] }()
 					}
 					out = append(out, fact)
 				}
@@ -104,6 +110,7 @@ type facter struct {
 func (v *view) facter(path string, from Elsewhere) *facter {
 	f := &facter{view: v, path: path, imports: v.imports(), values: map[string]Made{}, from: from}
 	if v.g.id == "py" {
+		f.importsWithin()
 		f.pythonClasses()
 	}
 	f.made()
@@ -130,9 +137,11 @@ func (f *facter) made() {
 			if field, call := f.g.calls[f.kind(value)]; name != nil && value != nil && f.kind(name) == "identifier" && call {
 				f.give(f.text(name), value)
 				if fn, ok := f.maker(f.field(value, field)); ok {
+					fn.At = f.id(value)
 					f.values[f.text(name)] = fn
 				}
 			}
+			f.list(name, value)
 		}
 		for _, c := range named(n) {
 			walk(c)
@@ -141,38 +150,42 @@ func (f *facter) made() {
 	walk(f.root)
 }
 
-// pythonImports reads "import a.b as c" and "from a.b import c as d".
+// pythonImports reads "import a.b as c" and "from a.b import c as d" of the file itself.
 func (v *view) pythonImports(out map[string]entries.Func) {
 	for _, st := range named(v.root) {
-		switch v.kind(st) {
-		case "import_statement":
-			for _, c := range named(st) {
-				switch v.kind(c) {
-				case "dotted_name":
-					module := v.text(c)
-					out[module[:strings.IndexByte(module+".", '.')]] = entries.Func{Pkg: module, Name: "*"}
-				case "aliased_import":
-					if name, alias := v.field(c, "name"), v.field(c, "alias"); name != nil && alias != nil {
-						out[v.text(alias)] = entries.Func{Pkg: v.text(name), Name: "*"}
-					}
+		v.pythonImport(st, out)
+	}
+}
+
+func (v *view) pythonImport(st *ts.Node, out map[string]entries.Func) {
+	switch v.kind(st) {
+	case "import_statement":
+		for _, c := range named(st) {
+			switch v.kind(c) {
+			case "dotted_name":
+				module := v.text(c)
+				out[module[:strings.IndexByte(module+".", '.')]] = entries.Func{Pkg: module, Name: "*"}
+			case "aliased_import":
+				if name, alias := v.field(c, "name"), v.field(c, "alias"); name != nil && alias != nil {
+					out[v.text(alias)] = entries.Func{Pkg: v.text(name), Name: "*"}
 				}
 			}
-		case "import_from_statement":
-			module := v.field(st, "module_name")
-			if module == nil {
+		}
+	case "import_from_statement":
+		module := v.field(st, "module_name")
+		if module == nil {
+			return
+		}
+		for _, c := range named(st) {
+			if c == module {
 				continue
 			}
-			for _, c := range named(st) {
-				if c == module {
-					continue
-				}
-				switch v.kind(c) {
-				case "dotted_name":
-					out[v.text(c)] = entries.Func{Pkg: v.text(module), Name: v.text(c)}
-				case "aliased_import":
-					if name, alias := v.field(c, "name"), v.field(c, "alias"); name != nil && alias != nil {
-						out[v.text(alias)] = entries.Func{Pkg: v.text(module), Name: v.text(name)}
-					}
+			switch v.kind(c) {
+			case "dotted_name":
+				out[v.text(c)] = entries.Func{Pkg: v.text(module), Name: v.text(c)}
+			case "aliased_import":
+				if name, alias := v.field(c, "name"), v.field(c, "alias"); name != nil && alias != nil {
+					out[v.text(alias)] = entries.Func{Pkg: v.text(module), Name: v.text(name)}
 				}
 			}
 		}
@@ -280,14 +293,19 @@ func (f *facter) imported(n *ts.Node) (entries.Func, bool) {
 			if ns, ok := f.imports[object]; ok && ns.Name == "*" {
 				return entries.Func{Pkg: ns.Pkg, Name: name}, true
 			}
-			if fn, ok := f.elsewhere(object); ok {
+			if fn, ok := f.elsewhere(object); ok && fn.Func.Name != "" {
 				return fn.method(name), true
 			}
 			if fn, ok := f.imports[object]; ok { // express.Router()
 				return entries.Func{Pkg: fn.Pkg, Recv: fn.Name, Name: name}, true
 			}
-			if fn, ok := f.values[object]; ok { // app.get(…)
+			if fn, ok := f.values[object]; ok && fn.Func.Name != "" { // app.get(…)
 				return fn.method(name), true
+			}
+		}
+		if len(list) == 2 && f.g.id == "py" && f.kind(list[0]) == "attribute" { // ext.app.get(…)
+			if fn, ok := f.object(list[0]); ok && fn.Func.Name != "" {
+				return fn.method(f.text(list[1])), true
 			}
 		}
 	}
@@ -333,7 +351,7 @@ func (f *facter) value(n *ts.Node) entries.Value {
 	}
 	out := entries.Value{ID: f.id(n), Text: text}
 	if f.g.id == "py" {
-		out.Call = f.pythonCall(n)
+		out.Call, out.Origin = f.pythonCall(n), f.origin(n)
 	}
 	switch kind {
 	case "jsx_expression", "parenthesized_expression", "as_expression", "satisfies_expression":
