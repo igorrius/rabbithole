@@ -41,7 +41,9 @@ def check(o: int) -> int:
 	"tests/test_orders.py": "from shop.orders import Memory, save\n\n\ndef test_saves():\n    save(Memory(), 1)\n",
 }
 
-func TestPython(t *testing.T) {
+// pythonOf loads files with ty, if it is there.
+func pythonOf(t *testing.T, src files) *Analyzer {
+	t.Helper()
 	py, _ := lang.Of("a.py")
 	home := os.Getenv("RABBITHOLE_HOME")
 	if _, err := tools.Find(t.Context(), py.Server.Tool, home, os.Getenv("RABBITHOLE_TY"), ""); err != nil {
@@ -49,11 +51,16 @@ func TestPython(t *testing.T) {
 	}
 	a := New(py, Config{Home: home, CacheDir: t.TempDir(), Program: os.Getenv("RABBITHOLE_TY"), Modules: modules.Builtin()})
 	t.Cleanup(a.Close)
-	st, err := a.Load(t.Context(), service, nil)
+	st, err := a.Load(t.Context(), src, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("%+v", st)
+	return a
+}
+
+func TestPython(t *testing.T) {
+	a := pythonOf(t, service)
 	var calls []string
 	for _, e := range a.Callees("py:shop/orders.py#save") {
 		calls = append(calls, string(e.To)+" "+string(e.Kind)+" "+e.When)

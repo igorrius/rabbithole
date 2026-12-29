@@ -41,6 +41,7 @@ func (a *Analyzer) detect() []found {
 	}
 	facts := make([][]entries.Fact, len(mods))
 	sources := map[string][]byte{}
+	py := newPyModules(a)
 	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
 		g, ok := syntax.For(path)
 		if !ok || a.Decls.Files[path].Test {
@@ -52,7 +53,7 @@ func (a *Analyzer) detect() []found {
 		}
 		sources[path] = src
 		for i, m := range mods {
-			list, err := g.Facts(path, src, m.Interests())
+			list, err := g.FactsFrom(path, src, m.Interests(), py.from(path))
 			if err == nil {
 				facts[i] = append(facts[i], list...)
 			}
@@ -138,6 +139,14 @@ func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 		return c.Definition(ctx, at)
 	})
 	seen := map[analyzer.Entry]bool{}
+	py := newPyModules(a)
+	inherited := func(d analyzer.SymbolID, name string) analyzer.SymbolID {
+		if a.lang.ID == "py" {
+			return py.inherited(d, name, 0)
+		}
+		return a.inherited(ctx, d, name)
+	}
+	unseen := map[[2]string]bool{} // classes, by the place that names them
 	for i, f := range all {
 		site := analyzer.Location{Path: f.at.Path, Line: f.at.Line, Col: f.at.Col}
 		e := analyzer.Entry{Kind: analyzer.EntryKind(f.info.ID), Tag: f.info.Tag, Label: f.Label, Site: site}
@@ -149,12 +158,21 @@ func (a *Analyzer) resolve(ctx context.Context, c *lsp.Client, all []found) {
 			d = a.typeOf(ctx, f.Run.Types)
 		}
 		if d != "" && f.Run.Method != "" {
-			d = a.inherited(ctx, d, f.Run.Method)
+			if f.Run.Unless != "" && inherited(d, f.Run.Unless) != "" {
+				continue
+			}
+			d = inherited(d, f.Run.Method)
 			if d == "" && f.Run.Optional {
 				continue
 			}
 		}
 		if d == "" {
+			if class := [2]string{f.Fact, f.Run.Value}; f.Run.Optional && f.Run.Value != "" {
+				if unseen[class] {
+					continue // it is the class that is missing, not each of its methods
+				}
+				unseen[class] = true
+			}
 			a.Status.Unseen = append(a.Status.Unseen, e)
 			continue
 		}

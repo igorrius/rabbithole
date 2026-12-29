@@ -98,7 +98,7 @@ type Fact struct {
 	ID   string   `json:"id"`
 	Kind FactKind `json:"kind"`
 	At   Place    `json:"at"`
-	In   string   `json:"in,omitempty"` // the function around it
+	In   string   `json:"in,omitempty"` // the function around it; for a decorator of Python the class
 	Call *Call    `json:"call,omitempty"`
 	// Type and Fields of a literal.
 	Type   string           `json:"type,omitempty"`
@@ -116,7 +116,7 @@ type Fact struct {
 	// Parent is the ID of the element of interest this one is in.
 	Parent string `json:"parent,omitempty"`
 	// Decorates is the function a decorator call stands above, as @app.get("/x") in
-	// Python; its ID is that of the name.
+	// Python; its ID is that of the name. It may be a class, see Value.Class.
 	Decorates *Value `json:"decorates,omitempty"`
 }
 
@@ -136,6 +136,9 @@ type Call struct {
 	// Then are the calls made on its result in the same expression, as far as the
 	// module is interested in them: only(…) of Route::resource(…)->only(…) in PHP.
 	Then []Call `json:"then,omitempty"`
+	// On is what a method is called on, for calls that are values: Orders of
+	// Orders.as_view("orders").
+	On *Value `json:"on,omitempty"`
 }
 
 // Value is an expression.
@@ -152,6 +155,12 @@ type Value struct {
 	// Param is the type of the parameter, and Methods what it requires if it is an interface.
 	Param   string   `json:"param,omitempty"`
 	Methods []string `json:"methods,omitempty"`
+	// Call is what a call is made of, also of a name that was given its result in the same
+	// file. Func has only a Name if it is not known where the function comes from, and not
+	// even that for the result of another call. So far for Python.
+	Call *Call `json:"call,omitempty"`
+	// Class: it is the name of a class that is decorated (Python).
+	Class bool `json:"class,omitempty"`
 }
 
 // String is the value of a constant, otherwise the code.
@@ -182,6 +191,9 @@ type Run struct {
 	Types []string `json:"types,omitempty"`
 	// Optional: the type may well not have the method, and then nothing is missing.
 	Optional bool `json:"optional,omitempty"`
+	// Unless names a method. If the class has it, that one runs instead of the library's,
+	// which would have called Method.
+	Unless string `json:"unless,omitempty"`
 	// Around: the function around the fact runs, such as a loop that reads messages.
 	Around bool `json:"around,omitempty"`
 }

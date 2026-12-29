@@ -108,8 +108,13 @@ func flows(t *testing.T, language string, src map[string]string) []string {
 
 func flowsOf(t *testing.T, language, route string, src map[string]string) []string {
 	t.Helper()
+	return flowsFrom(t, language, route, "handle", src)
+}
+
+func flowsFrom(t *testing.T, language, route, handler string, src map[string]string) []string {
+	t.Helper()
 	r := read(t, src)
-	h := r.find(func(f *inputs.Func) bool { return f.Name == "handle" })
+	h := r.find(func(f *inputs.Func) bool { return f.Name == handler })
 	if len(h) != 1 {
 		t.Fatalf("%d handlers", len(h))
 	}

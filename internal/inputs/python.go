@@ -52,6 +52,7 @@ func (python) params(r *run, fn *Func) []*value {
 	out := make([]*value, len(fn.Params))
 	fast := slices.ContainsFunc(fn.Marks, func(m *Node) bool { return pyVerbs.MatchString(m.Name) })
 	first := -1
+	given := python{}.injected(fn)
 	for i, p := range fn.Params {
 		if out[i] = (&value{}); p.Target.Op != Var || p.Keys || p.Rest {
 			continue
@@ -67,6 +68,22 @@ func (python) params(r *run, fn *Func) []*value {
 			out[i] = python{}.asked(r, p, at)
 			continue
 		}
+		if !there && len(given) > 0 {
+			m := given[0]
+			name := p.Target.Name
+			if m.Name != "use_kwargs" {
+				name, given = "", given[1:]
+			}
+			out[i] = fresh(partOf(argument(m, "location")), name, at)
+			r.note(out[i], Pos{fn.Path, m.Line, m.Off}, "@"+strings.TrimPrefix(m.Text, "@"), false)
+			continue
+		}
+		if fn.Class != "" && i == 0 && pyGiven.MatchString(fn.Name) {
+			v := &value{result: true, class: python{}.checker(r, fn.Class, at), labels: fresh("body", "", at).labels}
+			r.note(v, at, fn.Name+"("+p.Target.Name+")", false)
+			out[i] = v
+			continue
+		}
 		if there || first >= 0 && (p.Type == "" || pyRules.simple(r, p.Type)) {
 			v := inPath(fresh("path", p.Target.Name, at))
 			v.labels[0].kind = either(pyRules.kind(r, p.Type), map[string]string{"int": KindNumber, "float": KindNumber, "uuid": KindID}[note])
@@ -77,8 +94,70 @@ func (python) params(r *run, fn *Func) []*value {
 	if fn.Class != "" {
 		r.this.set("request", &value{request: true})
 		r.this.set("kwargs", inPath(fresh("path", "", Pos{fn.Path, 0, fn.Start})))
+		if init := r.code.Method(fn.Class, "__init__"); init != nil {
+			r.invoke(init, r.this, nil, nil) // often makes the parser of what is sent
+		}
 	}
 	return out
+}
+
+// injected are the decorators that hand what has been sent to the function, in the order
+// of its parameters: those of webargs and flask-smorest.
+func (python) injected(fn *Func) []*Node {
+	var out []*Node
+	for _, m := range fn.Marks {
+		if m.Name == "arguments" || m.Name == "use_args" || m.Name == "use_kwargs" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// partOf is the part of a request that a location of a library names.
+func partOf(location string) string {
+	switch location {
+	case "args", "query", "querystring", "values":
+		return "query"
+	case "headers", "cookies":
+		return "headers"
+	case "view_args", "path":
+		return "path"
+	}
+	return "body"
+}
+
+// setting is an attribute of a view, or of a class it is made from.
+func (d python) setting(r *run, class, name string, at Pos) *value {
+	for range 6 {
+		if v := r.constant(class, name, at); v != nil {
+			return v
+		}
+		up, ok := r.code.Parent(class)
+		if !ok || up == class {
+			break
+		}
+		class = up
+	}
+	return &value{}
+}
+
+// checker is the form or the serializer of a view.
+func (d python) checker(r *run, view string, at Pos) string {
+	return either(d.setting(r, view, "form_class", at).class, d.setting(r, view, "serializer_class", at).class)
+}
+
+// keeps is the model of a form or a serializer.
+func (d python) keeps(r *run, class string, at Pos) string {
+	if class == "" {
+		return ""
+	}
+	return d.setting(r, class, "Meta.model", at).class
+}
+
+// works is the model of a view.
+func (d python) works(r *run, view string, at Pos) string {
+	q := d.setting(r, view, "queryset", at)
+	return either(either(q.table, q.row), either(d.setting(r, view, "model", at).class, d.keeps(r, d.checker(r, view, at), at)))
 }
 
 // asked is a parameter that FastAPI fills from the request.
@@ -192,7 +271,7 @@ func (d python) member(r *run, v *value, name string, at Pos) *value {
 		}
 		return nil
 	}
-	if c := r.constant(v.class, name, at); c != nil && (c.text != "" || len(c.fields) > 0) {
+	if c := r.constant(v.class, name, at); c != nil && (c.text != "" || len(c.fields) > 0 || c.table != "" || c.class == pyParser) {
 		return c
 	}
 	if fn := r.code.Method(v.class, name); fn != nil && marked(fn.Marks, "property", "cached_property", "hybrid_property") != nil {
@@ -231,6 +310,7 @@ var (
 	pyJudges  = regexp.MustCompile(`^_*(validate\w*|is_valid\w*|check_\w+|verify_\w+|assert\w*|ensure_\w+|is_(safe|allowed)\w*|clean_\w+|sanitize\w*|model_validate\w*|parse_obj\w*|parse_raw)$`)
 	pyChecked = regexp.MustCompile(`(Schema|Serializer|Form)$`)
 	pyQuotes  = regexp.MustCompile(`^(Identifier|Literal|quote_ident|quote_name|quote_identifier|escape_string|quoted_name|literal)$`)
+	pyGiven   = regexp.MustCompile(`^(form_valid|form_invalid|perform_create|perform_update)$`)
 	pyFormats = regexp.MustCompile(`\{[^{}]*\}`)
 )
 
@@ -291,13 +371,13 @@ func (d python) make(r *run, c *call) *value {
 	case r.extends(name, "FlaskForm", "Form") && len(c.args) == 0 && t != nil && t.Fields == nil:
 		v := fresh("body", "", c.at)
 		r.note(v, c.at, c.n.Text, false)
-		return &value{result: true, labels: v.labels}
+		return &value{result: true, class: name, labels: v.labels}
 	case pyChecked.MatchString(name) && len(c.args) > 0:
 		in := c.given(0, "data")
 		if len(in.all()) == 0 {
 			return &value{class: name}
 		}
-		v := &value{result: true, labels: in.all()}
+		v := &value{result: true, class: name, labels: in.all()}
 		r.note(v, c.at, c.n.Text, false)
 		return v
 	}
@@ -467,6 +547,12 @@ func (python) judged(r *run, c *call) *value {
 
 func (d python) method(r *run, c *call) *value {
 	name, on := c.n.Name, c.on()
+	if v := d.parser(r, c); v != nil {
+		return v
+	}
+	if v := d.view(r, c); v != nil {
+		return v
+	}
 	switch on {
 	case "json", "orjson", "ujson", "copy", "html", "parse", "urllib", "itertools", "dataclasses":
 		if pySameFn.MatchString(name) {
@@ -583,6 +669,91 @@ func (d python) method(r *run, c *call) *value {
 	return d.callbacks(r, c)
 }
 
+// pyParser is the class of Flask-RESTful that says what is sent. A value of it has the
+// arguments as its fields.
+const pyParser = "RequestParser"
+
+// parser handles what is called on one.
+func (python) parser(r *run, c *call) *value {
+	switch c.n.Name {
+	case "add_argument":
+		k := c.arg(0)
+		if c.recv.class != pyParser || !k.whole {
+			return nil
+		}
+		name := strings.TrimLeft(k.text, "-")
+		v := fresh(partOf(c.named["location"].constant()), name, c.at)
+		kind := pyRules.kinds[c.namedNode("type")]
+		if c.named["choices"] != nil {
+			kind = KindChoice
+		}
+		if t := c.namedNode("type"); c.named["choices"] != nil || c.named["type"] != nil && kind == "" && !pyRules.text[t] {
+			r.note(v, c.at, c.n.Text, false)
+		}
+		c.recv.set(either(c.named["dest"].constant(), name), v.only(kind))
+		return c.recv
+	case "parse_args":
+		if c.recv.class != pyParser || len(c.recv.fields) == 0 {
+			v := fresh("body", "", c.at)
+			r.note(v, c.at, c.n.Text, false)
+			return v
+		}
+		out := &value{}
+		for k, f := range c.recv.fields {
+			v := &value{}
+			for _, l := range f.labels {
+				l.steps = []Pos{c.at}
+				v.add(l)
+			}
+			out.set(k, v)
+		}
+		return out
+	}
+	return nil
+}
+
+// constant is the text of a value of which all is known.
+func (v *value) constant() string {
+	if v == nil || !v.whole {
+		return ""
+	}
+	return v.text
+}
+
+// view handles what a class-based view inherits from Django and its REST framework.
+func (d python) view(r *run, c *call) *value {
+	if len(c.n.X) == 0 || c.n.X[0] == nil || c.n.X[0].Op != Var || c.n.X[0].Name != "this" || c.recv.class == "" {
+		return nil
+	}
+	class := c.recv.class
+	switch c.n.Name {
+	case "get_queryset", "get_object":
+		m := d.works(r, class, c.at)
+		if m == "" {
+			return nil
+		}
+		if c.n.Name == "get_object" {
+			return &value{row: m, loaded: true}
+		}
+		return &value{table: m}
+	case "filter_queryset", "paginate_queryset":
+		return c.arg(0)
+	case "get_serializer":
+		in := c.given(0, "data")
+		if c.named["data"] == nil || len(in.all()) == 0 {
+			return nil
+		}
+		v := &value{result: true, class: d.checker(r, class, c.at), labels: in.all()}
+		r.note(v, c.at, c.n.Text, false)
+		return v
+	case "get_form":
+		v := &value{result: true, class: d.checker(r, class, c.at), labels: fresh("body", "", c.at).labels}
+		r.note(v, c.at, c.n.Text, false)
+		return v
+	}
+	return nil
+}
+
 // namedNode is the name that is given for a parameter, as in get("n", type=int).
 func (c *call) namedNode(name string) string {
 	for _, n := range c.nodes {
@@ -693,6 +864,16 @@ func (d python) database(r *run, c *call) (*value, bool) {
 	}
 	if name == "save" || name == "asave" {
 		switch {
+		case c.recv.result: // a form or a serializer
+			model := d.keeps(r, c.recv.class, c.at)
+			if this := c.env.get("this"); model == "" && this != nil {
+				model = d.works(r, this.class, c.at)
+			}
+			r.emit(c.recv, c.at, false, "writes "+either(model, "a table"))
+			for _, a := range c.args {
+				r.emit(a, c.at, false, "writes "+either(model, "a table"))
+			}
+			return &value{row: model, loaded: model != ""}, true
 		case c.recv.loaded:
 			r.save(c.at)
 			return c.recv, true
@@ -733,6 +914,9 @@ func (d python) database(r *run, c *call) (*value, bool) {
 
 // loaded is what a query returns: records, or itself.
 func (python) loaded(v *value, name string) *value {
+	if name == "all" && v.table != "" { // Django asks further, SQLAlchemy has them all now
+		return &value{table: v.table, verb: v.verb, row: v.table, loaded: true}
+	}
 	if pyLoads.MatchString(name) && v.table != "" {
 		return &value{row: v.table, loaded: true}
 	}
