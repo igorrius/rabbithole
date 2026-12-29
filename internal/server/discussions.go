@@ -264,5 +264,6 @@ func (s *Server) placeDiscussion(ctx context.Context, d *forge.Discussion) {
 	if p.Moved {
 		d.MovedFrom = d.Path
 	}
+	d.RenamedFrom = p.Was
 	d.Path, d.Line, d.Outdated = p.Path, p.Line, !p.Same
 }

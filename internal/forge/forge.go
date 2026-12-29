@@ -36,7 +36,9 @@ type Discussion struct {
 	Outdated bool `json:"outdated"`
 	// MovedFrom is the file it was written in, if its function is in another one now.
 	MovedFrom string `json:"movedFrom,omitempty"`
-	Resolved  bool   `json:"resolved"`
+	// RenamedFrom is the name its function had then, if it has another one now.
+	RenamedFrom string `json:"renamedFrom,omitempty"`
+	Resolved    bool   `json:"resolved"`
 	// Thread names it when it is resolved or opened again; empty if that cannot be done.
 	Thread string `json:"-"`
 	// Comment is the one of this review it began with, or 0.

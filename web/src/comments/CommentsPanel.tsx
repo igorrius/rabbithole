@@ -40,7 +40,7 @@ export function CommentsPanel({ comments, head, canCheck, links, onOpen, onJump,
           {c.line}
         </span>
         <span className="cp-body" onClick={(e) => e.target instanceof Element && e.target.closest(".guide-link") && e.stopPropagation()}>
-          <MovedBadge from={c.movedFrom} /> <CommentText c={c} text={c.body.split("\n")[0]} links={links} onOpen={onOpen} />
+          <MovedBadge from={c.movedFrom} was={c.renamedFrom} /> <CommentText c={c} text={c.body.split("\n")[0]} links={links} onOpen={onOpen} />
         </span>
         {(c.headSha !== head || c.settled) && (
           <span className="cp-tools" onClick={(e) => e.stopPropagation()}>

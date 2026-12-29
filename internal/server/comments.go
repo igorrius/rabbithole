@@ -65,6 +65,7 @@ func (s *Server) place(ctx context.Context, c *store.Comment) {
 	if p.Moved {
 		c.MovedFrom = c.Path
 	}
+	c.RenamedFrom = p.Was
 	if p.Path != "" {
 		c.Path, c.Line = p.Path, p.Line
 	}
@@ -72,7 +73,7 @@ func (s *Server) place(ctx context.Context, c *store.Comment) {
 }
 
 // follow finds a line of an earlier head commit in this one. A function that was
-// moved takes its lines along.
+// moved or renamed takes its lines along.
 func (s *Server) follow(ctx context.Context, from, path string, line int) (moved.Place, error) {
 	d, err := s.since(ctx, from)
 	if err != nil {

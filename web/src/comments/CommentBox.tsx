@@ -107,7 +107,7 @@ export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, on
       ) : (
         c.outdated && <span className="outdated-badge">the line has changed</span>
       )}
-      <MovedBadge from={c.movedFrom} />
+      <MovedBadge from={c.movedFrom} was={c.renamedFrom} />
       <span className="comment-body">
         <CommentText c={c} links={links} onOpen={onOpen} />
       </span>

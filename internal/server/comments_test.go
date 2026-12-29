@@ -144,6 +144,43 @@ func TestCommentsFollowTheirFunction(t *testing.T) {
 	}
 }
 
+// They also stay with a function that has another name now, and say which one it had.
+func TestCommentsFollowARenamedFunction(t *testing.T) {
+	f := newFixture(t, nil)
+	f.srv.d.Analyzer = goanalyzer.New("")
+	dir := strings.TrimSpace(string(must(f.srv.d.Git.Run(t.Context(), "rev-parse", "--show-toplevel"))))
+	head := func() string {
+		return strings.TrimSpace(string(must(f.srv.d.Git.Run(t.Context(), "rev-parse", "HEAD"))))
+	}
+	code := func(name string) string {
+		return "func " + name + "(list []int) int {\n\tsum := 0\n\tfor _, n := range list {\n\t\tsum += n\n\t}\n\treturn sum\n}\n"
+	}
+	write(t, dir, map[string]string{"cart.go": "package a\n\n" + code("Total")})
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", "add Total")
+	before := head()
+	write(t, dir, map[string]string{"cart.go": "package a\n", "sum.go": "package a\n\n// Sum adds.\n" + code("Sum")})
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", "rename Total")
+	f.srv.d.Res.HeadSHA = head()
+	if _, err := f.srv.d.Store.AddComment(t.Context(), store.Comment{Key: f.srv.key, HeadSHA: before, Path: "cart.go", Side: "new", Line: 6, Kind: "remark", Body: "Overflow?"}); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.d.Request = &fakeRequest{discussions: func() ([]forge.Discussion, error) {
+		return []forge.Discussion{{ID: "d", Path: "cart.go", Side: "new", Line: 6, Commit: before, Notes: []forge.Note{{Author: "ann", Body: "Why?"}}}}, nil
+	}}
+
+	list := decode[[]store.Comment](t, f.do(t, "GET", "/api/comments", nil))
+	if len(list) != 1 || list[0].Path != "sum.go" || list[0].Line != 7 || list[0].Outdated || list[0].MovedFrom != "cart.go" || list[0].RenamedFrom != "Total" {
+		t.Errorf("%+v", list)
+	}
+	var got discussionsResp
+	f.get(t, "/api/discussions", &got)
+	if d := got.Discussions[0]; d.Path != "sum.go" || d.Line != 7 || d.Outdated || d.MovedFrom != "cart.go" || d.RenamedFrom != "Total" {
+		t.Errorf("%+v", d)
+	}
+}
+
 func must(b []byte, err error) []byte {
 	if err != nil {
 		panic(err)
