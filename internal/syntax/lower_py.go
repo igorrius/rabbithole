@@ -28,6 +28,16 @@ func (l *lowerer) scanPY(n *ts.Node) {
 	case "class_definition":
 		was := l.class
 		l.class = l.nameOf(n)
+		if l.class == "Meta" && was != "" {
+			// What Django reads there belongs to the class around it.
+			for _, c := range named(l.field(n, "body")) {
+				for _, a := range append(named(c), c) {
+					if name, value := l.field(a, "left"), l.field(a, "right"); l.kind(a) == "assignment" && name != nil && value != nil {
+						l.out.Globals[was+"::Meta."+l.text(name)] = l.node(value)
+					}
+				}
+			}
+		}
 		l.classPY(n)
 		l.scan(l.field(n, "body"))
 		l.class = was
@@ -43,8 +53,32 @@ func (l *lowerer) scanPY(n *ts.Node) {
 			}
 			l.out.Globals[key] = l.node(value)
 		}
+	case "call":
+		l.rulePY(n)
 	}
 	l.scan(n)
+}
+
+// rulePY adds rules.add_argument(…) at the top of a file or a class to what "rules" is, as
+// if it were called on that right away. It returns the parser itself.
+func (l *lowerer) rulePY(n *ts.Node) {
+	fn := l.field(n, "function")
+	if l.kind(fn) != "attribute" || l.text(l.field(fn, "attribute")) != "add_argument" {
+		return
+	}
+	on := l.field(fn, "object")
+	if l.kind(on) != "identifier" {
+		return
+	}
+	key := l.text(on)
+	if l.class != "" {
+		key = l.class + "::" + key
+	}
+	if was := l.out.Globals[key]; was != nil {
+		add := l.node(n)
+		add.X[0] = was
+		l.out.Globals[key] = add
+	}
 }
 
 // importedPY keeps what stands for something else than its name: the request of Flask,

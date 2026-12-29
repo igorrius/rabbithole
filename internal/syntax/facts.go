@@ -17,6 +17,12 @@ import (
 // Facts returns the calls and elements of a file that the interests ask for, in the
 // order of the code. IDs of values are "path:offset" of their name.
 func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entries.Fact, error) {
+	return g.FactsFrom(path, src, in, nil)
+}
+
+// FactsFrom does the same and asks for what other files of the repository have made, such
+// as the application of Flask that routes are registered on.
+func (g *Grammar) FactsFrom(path string, src []byte, in entries.Interests, from Elsewhere) ([]entries.Fact, error) {
 	calls := map[entries.Func]bool{}
 	for _, f := range in.Calls {
 		calls[f] = true
@@ -38,8 +44,7 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 			out = f.csharpFacts(calls)
 			return
 		}
-		f := &facter{view: v, path: path, imports: v.imports()}
-		f.values = f.made()
+		f := v.facter(path, from)
 		if g.id == "php" {
 			out = f.phpFacts(calls)
 			return
@@ -56,9 +61,10 @@ func (g *Grammar) Facts(path string, src []byte, in entries.Interests) ([]entrie
 					if kind := v.kind(n.Parent()); kind == "decorator" {
 						if def := v.field(n.Parent().Parent(), "definition"); def != nil {
 							if name := v.field(def, "name"); name != nil {
-								fact.Decorates = &entries.Value{ID: f.id(name), Text: v.text(name)}
+								fact.Decorates = &entries.Value{ID: f.id(name), Text: v.text(name), Class: v.kind(def) == "class_definition"}
 							}
 						}
+						fact.In = f.classAround(n)
 					}
 					out = append(out, fact)
 				}
@@ -88,13 +94,25 @@ type facter struct {
 	*view
 	path    string
 	imports map[string]entries.Func // local name to the module and the name there; "*" for all of it
-	values  map[string]entries.Func // variables of the file made by a function of a module
+	values  map[string]Made         // variables of the file made by a function of a module
+	// Of Python: calls whose results names were given, and what other files have made.
+	given map[string]*ts.Node
+	from  Elsewhere
+	deep  bool // the value of a name is being read
+}
+
+func (v *view) facter(path string, from Elsewhere) *facter {
+	f := &facter{view: v, path: path, imports: v.imports(), values: map[string]Made{}, from: from}
+	if v.g.id == "py" {
+		f.pythonClasses()
+	}
+	f.made()
+	return f
 }
 
 // made finds variables made by an imported function: app = express() gives app the
 // function "default" of "express".
-func (f *facter) made() map[string]entries.Func {
-	out := map[string]entries.Func{}
+func (f *facter) made() {
 	var walk func(n *ts.Node)
 	walk = func(n *ts.Node) {
 		if kind := f.kind(n); kind == "variable_declarator" || kind == "assignment" {
@@ -110,8 +128,9 @@ func (f *facter) made() map[string]entries.Func {
 				value = list[0]
 			}
 			if field, call := f.g.calls[f.kind(value)]; name != nil && value != nil && f.kind(name) == "identifier" && call {
-				if fn, ok := f.imported(f.field(value, field)); ok {
-					out[f.text(name)] = fn
+				f.give(f.text(name), value)
+				if fn, ok := f.maker(f.field(value, field)); ok {
+					f.values[f.text(name)] = fn
 				}
 			}
 		}
@@ -120,7 +139,6 @@ func (f *facter) made() map[string]entries.Func {
 		}
 	}
 	walk(f.root)
-	return out
 }
 
 // pythonImports reads "import a.b as c" and "from a.b import c as d".
@@ -262,11 +280,14 @@ func (f *facter) imported(n *ts.Node) (entries.Func, bool) {
 			if ns, ok := f.imports[object]; ok && ns.Name == "*" {
 				return entries.Func{Pkg: ns.Pkg, Name: name}, true
 			}
+			if fn, ok := f.elsewhere(object); ok {
+				return fn.method(name), true
+			}
 			if fn, ok := f.imports[object]; ok { // express.Router()
 				return entries.Func{Pkg: fn.Pkg, Recv: fn.Name, Name: name}, true
 			}
 			if fn, ok := f.values[object]; ok { // app.get(…)
-				return entries.Func{Pkg: fn.Pkg, Recv: fn.Name, Name: name}, true
+				return fn.method(name), true
 			}
 		}
 	}
@@ -311,6 +332,9 @@ func (f *facter) value(n *ts.Node) entries.Value {
 		text = text[:maxValueText] + "…"
 	}
 	out := entries.Value{ID: f.id(n), Text: text}
+	if f.g.id == "py" {
+		out.Call = f.pythonCall(n)
+	}
 	switch kind {
 	case "jsx_expression", "parenthesized_expression", "as_expression", "satisfies_expression":
 		if list := named(n); len(list) > 0 {

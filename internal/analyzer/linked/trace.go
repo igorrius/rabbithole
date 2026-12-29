@@ -53,6 +53,13 @@ func (a *Analyzer) trace(ctx context.Context) (flows []analyzer.Flow, err error)
 			}
 		}
 	}
+	// The parts of an address have to be known from all routes of a handler.
+	routes := map[analyzer.SymbolID]string{}
+	for _, e := range a.Entries {
+		if e.Kind != analyzer.EntryTest && e.Kind != analyzer.EntryMain {
+			routes[e.Symbol] = strings.TrimSpace(routes[e.Symbol] + " " + e.Label)
+		}
+	}
 	done := map[analyzer.SymbolID]bool{}
 	for _, e := range a.Entries {
 		if ctx.Err() != nil {
@@ -66,7 +73,7 @@ func (a *Analyzer) trace(ctx context.Context) (flows []analyzer.Flow, err error)
 		if fn == nil {
 			continue
 		}
-		for _, f := range follower.Follow(fn, e.Label, c.ruled(e, fn)) {
+		for _, f := range follower.Follow(fn, routes[e.Symbol], c.ruled(e, fn)) {
 			out := analyzer.Flow{Entry: e.Symbol, Value: f.Name, Kind: f.Kind, Text: f.Text, SQL: f.SQL, Ruled: f.Ruled, InPath: f.InPath, Checks: []analyzer.Check{}}
 			for _, p := range f.Steps {
 				if s, ok := c.spot(p); ok && (len(out.Steps) == 0 || out.Steps[len(out.Steps)-1] != s) {

@@ -218,3 +218,88 @@ def handle():
 `}
 	same(t, flows(t, "py", src), []string{"name > reads lines"})
 }
+
+// Handlers of Flask are often methods of a class, and what they are sent is described by a
+// parser.
+func TestFlaskClasses(t *testing.T) {
+	const head = `from flask import request
+from flask_restful import Resource, reqparse
+class Order(db.Model):
+    name = db.Column(db.String)
+rules = reqparse.RequestParser()
+rules.add_argument('name', required=True)
+rules.add_argument('count', type=int)
+rules.add_argument('kind', choices=('a', 'b'), location='args')
+class V(Resource):
+`
+	for _, x := range []example{
+		{"path", "    def handle(self, slug, id):\n        cur.execute('SELECT * FROM orders WHERE slug = %s AND id = %s', (slug, id))", []string{"slug > reads orders by address", "id (number) > reads orders by address"}},
+		{"json", "    def handle(self):\n        req = request.get_json(True)\n        db.session.add(Order(name=req['name']))", []string{"name > writes Order"}},
+		{"parser", "    def handle(self):\n        args = rules.parse_args()\n        db.session.add(Order(name=args['name'], count=args.count, kind=args.get('kind')))",
+			[]string{"count (number) > writes Order", "kind (one of a list) > writes Order | rules.add_argument('kind', choices=('a', 'b'), location='args')", "name > writes Order"}},
+		{"parser with a function", "    def handle(self):\n        p = reqparse.RequestParser()\n        p.add_argument('name', type=short)\n        db.session.add(Order(**p.parse_args(strict=True)))", []string{"name > writes Order | p.add_argument('name', type=short)"}},
+		{"parser of the object", "    def __init__(self):\n        self.rules = reqparse.RequestParser()\n        self.rules.add_argument('name', type=str, dest='title')\n        super().__init__()\n    def handle(self):\n        args = self.rules.parse_args()\n        db.session.add(Order(name=args['title']))", []string{"name > writes Order"}},
+		{"parser made elsewhere", "    def handle(self):\n        args = order_rules.parse_args()\n        db.session.add(Order(name=args['name']))", []string{"name > writes Order | order_rules.parse_args()"}},
+		{"arguments", "    @blp.arguments(OrderSchema)\n    @blp.arguments(Paging, location='query')\n    def handle(self, data, page, slug):\n        db.session.add(Order(name=data['name'], page=page['n'], by=slug))",
+			[]string{"slug > writes Order by address", "name > writes Order | @blp.arguments(OrderSchema)", "n > writes Order | @blp.arguments(Paging, location='query')"}},
+		{"named arguments", "    @use_kwargs({'name': fields.Str()})\n    def handle(self, slug, name=None):\n        db.session.add(Order(name=name))", []string{"name > writes Order | @use_kwargs({'name': fields.Str()})"}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			same(t, flowsOf(t, "py", "POST /orders POST /orders/<slug>/<int:id>", map[string]string{"a.py": head + x.code + "\n"}), x.want)
+		})
+	}
+}
+
+// Class-based views of Django and its REST framework say with attributes what they work on.
+func TestDjangoClasses(t *testing.T) {
+	const head = `from django.db import models
+class Order(models.Model):
+    name = models.CharField(max_length=10)
+class OrderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Order
+        fields = ['name']
+class OtherForm(forms.ModelForm):
+    class Meta:
+        model = Other
+class V(Base):
+`
+	for _, x := range []example{
+		{"list", "    def handle(self):\n        qs = super().get_queryset()\n        return self.queryset.filter(name=self.request.query_params.get('q')).exclude(by=self.kwargs['by'])\n    queryset = Order.objects.all()", []string{"q > reads Order", "by > reads Order by address"}},
+		{"queryset of the library", "    model = Order\n    def handle(self):\n        return super().get_queryset().filter(name=self.request.GET['q'])", []string{"q > reads Order"}},
+		{"raw", "    def handle(self, request, pk):\n        return Order.objects.raw('SELECT * FROM orders ORDER BY ' + request.GET['sort'])", []string{"sort > text of reads orders"}},
+		{"changed", "    queryset = Order.objects.all()\n    def handle(self, request, pk=None):\n        order = self.get_object()\n        order.name = request.data['name']\n        order.save()", []string{"name > writes Order"}},
+		{"serializer of the view", "    serializer_class = OrderSerializer\n    def handle(self, request):\n        s = self.get_serializer(data=request.data)\n        s.is_valid(raise_exception=True)\n        s.save(note=request.GET['note'])", []string{"* > writes Order | self.get_serializer(data=request.data)", "note > writes Order"}},
+		{"serializer", "    def handle(self, request):\n        s = OrderSerializer(data=request.data)\n        s.is_valid()\n        s.save()", []string{"* > writes Order | OrderSerializer(data=request.data)"}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			same(t, flowsOf(t, "py", "POST /orders/<int:pk>/", map[string]string{"a.py": head + x.code + "\n"}), x.want)
+		})
+	}
+}
+
+// Methods that the library calls get what it has checked.
+func TestDjangoHooks(t *testing.T) {
+	const head = `class OrderForm(forms.ModelForm):
+    class Meta:
+        model = Order
+class OrderSerializer(ModelSerializer):
+    class Meta:
+        model = Order
+class V(Base):
+`
+	for _, x := range []struct {
+		name, handler, code string
+		want                []string
+	}{
+		{"form", "form_valid", "    form_class = OrderForm\n    def form_valid(self, form):\n        Log.objects.create(text=form.cleaned_data['text'])\n        form.save()", []string{"text > writes Log | form_valid(form)", "* > writes Order | form_valid(form)"}},
+		{"model of the view", "form_valid", "    model = Order\n    def form_valid(self, form):\n        self.object = form.save()", []string{"* > writes Order | form_valid(form)"}},
+		{"form with a save of its own", "form_valid", "    form_class = NoteForm\n    def form_valid(self, form):\n        form.save()\nclass NoteForm(forms.Form):\n    text = forms.CharField()\n    def save(self):\n        Note.objects.create(text=self.cleaned_data['text'])", []string{"text > writes Note | form_valid(form)"}},
+		{"serializer", "perform_create", "    serializer_class = OrderSerializer\n    def perform_create(self, serializer):\n        serializer.save(owner=self.request.user, note=self.request.query_params['note'])", []string{"* > writes Order | perform_create(serializer)", "note > writes Order"}},
+		{"unknown model", "perform_update", "    def perform_update(self, serializer):\n        serializer.save()", []string{"* > writes a table | perform_update(serializer)"}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			same(t, flowsFrom(t, "py", "POST /orders/", x.handler, map[string]string{"a.py": head + x.code + "\n"}), x.want)
+		})
+	}
+}
