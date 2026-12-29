@@ -68,7 +68,7 @@ func TestPythonModules(t *testing.T) {
 func TestInputPythonClasses(t *testing.T) {
 	flows, markers := inputsOf(t, "a.py", "", classes)
 	compareFlows(t, flows, markers, []string{
-		"#Orders.get: slug > reads orders [get:9]",
+		"#Orders.get: slug > reads orders [get:8 get:9]",
 		"#Orders.post: name > writes orders [post:12 save:15]",
 	}, []string{"orders.py:15 `name` from the request becomes a part of the SQL text"})
 }
