@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "../types";
-import { analysisText, incompleteText } from "./analysisText";
+import { analysisText, incompleteText, withoutProgram } from "./analysisText";
 
 const a = (more: Partial<Analysis>): Analysis => ({ state: "running", stage: "", done: 0, total: 0, startedAt: 1000, tookMs: 0, cached: false, mode: "full", languages: [], problems: [], unseen: [], error: "", ...more });
 
@@ -27,6 +27,12 @@ describe("incompleteText", () => {
     expect(incompleteText(a({}))).toBe("");
     expect(incompleteText(a({ mode: "structure" }))).toBe("");
     expect(incompleteText(a({ mode: "full", problems: [libraries] }))).toBe("");
+  });
+  it("tells a missing program from broken code", () => {
+    const program = { package: "PHP", message: "not installed", kind: "program" as const };
+    expect(incompleteText(a({ mode: "partial", problems: [calls, program] }))).toBe("Some calls could not be followed: a few routes may be missing.");
+    expect(withoutProgram([calls, program, { ...program, package: "Java" }])).toBe("PHP and Java");
+    expect(analysisText(a({ state: "ready", mode: "structure", tookMs: 3000 }), 0)).toBe("Code read in 3.0 s");
   });
   it("speaks of broken code only when there is some", () => {
     expect(incompleteText(a({ mode: "partial", problems: [calls] }))).toBe("Some calls could not be followed: a few routes may be missing.");

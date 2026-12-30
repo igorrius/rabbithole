@@ -7,7 +7,7 @@ import { ProviderList } from "./ProviderList";
 import { SAME, atDefault, changed, complete, differs, draftOf, languageName, payload } from "./settings";
 
 /** Providers, models and languages of this review, with an option to keep them for all. */
-export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void }) {
+export function SettingsPanel({ api, toLanguages, onSaved }: { api: Api; /** Begin at the programming languages. */ toLanguages?: boolean; onSaved: () => void }) {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [draft, setDraft] = useState<ReviewSettings | null>(null);
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
@@ -127,6 +127,7 @@ export function SettingsPanel({ api, onSaved }: { api: Api; onSaved: () => void 
       {error && <div className="comment-err">{error}</div>}
       <Languages
         api={api}
+        inView={toLanguages}
         onInstalled={async () => {
           await api.reopen();
           window.location.reload();

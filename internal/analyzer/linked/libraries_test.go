@@ -76,3 +76,35 @@ func TestNotesOnLibraries(t *testing.T) {
 		}
 	}
 }
+
+func TestNoteOnLibrariesThatAreNotInstalled(t *testing.T) {
+	l := &lang.Libraries{Dir: "node_modules", Locks: []string{"a.lock"}, Install: "npm ci"}
+	for name, c := range map[string]struct {
+		mine  map[string]string // of the working copy; the lock file of the commit is "new"
+		locks []string
+		want  string
+	}{
+		"installed":       {map[string]string{"a.lock": "new", "node_modules/x/f": ""}, []string{"a.lock"}, ""},
+		"not installed":   {map[string]string{"a.lock": "new"}, []string{"a.lock", "docs/a.lock"}, "libraries are not installed (there is no node_modules)"},
+		"further down":    {map[string]string{"web/a.lock": "new"}, []string{"web/a.lock"}, "libraries are not installed in web"},
+		"of other commit": {map[string]string{"a.lock": "old", "node_modules/x/f": ""}, []string{"a.lock"}, "the lock file of your working copy is not that"},
+	} {
+		repo, export := t.TempDir(), t.TempDir()
+		write := func(p, text string) {
+			_ = os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for p, text := range c.mine {
+			write(filepath.Join(repo, p), text)
+		}
+		for _, p := range c.locks {
+			write(filepath.Join(export, p), "new")
+		}
+		got := libraries(l, repo, export)
+		if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || !strings.HasPrefix(got[0], c.want)) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

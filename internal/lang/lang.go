@@ -100,6 +100,8 @@ type Libraries struct {
 	// directory of the lock file.
 	Check     func(project string) string
 	Installed string
+	// Install is what people run to get the libraries, for a language without Check.
+	Install string
 }
 
 // Levels of support; each includes those before it.
@@ -130,7 +132,7 @@ func typeScript() Language {
 	l.Server = &Server{Tool: tsc, Args: []string{"--lsp", "--stdio"},
 		// Otherwise it runs npm to fetch types of libraries from the network.
 		Options:   map[string]any{"userPreferences": map[string]any{"disableAutomaticTypeAcquisition": true}},
-		Libraries: &Libraries{Dir: "node_modules", Locks: []string{"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"}}}
+		Libraries: &Libraries{Dir: "node_modules", Locks: []string{"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"}, Install: "npm ci, or what the project uses instead,"}}
 	for _, kind := range []string{".test", ".spec", ".e2e", ".stories"} {
 		for _, e := range l.Extensions {
 			l.Tests = append(l.Tests, kind+e)
@@ -145,7 +147,7 @@ func python() Language {
 	l.Level = LevelLinks
 	l.Async = Async{"%s is async and nothing awaits it, so it never runs", "%s is async now, and old calls do not await it"}
 	l.Server = &Server{Tool: ty, Args: []string{"server"}, Constructor: "__init__",
-		Libraries: &Libraries{Dir: ".venv", Locks: []string{"uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "requirements.txt"}}}
+		Libraries: &Libraries{Dir: ".venv", Locks: []string{"uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "requirements.txt"}, Install: "uv sync, or what the project uses instead to fill .venv,"}}
 	l.Tests, l.TestStarts, l.TestDirs = []string{"_test.py", "conftest.py"}, []string{"test_"}, []string{"tests"}
 	return l
 }

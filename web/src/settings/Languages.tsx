@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { allLanguages, levelText } from "../languages";
 import type { LanguageTool } from "../types";
@@ -8,11 +8,16 @@ const LEVELS = [1, 2, 3];
 const megabytes = (n: number) => `${Math.round(n / 1e6)} MB`;
 
 /** How much is known of the code in each programming language, and the programs for it. */
-export function Languages({ api, onInstalled }: { api: Api; onInstalled: () => Promise<void> }) {
+export function Languages({ api, inView, onInstalled }: { api: Api; /** Scroll here. */ inView?: boolean; onInstalled: () => Promise<void> }) {
   const [tools, setTools] = useState<LanguageTool[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [indexing, setIndexing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (inView) section.current?.scrollIntoView({ block: "start" });
+  }, [inView, tools]);
   useEffect(() => {
     api.tools().then(setTools).catch(() => setTools([]));
   }, [api]);
@@ -22,15 +27,17 @@ export function Languages({ api, onInstalled }: { api: Api; onInstalled: () => P
     setError(null);
     try {
       await api.installTool(t.tool.id);
+      setIndexing(true);
       await onInstalled();
     } catch (e) {
       setError(String((e as Error).message ?? e));
       setBusy(null);
+      setIndexing(false);
     }
   };
 
   return (
-    <section className="code-languages" aria-label="Programming languages">
+    <section ref={section} className="code-languages" aria-label="Programming languages">
       <div className="settings-title">Programming languages</div>
       {allLanguages().map((l) => {
         const t = tools.find((x) => x.language === l.id);
@@ -54,9 +61,9 @@ export function Languages({ api, onInstalled }: { api: Api; onInstalled: () => P
                   </span>
                 ) : asking === t.tool.id && t.package ? (
                   <span className="code-language-ask">
-                    Download {t.tool.name} {t.tool.version} ({megabytes(t.package.size)}) from <span className="code-language-url">{t.package.url}</span> into the directory of rabbithole?{" "}
+                    Download {t.tool.name} {t.tool.version} ({megabytes(t.package.size)} unpacked) from <span className="code-language-url">{t.package.url}</span> into the directory of rabbithole?{" "}
                     <button type="button" disabled={busy !== null} onClick={() => void install(t)}>
-                      {busy === t.tool.id ? "Installing…" : "Install"}
+                      {busy === t.tool.id ? (indexing ? "Installed, indexing the code…" : "Installing…") : "Install"}
                     </button>{" "}
                     <button type="button" disabled={busy !== null} onClick={() => setAsking(null)}>
                       Cancel

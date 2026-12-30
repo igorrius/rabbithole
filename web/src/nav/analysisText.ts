@@ -10,6 +10,7 @@ const STAGES: Record<string, string> = {
 
 /** One line about the state of the code analysis. now is in Unix milliseconds. */
 export function analysisText(a: Analysis, now: number): string {
+  if (a.state === "ready" && a.mode === "structure") return `Code read in ${(a.tookMs / 1000).toFixed(1)} s`;
   if (a.state === "ready") return `${a.cached ? "Saved index loaded" : "Indexed"} in ${(a.tookMs / 1000).toFixed(1)} s`;
   if (a.state === "failed") return `Not indexed: ${a.error}`;
   const stage = STAGES[a.stage];
@@ -28,3 +29,6 @@ export function incompleteText(a: Pick<Analysis, "mode" | "problems">): string {
   if (a.problems.some((p) => p.kind === "libraries")) return "Some libraries are missing or out of date on this computer, so some calls could not be followed: a few routes may be missing.";
   return "Some calls could not be followed: a few routes may be missing.";
 }
+
+/** Languages of the change whose program is not installed: "PHP and Python", or "". */
+export const withoutProgram = (problems: Analysis["problems"]): string => problems.filter((p) => p.kind === "program").map((p) => p.package).join(" and ");

@@ -385,9 +385,21 @@ func incomplete(problems []analyzer.Problem) string {
 	return "but some of it does not compile: routes may be incomplete"
 }
 
+// withoutProgram names the languages whose program is not installed, or "".
+func withoutProgram(problems []analyzer.Problem) string {
+	var names []string
+	for _, p := range problems {
+		if p.Kind == analyzer.ProblemProgram {
+			names = append(names, p.Package)
+		}
+	}
+	return strings.Join(names, " and ")
+}
+
 // showAnalysis tells in the console how far the code analysis is.
 func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server) {
 	var step *console.Step
+	var problems []analyzer.Problem
 	srv.FollowAnalysis(ctx, func(st server.AnalysisState) {
 		if step == nil {
 			if st.State == "off" {
@@ -395,6 +407,7 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 			}
 			step = con.Start("Indexing the code")
 		}
+		problems = st.Problems
 		took := (time.Duration(st.TookMS) * time.Millisecond).Seconds()
 		switch {
 		case st.State == "failed" && ctx.Err() != nil:
@@ -402,7 +415,7 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 		case st.State == "failed":
 			step.Fail("The code could not be indexed, only the diff is available: %s", st.Error)
 		case st.State == "ready" && st.Mode == analyzer.ModeStructure:
-			step.Done("Read the code in %.1f s: changed functions are ready, calls of these languages are not known yet", took)
+			step.Done("Read the code in %.1f s: changed functions are ready", took)
 		case st.State == "ready" && st.Cached && st.Mode == analyzer.ModeFull:
 			step.Done("The code is already indexed, loaded in %.1f s: routes and navigation are ready", took)
 		case st.State == "ready" && st.Cached:
@@ -423,6 +436,9 @@ func showAnalysis(ctx context.Context, con *console.Console, srv *server.Server)
 			step.Progress("building the call graph")
 		}
 	})
+	if names := withoutProgram(problems); names != "" && ctx.Err() == nil {
+		con.Print("For routes and navigation in %s install its language server: Settings in the right panel of the page, Programming languages", names)
+	}
 	if step != nil && ctx.Err() != nil {
 		step.Fail("Indexing stopped") // does nothing if it had ended
 	}

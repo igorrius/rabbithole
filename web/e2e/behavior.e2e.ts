@@ -1783,6 +1783,11 @@ test("code in languages without calls is listed, colored, and honest about names
   const part = page.locator(".route-part", { hasText: "Without routes" });
   await expect(part).toContainText("Without routes (2)");
   await expect(page.locator(".route-more", { hasText: "What calls TypeScript/JavaScript and Python code is not known yet" })).toBeVisible();
+  const banner = page.locator(".route-banner", { hasText: "language server is needed" });
+  await expect(banner).toContainText("TypeScript/JavaScript and Python");
+  await banner.getByRole("button", { name: "Install…" }).click();
+  await expect(page.locator(".code-languages .settings-title")).toBeInViewport();
+  await page.locator(".guide-head").getByRole("button", { name: "Done" }).click();
   await page.locator(".route-row", { hasText: "MonthlyReport.render" }).click();
   const line = page.locator(".cm-line", { hasText: "Monthly report" });
   await expect(line.locator("span").first()).toBeVisible(); // it has colors
@@ -1804,7 +1809,7 @@ test("the program of a language is installed only after it was shown what is dow
   const box = page.locator(".code-language", { hasText: "TypeScript/JavaScript" });
   await expect(box).toContainText("Without TypeScript 7 only the structure is known.");
   await box.getByRole("button", { name: "Install…" }).click();
-  await expect(box).toContainText(`Download TypeScript 7.0.2 (28 MB) from ${url}`);
+  await expect(box).toContainText(`Download TypeScript 7.0.2 (28 MB unpacked) from ${url}`);
   expect(installed).toBe(0);
   await box.getByRole("button", { name: "Cancel" }).click();
   await box.getByRole("button", { name: "Install…" }).click();
@@ -1919,4 +1924,14 @@ test("a review without changes says why it is empty and what to do", async ({ pa
   await expect(start).toContainText("HEAD has no commits that are not in main");
   await expect(start).toContainText("rabbithole main..my-branch");
   await expect(start).not.toContainText("pick a route or a file");
+});
+
+test("a page that fails says so instead of staying blank", async ({ page, app }) => {
+  await page.route("**/api/review", async (r) => {
+    const review = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...review, files: [null] } });
+  });
+  await page.goto(app.url);
+  await expect(page.locator(".fatal")).toContainText("has failed");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
 });
