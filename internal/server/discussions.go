@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/guidance"
+	"github.com/igorrius/rabbithole/internal/moved"
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
@@ -78,14 +78,14 @@ func (s *Server) discussions(ctx context.Context) (out []discussion, settled boo
 	mine := map[string]store.Comment{}
 	for _, c := range own {
 		if c.Sent != nil {
-			mine[c.Sent.Link] = c
+			mine[noteOf(c.Sent.Link)] = c
 		}
 	}
 	for _, d := range list {
 		s.placeDiscussion(ctx, &d)
 		x := discussion{Discussion: d, Resolvable: d.Thread != ""}
 		x.Check = checks[x.state()]
-		if c, ok := mine[d.Notes[0].Link]; ok {
+		if c, ok := mine[noteOf(d.Notes[0].Link)]; ok {
 			x.Comment = c.ID
 			if x.Resolvable {
 				changed, err := s.followResolved(ctx, c, d.Resolved)
@@ -170,15 +170,38 @@ func (s *Server) handleReply(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the reply is empty", http.StatusBadRequest)
 		return
 	}
+	in.Body = asText(in.Body)
+	// A closed page does not stop it halfway, as with comments.
+	ctx, done := s.d.Outbox.open(r.Context())
+	defer done()
 	d, ok := s.one(w, r)
 	if !ok {
 		return
 	}
-	if err := s.d.Request.Reply(r.Context(), d.Discussion, in.Body); err != nil {
+	reply := unclear{d.ID, in.Body}
+	if from, tried := s.d.Outbox.tried[reply]; tried && slices.ContainsFunc(d.Notes[min(from, len(d.Notes)):], func(n forge.Note) bool { return sameText(n.Body, in.Body) }) {
+		delete(s.d.Outbox.tried, reply)
+		w.WriteHeader(http.StatusNoContent) // that try has arrived after all
+		return
+	}
+	if err := s.d.Request.Reply(ctx, d.Discussion, in.Body); err != nil {
+		if _, tried := s.d.Outbox.tried[reply]; !tried && forge.Unclear(err) {
+			s.d.Outbox.tried[reply] = len(d.Notes)
+		}
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	delete(s.d.Outbox.tried, reply)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// noteOf names a message by its link. The rest of the link may differ: people write the
+// name of a project in capital letters or not.
+func noteOf(link string) string {
+	if _, note, ok := strings.Cut(link, "#"); ok {
+		return note
+	}
+	return link
 }
 
 type checkDiscussionsResp struct {
@@ -244,20 +267,25 @@ func (s *Server) checkDiscussions(ctx context.Context) error {
 	return nil
 }
 
-// The commits come from another server and become arguments of git.
-var commitSHA = regexp.MustCompile("^[0-9a-f]{40}([0-9a-f]{24})?$")
-
 // placeDiscussion moves a discussion to where its line is now, or takes the line away.
 func (s *Server) placeDiscussion(ctx context.Context, d *forge.Discussion) {
-	if d.Line == 0 || d.Side != "new" || d.Commit == s.d.Res.HeadSHA {
+	deleted := d.Side == "old"
+	if d.Line == 0 || deleted && d.Base == "" || d.Commit == s.d.Res.HeadSHA && (!deleted || d.Base == s.d.Res.MergeBaseSHA) {
 		return
 	}
 	line := d.Line
 	d.Line, d.Outdated = 0, true
-	if !commitSHA.MatchString(d.Commit) {
+	// The commits come from another server and become arguments of git.
+	if !forge.IsCommit(d.Commit) || deleted && !forge.IsCommit(d.Base) {
 		return
 	}
-	p, err := s.follow(ctx, d.Commit, d.Path, line)
+	var p moved.Place
+	var err error
+	if deleted {
+		p, err = s.followDeleted(ctx, d.Base, d.Commit, d.Path, line)
+	} else {
+		p, err = s.follow(ctx, d.Commit, d.Path, line)
+	}
 	if err != nil || p.Path == "" {
 		return // the commit is gone, for example after a rebase, or the file is
 	}

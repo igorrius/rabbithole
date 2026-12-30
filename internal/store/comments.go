@@ -20,6 +20,7 @@ type Comment struct {
 	ID        int64     `json:"id"`
 	Key       ReviewKey `json:"key"`
 	HeadSHA   string    `json:"headSha"`
+	BaseSHA   string    `json:"-"` // what HeadSHA was compared with; empty for those written up to v0.97.0
 	Path      string    `json:"path"`
 	Side      string    `json:"side"`
 	Line      int       `json:"line"`
@@ -34,6 +35,9 @@ type Comment struct {
 	MovedFrom string `json:"movedFrom,omitempty"`
 	// RenamedFrom is the name its function had then, if it has another one now.
 	RenamedFrom string `json:"renamedFrom,omitempty"`
+	// WrittenPath and WrittenLine are its place in HeadSHA, if Path and Line are those of now.
+	WrittenPath string `json:"-"`
+	WrittenLine int    `json:"-"`
 	// Settled: the reviewer has confirmed that nothing is left to do.
 	Settled bool `json:"settled"`
 	// Check is what is known about it for the current head, or nil.
@@ -89,9 +93,9 @@ type execer interface {
 // insertComment stores c under the given ID; nil lets the database choose one.
 func insertComment(ctx context.Context, db execer, c Comment, id any) (int64, error) {
 	res, err := db.ExecContext(ctx, `INSERT INTO comments
-		(id, base_ref, head_ref, head_sha, path, side, line, hunk_id, kind, body, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, c.Key.BaseRef, c.Key.HeadRef, c.HeadSHA, c.Path, c.Side, c.Line, c.HunkID, c.Kind, c.Body,
+		(id, base_ref, head_ref, head_sha, base_sha, path, side, line, hunk_id, kind, body, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, c.Key.BaseRef, c.Key.HeadRef, c.HeadSHA, c.BaseSHA, c.Path, c.Side, c.Line, c.HunkID, c.Kind, c.Body,
 		c.CreatedAt.Format(time.RFC3339Nano), c.UpdatedAt.Format(time.RFC3339Nano))
 	if err != nil {
 		return 0, err
@@ -99,12 +103,12 @@ func insertComment(ctx context.Context, db execer, c Comment, id any) (int64, er
 	return res.LastInsertId()
 }
 
-const commentColumns = `id, base_ref, head_ref, head_sha, path, side, line, hunk_id, kind, body, created_at, updated_at, settled_at`
+const commentColumns = `id, base_ref, head_ref, head_sha, base_sha, path, side, line, hunk_id, kind, body, created_at, updated_at, settled_at`
 
 func scanComment(row interface{ Scan(...any) error }) (Comment, error) {
 	var c Comment
 	var created, updated, settled string
-	err := row.Scan(&c.ID, &c.Key.BaseRef, &c.Key.HeadRef, &c.HeadSHA, &c.Path, &c.Side, &c.Line, &c.HunkID, &c.Kind, &c.Body, &created, &updated, &settled)
+	err := row.Scan(&c.ID, &c.Key.BaseRef, &c.Key.HeadRef, &c.HeadSHA, &c.BaseSHA, &c.Path, &c.Side, &c.Line, &c.HunkID, &c.Kind, &c.Body, &created, &updated, &settled)
 	if err != nil {
 		return c, err
 	}

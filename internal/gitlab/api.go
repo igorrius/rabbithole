@@ -74,6 +74,7 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 			Resolved   bool      `json:"resolved"`
 			Position   *struct {
 				HeadSHA string `json:"head_sha"`
+				BaseSHA string `json:"base_sha"`
 				NewPath string `json:"new_path"`
 				OldLine int    `json:"old_line"`
 				NewLine int    `json:"new_line"`
@@ -95,7 +96,7 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 				continue
 			}
 			if p := n.Position; p != nil && len(one.Notes) == 0 {
-				one.Path, one.Side, one.Line, one.Commit = p.NewPath, "new", p.NewLine, p.HeadSHA
+				one.Path, one.Side, one.Line, one.Commit, one.Base = p.NewPath, "new", p.NewLine, p.HeadSHA, p.BaseSHA
 				if p.NewLine == 0 && p.OldLine > 0 {
 					one.Side, one.Line = "old", p.OldLine
 				}
@@ -137,6 +138,13 @@ func (c Client) Send(ctx context.Context, project string, number int, m forge.Me
 		at, err := c.version(ctx, base, l.Head)
 		if err != nil {
 			return "", err
+		}
+		// GitLab keeps the base of the last push, also when a part of the branch has been
+		// merged since, or the review has another one.
+		if base, _ := at["base_sha"].(string); base != l.Base && l.Against != nil {
+			if l, err = l.Against(ctx, base); err != nil {
+				return "", fmt.Errorf("GitLab: %w: %w", forge.ErrRefused, err)
+			}
 		}
 		at["position_type"], at["old_path"], at["new_path"] = "text", l.OldPath, l.NewPath
 		// An unchanged line needs both numbers, a changed one only its own.

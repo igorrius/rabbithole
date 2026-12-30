@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -32,6 +33,9 @@ type Discussion struct {
 	Line int    `json:"line"`
 	// Commit is the head the line belongs to, as the service says: check it before use.
 	Commit string `json:"-"`
+	// Base is the commit that one is compared with, to which lines of the old side belong;
+	// empty if the service does not say.
+	Base string `json:"-"`
 	// Outdated: the line has changed since, or cannot be found.
 	Outdated bool `json:"outdated"`
 	// MovedFrom is the file it was written in, if its function is in another one now.
@@ -69,6 +73,28 @@ type Line struct {
 	OldPath, NewPath string
 	// OldNo is 0 for an added line, NewNo for a deleted one.
 	OldNo, NewNo int
+	// Base is the commit OldNo belongs to.
+	Base string
+	// Against finds the same line in the diff of another base, where the service compares
+	// with that; an error if it is not in the diff. It may be nil.
+	Against func(ctx context.Context, base string) (*Line, error)
+}
+
+// commitSHA is what a commit from another server must look like before git gets it.
+var commitSHA = regexp.MustCompile("^[0-9a-f]{40}([0-9a-f]{24})?$")
+
+// IsCommit tells whether a text is the full name of a commit.
+func IsCommit(sha string) bool { return commitSHA.MatchString(sha) }
+
+// Unclear tells that nobody knows whether something was written: it may have arrived
+// although its answer did not.
+func Unclear(err error) bool {
+	for _, known := range []error{ErrNoAccess, ErrLimit, ErrRefused, ErrNotSafe} {
+		if errors.Is(err, known) {
+			return false
+		}
+	}
+	return err != nil
 }
 
 const (
@@ -197,8 +223,15 @@ func reason(body io.Reader) string {
 	var r struct {
 		Message any `json:"message"`
 		Errors  any `json:"errors"`
+		Error   any `json:"error"` // GitLab, when a parameter is wrong
 	}
-	if json.NewDecoder(io.LimitReader(body, 1<<16)).Decode(&r) != nil || r.Message == nil {
+	if json.NewDecoder(io.LimitReader(body, 1<<16)).Decode(&r) != nil {
+		return ""
+	}
+	if r.Message == nil {
+		r.Message = r.Error
+	}
+	if r.Message == nil {
 		return ""
 	}
 	text := fmt.Sprint(r.Message)

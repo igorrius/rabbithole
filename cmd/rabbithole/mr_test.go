@@ -303,3 +303,29 @@ func TestOneTokenForAll(t *testing.T) {
 		t.Errorf("%v, printed %s", err, out.String())
 	}
 }
+
+// After a push GitLab moves all discussions to the new commit at once, before it is fetched here.
+func TestCommitsOfDiscussionsAreFetched(t *testing.T) {
+	s := newGitLab(t)
+	m, _ := s.open(t)
+	gitIn(t, s.remote, "switch", "-q", "--detach", s.head)
+	gitIn(t, s.remote, "commit", "-q", "--allow-empty", "-m", "more")
+	pushed := gitIn(t, s.remote, "rev-parse", "HEAD")
+	gitIn(t, s.remote, "update-ref", "refs/merge-requests/7/head", pushed)
+	on := func(commit string) []forge.Discussion { return []forge.Discussion{{Commit: commit}, {}} }
+
+	m.bring(t.Context(), on("--output=x"))
+	if _, err := m.git.RevParse(t.Context(), pushed); err == nil {
+		t.Fatal("fetched without a reason")
+	}
+	m.bring(t.Context(), on(pushed))
+	if _, err := m.git.RevParse(t.Context(), pushed); err != nil {
+		t.Error(err)
+	}
+	// One that is gone is asked for once.
+	gone := strings.Repeat("a", 40)
+	m.bring(t.Context(), on(gone))
+	if !m.missing[gone] {
+		t.Errorf("%v", m.missing)
+	}
+}
