@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Marker, MarkerKind } from "../types";
+import { setLanguages } from "../languages";
 import { countByKind, countByPath, dismissedMarkers, notChecked, offAfter, questionAbout, toLookAt, withDone, placesCount } from "./markers";
 
 const kinds: MarkerKind[] = [
@@ -24,6 +25,12 @@ describe("markers", () => {
     expect(notChecked({ mode: "partial", problems, languages: [] })).toContain("missing tests and neighbors were not looked at");
     expect(notChecked({ mode: "partial", problems: [{ package: "PHP", message: "1 of 9 calls", kind: "calls" }], languages: [] })).toMatch(/^Some calls could not be followed, so/);
     expect(notChecked({ mode: "ast", problems, languages: [] })).toContain("shop: go.mod requires go >= 1.99");
+  });
+  it("tells a missing program from a language without rules", () => {
+    setLanguages([{ id: "cs", name: "C#", extensions: [".cs"], tests: [], testStarts: null, testDirs: null, level: 1, experimental: false }]);
+    const languages = [{ id: "cs", mode: "structure" as const }];
+    expect(notChecked({ mode: "structure", problems: [], languages })).toBe("The rules about code do not know C# yet.");
+    expect(notChecked({ mode: "structure", problems: [{ package: "C#", message: "not installed", kind: "program" }], languages })).toMatch(/^Calls of C# are not known without a language server/);
   });
   it("counts by file", () => {
     expect([...countByPath([marker("1", "errors"), marker("2", "errors"), marker("3", "errors", { path: "b.go" })])]).toEqual([["a.go", 2], ["b.go", 1]]);

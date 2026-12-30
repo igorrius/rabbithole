@@ -17,6 +17,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/gone"
 	"github.com/igorrius/rabbithole/internal/inputs"
+	"github.com/igorrius/rabbithole/internal/parallel"
 	"github.com/igorrius/rabbithole/internal/syntax"
 )
 
@@ -57,9 +58,7 @@ func (a *Analyzer) Markers(ctx context.Context, files []diffparse.FileDiff, chan
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range base.Changed {
-		m.findings(f.NewPath)
-	}
+	m.findings()
 	m.gone()
 	m.contract()
 	m.neighbors(dead)
@@ -74,20 +73,27 @@ func (m *marking) add(kind analyzer.MarkerKind, path string, line int, places []
 	m.out = append(m.out, analyzer.Marker{Kind: kind.ID, Path: path, Line: line, Text: fmt.Sprintf(format, args...), Places: places})
 }
 
-// findings are what the syntax of a file tells on added lines.
-func (m *marking) findings(path string) {
-	g, ok := syntax.For(path)
-	if !ok || m.Decls.Files[path] == nil {
-		return
+// findings are what the syntax of the changed files tells on added lines.
+func (m *marking) findings() {
+	var paths []string
+	for _, f := range m.base.Changed {
+		if m.Decls.Files[f.NewPath] != nil && m.read(f.NewPath) != nil {
+			paths = append(paths, f.NewPath)
+		}
 	}
-	src := m.read(path)
-	if src == nil {
-		return
+	found := make([][]syntax.Finding, len(paths))
+	parallel.Each(m.ctx, len(paths), func(i int) {
+		if g, ok := syntax.For(paths[i]); ok {
+			found[i], _ = g.Findings(paths[i], m.sources[paths[i]]) // nothing is said of a file that cannot be read
+		}
+	})
+	for i, path := range paths {
+		m.worth(path, found[i])
 	}
-	found, err := g.Findings(path, src)
-	if err != nil {
-		return
-	}
+}
+
+// worth keeps the findings on added lines that the rest of the code does not explain.
+func (m *marking) worth(path string, found []syntax.Finding) {
 	for _, f := range found {
 		switch {
 		case !m.added[path][f.Line]:

@@ -1,4 +1,4 @@
-import { isBroken } from "../nav/analysisText";
+import { isBroken, withoutProgram } from "../nav/analysisText";
 import { structureOnly } from "../routes/routeState";
 import type { Analysis, Hint, Marker, MarkerKind } from "../types";
 
@@ -38,7 +38,8 @@ export function notChecked({ mode, problems, languages }: Pick<Analysis, "mode" 
   if (mode === "partial") return `${what}, so dead code, missing tests and neighbors were not looked at, and the other rules may have missed something.${why}`;
   if (mode === "ast") return `The code could not be type-checked on this computer, so most rules had nothing to work with.${why}`;
   const names = structureOnly(languages);
-  return names ? `The rules about code do not know ${names} yet.` : "";
+  if (!names) return "";
+  return withoutProgram(problems) ? `Calls of ${names} are not known without a language server, so Contract, Neighbors and Input were not looked at.` : `The rules about code do not know ${names} yet.`;
 }
 
 export const withDone = (all: Markers, id: string, done: Marker["done"]): Markers => ({ ...all, markers: all.markers.map((m) => (m.id === id ? { ...m, done } : m)) });

@@ -19,7 +19,7 @@ interface Props {
 /** Where values from requests go, and what looks at them on the way. */
 export function InputPanel({ input, waiting, onRoute, onStep }: Props) {
   if (!input) return <div className="empty">{waiting}</div>;
-  if (!input.known) return <div className="empty">Values from requests are followed in Go, TypeScript and PHP. This change has none of them, or their calls are not known.</div>;
+  if (!input.known) return <div className="empty">Values from requests are followed through the calls of the code. This change has no code whose calls are known, or its language is not followed yet.</div>;
   return (
     <div className="behavior">
       {input.partial && <div className="marker-missed">Some of the code does not compile on this computer, or some calls could not be followed, so some ways may be missing here.</div>}

@@ -17,6 +17,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/codeindex"
 	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/lang"
+	"github.com/igorrius/rabbithole/internal/parallel"
 	"github.com/igorrius/rabbithole/internal/syntax"
 )
 
@@ -123,24 +124,48 @@ type Before struct {
 // Before reads the old versions of the changed files.
 func (a *Analyzer) Before(ctx context.Context, files []diffparse.FileDiff) (Before, error) {
 	out := Before{Sources: map[string][]byte{}, Decls: codeindex.NewDecls(nil)}
+	wanted := map[string][]string{} // old paths by directory
 	for _, f := range files {
 		if !a.own(f.Path()) || len(f.Hunks) == 0 {
 			continue
 		}
 		out.Changed = append(out.Changed, f)
-		if f.OldPath == "" || f.OldPath == "/dev/null" || !a.lang.Has(f.OldPath) {
-			continue
+		if f.OldPath != "" && f.OldPath != "/dev/null" && a.lang.Has(f.OldPath) {
+			wanted[dirOf(f.OldPath)] = append(wanted[dirOf(f.OldPath)], f.OldPath)
 		}
-		old, err := a.src.BaseFiles(ctx, dirOf(f.OldPath), func(p string) bool { return p == f.OldPath })
-		if err != nil {
-			return out, fmt.Errorf("the old version of %s: %w", f.OldPath, err)
+	}
+	// Asking for a directory starts git, so files of one are asked for together.
+	dirs := slices.Sorted(maps.Keys(wanted))
+	old, failed := make([]map[string][]byte, len(dirs)), make([]error, len(dirs))
+	parallel.Each(ctx, len(dirs), func(i int) {
+		old[i], failed[i] = a.src.BaseFiles(ctx, dirs[i], func(p string) bool { return slices.Contains(wanted[dirs[i]], p) })
+	})
+	if ctx.Err() != nil {
+		return out, context.Cause(ctx)
+	}
+	for i, dir := range dirs {
+		if failed[i] != nil {
+			return out, fmt.Errorf("the old version of %s: %w", dir, failed[i])
 		}
-		// A file that was moved keeps its declarations under the new path.
-		if src, ok := old[f.OldPath]; ok {
-			out.Sources[f.OldPath] = src
-			if read, err := a.read(f.OldPath, f.Path(), src); err == nil {
-				out.Decls.Add(f.OldPath, read)
+		for _, p := range wanted[dir] {
+			if src, ok := old[i][p]; ok {
+				out.Sources[p] = src
 			}
+		}
+	}
+	read := make([]*codeindex.File, len(out.Changed))
+	parallel.Each(ctx, len(read), func(i int) {
+		f := out.Changed[i]
+		if src, ok := out.Sources[f.OldPath]; ok {
+			read[i], _ = a.read(f.OldPath, f.Path(), src) // a file that was moved keeps its declarations under the new path
+		}
+	})
+	if ctx.Err() != nil {
+		return out, context.Cause(ctx)
+	}
+	for i, f := range out.Changed {
+		if read[i] != nil {
+			out.Decls.Add(f.OldPath, read[i])
 		}
 	}
 	return out, nil

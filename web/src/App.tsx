@@ -1169,7 +1169,7 @@ export function App() {
                 Start here
               </div>
               <div className={`tab${bottom === "behavior" ? " active" : ""}`} onClick={() => setBottom("behavior")} title="What entry points read, write and call now, and did not before">
-                Behavior{behavior && ` (${behavior.routes.length})`}
+                Behavior{behavior?.compared && ` (${behavior.routes.length})`}
               </div>
               <div className={`tab${bottom === "input" ? " active" : ""}`} onClick={() => setBottom("input")} title="Where values from requests go, and what checks them on the way">
                 Input{input?.known && ` (${countValues(input.routes)})`}

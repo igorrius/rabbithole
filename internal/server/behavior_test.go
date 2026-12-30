@@ -28,7 +28,7 @@ func TestBehavior(t *testing.T) {
 		return f
 	}
 	var got behaviorResp
-	if code := open(reachingAnalyzer{does: "reads orders"}).get(t, "/api/behavior", &got); code != 200 || len(got.Routes) != 1 {
+	if code := open(reachingAnalyzer{does: "reads orders"}).get(t, "/api/behavior", &got); code != 200 || len(got.Routes) != 1 || !got.Compared {
 		t.Fatalf("%d %+v", code, got)
 	}
 	if r := got.Routes[0]; r.Entry.Label != "GET /" || r.Gained[0].Text != "writes orders" || r.Lost[0].Text != "reads orders" {
@@ -38,7 +38,7 @@ func TestBehavior(t *testing.T) {
 		t.Errorf("a broken base: %d", code)
 	}
 	got = behaviorResp{}
-	if code := open(stubAnalyzer{}).get(t, "/api/behavior", &got); code != 200 || got.Routes == nil || len(got.Routes) != 0 {
+	if code := open(stubAnalyzer{}).get(t, "/api/behavior", &got); code != 200 || got.Routes == nil || len(got.Routes) != 0 || got.Compared {
 		t.Errorf("an analyzer that cannot tell: %d %+v", code, got)
 	}
 }
