@@ -2,6 +2,7 @@ import type { Done } from "./guide/finished";
 import type { Found, Near } from "./guide/names";
 import type { Thread } from "./guide/threads";
 import { readEvents } from "./guide/stream";
+import { Turns } from "./guide/turns";
 import type { FragmentInfo, Spot } from "./pick/fragment";
 import type { Place } from "./nav/place";
 import type { Answerer, Behavior, Block, CodeSymbol, Comment, CommentKind, Companion, Definition, Discussion, FileContext, FileDiff, GuideEvent, GuideQuestion, Hint, Implementations, Input, Look, Marker, MarkerKind, ModelCheck, ModelRef, ModuleDraft, ModuleInfo, NameSpan, NewComment, News, Outgoing, ProviderInfo, RatedFunction, ReportTranslation, Review, ReviewSettings, RouteTree, Rule, RuleDraft, SendResult, SettingsInfo, Side, UpdateState, Usages, FoundTool, LanguageTool } from "./types";
@@ -45,6 +46,8 @@ export type Api = ReturnType<typeof createApi>;
 export function createApi(token: string) {
   /** The commit this page shows, once it is known. */
   let head = "";
+  /** For everything that waits for a model. */
+  const turns = new Turns(3, 2);
   async function call<T>(method: string, path: string, body?: unknown, raw = false, keepalive = false, more: Record<string, string> = {}): Promise<T> {
     const res = await fetch(path, {
       method,
@@ -77,7 +80,7 @@ export function createApi(token: string) {
     /** What people have written in the merge request; off: there is none to ask about. */
     discussions: () => call<{ discussions: Discussion[]; off?: boolean; problem?: string; settled?: boolean }>("GET", "/api/discussions"),
     /** The guide tells which open discussions are dealt with; this costs tokens. */
-    checkDiscussions: () => call<{ problem?: string; detail?: string }>("POST", "/api/discussions/check"),
+    checkDiscussions: () => turns.take("short", () => call<{ problem?: string; detail?: string }>("POST", "/api/discussions/check")),
     /** In the merge request itself. */
     resolveDiscussion: (id: string, resolved: boolean) => call<void>("PUT", `/api/discussions/${encodeURIComponent(id)}/resolved`, { resolved }),
     replyToDiscussion: (id: string, body: string) => call<void>("POST", `/api/discussions/${encodeURIComponent(id)}/replies`, { body }),
@@ -112,7 +115,7 @@ export function createApi(token: string) {
     /** Installs the latest release; rabbithole then starts again at the same address. */
     startUpdate: () => call<void>("POST", "/api/update", undefined, true),
     /** The guide tells which comments the new commits have settled. */
-    checkComments: () => call<{ comments: Comment[]; problem?: string; detail?: string }>("POST", "/api/comments/check"),
+    checkComments: () => turns.take("short", () => call<{ comments: Comment[]; problem?: string; detail?: string }>("POST", "/api/comments/check")),
     settleComment: (id: number, settled: boolean) => call<void>("PUT", `/api/comments/${id}/settled`, { settled }),
     reviewed: () => call<Record<string, boolean>>("GET", "/api/reviewed"),
     setReviewed: (hunkId: string, on: boolean) =>
@@ -178,15 +181,19 @@ export function createApi(token: string) {
     /** Who answers questions of a kind with the settings of now. */
     who: (kind: GuideQuestion["kind"]) => call<Answerer>("GET", `/api/guide/who?kind=${kind}`),
     /** Asks the guide; events arrive while it answers. */
-    ask: async (q: GuideQuestion, on: (e: GuideEvent) => void, signal: AbortSignal) => {
-      const res = await fetch("/api/guide/ask", {
-        method: "POST",
-        headers: { "X-Rabbithole-Token": token, "Content-Type": "application/json" },
-        body: JSON.stringify(q),
-        signal,
-      });
-      if (!res.ok || !res.body) throw new ApiError(res.status, (await res.text()).trim() || res.statusText);
-      await readEvents(res.body, on);
+    ask: (q: GuideQuestion, on: (e: GuideEvent) => void, signal: AbortSignal) => {
+      const run = async () => {
+        const res = await fetch("/api/guide/ask", {
+          method: "POST",
+          headers: { "X-Rabbithole-Token": token, "Content-Type": "application/json" },
+          body: JSON.stringify(q),
+          signal,
+        });
+        if (!res.ok || !res.body) throw new ApiError(res.status, (await res.text()).trim() || res.statusText);
+        await readEvents(res.body, on);
+      };
+      if (q.cachedOnly) return run(); // nobody is asked
+      return turns.take(q.kind === "chat" || q.kind === "explain" ? "short" : "long", run, signal);
     },
     settings: () => call<SettingsInfo>("GET", "/api/settings"),
     setSettings: (s: { review: ReviewSettings; makeDefault: boolean }) => call<SettingsInfo>("PUT", "/api/settings", s),
@@ -197,7 +204,7 @@ export function createApi(token: string) {
     /** For every review. */
     setRetention: (provider: string, allowRetention: boolean) => call<void>("PUT", `/api/providers/${encodeURIComponent(provider)}`, { allowRetention }),
     /** The translated report; ask: the model translates what is missing, which costs tokens. */
-    reportTranslation: (ask: boolean) => call<ReportTranslation>(ask ? "POST" : "GET", "/api/report/translation"),
+    reportTranslation: (ask: boolean) => (ask ? turns.take("short", () => call<ReportTranslation>("POST", "/api/report/translation")) : call<ReportTranslation>("GET", "/api/report/translation")),
     reportMd: () => code<string>("/api/report.md", true),
   };
 }

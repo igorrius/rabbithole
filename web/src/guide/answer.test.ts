@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GuideEvent } from "../types";
-import { advice, apply, byText, idle, lookingUp, price, type Answer, madeWith } from "./answer";
+import { advice, apply, byText, failed, idle, lookingUp, price, type Answer, madeWith } from "./answer";
 
 const run = (...events: GuideEvent[]) => events.reduce(apply, { ...idle, state: "running" } as Answer);
 
@@ -19,6 +19,17 @@ describe("apply", () => {
   it("collects text and shows what is looked up", () => {
     expect(run({ kind: "tool", tool: "source" })).toMatchObject({ state: "running", tool: "source", text: "" });
     expect(run({ kind: "tool", tool: "source" }, { kind: "text", text: "a" }, { kind: "text", text: "b" })).toMatchObject({ state: "running", tool: null, text: "ab" });
+  });
+  it("begins a paragraph after a lookup, so that a stopped answer can be read", () => {
+    expect(run({ kind: "text", text: "Let me look." }, { kind: "tool", tool: "diff" }, { kind: "tool", tool: "file" }, { kind: "text", text: "It adds." }).text).toBe("Let me look.\n\nIt adds.");
+    expect(run({ kind: "tool", tool: "diff" }).text).toBe("");
+  });
+  it("keeps the answer that was there when a new one fails", () => {
+    const hint = { id: "1", path: "a.go", line: 1, hunkId: "h", kind: "risk" as const, text: "x" };
+    const before = run({ kind: "done", text: "whole", hints: [hint] });
+    const broken = run({ kind: "text", text: "half" }, { kind: "cost", cost: 0.1 }, { kind: "error", problem: "rate-limited", text: "5pm" });
+    expect(failed(broken, before)).toMatchObject({ state: "error", text: "whole", hints: [hint], problem: "rate-limited", detail: "5pm", cost: 0.1, earlier: true });
+    expect(failed(broken, null)).toBe(broken);
   });
   it("drops thinking aloud before a lookup once the answer is complete", () => {
     expect(run({ kind: "text", text: "Let me look." }, { kind: "tool", tool: "diff" }, { kind: "text", text: "It adds." }, { kind: "done", text: "It adds." }).text).toBe("It adds.");

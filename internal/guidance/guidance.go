@@ -20,7 +20,9 @@ import (
 	"github.com/igorrius/rabbithole/internal/store"
 )
 
-const maxChat = 100_000 // bytes of a conversation
+// maxChat is how many bytes of a conversation a provider gets. The middle of a
+// longer one is left out, so that it can go on.
+const maxChat = 100_000
 
 // A provider that stays silent or never ends must not block the guide.
 const (
@@ -422,18 +424,16 @@ func (q Question) Validate() error {
 			return fmt.Errorf("%w: nothing to explain", ErrInvalid)
 		}
 	case KindChat, KindModule, KindRule:
-		size := 0
-		if q.Fragment != nil {
-			size = len(q.Fragment.Text)
-		}
-		for _, m := range q.Messages {
-			size += len(m.Text)
-		}
-		if n := len(q.Messages); n == 0 || q.Messages[n-1].Role != "user" || q.Messages[n-1].Text == "" {
+		n := len(q.Messages)
+		if n == 0 || q.Messages[n-1].Role != "user" || q.Messages[n-1].Text == "" {
 			return fmt.Errorf("%w: the last message must be a question", ErrInvalid)
 		}
+		size := len(q.Messages[n-1].Text)
+		if q.Fragment != nil {
+			size += len(q.Fragment.Text)
+		}
 		if size > maxChat {
-			return fmt.Errorf("%w: the conversation is too long, start a new one", ErrInvalid)
+			return fmt.Errorf("%w: it is too long, at most %d characters", ErrInvalid, maxChat)
 		}
 	default:
 		return fmt.Errorf("%w: kind %.20q", ErrInvalid, q.Kind)

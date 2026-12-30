@@ -64,6 +64,7 @@ import { FlowPanel } from "./flow/FlowPanel";
 import { NewsBar } from "./live/NewsBar";
 import { UpdateBar } from "./live/UpdateBar";
 import { releaseNotes } from "./live/updateText";
+import { onUnsent, restoreUnsent, unsent } from "./guide/unsent";
 import { GuidePanel, type GuideCommands } from "./guide/GuidePanel";
 import { bridge } from "./editor";
 import { useGlobalKeys } from "./keymap";
@@ -99,8 +100,8 @@ function Version({ v, onCheck }: { v: string; onCheck: () => void }) {
   );
 }
 
-/** Whether there is an unfinished question or description for the guide. */
-const writingToGuide = () => [...document.querySelectorAll<HTMLTextAreaElement>(".guide-ask textarea, .pick-bar textarea")].some((t) => t.value.trim());
+/** Whether there is an unfinished question or description for the guide that is not kept with the place. */
+const writingToGuide = () => [...document.querySelectorAll<HTMLTextAreaElement>(".guide-ask:not([data-kept]) textarea")].some((t) => t.value.trim());
 
 type Notice = { text: string; x: number; y: number };
 
@@ -386,9 +387,11 @@ export function App() {
   here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...openedAt.values()], whole: [...wholeFiles], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** Unfinished comments as they were saved last. */
+  /** Unfinished comments, and questions that are not sent, as they were saved last. */
   const keptDrafts = useRef("[]");
+  const keptUnsent = useRef("{}");
   const draftsKept = () => JSON.stringify(unsaved()) === keptDrafts.current;
+  const unsentKept = () => JSON.stringify(unsent()) === keptUnsent.current;
   /** Saves the place now instead of a moment later. */
   const putPlace = useCallback(async (leaving = false) => {
     clearTimeout(saving.current);
@@ -401,9 +404,11 @@ export function App() {
       return at?.line ? [{ path, side: at.side, line: at.line, col: at.col ?? 1 }] : [];
     });
     const drafts = unsaved();
+    const questions = unsent();
     try {
-      await api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current], spots, drafts }, leaving);
+      await api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current], spots, drafts, unsent: questions }, leaving);
       keptDrafts.current = JSON.stringify(drafts);
+      keptUnsent.current = JSON.stringify(questions);
     } catch {
       // Not worth a message: leaving with an unfinished comment asks.
     }
@@ -425,13 +430,14 @@ export function App() {
     await putPlace();
     const [first] = unsaved(); // it is there again after loading, if it could be kept
     if (first && !draftsKept()) return `The ${first.kind ? "comment" : "reply"} at ${baseName(first.path)}:${first.line} could not be kept: save or close it first`;
+    if (!unsentKept()) return "Your question to the guide could not be kept: send or clear it first";
     return "";
   }, [putPlace]);
   // Unfinished comments are kept with the place. The browser asks before a tab is closed that has a text which
   // is not kept; an editor cannot ask, and would only refuse to close.
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => {
-      if (!bridge.connected() && (!draftsKept() || writingToGuide())) e.preventDefault();
+      if (!bridge.connected() && (!draftsKept() || !unsentKept() || writingToGuide())) e.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
@@ -446,6 +452,7 @@ export function App() {
       }),
     [savePlace],
   );
+  useEffect(() => onUnsent(savePlace), [savePlace]);
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -461,6 +468,7 @@ export function App() {
         const p = restorePlace(saved, review.head, files);
         const known = new Set(files);
         const [lost] = restoreDrafts(p?.drafts, isFor(saved, review.head), (path) => known.has(path));
+        restoreUnsent(p?.unsent);
         if (lost) fail(new Error(`${lost.path} is gone, and with it the place of what you were writing: ${lost.body}`));
         editor.redraw();
         if (!p || here.current?.stack.length) return; // nothing to restore, or the reviewer was faster

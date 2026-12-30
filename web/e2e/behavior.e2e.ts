@@ -2142,3 +2142,104 @@ test.describe("a long review", () => {
     await expect(page.locator(".warning")).toContainText("another window has switched to a newer version");
   });
 });
+
+test.describe("the guide in trouble", () => {
+  type Q = { kind: string; again?: boolean; cachedOnly?: boolean; messages?: { text: string }[] };
+  const events = (...e: object[]) => ({ contentType: "text/event-stream", body: e.map((x) => `data: ${JSON.stringify(x)}\n\n`).join("") });
+  const limit = { kind: "error", problem: "rate-limited", text: "resets 5pm" };
+  const question = (page: Page) => page.locator(".guide > .guide-ask textarea");
+  /** Answers questions; what is not answered stays on its way. */
+  const guide = (page: Page, answer: (q: Q) => object[] | null) =>
+    page.route("**/api/guide/ask", async (r) => {
+      const q = r.request().postDataJSON() as Q;
+      const e = answer(q) ?? (q.cachedOnly ? [{ kind: "none" }] : null);
+      if (e) await r.fulfill(events(...e));
+    });
+  const clear = async (app: { api: (m: string, p: string) => Promise<Response> }) => {
+    for (const t of (await (await app.api("GET", "/api/threads")).json()) as { id: string }[]) await app.api("DELETE", `/api/threads/${t.id}`);
+  };
+
+  test("a question that is not sent survives the settings, folding and closing the tab", async ({ app, review: page }) => {
+    await guide(page, () => [{ kind: "done", text: "It checks orders." }]);
+    await page.reload();
+    await question(page).fill("Hello");
+    await question(page).press("Enter");
+    const thread = page.locator(".thread", { hasText: "Hello" });
+    const reply = thread.getByPlaceholder("Reply…");
+    await reply.fill("And then?");
+    await question(page).fill("Why so?");
+    await page.locator(".guide-head").getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(question(page)).toHaveValue("Why so?");
+    await thread.locator(".thread-title").click();
+    await expect(reply).toHaveCount(0);
+    await thread.locator(".thread-title").click();
+    await expect(reply).toHaveValue("And then?");
+    await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { unsent: object } | null)?.unsent).toMatchObject({ new: "Why so?" });
+    let asked = false;
+    page.on("dialog", (d) => ((asked = true), void d.accept()));
+    await page.reload();
+    await expect(question(page)).toHaveValue("Why so?");
+    await expect(reply).toHaveValue("And then?");
+    expect(asked).toBe(false);
+    await question(page).fill("");
+    await reply.fill("");
+    await clear(app);
+  });
+
+  test("an answer stays when a new one cannot be had", async ({ app, review: page }) => {
+    const hint = { id: "k1", path: CHECKOUT, line: 13, hunkId: "h", kind: "risk", text: "Two at once" };
+    let broken = true;
+    await guide(page, (q) => (q.again ? (broken ? [{ kind: "text", text: "Half" }, limit] : [{ kind: "done", text: "It is new." }]) : [{ kind: "done", text: "It checks orders.", hints: [hint] }]));
+    await app.api("PUT", "/api/threads/e1", { v: 1, id: "e1", kind: "explain", title: "checkout.New", head: "x", symbol: "x", updatedAt: 1, read: false, closed: false, messages: [{ role: "guide", text: "It makes one." }] });
+    await page.reload();
+    const overview = page.locator(".guide-body > section").first();
+    await overview.getByTitle("Ask again").click();
+    await expect(overview).toContainText("The usage limit of your account is reached. resets 5pm");
+    await expect(overview).toContainText("It checks orders.");
+    await expect(overview.locator(".guide-hints")).toContainText("Two at once");
+    const thread = page.locator('[data-thread="e1"]');
+    await thread.getByTitle("Explain again").click();
+    await expect(thread).toContainText("resets 5pm");
+    await expect(thread).toContainText("It makes one.");
+    await expect(thread).not.toContainText("Half");
+    broken = false;
+    await thread.getByRole("button", { name: "Try again" }).click();
+    await expect(thread).toContainText("It is new.");
+    await expect(thread).not.toContainText("It makes one.");
+    await overview.getByRole("button", { name: "Try again" }).click();
+    await expect(overview).toContainText("It is new.");
+    await expect(overview).not.toContainText("It checks orders.");
+    await clear(app);
+  });
+
+  test("many questions at once leave the page its connections", async ({ app, review: page }) => {
+    let open = 0;
+    await guide(page, (q) => (q.kind !== "chat" ? [{ kind: "done", text: "It checks orders." }] : (open++, null)));
+    await page.reload();
+    for (let i = 0; i < 7; i++) {
+      await question(page).fill(`Question ${i}`);
+      await question(page).press("Enter");
+    }
+    await expect(page.locator(".thread .guide-wait")).toHaveCount(7);
+    await page.waitForTimeout(200);
+    expect(open).toBe(3);
+    await page.locator(".thread", { hasText: "Question 0" }).getByRole("button", { name: "Stop" }).click();
+    await expect.poll(() => open).toBe(4);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await clear(app);
+  });
+
+  test("a hidden look does not pass off half an answer as a whole one", async ({ review: page }) => {
+    await guide(page, (q) => (q.kind === "look" ? null : [{ kind: "done", text: "It checks orders." }]));
+    await page.reload();
+    const row = page.locator(".look", { hasText: "Concurrency" });
+    await row.getByRole("button", { name: "Look", exact: true }).click();
+    await page.locator(".guide-head").getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(row.locator(".look-state")).toHaveText("looking…");
+    await row.getByRole("button", { name: "Hide" }).click();
+    await expect(row.getByRole("button", { name: "Look", exact: true })).toBeVisible();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});

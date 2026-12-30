@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CodeSymbol } from "../types";
-import { threadGist, answered, asked, explained, moduleThread, pending, question, questionOf, restoreThreads, sorted, splitThreads, type Thread } from "./threads";
+import { threadGist, answered, asked, askedAgain, refreshable, explained, moduleThread, pending, question, questionOf, restoreThreads, sorted, splitThreads, type Thread } from "./threads";
 
 const sym = { id: "m/a.F", name: "F", pkg: "m/a", kind: "func", signature: "", loc: { path: "a/a.go", line: 5, col: 1 } } as CodeSymbol;
 const at = { id: "1", head: "h1", now: 10 };
@@ -15,6 +15,13 @@ describe("threads", () => {
     const f = question({ ...at, text: "Why?", symbol: sym, trail: [], place: { path: "a/a.go", line: 7 }, fragment: { text: "app.Service", symbol: "m/app.Service" } });
     expect(questionOf(asked(answered(f, "So.", 11), "And?", 12))).toMatchObject({ path: "a/a.go", line: 7, fragment: { text: "app.Service", symbol: "m/app.Service" } });
     expect("fragment" in questionOf(q)).toBe(false);
+  });
+  it("are about the commit of now when they had no answer before", () => {
+    const e = explained({ ...at, symbol: sym });
+    expect(askedAgain(e, "h2").head).toBe("h2");
+    expect(askedAgain(q, "h2").head).toBe("h2");
+    expect(askedAgain(asked(answered(q, "So.", 11), "And?", 12), "h2").head).toBe("h1");
+    expect([refreshable(e), refreshable(answered(e, "It.", 11)), refreshable(answered(q, "So.", 11))]).toEqual([false, true, false]);
   });
   it("remember what an answer has cost", () => {
     expect(answered(q, "So.", 11, 0.02).messages[1]).toEqual({ role: "guide", text: "So.", cost: 0.02 });

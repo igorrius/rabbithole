@@ -100,7 +100,7 @@ interface RowProps extends Pick<Props, "api" | "ready" | "links" | "onOpen" | "o
 }
 
 function LookRow({ api, look, ready, links, onOpen, onSettings, hints, onFound, onEdit }: RowProps) {
-  const { answer, ask, stop } = useAnswer(api);
+  const { answer, ask, stop, retry } = useAnswer(api);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (ready) void ask({ kind: "look", look: look.id, cachedOnly: true });
@@ -143,7 +143,7 @@ function LookRow({ api, look, ready, links, onOpen, onSettings, hints, onFound, 
             ↻
           </button>
         ) : (
-          <button className="look-run" onClick={() => run(false)} disabled={!ready} title={answer.state === "done" ? "Looks only at what the new commits change" : look.text}>
+          <button className="look-run" onClick={() => (answer.earlier ? retry() : run(false))} disabled={!ready} title={answer.state === "done" ? "Looks only at what the new commits change" : look.text}>
             {answer.state === "done" ? "Check new commits" : "Look"}
           </button>
         )}
@@ -151,7 +151,7 @@ function LookRow({ api, look, ready, links, onOpen, onSettings, hints, onFound, 
       {open && answer.state !== "idle" && (
         <div className="look-answer">
           {note && <div className="guide-note">{note}</div>}
-          <AnswerView a={answer} near={change} links={links} onOpen={onOpen} onSettings={onSettings} onRetry={() => run(false)} />
+          <AnswerView a={answer} near={change} links={links} onOpen={onOpen} onSettings={onSettings} onRetry={() => (answer.earlier ? retry() : run(false))} />
           <HintList hints={left} onOpen={onOpen} />
         </div>
       )}

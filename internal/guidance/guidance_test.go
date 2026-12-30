@@ -307,6 +307,36 @@ func TestAtMostTwoAtOnce(t *testing.T) {
 	}
 }
 
+func TestLongConversationGoesOn(t *testing.T) {
+	r := &runner{}
+	s := service(t, r)
+	say := func(name string, size int) string { return name + strings.Repeat("a", size) }
+	q := Question{Kind: KindChat, Messages: []Message{{Role: "user", Text: "first"}}}
+	for i := range 20 {
+		q.Messages = append(q.Messages, Message{Role: "guide", Text: say(fmt.Sprintf("<answer %d>", i), 10_000)}, Message{Role: "user", Text: fmt.Sprintf("<question %d>", i)})
+	}
+	ask := func() string {
+		t.Helper()
+		if _, err := s.Ask(t.Context(), q, with(r), func(guide.Event) {}); err != nil {
+			t.Fatal(err)
+		}
+		return r.requests[len(r.requests)-1].Prompt
+	}
+	p := ask()
+	if len(p) > maxChat+5_000 || !strings.Contains(p, "Reviewer: first") || !strings.Contains(p, "<answer 19>") || !strings.Contains(p, "<question 19>") || strings.Contains(p, "<answer 0>") || strings.Count(p, "are left out here") != 1 {
+		t.Errorf("%d bytes:\n%.600s", len(p), p[strings.Index(p, "The conversation"):])
+	}
+	q.Messages = q.Messages[:5]
+	if p := ask(); strings.Contains(p, "left out here") || !strings.Contains(p, "<answer 0>") {
+		t.Error("a short conversation is cut")
+	}
+	// A huge first question must not push out what was said last.
+	q.Messages[0].Text = say("<huge>", 95_000)
+	if p := ask(); strings.Contains(p, "<huge>") || !strings.Contains(p, "<answer 1>") || len(p) > maxChat+5_000 {
+		t.Errorf("%d bytes", len(p))
+	}
+}
+
 func TestValidation(t *testing.T) {
 	r := &runner{}
 	s := service(t, r)
@@ -361,7 +391,7 @@ func TestPrompts(t *testing.T) {
 		t.Errorf("explain prompt:\n%s", e.Prompt)
 	}
 	f := ask(Question{Kind: KindChat, Path: "svc/svc.go", Line: 12, Fragment: &Fragment{Text: "app.Service"}, Messages: []Message{{Role: "user", Text: "why?"}}})
-	if !strings.Contains(f.Prompt, "svc/svc.go:12 and ask about exactly it") || !strings.Contains(f.Prompt, "```go\napp.Service\n```") || strings.Contains(f.Prompt, "The cursor is at") {
+	if !strings.Contains(f.Prompt, "svc/svc.go:12 and ask about exactly it") || !strings.Contains(f.Prompt, "```\napp.Service\n```") || strings.Contains(f.Prompt, "The cursor is at") {
 		t.Errorf("question about a fragment:\n%s", f.Prompt)
 	}
 	c := ask(Question{Kind: KindChat, Trail: []string{"POST /order", "svc.Create"}, Path: "svc/svc.go", Line: 12,

@@ -3,7 +3,6 @@ package guidance
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -197,12 +196,12 @@ func diffText(files []diffparse.FileDiff) string {
 func merge(answer string, e earlier) string {
 	_, notes := rawHints(e.Text)
 	text, data, _ := strings.Cut(answer, hintsMark)
-	var items []struct {
+	type item struct {
 		Keep int `json:"keep"`
 		Hint
 	}
-	from, to := strings.IndexByte(data, '['), strings.LastIndexByte(data, ']')
-	if from < 0 || to < from || json.Unmarshal([]byte(data[from:to+1]), &items) != nil {
+	items := readList[item](data)
+	if items == nil {
 		return answer
 	}
 	var out []Hint
@@ -211,7 +210,7 @@ func merge(answer string, e earlier) string {
 		case it.Keep == 0:
 			it.ID = hintID(it.Hint)
 			out = append(out, it.Hint)
-		case it.Keep <= len(notes):
+		case it.Keep > 0 && it.Keep <= len(notes):
 			out = append(out, moved(e.delta, notes[it.Keep-1:it.Keep])...)
 		}
 	}

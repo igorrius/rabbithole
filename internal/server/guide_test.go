@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -149,6 +151,20 @@ func TestGuideProblems(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The page says in its own words what is wrong, so only what the provider adds comes with it.
+func TestGuideDetail(t *testing.T) {
+	for want, err := range map[string]error{
+		"resets 5pm":                      fmt.Errorf("ask Codex: %w: resets 5pm", guide.ErrRateLimited),
+		guide.ErrRateLimited.Error():      guide.ErrRateLimited,
+		"boom: it says":                   errors.New("boom: it says"),
+		"the model is not available: x: ": fmt.Errorf("%w: x: ", errors.New("the model is not available")),
+	} {
+		if got := guideDetail(err); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
 }
 
 func TestGuideStopsWithTheReader(t *testing.T) {

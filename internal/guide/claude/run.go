@@ -40,10 +40,11 @@ type streamLine struct {
 	} `json:"event"`
 
 	// Of the last line, with the type "result".
-	IsError        bool   `json:"is_error"`
-	APIErrorStatus int    `json:"api_error_status"`
-	Result         string `json:"result"`
-	NumTurns       int    `json:"num_turns"`
+	IsError        bool     `json:"is_error"`
+	APIErrorStatus int      `json:"api_error_status"`
+	Result         string   `json:"result"`
+	Errors         []string `json:"errors"` // instead of Result, if the CLI itself has failed
+	NumTurns       int      `json:"num_turns"`
 	Usage          struct {
 		Input         int `json:"input_tokens"`
 		CacheCreation int `json:"cache_creation_input_tokens"`
@@ -162,7 +163,8 @@ func readStream(r io.Reader, on func(guide.Event)) (*streamLine, error) {
 
 // explain turns a failed result into an error a person can act on.
 func explain(l streamLine) error {
-	text := strings.ToLower(l.Result)
+	reason := cmp.Or(l.Result, strings.Join(l.Errors, "; "))
+	text := strings.ToLower(reason)
 	has := func(parts ...string) bool {
 		for _, p := range parts {
 			if strings.Contains(text, p) {
@@ -173,13 +175,13 @@ func explain(l streamLine) error {
 	}
 	switch {
 	case l.APIErrorStatus == 401 || has("not logged in", "/login", "failed to authenticate", "invalid api key"):
-		return fmt.Errorf("%w: %s", guide.ErrSignedOut, l.Result)
-	case l.APIErrorStatus == 429 || has("session limit", "usage limit", "weekly limit", "rate limit"):
-		return fmt.Errorf("%w: %s", guide.ErrRateLimited, l.Result)
+		return fmt.Errorf("%w: %s", guide.ErrSignedOut, reason)
+	case l.APIErrorStatus == 429 || has("session limit", "usage limit", "weekly limit", "rate limit", "hit your limit", "hour limit", "credit balance", "out of usage", "usage credits"):
+		return fmt.Errorf("%w: %s", guide.ErrRateLimited, reason)
 	case has("issue with the selected model"):
-		return fmt.Errorf("%w: %s", guide.ErrUnknownModel, l.Result)
+		return fmt.Errorf("%w: %s", guide.ErrUnknownModel, reason)
 	}
-	return errors.New(cmp.Or(l.Result, "claude reported an error without a reason"))
+	return errors.New(cmp.Or(reason, "claude reported an error without a reason"))
 }
 
 func writeMCPConfig(file string, t guide.ToolServer) error {

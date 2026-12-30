@@ -39,7 +39,9 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
   );
   const code = t.fragment && quote(t.fragment.text);
   // The title already says what a one-line first question does.
-  const messages = t.messages[0]?.role === "user" && t.messages[0].text.trim() === t.title.trim() ? t.messages.slice(1) : t.messages;
+  const said = t.messages[0]?.role === "user" && t.messages[0].text.trim() === t.title.trim() ? t.messages.slice(1) : t.messages;
+  // A new explanation takes the place of the old one, which stays until then.
+  const messages = busy && !pending(t) ? [] : said;
   return (
     <section className={`thread${t.closed ? " closed" : ""}`} data-thread={t.id}>
       <div className="thread-head">
@@ -111,7 +113,7 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
               Stop
             </button>
           ) : (
-            !pending(t) && <Composer rows={1} placeholder="Reply…" onSend={onReply} />
+            !pending(t) && <Composer keep={t.id} rows={1} placeholder="Reply…" onSend={onReply} />
           )}
         </div>
       )}

@@ -18,7 +18,8 @@ import (
 	"github.com/igorrius/rabbithole/internal/workshop"
 )
 
-const maxQuestion = 1 << 20
+// maxQuestion is a whole conversation; the guide leaves out what is too much.
+const maxQuestion = 8 << 20
 
 type guideReq struct {
 	guidance.Question
@@ -152,7 +153,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	})
 	flush()
 	if err != nil {
-		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: err.Error()})
+		send(guideEvent{Kind: "error", Problem: guideProblem(err), Text: guideDetail(err)})
 		return
 	}
 	done(answer, nil)
@@ -223,12 +224,28 @@ func (s *Server) handleWho(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answerer{Provider: set.ProviderName, Model: set.Model})
 }
 
+var guideProblems = map[error]string{
+	errNotSetUp: string(guide.ProblemNotSetUp), guide.ErrNotInstalled: string(guide.ProblemNotInstalled), guide.ErrSignedOut: string(guide.ProblemSignedOut),
+	guide.ErrRateLimited: "rate-limited", guide.ErrUnknownModel: "unknown-model", guide.ErrNoTools: "no-tools", guidance.ErrNoModel: "no-model",
+}
+
+// guideDetail is what the provider has said. The UI tells the problem in its own
+// words, so they are left out here if there is more.
+func guideDetail(err error) string {
+	text := err.Error()
+	for e := range guideProblems {
+		if errors.Is(err, e) {
+			if _, more, ok := strings.Cut(text, e.Error()+": "); ok && more != "" {
+				return more
+			}
+		}
+	}
+	return text
+}
+
 // guideProblem names an error for the UI, which knows what to advise.
 func guideProblem(err error) string {
-	for e, name := range map[error]string{
-		errNotSetUp: string(guide.ProblemNotSetUp), guide.ErrNotInstalled: string(guide.ProblemNotInstalled), guide.ErrSignedOut: string(guide.ProblemSignedOut),
-		guide.ErrRateLimited: "rate-limited", guide.ErrUnknownModel: "unknown-model", guide.ErrNoTools: "no-tools", guidance.ErrNoModel: "no-model",
-	} {
+	for e, name := range guideProblems {
 		if errors.Is(err, e) {
 			return name
 		}

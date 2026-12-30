@@ -181,7 +181,9 @@ func (t *turn) problem() error {
 	switch {
 	case t.reason == "length":
 		return errors.New("the answer is not complete: the model reached its limit of output")
-	case t.reason == "content_filter":
+	case t.reason == "error":
+		return errors.New("the answer is not complete: the provider reported an error")
+	case strings.Contains(t.reason, "_filter"): // Gemini has several, with a reason behind them
 		return errors.New("the answer was stopped by a content filter of the provider")
 	case strings.TrimSpace(t.text.String()) == "":
 		return errors.New("the answer is empty")

@@ -226,6 +226,8 @@ func TestProblems(t *testing.T) {
 		"cut":            {reply{body: "data: " + say("half") + "\n\n"}, nil, "connection"},
 		"too long":       {stream(say("half"), end("length")), nil, "limit"},
 		"filtered":       {stream(say("half"), end("content_filter")), nil, "filter"},
+		"filtered, more": {stream(say("half"), end("function_call_filter: MALFORMED_FUNCTION_CALL")), nil, "filter"},
+		"failed late":    {stream(say("half"), end("error")), nil, "not complete"},
 		"empty":          {stream(end("stop")), nil, "empty"},
 	} {
 		t.Run(name, func(t *testing.T) {

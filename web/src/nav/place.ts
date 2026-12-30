@@ -26,6 +26,8 @@ export interface Place {
   spots?: Spot[];
   /** Comments and replies that are not finished; see comments/drafts.ts. */
   drafts?: unknown;
+  /** Questions to the guide that are not sent; see guide/unsent.ts. */
+  unsent?: unknown;
   /** Changed files that are shown whole instead of as a diff. */
   whole?: string[];
   /** The overview of the guide is collapsed. */

@@ -35,14 +35,7 @@ type Hint struct {
 func rawHints(answer string) (string, []Hint) {
 	text, data, _ := strings.Cut(answer, hintsMark)
 	text = strings.TrimSpace(text)
-	from, to := strings.IndexByte(data, '['), strings.LastIndexByte(data, ']')
-	if from < 0 || to < from {
-		return text, nil
-	}
-	var raw []Hint
-	if json.Unmarshal([]byte(data[from:to+1]), &raw) != nil {
-		return text, nil
-	}
+	raw := readList[Hint](data)
 	for i := range raw {
 		h := &raw[i]
 		h.Path, h.Text = path.Clean(h.Path), strings.TrimSpace(h.Text)
@@ -51,6 +44,36 @@ func rawHints(answer string) (string, []Hint) {
 		}
 	}
 	return text, raw
+}
+
+// readList reads the objects of a JSON array in what a model has written. If the
+// array is broken, for example because the answer ends in the middle of it, the good
+// ones are returned: silence would look as if there was nothing to say. Nil means
+// that there is no array.
+func readList[T any](text string) []T {
+	from := strings.IndexByte(text, '[')
+	if from < 0 {
+		return nil
+	}
+	list, rest, next := []T{}, text[from+1:], "{]"
+	for {
+		at := strings.IndexAny(rest, next)
+		if at < 0 || rest[at] == ']' {
+			return list
+		}
+		rest = rest[at:]
+		d := json.NewDecoder(strings.NewReader(rest))
+		var item json.RawMessage
+		if d.Decode(&item) != nil {
+			rest, next = rest[1:], "{" // the next one may be whole, and a ] may belong to a text
+			continue
+		}
+		var v T
+		if json.Unmarshal(item, &v) == nil {
+			list = append(list, v)
+		}
+		rest = rest[d.InputOffset():]
+	}
 }
 
 func joinHints(text string, hints []Hint) string {

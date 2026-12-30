@@ -55,6 +55,25 @@ func TestSplitHints(t *testing.T) {
 	}
 }
 
+// Notes that are there must not be lost in silence because of one that is broken.
+func TestBrokenHints(t *testing.T) {
+	const one, two = `{"path":"a.go","line":10,"kind":"risk","text":"Overflow of [n]."}`, `{"path":"a.go","line":11,"kind":"risk","text":"Leak."}`
+	for name, tt := range map[string]struct {
+		data  string
+		hints int
+	}{
+		"cut in the second":  {"[" + one + `,{"path":"a.go","line":1`, 1},
+		"cut after a ]":      {"[" + one + `,{"path":"a.go","line":11,"text":"see x[1] and`, 1},
+		"quote in the first": {`[{"path":"a.go","line":10,"text":"a "b" of x[1]"},` + two + "]", 1},
+		"line as a word":     {`[{"path":"a.go","line":"ten","text":"x"},` + two + "]", 1},
+		"words after it":     {"[" + one + "," + two + "]\nThat is all [really] {}", 2},
+	} {
+		if _, hints := SplitHints("Overview.\n"+hintsMark+"\n"+tt.data, hintFiles); len(hints) != tt.hints {
+			t.Errorf("%s: %+v", name, hints)
+		}
+	}
+}
+
 // The reviewer must not see the data part flicker by, however the text is cut.
 func TestHideHints(t *testing.T) {
 	answer := "One --- two.\n\n" + hintsMark + "\n[]"
