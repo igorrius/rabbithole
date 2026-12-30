@@ -1526,7 +1526,7 @@ test("entry points that do something else lead to the place", async ({ app, revi
   const at = { id: "example.com/shop/internal/application/checkout.ValidateAndCalculateTotals", name: "ValidateAndCalculateTotals", pkg: "example.com/shop/internal/application/checkout", signature: "", kind: "func", loc: { path: CHECKOUT, line: 9, col: 6, startLine: 8, endLine: 17 } };
   const gained = [{ kind: "database", text: "writes refunds", at, line: 11 }];
   const routes = [...posts.map((r) => ({ entry: r.entry, status: "changed", gained, lost: [{ kind: "message", text: "sends messages to orders.created", at, line: 3 }] })), { entry: { ...posts[0].entry, label: "GET /old" }, status: "gone", gained: [], lost: [] }];
-  await page.route("**/api/behavior", (r) => r.fulfill({ json: { routes, partial: false } }));
+  await page.route("**/api/behavior", (r) => r.fulfill({ json: { routes, partial: false, compared: true } }));
   await page.route("**/api/place", (r) => (r.request().method() === "GET" ? r.fulfill({ json: null }) : r.fulfill({ status: 204 })));
   await page.reload();
   await page.locator(".start-page .start-behavior").click();

@@ -18,6 +18,7 @@ interface Props {
 export function BehaviorPanel({ behavior, waiting, onRoute, onEffect }: Props) {
   const groups = useMemo(() => groupsOf(behavior?.routes ?? []), [behavior]);
   if (!behavior) return <div className="empty">{waiting}</div>;
+  if (!behavior.compared) return <div className="empty">Entry points are compared by the calls they lead to. This change has no code whose calls are known.</div>;
   return (
     <div className="behavior">
       {behavior.partial && <div className="marker-missed">Some of the code does not compile on this computer, or some calls could not be followed, so something may be missing here.</div>}

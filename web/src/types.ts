@@ -352,6 +352,8 @@ export interface BehaviorRoute {
 export interface Behavior {
   routes: BehaviorRoute[];
   partial: boolean;
+  /** False if there was nothing to compare: no code, or its calls are not known. */
+  compared: boolean;
 }
 
 /** A line in a function. */

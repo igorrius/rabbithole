@@ -10,12 +10,14 @@ package gone
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
+	"github.com/igorrius/rabbithole/internal/parallel"
 )
 
 // Found is a place in the new version where something is missing.
@@ -26,7 +28,8 @@ type Found struct {
 }
 
 // Reader reads the functions of a file. p is the path it has in the new version of the
-// code, so that a file that was moved keeps its functions.
+// code, so that a file that was moved keeps its functions. It is called for several files
+// at once.
 type Reader func(path, p string, src []byte) []*Function
 
 // Find compares the changed files with the base, given by old path. Files the base
@@ -34,15 +37,16 @@ type Reader func(path, p string, src []byte) []*Function
 func Find(files []diffparse.FileDiff, base map[string][]byte, read Reader) []Found {
 	c := change{old: map[string]*Function{}, now: map[string]*Function{}}
 	old, now := map[string][]*Function{}, map[string][]*Function{}
+	type version struct {
+		into    map[string][]*Function
+		path, p string
+		src     []byte
+		blocks  map[int]int
+		read    []*Function
+	}
+	var versions []*version
 	note := func(into map[string][]*Function, path, p string, src []byte, blocks map[int]int) {
-		for _, f := range read(path, p, src) {
-			f.path = path
-			for i := range f.Things {
-				f.Things[i].block = blocks[f.Things[i].Line]
-			}
-			id := f.Scope + " " + f.Name
-			into[id] = append(into[id], f)
-		}
+		versions = append(versions, &version{into: into, path: path, p: p, src: src, blocks: blocks})
 	}
 	block := 0
 	for _, f := range files {
@@ -70,6 +74,20 @@ func Find(files []diffparse.FileDiff, base map[string][]byte, read Reader) []Fou
 		note(old, f.OldPath, f.Path(), src, deleted)
 		if f.NewPath != "" {
 			note(now, f.NewPath, f.Path(), apply(src, f), added)
+		}
+	}
+	parallel.Each(context.Background(), len(versions), func(i int) {
+		v := versions[i]
+		v.read = read(v.path, v.p, v.src)
+	})
+	for _, v := range versions {
+		for _, f := range v.read {
+			f.path = v.path
+			for i := range f.Things {
+				f.Things[i].block = v.blocks[f.Things[i].Line]
+			}
+			id := f.Scope + " " + f.Name
+			v.into[id] = append(v.into[id], f)
 		}
 	}
 	c.pair(old, now)

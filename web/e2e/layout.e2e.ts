@@ -187,7 +187,7 @@ for (const { spacing, ...size } of SIZES) {
         { entry: entry("GET /api/v1/rates"), status: "new", gained: effects(...reads), lost: [] },
         { entry: entry("GET /api/v1/old"), status: "gone", gained: [], lost: effects("reads orders") },
       ];
-      await page.route("**/api/behavior", (r) => r.fulfill({ json: { routes, partial: true } }));
+      await page.route("**/api/behavior", (r) => r.fulfill({ json: { routes, partial: true, compared: true } }));
       await page.reload();
       await page.locator(".bottom-tabs .tab", { hasText: "Behavior (9)" }).click();
       await look(page, ".ide-bottom", "behavior");

@@ -24,6 +24,9 @@ type behaviorResp struct {
 	Routes []behavior.Route `json:"routes"`
 	// Partial: a part of the code does not compile, so something may be missing.
 	Partial bool `json:"partial"`
+	// Compared is false if there was nothing to compare: the calls of the changed code
+	// are not known, or it has no code at all.
+	Compared bool `json:"compared"`
 }
 
 func newBehavior() behaviorState { return behaviorState{done: make(chan struct{})} }
@@ -88,6 +91,7 @@ func (s *Server) compareBehavior(ctx context.Context) {
 		return
 	}
 	now, _ := s.an.get()
+	s.behavior.resp.Compared = true
 	s.behavior.resp.Partial = st.Mode != analyzer.ModeFull || now.Mode != analyzer.ModeFull
 	if routes := behavior.Compare(base, head); routes != nil {
 		s.behavior.resp.Routes = routes
