@@ -109,6 +109,35 @@ func TestSnapshotHasAllThatIsNotCommitted(t *testing.T) {
 	}
 }
 
+// git looks into a file that is not older than the index, because its time and size may
+// be those from before an edit. A copy of the index must not look newer than it is.
+func TestSnapshotSeesAnEditInTheSecondOfTheIndex(t *testing.T) {
+	tr, r, _ := worktree(t)
+	tr.git("config", "core.trustctime", "false") // the test cannot set that time
+	file, index := filepath.Join(tr.dir, "changed.txt"), filepath.Join(tr.dir, ".git", "index")
+	then := time.Now().Add(-time.Hour).Truncate(time.Second)
+	at := func(path string) {
+		t.Helper()
+		if err := os.Chtimes(path, then, then); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tr.write("changed.txt", "b\n")
+	at(file)
+	head := tr.commit(nil, "B")
+	at(index)
+	tr.write("changed.txt", "c\n")
+	at(file)
+
+	s, err := r.Snapshot(t.Context(), head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := r.Show(t.Context(), s.SHA, "changed.txt"); err != nil || string(b) != "c\n" {
+		t.Errorf("got %q, %v", b, err)
+	}
+}
+
 func TestSnapshotInALinkedWorktree(t *testing.T) {
 	tr, r, head := worktree(t)
 	dir := filepath.Join(t.TempDir(), "linked")
