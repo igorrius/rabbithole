@@ -1,6 +1,7 @@
 package goanalyzer
 
 import (
+	"cmp"
 	"go/ast"
 	"go/printer"
 	"go/token"
@@ -23,7 +24,7 @@ type condition struct {
 }
 
 // conditions lists what decides whether code of a file runs: branches, cases,
-// loops, go and defer, the outer ones first.
+// loops, go and defer, by where they begin.
 func conditions(fset *token.FileSet, file *ast.File) []condition {
 	var out []condition
 	add := func(n ast.Node, text string) {
@@ -104,6 +105,7 @@ func conditions(fset *token.FileSet, file *ast.File) []condition {
 		}
 		return true
 	})
+	slices.SortStableFunc(out, func(a, b condition) int { return cmp.Compare(a.from, b.from) }) // outer ones stay first
 	return out
 }
 
@@ -124,8 +126,12 @@ func subjectOf(n *ast.TypeSwitchStmt) string {
 // when tells under which conditions of a declaration a place in it runs, or "".
 func when(all []condition, d *codeindex.Decl, off int) string {
 	var texts []string
-	for _, c := range all {
-		if c.from >= d.Start && c.from <= off && off < c.to {
+	first, _ := slices.BinarySearchFunc(all, d.Start, func(c condition, start int) int { return cmp.Compare(c.from, start) })
+	for _, c := range all[first:] {
+		if c.from > off {
+			break
+		}
+		if off < c.to {
 			texts = append(texts, c.text)
 		}
 	}

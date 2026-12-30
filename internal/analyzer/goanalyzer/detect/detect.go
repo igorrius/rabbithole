@@ -35,14 +35,22 @@ type Pass struct {
 	Pkg  *types.Package
 	Info *types.Info
 	File *ast.File
-	// Files are all of the package, File included.
-	Files []*ast.File
-	Test  bool
+	// Package is the same for all of its files.
+	Package *Package
+	Test    bool
 	// Explained reports whether a comment ends on one of these lines of the file.
 	Explained func(from, to int) bool
 
 	kind string
 	out  []Found
+}
+
+// Package is what the files of one have in common.
+type Package struct {
+	Files []*ast.File
+
+	timeouts func() bool                     // see setsTimeouts
+	bodies   map[types.Object]*ast.BlockStmt // see bodyOf
 }
 
 // Run returns what the detectors find in a file. One that fails loses only what it

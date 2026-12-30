@@ -3,6 +3,7 @@ package goanalyzer
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -95,6 +96,16 @@ func launch(t *testing.T, st *memStore, tree, archive string) (*Analyzer, analyz
 	return a, status, exports
 }
 
+// declared is the index of declarations without what is only there to be quicker.
+func declared(a *Analyzer) []any {
+	out := []any{a.Decls.Mods, a.Decls.Syms}
+	for _, p := range slices.Sorted(maps.Keys(a.Decls.Files)) {
+		f := a.Decls.Files[p]
+		out = append(out, p, f.Pkg, f.Test, f.Decls)
+	}
+	return out
+}
+
 func TestSecondLaunchUsesTheSavedIndex(t *testing.T) {
 	st := &memStore{m: map[string][]byte{}}
 	a, sa, n := launch(t, st, "t1", cachedRepo)
@@ -107,7 +118,7 @@ func TestSecondLaunchUsesTheSavedIndex(t *testing.T) {
 	}
 	sb.Cached = false
 	for name, pair := range map[string][2]any{
-		"status": {sa, sb}, "index": {a.Decls, b.Decls}, "nav": {a.Names.Idents, b.Names.Idents}, "extra": {a.Names.Extra, b.Names.Extra},
+		"status": {sa, sb}, "index": {declared(a), declared(b)}, "nav": {a.Names.Idents, b.Names.Idents}, "extra": {a.Names.Extra, b.Names.Extra},
 		"aliases": {a.Names.Aliases, b.Names.Aliases}, "callees": {a.Out, b.Out}, "callers": {a.In, b.In},
 		"type uses": {a.Types, b.Types}, "found": {a.Found, b.Found}, "entries": {a.EntryPoints(), b.EntryPoints()},
 	} {

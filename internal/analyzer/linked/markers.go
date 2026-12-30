@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -76,6 +77,13 @@ func (m *marking) add(kind analyzer.MarkerKind, path string, line int, places []
 // findings are what the syntax of the changed files tells on added lines.
 func (m *marking) findings() {
 	var paths []string
+	for _, f := range m.base.Changed {
+		if m.Decls.Files[f.NewPath] != nil {
+			paths = append(paths, f.NewPath)
+		}
+	}
+	m.readAll(paths)
+	paths = paths[:0]
 	for _, f := range m.base.Changed {
 		if m.Decls.Files[f.NewPath] != nil && m.read(f.NewPath) != nil {
 			paths = append(paths, f.NewPath)
@@ -335,6 +343,24 @@ func (m *marking) read(path string) []byte {
 		m.sources[path] = src
 	}
 	return src
+}
+
+// readAll reads many files at once: asking for each starts git every time.
+func (m *marking) readAll(paths []string) {
+	wanted := map[string]bool{}
+	for _, p := range paths {
+		if _, ok := m.sources[p]; !ok {
+			wanted[p] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return
+	}
+	files, err := m.code.Files(m.ctx, func(p string) bool { return wanted[p] })
+	if err != nil {
+		return // then each is tried on its own
+	}
+	maps.Copy(m.sources, files)
 }
 
 // source reads a file of the head commit.

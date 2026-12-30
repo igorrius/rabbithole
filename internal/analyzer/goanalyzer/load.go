@@ -13,7 +13,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -77,14 +76,14 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	if progress == nil {
 		progress = func(analyzer.Progress) {}
 	}
-	stage := func(name string) { progress(analyzer.Progress{Stage: name}) }
-	// Loading allocates a lot and keeps most of it until the end, so frequent
-	// collections only cost time. An explicit GOGC is left alone.
-	if old := debug.SetGCPercent(200); old != 100 {
-		debug.SetGCPercent(old)
-	} else {
-		defer debug.SetGCPercent(old)
+	memory := paceGC()
+	defer memory.end()
+	told := progress
+	progress = func(p analyzer.Progress) {
+		memory.look()
+		told(p)
 	}
+	stage := func(name string) { progress(analyzer.Progress{Stage: name}) }
 
 	a.src = src
 	if a.Cache != nil {
@@ -118,6 +117,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	names.Go(func() { a.Found = a.detect(loads) })
 	for _, pkgs := range loads {
 		if ctx.Err() == nil {
+			memory.look()
 			gb.add(pkgs)
 		}
 	}
@@ -351,12 +351,21 @@ func (a *Analyzer) loadPackages(ctx context.Context, c *checker, g loadGroup) ([
 		return nil, err
 	}
 	pkgs := slices.Clone(roots)
+	isRoot := setOf(roots)
 	packages.Visit(roots, nil, func(p *packages.Package) {
-		if a.ownPackage(p) && !slices.Contains(roots, p) {
+		if a.ownPackage(p) && !isRoot[p] {
 			pkgs = append(pkgs, p)
 		}
 	})
 	return pkgs, nil
+}
+
+func setOf(pkgs []*packages.Package) map[*packages.Package]bool {
+	out := make(map[*packages.Package]bool, len(pkgs))
+	for _, p := range pkgs {
+		out[p] = true
+	}
+	return out
 }
 
 // dropForeignFiles undoes a guess of go/packages: for a package that cannot be found
@@ -401,18 +410,19 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 	loaded, broken := false, len(st.Problems) > 0
 	seen := map[string]bool{}
 	for _, pkgs := range loads {
+		listed := setOf(pkgs)
 		packages.Visit(pkgs, nil, func(p *packages.Package) { // dependencies first: they are the cause
 			own := a.ownPackage(p)
 			if len(p.Syntax) > 0 {
 				loaded = true
 			}
-			if own && p.IllTyped || slices.Contains(pkgs, p) && len(p.Errors) > 0 {
+			if own && p.IllTyped || listed[p] && len(p.Errors) > 0 {
 				broken = true
 			}
 			if len(p.Errors) == 0 || seen[p.PkgPath] {
 				return
 			}
-			if notFound(p) && !slices.Contains(pkgs, p) {
+			if notFound(p) && !listed[p] {
 				// Once here instead of in every package that imports it.
 				seen[p.PkgPath] = true
 				msg := explainMissing(strings.TrimSpace(p.Errors[0].Msg))
@@ -422,7 +432,7 @@ func (a *Analyzer) summarize(st *analyzer.Status, loads [][]*packages.Package) {
 				st.Problems = append(st.Problems, analyzer.Problem{Package: p.PkgPath, Message: a.cleanMessage(msg)})
 				return
 			}
-			if !slices.Contains(pkgs, p) && len(p.CompiledGoFiles) == 0 {
+			if !listed[p] && len(p.CompiledGoFiles) == 0 {
 				return // no files for this platform: reported where it is imported
 			}
 			seen[p.PkgPath] = true

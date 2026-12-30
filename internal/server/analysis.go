@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -110,7 +111,11 @@ func (s *Server) StartAnalysis(ctx context.Context) {
 			// Nobody waits for this, but stopping right after the analysis must not lose it.
 			k.Keep(context.WithoutCancel(ctx))
 		}
+		// Go keeps freed memory for a long time, and after a large repository that is
+		// gigabytes which other programs need.
+		debug.FreeOSMemory()
 		s.compareBehavior(ctx)
+		debug.FreeOSMemory()
 	}()
 }
 

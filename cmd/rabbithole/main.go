@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -276,11 +277,11 @@ func run() error {
 				an.Cache = &goanalyzer.Cache{Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }}
 				return languages(an, lsplinked.Config{Home: home, CacheDir: cache, Repo: g.Root, Modules: deps.Modules, Store: st, Refresh: refresh, Warn: func(err error) { con.Print("warning: %v", err) }})
 			}
-			deps.Analyzer, deps.Source = analyze(), gitSource{g, res}
+			deps.Analyzer, deps.Source = analyze(), newSource(g, res)
 			deps.Base = func() (analyzer.Analyzer, analyzer.Source) {
 				base := res
 				base.HeadSHA = res.MergeBaseSHA
-				return analyze(), gitSource{g, base}
+				return analyze(), newSource(g, base)
 			}
 		}
 		srv, err := server.New(deps)
@@ -490,6 +491,30 @@ func languages(an *goanalyzer.Analyzer, tools lsplinked.Config) *several.Analyze
 type gitSource struct {
 	g   *gitx.Runner
 	res gitx.Resolved
+	// all lists the files of the head commit, which takes git long in a large repository.
+	all *fileList
+}
+
+type fileList struct {
+	mu    sync.Mutex
+	paths []string
+}
+
+func newSource(g *gitx.Runner, res gitx.Resolved) gitSource {
+	return gitSource{g: g, res: res, all: &fileList{}}
+}
+
+func (s gitSource) allFiles(ctx context.Context) ([]string, error) {
+	s.all.mu.Lock()
+	defer s.all.mu.Unlock()
+	if s.all.paths == nil {
+		paths, err := s.g.AllFiles(ctx, s.res.HeadSHA)
+		if err != nil {
+			return nil, err
+		}
+		s.all.paths = paths
+	}
+	return s.all.paths, nil
 }
 
 func (s gitSource) Export(ctx context.Context, dir string) error {
@@ -503,11 +528,16 @@ func (s gitSource) Tree(ctx context.Context) (string, error) {
 }
 
 func (s gitSource) Files(ctx context.Context, want func(string) bool) (map[string][]byte, error) {
-	paths, err := s.g.AllFiles(ctx, s.res.HeadSHA)
+	all, err := s.allFiles(ctx)
 	if err != nil {
 		return nil, err
 	}
-	paths = slices.DeleteFunc(paths, func(p string) bool { return !want(p) })
+	var paths []string
+	for _, p := range all {
+		if want(p) {
+			paths = append(paths, p)
+		}
+	}
 	return s.g.ShowAll(ctx, s.res.HeadSHA, paths)
 }
 

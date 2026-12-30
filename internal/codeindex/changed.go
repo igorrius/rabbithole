@@ -50,6 +50,7 @@ func Changed(head, base *Decls, files []diffparse.FileDiff) []analyzer.ChangedSy
 			return analyzer.Added
 		}
 		for _, h := range f.Hunks {
+			replaced := replacedLines(h)
 			next := h.NewStart // new-side line that follows the current position
 			if h.NewLines == 0 {
 				next++
@@ -65,7 +66,7 @@ func Changed(head, base *Decls, files []diffparse.FileDiff) []analyzer.ChangedSy
 						d := head.In(f.NewPath, old.Sym.ID)
 						if d == nil {
 							d = head.Syms[old.Sym.ID] // moved to another file
-						} else if lit := deletedFrom(head, f.NewPath, next, replaced(h, l)); lit != nil {
+						} else if lit := deletedFrom(head, f.NewPath, next, replaced[l.OldNo]); lit != nil {
 							d = lit
 						}
 						if d == nil {
@@ -104,16 +105,22 @@ func deletedFrom(head *Decls, file string, next int, replaced bool) *Decl {
 	return head.HandlerAt(file, next-1, next)
 }
 
-// replaced reports whether added lines follow the block of deletions that l is part of.
-func replaced(h diffparse.Hunk, l diffparse.Line) bool {
-	for i := range h.Lines {
-		if h.Lines[i].Kind == diffparse.KindDel && h.Lines[i].OldNo == l.OldNo {
-			for ; i < len(h.Lines); i++ {
-				if h.Lines[i].Kind != diffparse.KindDel {
-					return h.Lines[i].Kind == diffparse.KindAdd
-				}
+// replacedLines are the deleted lines of the old version that added ones follow, by
+// the block of deletions they are in.
+func replacedLines(h diffparse.Hunk) map[int]bool {
+	out := map[int]bool{}
+	var block []int
+	for _, l := range h.Lines {
+		if l.Kind == diffparse.KindDel {
+			block = append(block, l.OldNo)
+			continue
+		}
+		if l.Kind == diffparse.KindAdd {
+			for _, n := range block {
+				out[n] = true
 			}
 		}
+		block = block[:0]
 	}
-	return false
+	return out
 }
