@@ -103,14 +103,7 @@ func (r *Runner) Snapshot(ctx context.Context, head string) (Snapshot, error) {
 	own := filepath.Join(tmp, "index")
 	// A copy, not a new one: it knows which files are unchanged, and which were left out
 	// of a sparse checkout.
-	b, err := os.ReadFile(index)
-	switch {
-	case err == nil:
-		err = os.WriteFile(own, b, 0o600)
-	case errors.Is(err, fs.ErrNotExist):
-		err = nil
-	}
-	if err != nil {
+	if err := copyIndex(index, own); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Snapshot{}, fmt.Errorf("copy the index: %w", err)
 	}
 	const who, mail, when = "rabbithole", "rabbithole@localhost", "@0 +0000"
@@ -176,6 +169,23 @@ func (r *Runner) Snapshot(ctx context.Context, head string) (Snapshot, error) {
 	}
 	snap.SHA = strings.TrimSpace(sha)
 	return snap, nil
+}
+
+// copyIndex copies an index with its time. git compares that with the times of files: one
+// that is not older may have been edited after git had read it, and is looked into.
+func copyIndex(from, to string) error {
+	fi, err := os.Stat(from) // before reading: a time that is too early only costs a look
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, b, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(to, fi.ModTime(), fi.ModTime())
 }
 
 // WorktreeState changes when the files that differ from HEAD do. It is much cheaper
