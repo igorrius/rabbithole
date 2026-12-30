@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import type { EditorView } from "@codemirror/view";
 import { hasLinks, isCode, noLinks, setAnalyzed, setLanguages } from "./languages";
 import { ApiError, createApi, takeToken } from "./api";
-import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Implementations, Input, Marker, Review, RouteTree as Tree, Usages } from "./types";
+import type { Behavior, BehaviorRoute, Block, CodeSymbol, Comment, Definition, FileContext, FileSummary, Hint, Implementations, Input, Marker, Review, RouteTree as Tree, Side, Usages } from "./types";
 import { FileTree } from "./files/FileTree";
 import { fileMark, nextToReview, toggleFile } from "./files/reviewed";
 import { isLibrary, shownPath } from "./nav/library";
@@ -11,7 +11,7 @@ import { ViewModes } from "./files/ViewModes";
 import { onlyOneView, useFiles } from "./files/useFiles";
 import { type DiffViewProps, DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
-import { restorePlace, type Place } from "./nav/place";
+import { isFor, restorePlace, type Place } from "./nav/place";
 import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
@@ -25,6 +25,8 @@ import { useAnalysis } from "./nav/useAnalysis";
 import { Layout } from "./layout/Layout";
 import { useEditorComments, writingOnDeleted, type CommentHandlers } from "./comments/editorComments";
 import { useEditorContext, type ContextHandlers, type NameCommand } from "./context/editorContext";
+import { metaIndexFor } from "./comments/anchor";
+import { unsaved } from "./comments/drafts";
 import { CommentsPanel } from "./comments/CommentsPanel";
 import { DiscussionsList } from "./discussions/DiscussionsList";
 import { inCode } from "./discussions/discussions";
@@ -96,6 +98,9 @@ function Version({ v, onCheck }: { v: string; onCheck: () => void }) {
     </>
   );
 }
+
+/** Whether there is an unfinished question or description for the guide. */
+const writingToGuide = () => [...document.querySelectorAll<HTMLTextAreaElement>(".guide-ask textarea, .pick-bar textarea")].some((t) => t.value.trim());
 
 type Notice = { text: string; x: number; y: number };
 
@@ -394,24 +399,36 @@ export function App() {
     window.addEventListener("pagehide", gone);
     return () => window.removeEventListener("pagehide", gone);
   }, [putPlace]);
-  /** Before the page is loaded again: the place is saved now, an unfinished comment stops it. */
+  /** Before the page is loaded again: the place is saved now. Returns what would be lost, or "". */
   const leave = useCallback(async () => {
-    const texts = [...document.querySelectorAll<HTMLTextAreaElement>(".comment-box textarea, .talk-actions textarea")];
-    if (texts.some((t) => t.value.trim())) return false;
+    const [first] = unsaved();
+    if (first) return `Save or close the ${first.kind ? "comment" : "reply"} at ${baseName(first.path)}:${first.line} first`;
+    if (writingToGuide()) return "Send or clear what you are writing to the guide first";
     await putPlace();
-    return true;
+    return "";
   }, [putPlace]);
+  // The browser asks before a tab with an unfinished text is closed. An editor cannot ask, and would only refuse to close.
+  useEffect(() => {
+    const ask = (e: BeforeUnloadEvent) => {
+      if (!bridge.connected() && (unsaved().length > 0 || writingToGuide())) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, []);
   useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, opened, wholeFiles, overviewClosed]);
 
   useEffect(() => {
     if (!review || restored.current) return;
+    const changed = review.files.map((f) => f.path);
     api
       .place()
       .catch(() => null)
-      .then((saved) => {
+      // Other code than it was saved for: only files that are still there can be opened.
+      .then(async (saved): Promise<[unknown, string[]]> => [saved, isFor(saved, review.head) ? changed : [...changed, ...(await api.files().catch(() => []))]])
+      .then(([saved, files]) => {
         if (restored.current) return;
         restored.current = true;
-        const p = restorePlace(saved, review.head, review.files.map((f) => f.path));
+        const p = restorePlace(saved, review.head, files);
         if (!p || here.current?.stack.length) return; // nothing to restore, or the reviewer was faster
         openBlocks.current = new Set(p.blocks);
         setTabs({ open: p.tabs, used: p.usedTabs ?? [], kept: p.keptTabs ?? [] });
@@ -742,15 +759,15 @@ export function App() {
         if (!active) return;
         await api.addComment({ path: active, side: a.side, line: a.line, hunkId: a.hunkId, kind, body });
         setTabs((t) => use(t, active));
-        await reloadComments();
+        await reloadComments().catch(fail); // it is saved in any case
       },
       update: async (id, kind, body) => {
         await api.updateComment(id, kind, body);
-        await reloadComments();
+        await reloadComments().catch(fail);
       },
       remove: async (id) => {
         await api.deleteComment(id);
-        await reloadComments();
+        await reloadComments().catch(fail);
       },
       links,
       openPlace,
@@ -766,14 +783,23 @@ export function App() {
         if (active) setTabs((t) => use(t, active));
       },
     }),
-    [active, reloadComments, mark, links, openPlace, finishHint, settle, openThere, service, resolveComment, resolveTalk, replyToTalk],
+    [active, reloadComments, fail, mark, links, openPlace, finishHint, settle, openThere, service, resolveComment, resolveTalk, replyToTalk],
   );
 
   const toSettle = comments.filter(toConfirm).length;
   const fileHints = useMemo(() => hints.filter((h) => h.path === active), [hints, active]);
   const fileComments = useMemo(() => comments.filter((c) => c.path === active && !c.settled), [comments, active]);
   const fileTalks = useMemo(() => inCode(discussions.list, active), [discussions.list, active]);
-  const editor = useEditorComments(fileComments, fileHints, fileTalks, handlers);
+  const editor = useEditorComments(active ?? "", fileComments, fileHints, fileTalks, handlers);
+
+  // What people have written is in sight, also on lines the diff leaves out.
+  const shownDoc = files.view.doc;
+  useEffect(() => {
+    if (!active || !shownDoc) return;
+    const lines = [...fileComments, ...fileTalks, ...unsaved().filter((d) => d.path === active)].filter((x) => x.side === "new" && x.line > 0).map((x) => x.line);
+    const hidden = lines.filter((n) => metaIndexFor(shownDoc.lineMeta, "new", n) < 0);
+    if (hidden.length) ensure(active, { ranges: hidden.map((n) => ({ from: n - 3, to: n + 3 })) });
+  }, [active, shownDoc, fileComments, fileTalks, ensure]);
 
   const commented = useMemo(() => new Set([...fileComments.filter((c) => c.side === "new").map((c) => c.line), ...fileHints.map((h) => h.line), ...fileTalks.filter((d) => d.side === "new").map((d) => d.line)]), [fileComments, fileHints, fileTalks]);
   /** The source of a declaration; it never changes during a review. */
@@ -865,10 +891,16 @@ export function App() {
     [onCommentsView, onContextView, onFlowView],
   );
 
-  const activeFile = review?.files.find((f) => f.path === active);
+  const changedFile = (path: string | null) => review?.files.find((f) => f.path === path);
+  const activeFile = changedFile(active);
   const isWhole = !!files.view.doc?.whole;
   const noWhole = files.tooLarge ? "This file is too large to show all of it" : onlyOneView(activeFile);
   const say = (text: string) => setNotice({ text, x: window.innerWidth - 440, y: 80 });
+  /** Leads to a line one has written about; its file may be gone since. */
+  const jumpTo = ({ path, side, line }: { path: string; side: Side; line: number }) => {
+    if (allFiles && !changedFile(path) && !allFiles.includes(path)) return say(`${path} is not in this commit any more`);
+    open(path, { side, line });
+  };
   const toggleWhole = () => {
     if (!active) return;
     if (isWhole) {
@@ -877,7 +909,7 @@ export function App() {
       return asDiff(active);
     }
     if (noWhole) return say(noWhole);
-    if (writingOnDeleted()) return say("Save or close the comment on the deleted line first");
+    if (writingOnDeleted(active)) return say("Save or close the comment on the deleted line first");
     setWholeFiles((w) => new Set([...w, active]));
   };
   const shownWhole = (path: string) => (path === active ? isWhole : wholeFiles.has(path) && !onlyOneView(review?.files.find((f) => f.path === path)));
@@ -1239,11 +1271,11 @@ export function App() {
                     canCheck={canCheck}
                     links={links}
                     onOpen={openPlace}
-                    onJump={(c) => open(c.path, { side: c.side, line: c.line })}
+                    onJump={jumpTo}
                     check={check}
                     onSettle={settle}
                   />
-                  <DiscussionsList name={review.headRef} service={service} discussions={discussions} links={links} onOpen={openPlace} onJump={(d) => open(d.path, { side: d.side, line: d.line })} canCheck={canCheck} />
+                  <DiscussionsList name={review.headRef} service={service} discussions={discussions} links={links} onOpen={openPlace} onJump={jumpTo} canCheck={canCheck} />
                 </>
               ) : (
                 <>
@@ -1274,7 +1306,8 @@ export function App() {
               : undefined
           }
           onUpdate={async (show) => {
-            if (!(await leave())) return "Save or close the open comment first";
+            const lost = await leave();
+            if (lost) return lost;
             await api.reopen();
             if (show) keepModule(show);
             window.location.reload();

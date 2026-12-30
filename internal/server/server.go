@@ -193,7 +193,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/hints/done", s.handleHintDone)
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", RequireToken(s.token, api))
+	mux.Handle("/api/", RequireToken(s.token, s.sameVersion(api)))
 	mux.Handle("/mcp", s.mcp.Handler()) // has its own tokens
 	mux.Handle("/", s.static())
 	return securityHeaders(mux)
@@ -208,6 +208,18 @@ func RequireToken(token string, next http.Handler) http.Handler {
 		}
 		if subtle.ConstantTimeCompare([]byte(t), []byte(token)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sameVersion refuses questions about the code from a page that shows another version
+// than the one served: another window has switched, and lines would not fit together.
+func (s *Server) sameVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if head := r.Header.Get("X-Rabbithole-Head"); head != "" && head != s.d.Res.HeadSHA {
+			http.Error(w, "another window has switched to a newer version: press Show to load it here", http.StatusConflict)
 			return
 		}
 		next.ServeHTTP(w, r)

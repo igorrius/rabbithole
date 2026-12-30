@@ -7,7 +7,8 @@ import (
 )
 
 // movePlace brings the lines of a saved place to where they are in a newer
-// commit. The rest of it belongs to the UI and stays as it is.
+// commit, and its files to their new names. The rest of it belongs to the UI and
+// stays as it is, also files that are gone: the UI drops them.
 func movePlace(saved json.RawMessage, delta []diffparse.FileDiff) json.RawMessage {
 	var place map[string]json.RawMessage
 	if json.Unmarshal(saved, &place) != nil {
@@ -19,25 +20,23 @@ func movePlace(saved json.RawMessage, delta []diffparse.FileDiff) json.RawMessag
 			continue
 		}
 		for _, f := range frames {
-			path, _ := f["path"].(string)
-			line, _ := f["line"].(float64)
-			if path == "" || line < 1 {
-				continue
-			}
-			to, at, _ := diffparse.Follow(delta, path, int(line))
-			if to == "" {
-				continue // the UI drops files that are gone
-			}
-			f["path"], f["line"] = to, at
-			if r, ok := f["range"].(map[string]any); ok {
-				for _, end := range []string{"from", "to"} {
-					if n, ok := r[end].(float64); ok {
-						r[end] = max(1, int(n)+at-int(line))
-					}
-				}
-			}
+			moveFrame(f, delta)
 		}
 		if b, err := json.Marshal(frames); err == nil {
+			place[key] = b
+		}
+	}
+	for _, key := range []string{"tabs", "usedTabs", "keptTabs", "whole"} {
+		var paths []string
+		if json.Unmarshal(place[key], &paths) != nil || paths == nil {
+			continue
+		}
+		for i, path := range paths {
+			if to, _, _ := diffparse.Follow(delta, path, 1); to != "" {
+				paths[i] = to
+			}
+		}
+		if b, err := json.Marshal(paths); err == nil {
 			place[key] = b
 		}
 	}
@@ -46,4 +45,32 @@ func movePlace(saved json.RawMessage, delta []diffparse.FileDiff) json.RawMessag
 		return saved
 	}
 	return b
+}
+
+func moveFrame(f map[string]any, delta []diffparse.FileDiff) {
+	path, _ := f["path"].(string)
+	if path == "" {
+		return
+	}
+	n, _ := f["line"].(float64)
+	line := int(n)
+	to, at, _ := diffparse.Follow(delta, path, max(1, line))
+	if to == "" {
+		return
+	}
+	f["path"] = to
+	if home, ok := f["home"].(float64); ok && home >= 1 {
+		_, f["home"], _ = diffparse.Follow(delta, path, int(home))
+	}
+	if line < 1 { // wherever the file opens
+		return
+	}
+	f["line"] = at
+	if r, ok := f["range"].(map[string]any); ok {
+		for _, end := range []string{"from", "to"} {
+			if n, ok := r[end].(float64); ok {
+				r[end] = max(1, int(n)+at-line)
+			}
+		}
+	}
 }

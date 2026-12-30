@@ -2,10 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import type { CodeLinks } from "../guide/names";
 import { Linked } from "../guide/Rendered";
 import { STATUS, toConfirm } from "./checks";
+import { draftOf, forget, remember } from "./drafts";
 import { MovedBadge } from "./MovedBadge";
-import { COMMENT_KINDS, type Comment, type CommentKind } from "../types";
+import { COMMENT_KINDS, type Comment, type CommentKind, type Side } from "../types";
+
+/** What the box is for: its text is kept under the key while the card is out of sight. */
+export interface DraftPlace {
+  key: string;
+  path: string;
+  line: number;
+  side: Side;
+}
 
 interface BoxProps {
+  at: DraftPlace;
   initialKind?: CommentKind;
   initialBody?: string;
   onSave: (kind: CommentKind, body: string) => Promise<void> | void;
@@ -13,21 +23,38 @@ interface BoxProps {
 }
 
 /** Inline editor for a new or existing comment. Ctrl/Cmd+Enter saves, Esc cancels. */
-export function CommentBox({ initialKind = "remark", initialBody = "", onSave, onCancel }: BoxProps) {
-  const [kind, setKind] = useState<CommentKind>(initialKind);
-  const [body, setBody] = useState(initialBody);
+export function CommentBox({ at, initialKind = "remark", initialBody = "", onSave, onCancel }: BoxProps) {
+  const [kept] = useState(() => draftOf(at.key));
+  const [kind, setKind] = useState<CommentKind>(kept?.kind ?? initialKind);
+  const [body, setBody] = useState(kept?.body ?? initialBody);
+  const keep = (kind: CommentKind, body: string) => {
+    const { key, ...place } = at;
+    remember(key, { ...place, kind, body }, { kind: initialKind, body: initialBody });
+  };
+  const change = (kind: CommentKind, body: string) => {
+    setKind(kind);
+    setBody(body);
+    keep(kind, body);
+  };
+  const cancel = () => {
+    forget(at.key);
+    onCancel();
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ta.current?.focus(), []);
+  // One that comes back into sight does not take the keys from the code.
+  useEffect(() => void (kept || ta.current?.focus()), [kept]);
 
   const save = async () => {
     if (!body.trim() || busy) return;
     setBusy(true);
     setErr(null);
+    forget(at.key); // before the saved comment arrives and its card asks
     try {
       await onSave(kind, body);
     } catch (e) {
+      keep(kind, body);
       setErr(String((e as Error).message ?? e));
       setBusy(false);
     }
@@ -36,6 +63,7 @@ export function CommentBox({ initialKind = "remark", initialBody = "", onSave, o
   return (
     <div
       className="comment-box"
+      data-draft={at.key}
       onKeyDown={(e) => {
         e.stopPropagation(); // keep editor shortcuts (C, R, F7) out of the textarea
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -43,23 +71,23 @@ export function CommentBox({ initialKind = "remark", initialBody = "", onSave, o
           save();
         } else if (e.key === "Escape") {
           e.preventDefault();
-          onCancel();
+          cancel();
         }
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="comment-kinds">
         {COMMENT_KINDS.map((k) => (
-          <button key={k} className={`kind kind-${k}${k === kind ? " on" : ""}`} onClick={() => setKind(k)}>
+          <button key={k} className={`kind kind-${k}${k === kind ? " on" : ""}`} onClick={() => change(k, body)}>
             {k}
           </button>
         ))}
       </div>
-      <textarea ref={ta} rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Comment… (Ctrl+Enter to save, Esc to cancel)" />
+      <textarea ref={ta} rows={3} value={body} onChange={(e) => change(kind, e.target.value)} placeholder="Comment… (Ctrl+Enter to save, Esc to cancel)" />
       {err && <div className="comment-err">{err}</div>}
       <div className="comment-actions">
         <button onClick={save} disabled={busy || !body.trim()}>Save</button>
-        <button onClick={onCancel}>Cancel</button>
+        <button onClick={cancel}>Cancel</button>
       </div>
     </div>
   );
@@ -84,10 +112,12 @@ interface CardProps {
 
 /** A saved comment shown inline under its line. */
 export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, onResolve }: CardProps) {
-  const [editing, setEditing] = useState(false);
+  const at = { key: `edit:${c.id}`, path: c.path, line: c.line, side: c.side };
+  const [editing, setEditing] = useState(() => !!draftOf(at.key));
   if (editing)
     return (
       <CommentBox
+        at={at}
         initialKind={c.kind}
         initialBody={c.body}
         onSave={async (k, b) => {

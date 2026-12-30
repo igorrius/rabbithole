@@ -9,8 +9,8 @@ interface Props {
   api: Api;
   /** The commit this page shows. */
   head: string;
-  /** Saves what is not saved yet; false means that something would be lost. */
-  onLeave: () => Promise<boolean>;
+  /** Saves what is not saved yet; returns what the person has to finish first, or "". */
+  onLeave: () => Promise<string>;
 }
 
 /** Tells about new commits and changed files. The code on the screen changes only on request. */
@@ -44,7 +44,8 @@ export function NewsBar({ api, head, onLeave }: Props) {
   const go = async () => {
     setBusy(true);
     setProblem("");
-    if (!(await onLeave())) setProblem("Save or close the open comment first");
+    const first = await onLeave();
+    if (first) setProblem(first);
     else if (n.reload) return window.location.reload();
     else if (n.head)
       try {

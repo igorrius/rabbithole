@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CommentBox } from "../comments/CommentBox";
+import { draftOf } from "../comments/drafts";
 import { baseName, symbolFrame, symbolLabel } from "../nav/symbols";
 import type { Frame } from "../nav/nav";
 import type { CommentKind, Marker } from "../types";
@@ -24,10 +25,11 @@ interface Props {
 
 /** Something the rules have found, as a quiet line under its code. */
 export function MarkerLine({ marker: m, name, actions, onResize }: Props) {
-  const [writing, setWriting] = useState(false);
+  const at = { key: `marker:${m.id}`, path: m.path, line: m.line, side: "new" as const };
+  const [writing, setWriting] = useState(() => !!draftOf(at.key));
   const [all, setAll] = useState(false);
   useEffect(onResize);
-  if (writing) return <CommentBox initialBody={m.text} onSave={(kind, body) => actions().comment(m, kind, body)} onCancel={() => setWriting(false)} />;
+  if (writing) return <CommentBox at={at} initialBody={m.text} onSave={(kind, body) => actions().comment(m, kind, body)} onCancel={() => setWriting(false)} />;
 
   const places = all ? m.places : m.places.slice(0, SHOWN_PLACES);
   const more = m.total - places.length;

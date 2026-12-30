@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { draftOf, remember } from "../comments/drafts";
 import { MovedBadge } from "../comments/MovedBadge";
 import { STATUS } from "../comments/checks";
 import type { CodeLinks } from "../guide/names";
@@ -29,15 +30,12 @@ function When({ note }: { note: DiscussionNote }) {
   );
 }
 
-/** Replies that are being written: a card is made anew when it scrolls away or a message arrives. */
-const drafts = new Map<string, string>();
-
 /** Answers and decisions; all of them happen in the merge request. */
 function Actions({ d, onResolve, onReply }: Pick<Props, "d" | "onResolve" | "onReply">) {
-  const [text, set] = useState<string | null>(() => drafts.get(d.id) ?? null);
+  const key = `reply:${d.id}`;
+  const [text, set] = useState<string | null>(() => draftOf(key)?.body ?? null);
   const setText = (t: string | null) => {
-    if (t) drafts.set(d.id, t);
-    else drafts.delete(d.id);
+    remember(key, { body: t ?? "", path: d.path, line: d.line, side: d.side }, { body: "" });
     set(t);
   };
   const [busy, setBusy] = useState(false);

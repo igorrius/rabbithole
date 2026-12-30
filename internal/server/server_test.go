@@ -267,6 +267,54 @@ func TestReviewedFlow(t *testing.T) {
 	}
 }
 
+// A mark of an earlier rabbithole, whose ID had the line numbers in it, stays.
+func TestReviewedMarksOfEarlierVersions(t *testing.T) {
+	f := newFixture(t, nil)
+	h := f.srv.files[f.srv.byPath["a.go"]].Hunks[0]
+	if h.OldID == h.ID {
+		t.Fatal("the fixture needs a change whose ID differs")
+	}
+	f.do(t, "PUT", "/api/reviewed/"+h.OldID, nil)
+	for range 2 {
+		if m := decode[map[string]bool](t, f.do(t, "GET", "/api/reviewed", nil)); len(m) != 1 || !m[h.ID] {
+			t.Fatalf("%v, want only %s", m, h.ID)
+		}
+	}
+	f.do(t, "DELETE", "/api/reviewed/"+h.ID, nil)
+	if m := decode[map[string]bool](t, f.do(t, "GET", "/api/reviewed", nil)); len(m) != 0 {
+		t.Fatalf("the mark came back: %v", m)
+	}
+}
+
+// Another window has switched to a newer version, and this page still shows the old one.
+func TestPageOfAnEarlierVersion(t *testing.T) {
+	f := newFixture(t, nil)
+	dir := strings.TrimSpace(string(must(f.srv.d.Git.Run(t.Context(), "rev-parse", "--show-toplevel"))))
+	before := f.srv.d.Res.HeadSHA
+	write(t, dir, map[string]string{"a.go": "// New.\n// Lines.\n" + string(must(f.srv.d.Git.Show(t.Context(), before, "a.go")))})
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", "lines above")
+	f.srv.d.Res.HeadSHA = strings.TrimSpace(string(must(f.srv.d.Git.Run(t.Context(), "rev-parse", "HEAD"))))
+
+	in := map[string]any{"path": "a.go", "side": "new", "line": 3, "kind": "remark", "body": "here", "head": before}
+	if c := decode[store.Comment](t, f.do(t, "POST", "/api/comments", in)); c.Line != 5 || c.Outdated {
+		t.Errorf("the comment is at line %d, want 5: %+v", c.Line, c)
+	}
+	in["head"] = "--output=x"
+	if rec := f.do(t, "POST", "/api/comments", in); rec.Code != 400 {
+		t.Errorf("not a commit: %d", rec.Code)
+	}
+	for head, want := range map[string]int{before: 409, f.srv.d.Res.HeadSHA: 200, "": 200} {
+		req := httptest.NewRequest("GET", "/api/content/a.go?side=new", nil)
+		req.Header.Set("X-Rabbithole-Token", f.token)
+		req.Header.Set("X-Rabbithole-Head", head)
+		rec := httptest.NewRecorder()
+		if f.h.ServeHTTP(rec, req); rec.Code != want {
+			t.Errorf("code for a page of %q: %d, want %d", head, rec.Code, want)
+		}
+	}
+}
+
 func TestReportEndpoint(t *testing.T) {
 	f := newFixture(t, nil)
 	f.do(t, "POST", "/api/comments", map[string]any{"path": "a.go", "side": "new", "line": 3, "hunkId": "h", "kind": "note", "body": "looks fine"})

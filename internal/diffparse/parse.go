@@ -43,7 +43,10 @@ type Line struct {
 
 // Hunk is one @@ block.
 type Hunk struct {
-	ID       string `json:"id"`
+	// ID stays the same as long as the code does, also when the hunk is at other lines.
+	ID string `json:"id"`
+	// OldID is what ID was up to v0.95.1: it changed with the line numbers.
+	OldID    string `json:"-"`
 	Header   string `json:"header"`
 	OldStart int    `json:"oldStart"`
 	OldLines int    `json:"oldLines"`
@@ -82,7 +85,7 @@ func Parse(raw []byte) ([]FileDiff, error) {
 	)
 	finishHunk := func() {
 		if cur != nil && hunk != nil {
-			hunk.ID = hunkID(cur.Path(), hunk)
+			hunk.ID, hunk.OldID = hunkID(cur.Path(), "", hunk), hunkID(cur.Path(), hunk.Header, hunk)
 			cur.Hunks = append(cur.Hunks, *hunk)
 		}
 		hunk = nil
@@ -95,6 +98,7 @@ func Parse(raw []byte) ([]FileDiff, error) {
 		if cur.Status == StatusModified && mode && len(cur.Hunks) == 0 {
 			cur.Status = StatusMode
 		}
+		tellApart(cur.Hunks)
 		files = append(files, *cur)
 		cur, mode = nil, false
 	}
@@ -254,9 +258,23 @@ func rangePair(s string) (int, int, error) {
 	return a, b, nil
 }
 
-func hunkID(path string, h *Hunk) string {
+// tellApart gives hunks of a file with the same code IDs that depend on their lines:
+// a mark on one of them must never pass over to another.
+func tellApart(hunks []Hunk) {
+	times := map[string]int{}
+	for _, h := range hunks {
+		times[h.ID]++
+	}
+	for i, h := range hunks {
+		if times[h.ID] > 1 {
+			hunks[i].ID = h.OldID
+		}
+	}
+}
+
+func hunkID(path, header string, h *Hunk) string {
 	sum := sha256.New()
-	sum.Write([]byte(path + "\x00" + h.Header + "\x00"))
+	sum.Write([]byte(path + "\x00" + header + "\x00"))
 	for _, l := range h.Lines {
 		sum.Write([]byte(string(l.Kind) + l.Text + "\n"))
 	}
