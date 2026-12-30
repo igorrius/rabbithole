@@ -134,11 +134,28 @@ Your final message has two to four sentences: what the rule finds, how many plac
 
 `
 
-// conversation writes down what was said so far, in at most room bytes: how it began
-// and the latest messages. The new question is always there.
-func conversation(b *strings.Builder, messages []Message, room int) {
-	b.WriteString("\nThe conversation:\n")
+// room is how many bytes of a prompt the conversation may take.
+func (q Question) room() int {
+	if q.Kind == KindChat && q.Fragment != nil {
+		return maxChat - len(q.Fragment.Text)
+	}
+	return maxChat
+}
+
+// LeftOut is what the guide does not get of a conversation that is too long.
+type LeftOut struct {
+	After int `json:"after"` // how many messages before it the guide does get
+	Count int `json:"count"`
+}
+
+// LeftOut finds the messages that do not fit: how the conversation began and the
+// latest ones do, and always the new question.
+func (q Question) LeftOut() LeftOut {
+	messages, room := q.Messages, q.room()
 	n := len(messages)
+	if n == 0 {
+		return LeftOut{}
+	}
 	size := len(messages[n-1].Text)
 	first := 0 // messages at the beginning that stay
 	if n > 1 && size+len(messages[0].Text) <= room/2 {
@@ -150,10 +167,20 @@ func conversation(b *strings.Builder, messages []Message, room int) {
 		from--
 		size += len(messages[from].Text)
 	}
-	for i, m := range messages {
-		if i >= first && i < from {
-			if i == first {
-				fmt.Fprintf(b, "\n[%d earlier messages are left out here: the conversation is too long. If the question is about them, say that you do not have them any more.]\n", from-first)
+	if from == first {
+		return LeftOut{}
+	}
+	return LeftOut{After: first, Count: from - first}
+}
+
+// conversation writes down what was said so far, except what is left out.
+func conversation(b *strings.Builder, q Question) {
+	b.WriteString("\nThe conversation:\n")
+	out := q.LeftOut()
+	for i, m := range q.Messages {
+		if i >= out.After && i < out.After+out.Count {
+			if i == out.After {
+				fmt.Fprintf(b, "\n[%d earlier messages are left out here: the conversation is too long. If the question is about them, say that you do not have them any more.]\n", out.Count)
 			}
 			continue
 		}
@@ -236,13 +263,13 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		if s.d.Modules != nil {
 			b.WriteString(s.d.Modules(ctx, q.Module) + "\n")
 		}
-		conversation(&b, q.Messages, maxChat)
+		conversation(&b, q)
 	case KindRule:
 		b.WriteString(rulePrompt)
 		if s.d.Rules != nil {
 			b.WriteString(s.d.Rules(ctx, q.Module) + "\n")
 		}
-		conversation(&b, q.Messages, maxChat)
+		conversation(&b, q)
 	case KindChat:
 		b.WriteString("The reviewer asks you while reading the change. Answer the last question, usually in one to five sentences.\n\n" + s.taskContext(ctx))
 		if len(q.Trail) > 0 {
@@ -263,11 +290,7 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 			give("symbol", codetools.Input{Symbol: q.Symbol})
 			give("source", codetools.Input{Symbol: q.Symbol})
 		}
-		room := maxChat
-		if q.Fragment != nil {
-			room -= len(q.Fragment.Text)
-		}
-		conversation(&b, q.Messages, room)
+		conversation(&b, q)
 	}
 	fmt.Fprintf(&b, "\nYour final message is shown as it is: it must contain only the answer, no words about your work, and everything in it, bold lead-ins and notes included, must be in %s.", languageName(lang))
 	return b.String()

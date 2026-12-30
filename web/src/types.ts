@@ -660,9 +660,17 @@ export interface Answerer {
   model: string;
 }
 
+/** What the guide does not get of a conversation that is too long: count messages after the first ones. */
+export interface LeftOut {
+  after: number;
+  count: number;
+}
+
 export interface GuideEvent {
   kind: "by" | "text" | "tool" | "cost" | "done" | "none" | "error";
   by?: Answerer;
+  /** Comes with by. */
+  leftOut?: LeftOut;
   hints?: Hint[];
   /** What has changed since this earlier answer was made, except the code. */
   outdated?: string[];

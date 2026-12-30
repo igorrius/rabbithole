@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/config"
+	"github.com/igorrius/rabbithole/internal/guidance"
 	"github.com/igorrius/rabbithole/internal/guide"
 )
 
@@ -112,6 +113,18 @@ func TestGuideStreamsAnAnswer(t *testing.T) {
 	}
 	if _, ev := ask(t, f, ts, `{"kind": "explain", "symbol": "x", "cachedOnly": true}`); len(ev) != 1 || ev[0].Kind != "none" {
 		t.Errorf("not cached: %+v", ev)
+	}
+}
+
+func TestGuideTellsWhatIsLeftOutOfALongConversation(t *testing.T) {
+	f, ts, _ := guideFixture(t, answering{answer: "Yes"}, "opus")
+	long := strings.Repeat("a", 60_000)
+	body := fmt.Sprintf(`{"kind": "chat", "messages": [{"role": "user", "text": "Why?"}, {"role": "guide", "text": %q}, {"role": "guide", "text": %q}, {"role": "user", "text": "And?"}]}`, long, long)
+	if _, ev := ask(t, f, ts, body); len(ev) == 0 || ev[0].LeftOut == nil || *ev[0].LeftOut != (guidance.LeftOut{After: 1, Count: 1}) {
+		t.Errorf("%+v", ev)
+	}
+	if _, ev := ask(t, f, ts, `{"kind": "chat", "messages": [{"role": "user", "text": "Why?"}]}`); len(ev) == 0 || ev[0].LeftOut != nil {
+		t.Errorf("a short one: %+v", ev)
 	}
 }
 

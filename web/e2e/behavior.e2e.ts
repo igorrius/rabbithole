@@ -2187,6 +2187,29 @@ test.describe("the guide in trouble", () => {
     await clear(app);
   });
 
+  test("a long conversation says what the guide no longer sees", async ({ app, review: page }) => {
+    const long = "a ".repeat(30_000);
+    const messages = ["Why?", long, "Really?", long, "So?", "Yes."].map((text, i) => ({ role: i % 2 ? "guide" : "user", text }));
+    const thread = { v: 1, kind: "question", head: "x", updatedAt: 1, read: false, closed: false };
+    await app.api("PUT", "/api/threads/l1", { ...thread, id: "l1", title: "Why?", messages });
+    await app.api("PUT", "/api/threads/s1", { ...thread, id: "s1", title: "Short", messages: messages.slice(4) });
+    await guide(page, (q) => (q.messages ? [{ kind: "by", by: { provider: "P", model: "m" }, ...(q.messages.length > 3 ? { leftOut: { after: 1, count: 1 } } : {}) }, { kind: "done", text: "It is." }] : null));
+    await page.reload();
+    for (const id of ["l1", "s1"]) {
+      const reply = page.locator(`[data-thread="${id}"]`).getByPlaceholder("Reply…");
+      await reply.fill("And now?");
+      await reply.press("Enter");
+      await expect(page.locator(`[data-thread="${id}"]`)).toContainText("It is.");
+    }
+    const note = page.locator('[data-thread="l1"] .thread-left');
+    await expect(note).toHaveText("This conversation is long: the guide no longer sees the message after the first one. Repeat what matters in your question.");
+    await expect(page.locator('[data-thread="s1"] .thread-left')).toHaveCount(0);
+    await expect.poll(async () => ((await (await app.api("GET", "/api/threads")).json()) as { id: string; leftOut?: object; messages: object[] }[]).find((t) => t.id === "l1")).toMatchObject({ leftOut: { after: 1, count: 1 }, messages: { length: 8 } });
+    await page.reload();
+    await expect(note).toBeVisible();
+    await clear(app);
+  });
+
   test("an answer stays when a new one cannot be had", async ({ app, review: page }) => {
     const hint = { id: "k1", path: CHECKOUT, line: 13, hunkId: "h", kind: "risk", text: "Two at once" };
     let broken = true;
