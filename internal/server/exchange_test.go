@@ -339,3 +339,132 @@ func TestWhatIsThereIsFoundAtItsPlace(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+// edited has a comment that is in the merge request and was edited here since.
+func edited(t *testing.T) (f *fixture, mr *fakeRequest, id int64, there *forge.Discussion) {
+	t.Helper()
+	f = newFixture(t, nil)
+	mr = &fakeRequest{}
+	f.srv.d.Request = mr
+	id = f.comment(t, "a.go", "new", 3, "Old")
+	f.send(t, f.preview(t)[id])
+	there = &forge.Discussion{ID: "d", Path: "a.go", Side: "new", Line: 3, Commit: f.srv.d.Res.HeadSHA, Notes: []forge.Note{{ID: "1", Body: "**Remark:** Old", Link: "https://x/7#note_1"}}}
+	mr.discussions = func() ([]forge.Discussion, error) { return []forge.Discussion{*there}, nil }
+	f.edit(t, id, "New\n/close")
+	return f, mr, id, there
+}
+
+func (f *fixture) edit(t *testing.T, id int64, body string) {
+	t.Helper()
+	if rec := f.do(t, "PATCH", fmt.Sprintf("/api/comments/%d", id), map[string]string{"kind": "remark", "body": body}); rec.Code != 200 {
+		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+func (f *fixture) sent(t *testing.T, id int64) *store.Sent {
+	t.Helper()
+	for _, c := range f.list(t) {
+		if c.ID == id {
+			return c.Sent
+		}
+	}
+	return nil
+}
+
+func TestEditedCommentIsUpdated(t *testing.T) {
+	f, mr, id, there := edited(t)
+	o := f.preview(t)[id]
+	if o.There != "**Remark:** Old" || o.Body != "**Remark:** New\n\\/close" || o.Problem != "" || len(mr.done) != 0 {
+		t.Fatalf("%+v, %q", o, mr.done)
+	}
+
+	mr.refuse = fmt.Errorf("no: %w", forge.ErrRefused)
+	if got := f.send(t, o)[0]; got.Error == "" || got.Updated || !f.sent(t, id).Changed {
+		t.Errorf("refused: %+v", got)
+	}
+	mr.refuse, mr.done = nil, nil
+	if got := f.send(t, o)[0]; got.Error != "" || !got.Updated || got.Link != "https://x/7#note_1" || !slices.Equal(mr.done, []string{"d now " + o.Body}) || len(mr.sent) != 1 {
+		t.Errorf("%+v, %q", got, mr.done)
+	}
+	if s := f.sent(t, id); s == nil || s.Changed {
+		t.Errorf("still edited: %+v", s)
+	}
+	there.Notes[0].Body = o.Body
+	if o := f.preview(t)[id]; o.There != "" {
+		t.Errorf("offered again: %+v", o)
+	}
+	if f.send(t, o); len(mr.done) != 1 || len(mr.sent) != 1 {
+		t.Errorf("written twice: %q", mr.done)
+	}
+}
+
+// The place there stays as it is, wherever the line is now.
+func TestUpdateKeepsItsForm(t *testing.T) {
+	f, _, id, there := edited(t)
+	f.commit(t, "feat", map[string]string{"a.go": "package a\n\nfunc A() int { return 3 }\n"})
+	f = f.next(t)
+	if o := f.preview(t)[id]; o.General || strings.Contains(o.Body, "https://x/") {
+		t.Errorf("on a line there: %+v", o)
+	}
+	there.Path, there.Side, there.Line = "", "", 0
+	if o := f.preview(t)[id]; !o.General || !strings.Contains(o.Body, "https://x/a.go#L3") {
+		t.Errorf("a general one there: %+v", o)
+	}
+}
+
+func TestUpdateLosesNothing(t *testing.T) {
+	f, mr, id, there := edited(t)
+	o := f.preview(t)[id]
+
+	// Edited on the website after the reviewer has looked.
+	there.Notes[0].Body = "**Remark:** Edited there"
+	if got := f.send(t, o)[0]; !strings.Contains(got.Error, "changed there") || len(mr.done) != 0 {
+		t.Errorf("%+v, %q", got, mr.done)
+	}
+	if o = f.preview(t)[id]; o.There != "**Remark:** Edited there" {
+		t.Errorf("%+v", o)
+	}
+
+	// Edited here after the reviewer has looked: what was seen is written, the rest is still to do.
+	f.edit(t, id, "Newer")
+	if got := f.send(t, o)[0]; !got.Updated || !f.sent(t, id).Changed {
+		t.Errorf("%+v", got)
+	}
+
+	// A window that does not know that it is there already.
+	mr.done = nil
+	o = f.preview(t)[id]
+	o.There = ""
+	if got := f.send(t, o)[0]; got.Error == "" || len(mr.done)+len(mr.sent) != 1 {
+		t.Errorf("%+v, %q", got, mr.done)
+	}
+
+	// The answer to an update was lost.
+	o = f.preview(t)[id]
+	there.Notes[0].Body = o.Body
+	if got := f.send(t, o)[0]; got.Error != "" || len(mr.done) != 0 || f.sent(t, id).Changed {
+		t.Errorf("%+v, %q", got, mr.done)
+	}
+
+	// Changed back here, or the same was done there: nothing is left to do.
+	f.edit(t, id, "Same")
+	there.Notes[0].Body = "**Remark:** Same"
+	if o = f.preview(t)[id]; o.There != "" || o.Problem != "" || f.sent(t, id).Changed {
+		t.Errorf("%+v", o)
+	}
+
+	f.edit(t, id, "Gone")
+	o = f.preview(t)[id]
+	mr.discussions = nil
+	if got := f.send(t, o)[0]; got.Error == "" || len(mr.done) != 0 {
+		t.Errorf("deleted there: %+v", got)
+	}
+	if o = f.preview(t)[id]; o.Problem == "" || o.There != "" {
+		t.Errorf("deleted there: %+v", o)
+	}
+	other := f.comment(t, "a.go", "new", 1, "Other")
+	mr.discussions = func() ([]forge.Discussion, error) { return nil, errors.New("no token") }
+	if p := f.preview(t); p[id].Problem != "no token" || p[other].Problem != "" {
+		t.Errorf("%+v", p)
+	}
+}

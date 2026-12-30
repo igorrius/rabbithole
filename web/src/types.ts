@@ -202,11 +202,19 @@ export interface Outgoing {
   body: string;
   /** Its line is not in the diff. */
   general: boolean;
+  /** The version of the comment this is the text of. */
+  updatedAt: string;
+  /** What the merge request says now, if the comment was edited here after it was sent; sending replaces that. */
+  there?: string;
+  /** Why such a comment cannot be updated. */
+  problem?: string;
 }
 
 export interface SendResult {
   id: number;
   link?: string;
+  /** It was there before, and says the new text now. */
+  updated?: boolean;
   error?: string;
 }
 

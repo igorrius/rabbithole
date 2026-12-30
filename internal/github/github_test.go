@@ -204,7 +204,7 @@ func TestResolveAndReply(t *testing.T) {
 		case r.URL.Path == "/api/graphql" && strings.Contains(string(body), "no rights"):
 			_, _ = w.Write([]byte(`{"data":null,"errors":[{"type":"FORBIDDEN","message":"not by this token"}]}`))
 		default:
-			got = append(got, r.URL.Path+" "+string(body))
+			got = append(got, r.Method+" "+r.URL.Path+" "+string(body))
 			_, _ = w.Write([]byte(`{"data":{}}`))
 		}
 	}))
@@ -214,10 +214,12 @@ func TestResolveAndReply(t *testing.T) {
 	if err != nil || len(list) != 2 || !list[0].Resolved || list[0].Thread != "T1" || list[1].Resolved || list[1].Thread != "T2" {
 		t.Fatalf("%+v, %v", list, err)
 	}
-	if err := errors.Join(c.Resolve(t.Context(), "ann/shop", 7, list[1], true), c.Resolve(t.Context(), "ann/shop", 7, list[0], false), c.Reply(t.Context(), "ann/shop", 7, list[0], "Yes"), c.Reply(t.Context(), "ann/shop", 7, forge.Discussion{ID: "issuecomment-5"}, "Thanks")); err != nil {
+	if err := errors.Join(c.Resolve(t.Context(), "ann/shop", 7, list[1], true), c.Resolve(t.Context(), "ann/shop", 7, list[0], false), c.Reply(t.Context(), "ann/shop", 7, list[0], "Yes"), c.Reply(t.Context(), "ann/shop", 7, forge.Discussion{ID: "issuecomment-5"}, "Thanks"),
+		c.Edit(t.Context(), "ann/shop", 7, list[0], "Better"), c.Edit(t.Context(), "ann/shop", 7, forge.Discussion{Notes: []forge.Note{{ID: "5"}}}, "Best")); err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range []string{`{ resolveReviewThread(`, `unresolveReviewThread(`, `/api/v3/repos/ann/shop/pulls/7/comments/1/replies {"body":"Yes"}`, `/api/v3/repos/ann/shop/issues/7/comments {"body":"Thanks"}`} {
+	for i, want := range []string{`{ resolveReviewThread(`, `unresolveReviewThread(`, `/api/v3/repos/ann/shop/pulls/7/comments/1/replies {"body":"Yes"}`, `/api/v3/repos/ann/shop/issues/7/comments {"body":"Thanks"}`,
+		`PATCH /api/v3/repos/ann/shop/pulls/comments/1 {"body":"Better"}`, `PATCH /api/v3/repos/ann/shop/issues/comments/5 {"body":"Best"}`} {
 		if !strings.Contains(got[i], want) {
 			t.Errorf("%d: %s", i, got[i])
 		}

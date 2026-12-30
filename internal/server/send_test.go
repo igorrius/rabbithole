@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/store"
@@ -46,6 +47,11 @@ func (f *fakeRequest) Reply(_ context.Context, d forge.Discussion, body string) 
 	return f.refuse
 }
 
+func (f *fakeRequest) Edit(_ context.Context, d forge.Discussion, body string) error {
+	f.done = append(f.done, d.ID+" now "+body)
+	return f.refuse
+}
+
 func (f *fakeRequest) FileLink(_, path string, line int) string {
 	return fmt.Sprintf("https://x/%s#L%d", path, line)
 }
@@ -82,11 +88,15 @@ func TestSendComments(t *testing.T) {
 		t.Fatalf("%d, %+v", code, preview)
 	}
 	want := map[int64]outgoing{
-		added:   {added, "**Blocker:** Why two?", false},
-		deleted: {deleted, "**Remark:** It was right", false},
-		far:     {far, "**Question:** [`a.go:99`](https://x/a.go#L99)\n\nAnd here?", true},
+		added:   {ID: added, Body: "**Blocker:** Why two?"},
+		deleted: {ID: deleted, Body: "**Remark:** It was right"},
+		far:     {ID: far, Body: "**Question:** [`a.go:99`](https://x/a.go#L99)\n\nAnd here?", General: true},
 	}
 	for _, o := range preview {
+		if o.UpdatedAt.IsZero() {
+			t.Errorf("no version of the text: %+v", o)
+		}
+		o.UpdatedAt = time.Time{}
 		if o != want[o.ID] {
 			t.Errorf("got %+v, want %+v", o, want[o.ID])
 		}

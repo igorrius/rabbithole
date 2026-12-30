@@ -108,10 +108,13 @@ interface CardProps {
   onSettle: (settled: boolean) => void;
   /** Settles it and resolves its discussion in the merge request, if there is an open one. */
   onResolve?: () => void;
+  /** Where its older text is, GitLab or GitHub, and what opens the window that replaces it. */
+  service?: string;
+  onUpdateThere?: () => void;
 }
 
 /** A saved comment shown inline under its line. */
-export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, onResolve }: CardProps) {
+export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, onResolve, service, onUpdateThere }: CardProps) {
   const at = { key: `edit:${c.id}`, path: c.path, line: c.line, side: c.side };
   const [editing, setEditing] = useState(() => !!draftOf(at.key));
   if (editing)
@@ -156,6 +159,11 @@ export function CommentCard({ c, links, onOpen, onUpdate, onDelete, onSettle, on
               Still open
             </button>
           </>
+        )}
+        {onUpdateThere && c.sent?.changed && !c.settled && (
+          <button onClick={onUpdateThere} title="Shows both texts first; nothing changes there before you confirm it">
+            Update in {service}…
+          </button>
         )}
         {onResolve && (
           <button onClick={onResolve} title="Settle it here and resolve its discussion in the merge request">

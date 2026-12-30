@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/igorrius/rabbithole/internal/diffparse"
@@ -28,6 +29,13 @@ type outgoing struct {
 	Body string `json:"body"`
 	// General: its line is not in the diff, so it goes there without one.
 	General bool `json:"general"`
+	// UpdatedAt is the version of the comment this is the text of.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// There is what the merge request says now, for a comment that was edited here after
+	// it was sent. Sending it replaces that.
+	There string `json:"there,omitempty"`
+	// Problem says why such a comment cannot be updated.
+	Problem string `json:"problem,omitempty"`
 }
 
 // handlePreview returns the comments of the report as they would be sent; with
@@ -64,12 +72,55 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var there []forge.Discussion
+	var problem error
+	if slices.ContainsFunc(list, func(c store.Comment) bool { return c.Sent != nil && c.Sent.Changed }) {
+		there, problem = s.d.Request.Discussions(ctx)
+	}
 	out := make([]outgoing, len(list))
 	for i, c := range list {
-		line := s.lineOf(c)
-		out[i] = outgoing{ID: c.ID, Body: s.message(ctx, c, texts[i], line == nil), General: line == nil}
+		if c.Sent == nil || !c.Sent.Changed {
+			general := s.lineOf(c) == nil
+			out[i] = outgoing{ID: c.ID, Body: s.message(ctx, c, texts[i], general), General: general, UpdatedAt: c.UpdatedAt}
+			continue
+		}
+		if out[i], err = s.update(ctx, c, texts[i], there, problem); err != nil {
+			writeErr(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+var errNotThere = errors.New("the comment was not found in the merge request; it may have been deleted there")
+
+// update is a comment that was edited after it was sent. It stays where it is there, on
+// its line or general, wherever the line is now.
+func (s *Server) update(ctx context.Context, c store.Comment, text string, there []forge.Discussion, problem error) (outgoing, error) {
+	o := outgoing{ID: c.ID, UpdatedAt: c.UpdatedAt}
+	d := mine(there, c)
+	if d == nil {
+		o.General = s.lineOf(c) == nil
+		o.Body, o.Problem = s.message(ctx, c, text, o.General), cmp.Or(problem, errNotThere).Error()
+		return o, nil
+	}
+	o.General = d.Path == ""
+	o.Body = s.message(ctx, c, text, o.General)
+	if sameText(d.Notes[0].Body, o.Body) { // edited back, or there as well
+		return o, s.d.Store.MarkSent(ctx, c.ID, c.Sent.Link, c.UpdatedAt)
+	}
+	o.There = d.Notes[0].Body
+	return o, nil
+}
+
+// mine finds the discussion that began with a comment that was sent, or nil.
+func mine(there []forge.Discussion, c store.Comment) *forge.Discussion {
+	for i, d := range there {
+		if noteOf(d.Notes[0].Link) == noteOf(c.Sent.Link) {
+			return &there[i]
+		}
+	}
+	return nil
 }
 
 // message is the text of a comment for the website: the kind, and for a general one the place.
@@ -211,23 +262,23 @@ func (s *Server) against(ctx context.Context, l forge.Line, base string) (*forge
 }
 
 type sendResult struct {
-	ID    int64  `json:"id"`
-	Link  string `json:"link,omitempty"`
-	Error string `json:"error,omitempty"`
+	ID   int64  `json:"id"`
+	Link string `json:"link,omitempty"`
+	// Updated: it was there before, and says the new text now.
+	Updated bool   `json:"updated,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // handleSend writes the chosen comments to the merge request, with the texts the
-// reviewer has seen. One that is there already is not sent again.
+// reviewer has seen. One that is there already is not sent again; if it was edited here
+// since, its text there is replaced.
 func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	if s.d.Request == nil {
 		http.NotFound(w, r)
 		return
 	}
 	var in struct {
-		Comments []struct {
-			ID   int64  `json:"id"`
-			Body string `json:"body"`
-		} `json:"comments"`
+		Comments []outgoing `json:"comments"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in); err != nil {
 		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
@@ -252,6 +303,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nothing was sent: "+err.Error(), http.StatusBadGateway)
 		return
 	}
+	all := slices.Clone(there)
 	// Those that are known to be another comment of the review do not count.
 	there = slices.DeleteFunc(there, func(d forge.Discussion) bool {
 		return slices.ContainsFunc(list, func(c store.Comment) bool { return c.Sent != nil && noteOf(c.Sent.Link) == noteOf(d.Notes[0].Link) })
@@ -263,16 +315,33 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	var stop error
 	for _, x := range in.Comments {
 		c, ok := byID[x.ID]
+		version := x.UpdatedAt // it may have been edited after the reviewer has looked
+		if version.IsZero() {
+			version = c.UpdatedAt
+		}
 		res := sendResult{ID: x.ID}
 		switch {
 		case !ok:
 			res.Error = "the comment is not there any more"
 		case strings.TrimSpace(x.Body) == "":
 			res.Error = "the comment is empty"
-		case c.Sent != nil:
+		case c.Sent != nil && !c.Sent.Changed:
 			res.Link = c.Sent.Link
 		case stop != nil:
 			res.Error = "not sent, because of the problem before"
+		case c.Sent != nil:
+			if err := s.edit(ctx, mine(all, c), x); err != nil {
+				res.Error = err.Error()
+				if !errors.Is(err, forge.ErrRefused) && !errors.Is(err, errOutdated) && !errors.Is(err, errNotThere) {
+					stop = err
+				}
+				break
+			}
+			res.Link, res.Updated = c.Sent.Link, true
+			if err := s.d.Store.MarkSent(ctx, c.ID, res.Link, version); err != nil {
+				res.Error = "updated, but that could not be saved here: " + err.Error()
+				stop = err
+			}
 		default:
 			line := s.lineOf(c)
 			if at := find(there, x.Body, line); at >= 0 {
@@ -291,7 +360,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 			}
 			c.Sent = &store.Sent{Link: res.Link}
 			byID[c.ID] = c
-			if err := s.d.Store.MarkSent(ctx, c.ID, res.Link, c.UpdatedAt); err != nil {
+			if err := s.d.Store.MarkSent(ctx, c.ID, res.Link, version); err != nil {
 				res.Error = "sent, but that could not be saved here: " + err.Error()
 				stop = err
 			}
@@ -299,6 +368,21 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		results = append(results, res)
 	}
 	writeJSON(w, http.StatusOK, results)
+}
+
+var errOutdated = errors.New("the comment has changed there meanwhile: open this window again to see how it is now")
+
+// edit replaces the text of a comment there, if it is still the one the reviewer has seen.
+func (s *Server) edit(ctx context.Context, d *forge.Discussion, x outgoing) error {
+	switch {
+	case d == nil:
+		return errNotThere
+	case sameText(d.Notes[0].Body, x.Body): // an earlier try has arrived
+		return nil
+	case !sameText(d.Notes[0].Body, x.There):
+		return errOutdated
+	}
+	return s.d.Request.Edit(ctx, *d, x.Body)
 }
 
 // find returns the place of a message that is in the merge request already, or -1.

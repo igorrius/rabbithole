@@ -171,7 +171,7 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 			at = x.SubmittedAt
 		}
 		// GitHub itself calls a deleted account so.
-		return forge.Note{Author: cmp.Or(x.User.Login, "ghost"), Body: x.Body, CreatedAt: at, Link: fmt.Sprintf("%s#%s%d", link, anchor, x.ID)}
+		return forge.Note{ID: strconv.FormatInt(x.ID, 10), Author: cmp.Or(x.User.Login, "ghost"), Body: x.Body, CreatedAt: at, Link: fmt.Sprintf("%s#%s%d", link, anchor, x.ID)}
 	}
 
 	onLines, err := read(fmt.Sprintf("pulls/%d/comments", number))
@@ -362,4 +362,14 @@ func (c Client) User(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return u.Login, nil
+}
+
+// Edit replaces the text of the first message of a discussion.
+func (c Client) Edit(ctx context.Context, project string, _ int, d forge.Discussion, body string) error {
+	kind := "issues"
+	if d.Path != "" {
+		kind = "pulls"
+	}
+	var ignored any
+	return forge.Patch(ctx, c.question(fmt.Sprintf("/repos/%s/%s/comments/%s", (&url.URL{Path: project}).EscapedPath(), kind, d.Notes[0].ID)), map[string]any{"body": body}, &ignored)
 }

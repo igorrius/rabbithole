@@ -75,6 +75,8 @@ type MergeRequest interface {
 	// Resolve closes a discussion or opens it again; Reply adds a message to it.
 	Resolve(ctx context.Context, d forge.Discussion, resolved bool) error
 	Reply(ctx context.Context, d forge.Discussion, body string) error
+	// Edit replaces the text of its first message.
+	Edit(ctx context.Context, d forge.Discussion, body string) error
 	// FileLink leads to a line of a file in a commit.
 	FileLink(commit, path string, line int) string
 }

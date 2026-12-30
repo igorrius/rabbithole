@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/forge"
@@ -105,7 +106,7 @@ func (c Client) Discussions(ctx context.Context, project string, number int) ([]
 				resolvable = true
 				one.Resolved = one.Resolved && n.Resolved
 			}
-			one.Notes = append(one.Notes, forge.Note{Author: cmp.Or(n.Author.Name, n.Author.Username), Body: n.Body, CreatedAt: n.CreatedAt, Link: fmt.Sprintf("%s#note_%d", link, n.ID)})
+			one.Notes = append(one.Notes, forge.Note{ID: strconv.FormatInt(n.ID, 10), Author: cmp.Or(n.Author.Name, n.Author.Username), Body: n.Body, CreatedAt: n.CreatedAt, Link: fmt.Sprintf("%s#note_%d", link, n.ID)})
 		}
 		one.Resolved = one.Resolved && resolvable
 		if resolvable {
@@ -219,4 +220,10 @@ func (c Client) User(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return u.Username, nil
+}
+
+// Edit replaces the text of the first message of a discussion.
+func (c Client) Edit(ctx context.Context, project string, number int, d forge.Discussion, body string) error {
+	var ignored any
+	return forge.Put(ctx, c.question(fmt.Sprintf("/projects/%s/merge_requests/%d/notes/%s", url.PathEscape(project), number, url.PathEscape(d.Notes[0].ID))), map[string]any{"body": body}, &ignored)
 }
