@@ -30,7 +30,8 @@ describe("restorePlace", () => {
   });
   it("remembers the functions one has been to, until they may have changed", () => {
     expect(restorePlace(saved({ opened: ["m.A"] }), "h1", files)!.opened).toEqual(["m.A"]);
-    expect(restorePlace(saved({ opened: ["m.A"] }), "h2", files)!.opened).toEqual([]);
+    const at = { id: "m.B", path: "a.go", from: 1, to: 9 }; // the server has left it in
+    expect(restorePlace(saved({ opened: ["m.A", at] }), "h2", files)!.opened).toEqual([at]);
   });
   it("opens the last tab left if no level of the dive is", () => {
     const r = restorePlace(saved({ tabs: ["b.go"], stack: [f("lib.go")] }), "h2", files)!;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { EditorState, RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import {
   Decoration, EditorView, GutterMarker, ViewPlugin, drawSelection, gutter, highlightActiveLine, keymap,
@@ -14,7 +14,7 @@ import { ideHighlight } from "./highlight";
 import { standardKeymap } from "@codemirror/commands";
 import { byteCol, utf16Col } from "../nav/columns";
 import type { CommandId } from "../keys";
-import type { DiffDoc } from "./diffDoc";
+import type { DiffDoc, LineMeta } from "./diffDoc";
 import { docEdits, sameLine } from "./expand";
 import { qualifierOf } from "./identifier";
 import { linkHover } from "./linkHover";
@@ -122,6 +122,15 @@ export interface Reveal {
   line: number;
   /** 1-based byte column. */
   col?: number;
+  /** The code is scrolled as it was, instead of to the line; line 0 leaves the cursor alone. */
+  view?: Scrolled;
+}
+
+/** How code is scrolled: a line, and how far below the top of the editor it is. */
+export interface Scrolled {
+  side: "old" | "new";
+  line: number;
+  top: number;
 }
 
 export interface DiffViewProps {
@@ -157,6 +166,37 @@ export interface DiffViewProps {
   onHint: (e: Explained | null, at?: HintAt, held?: boolean) => void;
   /** New-side place of the cursor (or the closest line above it). */
   onCursor: (line: number, col: number) => void;
+  /** The file is left: where the reader was. */
+  onLeave: (path: string, at: Reveal) => void;
+}
+
+/** The line of the file a line of the document shows. */
+function numbered(m: LineMeta | undefined): Pick<Scrolled, "side" | "line"> | null {
+  if (!m || m.kind === "hunk" || m.kind === "gap") return null;
+  return m.kind === "del" ? { side: "old", line: m.oldNo } : { side: "new", line: m.newNo };
+}
+
+const indexOf = (doc: DiffDoc, at: Pick<Scrolled, "side" | "line">) =>
+  doc.lineMeta.findIndex((m) => {
+    const n = numbered(m);
+    return n?.line === at.line && n.side === at.side;
+  });
+
+/** Where the reader is: the cursor and what is on screen. */
+function whereIs(view: EditorView, doc: DiffDoc): Reveal {
+  const { state } = view;
+  const at = state.doc.lineAt(state.selection.main.head);
+  const [line, col] = cursorPlace(state, doc);
+  const cursor = numbered(doc.lineMeta[at.number - 1]);
+  const place = cursor?.side === "old" ? { ...cursor, col: byteCol(at.text, state.selection.main.head - at.from) } : { side: "new" as const, line, col };
+  const box = view.scrollDOM.getBoundingClientRect();
+  const topOf = (pos: number) => (view.coordsAtPos(pos)?.top ?? view.documentTop + view.lineBlockAt(pos).top) - box.top;
+  // The line of the cursor if it is in sight, else the first one that is.
+  const y = topOf(at.from);
+  let i = cursor && y >= 0 && y < box.height ? at.number - 1 : state.doc.lineAt(view.lineBlockAtHeight(box.top - view.documentTop).from).number - 1;
+  while (i < doc.lineMeta.length && !numbered(doc.lineMeta[i])) i++;
+  const first = numbered(doc.lineMeta[i]);
+  return first ? { ...place, view: { ...first, top: topOf(state.doc.line(i + 1).from) } } : place;
 }
 
 function targetAt(view: EditorView, path: string, doc: DiffDoc, pos: number): CursorTarget {
@@ -303,6 +343,14 @@ export function DiffView(props: DiffViewProps) {
     });
   }, [doc]);
 
+  // Before the code is taken off the page, while it still knows how it is scrolled.
+  useLayoutEffect(
+    () => () => {
+      if (viewRef.current) live.current.onLeave(path, whereIs(viewRef.current, shown.current));
+    },
+    [path],
+  );
+
   useEffect(() => {
     pending.current = reveal;
   }, [reveal]);
@@ -312,12 +360,20 @@ export function DiffView(props: DiffViewProps) {
     const view = viewRef.current;
     const r = pending.current;
     if (!view || !r) return;
-    const idx = doc.lineMeta.findIndex((m) => m.kind !== "hunk" && m.kind !== "gap" && (r.side === "old" ? m.kind === "del" && m.oldNo === r.line : m.newNo === r.line));
+    const top = r.view ? indexOf(doc, r.view) : -1;
+    const scroll = r.view && top >= 0 ? EditorView.scrollIntoView(view.state.doc.line(top + 1).from, { y: "start", yMargin: r.view.top }) : null;
+    if (r.line === 0) {
+      if (!scroll) return;
+      pending.current = null;
+      view.dispatch({ effects: scroll });
+      return;
+    }
+    const idx = indexOf(doc, r);
     if (idx < 0) return;
     pending.current = null;
     releaseScroll(view);
     const line = view.state.doc.line(idx + 1);
-    view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), EditorView.scrollIntoView(line.from, { y: "center" })] });
+    view.dispatch({ selection: { anchor: line.from + (r.col ? utf16Col(line.text, r.col) : 0) }, effects: [openLine.of(doc.lineMeta[idx].newNo), scroll ?? EditorView.scrollIntoView(line.from, { y: "center" })] });
     focusCode(view);
   }, [doc, reveal]);
 

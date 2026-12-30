@@ -8,13 +8,14 @@ import (
 
 // movePlace brings the lines of a saved place to where they are in a newer
 // commit, and its files to their new names. The rest of it belongs to the UI and
-// stays as it is, also files that are gone: the UI drops them.
+// stays as it is, also files that are gone: the UI drops them. Functions that
+// were opened stay so only if their code is the same.
 func movePlace(saved json.RawMessage, delta []diffparse.FileDiff) json.RawMessage {
 	var place map[string]json.RawMessage
 	if json.Unmarshal(saved, &place) != nil {
 		return saved
 	}
-	for _, key := range []string{"stack", "future"} {
+	for _, key := range []string{"stack", "future", "spots", "drafts"} {
 		var frames []map[string]any
 		if json.Unmarshal(place[key], &frames) != nil {
 			continue
@@ -40,9 +41,50 @@ func movePlace(saved json.RawMessage, delta []diffparse.FileDiff) json.RawMessag
 			place[key] = b
 		}
 	}
+	if same := stillOpened(place["opened"], delta); same != nil {
+		place["opened"] = same
+	} else {
+		delete(place, "opened")
+	}
 	b, err := json.Marshal(place)
 	if err != nil {
 		return saved
+	}
+	return b
+}
+
+// stillOpened leaves out the functions of which a line has changed, and moves the
+// others. Older versions saved only IDs, of which that cannot be known.
+func stillOpened(saved json.RawMessage, delta []diffparse.FileDiff) json.RawMessage {
+	type function struct {
+		ID   string `json:"id"`
+		Path string `json:"path"`
+		From int    `json:"from"`
+		To   int    `json:"to"`
+	}
+	var all []json.RawMessage
+	if json.Unmarshal(saved, &all) != nil {
+		return nil
+	}
+	same := []function{}
+next:
+	for _, raw := range all {
+		var f function
+		if json.Unmarshal(raw, &f) != nil || f.From < 1 || f.To < f.From {
+			continue
+		}
+		path, from, _ := diffparse.Follow(delta, f.Path, f.From)
+		for i := f.From; i <= f.To; i++ {
+			// A line that was put in between moves those after it.
+			if p, at, kept := diffparse.Follow(delta, f.Path, i); p == "" || !kept || at-from != i-f.From {
+				continue next
+			}
+		}
+		same = append(same, function{f.ID, path, from, from + f.To - f.From})
+	}
+	b, err := json.Marshal(same)
+	if err != nil {
+		return nil
 	}
 	return b
 }
@@ -59,6 +101,9 @@ func moveFrame(f map[string]any, delta []diffparse.FileDiff) {
 		return
 	}
 	f["path"] = to
+	if f["side"] == "old" { // a deleted line is counted in the base
+		return
+	}
 	if home, ok := f["home"].(float64); ok && home >= 1 {
 		_, f["home"], _ = diffparse.Follow(delta, path, int(home))
 	}
@@ -73,4 +118,17 @@ func moveFrame(f map[string]any, delta []diffparse.FileDiff) {
 			}
 		}
 	}
+}
+
+func withoutOpened(saved json.RawMessage) json.RawMessage {
+	var place map[string]json.RawMessage
+	if json.Unmarshal(saved, &place) != nil {
+		return saved
+	}
+	delete(place, "opened")
+	b, err := json.Marshal(place)
+	if err != nil {
+		return saved
+	}
+	return b
 }

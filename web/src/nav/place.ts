@@ -1,4 +1,5 @@
 import { isLibrary } from "./library";
+import type { Side } from "../types";
 import { unrolled, type Frame } from "./nav";
 
 /** Where the reviewer stopped. Kept by the server, so it survives a restart. */
@@ -19,12 +20,32 @@ export interface Place {
   filesMode?: "changed" | "all";
   /** IDs of dismissed hints, up to v0.30; the server remembers them now. */
   dismissed?: string[];
-  /** IDs of changed functions the reviewer has been to, in this commit. */
-  opened?: string[];
+  /** Changed functions the reviewer has been to. The server leaves out those that have changed since. */
+  opened?: (Opened | string)[];
+  /** Where the cursor was in the files of the other tabs. */
+  spots?: Spot[];
+  /** Comments and replies that are not finished; see comments/drafts.ts. */
+  drafts?: unknown;
   /** Changed files that are shown whole instead of as a diff. */
   whole?: string[];
   /** The overview of the guide is collapsed. */
   overviewClosed?: boolean;
+}
+
+/** A function and its lines in the commit of the place. Up to v0.95.2 only its ID was kept. */
+export interface Opened {
+  id: string;
+  path: string;
+  from: number;
+  to: number;
+}
+
+/** A line of a file, with a 1-based byte column. */
+export interface Spot {
+  path: string;
+  side: Side;
+  line: number;
+  col: number;
 }
 
 const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((s) => typeof s === "string");
@@ -46,5 +67,5 @@ export function restorePlace(saved: unknown, head: string, files: string[]): Pla
   const tabs = p.tabs.filter(there);
   const stack = unrolled(p.stack.filter((f) => there(f.path)));
   const tab = tabs[tabs.length - 1];
-  return { ...p, opened: [], tabs, stack: stack.length || !tab ? stack : [{ path: tab, line: 0, label: tab.split("/").pop()! }], future: p.future.filter((f) => there(f.path)) };
+  return { ...p, opened: (p.opened ?? []).filter((o) => typeof o !== "string"), tabs, stack: stack.length || !tab ? stack : [{ path: tab, line: 0, label: tab.split("/").pop()! }], future: p.future.filter((f) => there(f.path)) };
 }

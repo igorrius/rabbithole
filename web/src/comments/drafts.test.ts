@@ -1,10 +1,40 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Boxes, draftOf, forget, newKey, remember, unsaved } from "./drafts";
+import { Boxes, draftOf, forget, newKey, onDrafts, remember, restoreDrafts, unsaved } from "./drafts";
 
 const at = (line: number) => ({ side: "new" as const, line, hunkId: "h" });
 const write = (path: string, line: number, body: string) => remember(newKey(path, at(line)), { path, line, side: "new", kind: "remark", body }, { kind: "remark", body: "" });
 
-beforeEach(() => [1, 2, 3].forEach((n) => forget(newKey("a.go", at(n)))));
+beforeEach(() => unsaved().forEach((d) => forget(d.key)));
+
+describe("texts of a page that was closed", () => {
+  const all = () => true;
+  const kept = (key: string, line: number, body: string, path = "a.go") => ({ key, path, line, side: "new" as const, body });
+
+  it("come back with their boxes, at the line where the code is now", () => {
+    let told = 0;
+    const stop = onDrafts(() => told++);
+    expect(restoreDrafts([kept(newKey("a.go", at(1)), 7, "Why?"), kept("reply:5", 2, "Yes."), { key: 1 }], false, all)).toEqual([]);
+    stop();
+    expect(told).toBe(1);
+    expect(draftOf(newKey("a.go", at(7)))?.body).toBe("Why?");
+    expect(draftOf("reply:5")?.body).toBe("Yes.");
+    expect(new Boxes().of("a.go").map((a) => a.line)).toEqual([7]);
+  });
+  it("go on as comments when the note they were written at may be gone", () => {
+    restoreDrafts([kept("hint:3", 2, "A")], true, all);
+    expect(draftOf("hint:3")?.body).toBe("A");
+    forget("hint:3");
+    restoreDrafts([kept("hint:3", 2, "A"), kept("marker:x", 2, "B")], false, all);
+    expect(unsaved().map((d) => [d.key, d.body])).toEqual([[newKey("a.go", at(2)), "A\n\nB"]]);
+  });
+  it("do not replace what is written now, and are named when their file is gone", () => {
+    write("a.go", 1, "Now");
+    const lost = restoreDrafts([kept(newKey("a.go", at(1)), 1, "Before"), kept(newKey("b.go", at(1)), 1, "Lost", "b.go")], false, (p) => p === "a.go");
+    expect(draftOf(newKey("a.go", at(1)))?.body).toBe("Now");
+    expect(lost.map((d) => d.body)).toEqual(["Lost"]);
+  });
+  it("are nothing in a place of an older version", () => expect(restoreDrafts(undefined, true, all)).toEqual([]));
+});
 
 describe("texts being written", () => {
   it("are known until they are given up or are what they were", () => {

@@ -11,7 +11,7 @@ import { ViewModes } from "./files/ViewModes";
 import { onlyOneView, useFiles } from "./files/useFiles";
 import { type DiffViewProps, DiffView, type CursorTarget, type Reveal } from "./diff/DiffView";
 import { navReducer, type Frame } from "./nav/nav";
-import { isFor, restorePlace, type Place } from "./nav/place";
+import { isFor, restorePlace, type Opened, type Place } from "./nav/place";
 import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/symbols";
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
@@ -26,7 +26,7 @@ import { Layout } from "./layout/Layout";
 import { useEditorComments, writingOnDeleted, type CommentHandlers } from "./comments/editorComments";
 import { useEditorContext, type ContextHandlers, type NameCommand } from "./context/editorContext";
 import { metaIndexFor } from "./comments/anchor";
-import { unsaved } from "./comments/drafts";
+import { onDrafts, restoreDrafts, unsaved } from "./comments/drafts";
 import { CommentsPanel } from "./comments/CommentsPanel";
 import { DiscussionsList } from "./discussions/DiscussionsList";
 import { inCode } from "./discussions/discussions";
@@ -277,6 +277,9 @@ export function App() {
   }, [notice]);
 
   /** Brings a place on screen, in a new tab beside the file on screen if asked; the stack is updated by the callers below. */
+  /** Where the reader was in files that were left. */
+  const spotIn = useRef(new Map<string, Reveal>());
+  const onLeaveFile = useCallback((path: string, at: Reveal) => void spotIn.current.set(path, at), []);
   const show = useCallback(
     (f: Frame, r?: Reveal, newTab = false) => {
       const from = activeNow.current;
@@ -363,21 +366,29 @@ export function App() {
   }, [ready, spot]);
 
   // The ways down from the function at the cursor, and which changed functions were looked at.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [openedAt, setOpened] = useState<ReadonlyMap<string, Opened | string>>(new Map());
+  const opened = useMemo<ReadonlySet<string>>(() => new Set(openedAt.keys()), [openedAt]);
+  const markOpened = useCallback(({ symbol: { id, loc } }: Fn) => {
+    const at = { id, path: loc.path, from: loc.startLine ?? loc.line, to: loc.endLine ?? loc.line };
+    setOpened((o) => (typeof (o.get(id) ?? "") === "object" ? o : new Map([...o, [id, at]])));
+  }, []);
   const forkMap = useMemo(() => (tree && start.functions?.length ? mapOf(tree, start.functions) : null), [tree, start.functions]);
   const forkAt = useMemo(() => (forkMap && spot && spot.path === active ? functionAt(forkMap, spot.path, spot.line) : null), [forkMap, spot, active]);
   useEffect(() => {
-    if (forkAt?.change) setOpened((o) => (o.has(forkAt.symbol.id) ? o : new Set([...o, forkAt.symbol.id])));
-  }, [forkAt]);
+    if (forkAt?.change) markOpened(forkAt);
+  }, [forkAt, markOpened]);
   const forks = useMemo(() => (forkMap && forkAt ? forksOf(forkMap, forkAt.symbol.id, opened, reviewed) : []), [forkMap, forkAt, opened, reviewed]);
   const unopened = useMemo(() => (forkMap ? neverOpened(forkMap, opened, reviewed) : []), [forkMap, opened, reviewed]);
   const step = useMemo(() => (forkMap ? nextStep(forkMap, stack, forkAt?.symbol.id ?? null, opened, reviewed) : null), [forkMap, stack, forkAt, opened, reviewed]);
 
   // The place in the review is saved shortly after every move, once the old one is restored.
   const here = useRef<Omit<Place, "v" | "blocks"> | null>(null);
-  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...opened], whole: [...wholeFiles], overviewClosed };
+  here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...openedAt.values()], whole: [...wholeFiles], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Unfinished comments as they were saved last. */
+  const keptDrafts = useRef("[]");
+  const draftsKept = () => JSON.stringify(unsaved()) === keptDrafts.current;
   /** Saves the place now instead of a moment later. */
   const putPlace = useCallback(async (leaving = false) => {
     clearTimeout(saving.current);
@@ -385,12 +396,21 @@ export function App() {
     const p = here.current;
     if (!p || !restored.current) return;
     const { stack } = navReducer(p, { type: "cursor", ...cursor.current });
-    await api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }, leaving).catch(() => {}); // not worth an error message
+    const spots = p.tabs.flatMap((path) => {
+      const at = path === stack[stack.length - 1]?.path ? undefined : spotIn.current.get(path);
+      return at?.line ? [{ path, side: at.side, line: at.line, col: at.col ?? 1 }] : [];
+    });
+    const drafts = unsaved();
+    try {
+      await api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current], spots, drafts }, leaving);
+      keptDrafts.current = JSON.stringify(drafts);
+    } catch {
+      // Not worth a message: leaving with an unfinished comment asks.
+    }
   }, []);
   const savePlace = useCallback(() => {
     if (!restored.current) return;
-    clearTimeout(saving.current);
-    saving.current = setTimeout(() => void putPlace(), 400);
+    saving.current ??= setTimeout(() => void putPlace(), 400);
   }, [putPlace]);
   // A page that is closed or loaded again does not wait for the last move to be saved. One that
   // has nothing to save stays silent: another tab may have moved on in the same review.
@@ -401,21 +421,31 @@ export function App() {
   }, [putPlace]);
   /** Before the page is loaded again: the place is saved now. Returns what would be lost, or "". */
   const leave = useCallback(async () => {
-    const [first] = unsaved();
-    if (first) return `Save or close the ${first.kind ? "comment" : "reply"} at ${baseName(first.path)}:${first.line} first`;
     if (writingToGuide()) return "Send or clear what you are writing to the guide first";
     await putPlace();
+    const [first] = unsaved(); // it is there again after loading, if it could be kept
+    if (first && !draftsKept()) return `The ${first.kind ? "comment" : "reply"} at ${baseName(first.path)}:${first.line} could not be kept: save or close it first`;
     return "";
   }, [putPlace]);
-  // The browser asks before a tab with an unfinished text is closed. An editor cannot ask, and would only refuse to close.
+  // Unfinished comments are kept with the place. The browser asks before a tab is closed that has a text which
+  // is not kept; an editor cannot ask, and would only refuse to close.
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => {
-      if (!bridge.connected() && (unsaved().length > 0 || writingToGuide())) e.preventDefault();
+      if (!bridge.connected() && (!draftsKept() || writingToGuide())) e.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, []);
-  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, opened, wholeFiles, overviewClosed]);
+  useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, openedAt, wholeFiles, overviewClosed]);
+  // The tab of a file with an unfinished comment stays, so that the comment is found again.
+  useEffect(
+    () =>
+      onDrafts(() => {
+        setTabs((t) => unsaved().reduce((all, d) => use(all, d.path), t));
+        savePlace();
+      }),
+    [savePlace],
+  );
 
   useEffect(() => {
     if (!review || restored.current) return;
@@ -429,6 +459,10 @@ export function App() {
         if (restored.current) return;
         restored.current = true;
         const p = restorePlace(saved, review.head, files);
+        const known = new Set(files);
+        const [lost] = restoreDrafts(p?.drafts, isFor(saved, review.head), (path) => known.has(path));
+        if (lost) fail(new Error(`${lost.path} is gone, and with it the place of what you were writing: ${lost.body}`));
+        editor.redraw();
         if (!p || here.current?.stack.length) return; // nothing to restore, or the reviewer was faster
         openBlocks.current = new Set(p.blocks);
         setTabs({ open: p.tabs, used: p.usedTabs ?? [], kept: p.keptTabs ?? [] });
@@ -437,7 +471,8 @@ export function App() {
         setOverviewClosed(p.overviewClosed === true);
         setWholeFiles(new Set(p.whole ?? []));
         setOldDismissed(new Set(p.dismissed ?? []));
-        setOpened((o) => new Set([...(p.opened ?? []), ...o]));
+        setOpened((o) => new Map([...(p.opened ?? []).map((x) => [typeof x === "string" ? x : x.id, x] as const), ...o]));
+        for (const { path, ...at } of p.spots ?? []) if (!spotIn.current.has(path)) spotIn.current.set(path, at);
         navigate({ type: "restore", nav: p });
         const top = p.stack[p.stack.length - 1];
         if (!top) return;
@@ -446,11 +481,12 @@ export function App() {
       });
   }, [review, ensure, show]);
 
-  /** Opens a file on its own: the dive starts over. */
+  /** Opens a file on its own: the dive starts over. Without a place it opens where the reader has left it. */
   const open = useCallback(
-    (path: string, r?: Reveal, newTab = false) => {
+    (path: string, to?: Reveal, newTab = false) => {
+      const r = to ?? (path === activeNow.current ? undefined : spotIn.current.get(path));
       const line = r?.side === "new" ? r.line : 0;
-      const frame: Frame = { path, line, label: baseName(path), ...(line ? { range: { from: line - 3, to: line + 3 } } : {}) };
+      const frame: Frame = { path, line, col: line ? r?.col : undefined, label: baseName(path), ...(line ? { range: { from: line - 3, to: line + 3 } } : {}) };
       navigate({ type: "reset", frames: [frame] });
       show(frame, r, newTab);
     },
@@ -496,8 +532,8 @@ export function App() {
     // The cursor may have moved a moment ago, and the bar follows it only when it rests.
     const at = active ? functionAt(forkMap, active, cursor.current.line) : null;
     const been = at ? new Set([...opened, at.symbol.id]) : opened;
+    if (at) markOpened(at);
     const next = nextStep(forkMap, stack, at?.symbol.id ?? null, been, reviewed);
-    setOpened(been);
     if (!next) return setNotice({ text: "Every changed function was opened", x: window.innerWidth - 440, y: 80 });
     if (next.kind === "start") return openFunction(next.to);
     if (next.kind === "back") navigate({ type: "to", index: next.index });
@@ -1193,6 +1229,7 @@ export function App() {
                 onNotice={(text, x, y) => setNotice({ text, x, y })}
                 onHint={onHint}
                 onPick={onPick}
+                onLeave={onLeaveFile}
                 onCursor={(line, col) => {
                   if (!writing()) unpick();
                   cursor.current = { line, col };

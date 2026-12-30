@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -105,6 +106,29 @@ func TestPlaceFollowsTheCode(t *testing.T) {
 	}
 	if got := string(movePlace([]byte(`{"stack":5}`), d)); got != `{"stack":5}` {
 		t.Errorf("other data: %s", got)
+	}
+}
+
+func TestOpenedFunctionsStayWhileTheyAreTheSame(t *testing.T) {
+	// Of a.go line 5 is changed, one is put in after line 12, and two in front of everything.
+	d, err := diffparse.Parse([]byte("diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,3 @@\n+x\n+y\n a\n@@ -5,1 +7,1 @@\n-e\n+E\n@@ -12,1 +14,2 @@\n l\n+new\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	place := `{"opened":["old",{"id":"same","path":"a.go","from":1,"to":4},{"id":"changed","path":"a.go","from":5,"to":8},{"id":"longer","path":"a.go","from":10,"to":14},{"id":"after","path":"a.go","from":13,"to":20},{"id":"other","path":"b.go","from":3,"to":4}],` +
+		`"drafts":[{"key":"k","path":"a.go","line":13,"side":"new","body":"b"},{"key":"d","path":"a.go","line":13,"side":"old","body":"b"}]}`
+	var got struct {
+		Opened []struct {
+			ID       string
+			From, To int
+		}
+		Drafts []struct{ Line int }
+	}
+	if err := json.Unmarshal(movePlace([]byte(place), d), &got); err != nil {
+		t.Fatal(err)
+	}
+	if s := fmt.Sprint(got); s != "{[{same 3 6} {after 16 23} {other 3 4}] [{16} {13}]}" {
+		t.Error(s)
 	}
 }
 

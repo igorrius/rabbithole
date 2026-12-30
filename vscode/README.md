@@ -13,7 +13,7 @@ The `rabbithole` program, version 0.74 or newer, and `git`. The extension starts
 - **From the review to the code**: press `O` or `F4`, or the arrow at the top right. The line opens in the editor, also when your working copy has other changes above it.
 - **From the code to the review**: `Ctrl+Alt+U` (`Cmd+Alt+U` on macOS) or **Show This Line in the Review** in the context menu. The review keeps the path you took: `Alt+←` leads back.
 
-Closing the tab ends the program. Comments, reviewed marks and your place are kept, and are the same as in the browser.
+Closing the tab ends the program. Comments, also one you have not finished, reviewed marks and your place are kept, and are the same as in the browser.
 
 Keys the review does not use, such as `Ctrl+Shift+P` or `Ctrl+Tab`, go to the editor.
 

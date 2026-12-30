@@ -316,6 +316,8 @@ func (s *Server) handlePlace(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal(p, &of) == nil && of.Head != "" && of.Head != s.d.Res.HeadSHA {
 		if d, err := s.since(r.Context(), of.Head); err == nil {
 			p = movePlace(p, d)
+		} else {
+			p = withoutOpened(p) // nobody knows what has changed
 		}
 	}
 	writeJSON(w, http.StatusOK, p)
