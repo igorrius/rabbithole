@@ -13,19 +13,28 @@ import (
 // attribute above a function, #[get("/x")], and by a path with a chain of calls,
 // .route("/x", get(list).post(create)). For the second each link of the chain is a
 // fact: a call of the function the chain begins with, such as post of axum::routing,
-// with the path as its Key.
-func (f *facter) rustFacts(wanted map[entries.Func]bool) []entries.Fact {
+// with the path as its Key. One that is mounted at several places is a fact for each.
+func (f *facter) rustFacts(wanted map[entries.Func]bool, mounts bool) []entries.Fact {
 	names := f.rustNames()
+	routes := f.rustRoutes(names)
 	var out []entries.Fact
+	var places []rustPlace // of the route that is being read
 	add := func(at *ts.Node, fn entries.Func, path, run *ts.Node) {
-		if text, ok := f.rustString(path); ok && wanted[fn] && run != nil {
-			key := entries.Value{ID: f.id(path), Text: f.text(path), Const: &text}
-			out = append(out, entries.Fact{ID: f.id(at), Kind: entries.FactCall, At: f.place(at), Key: &key, Call: &entries.Call{Func: fn, Args: []entries.Value{f.rustValue(run)}}})
+		if !wanted[fn] || run == nil {
+			return
+		}
+		text := routes.path(path, 0)
+		if strings.Contains(text, rustUnknown) {
+			return
+		}
+		key := entries.Value{ID: f.id(path), Text: f.text(path), Const: &text}
+		for _, p := range places {
+			out = append(out, entries.Fact{ID: f.id(at), Kind: entries.FactCall, At: f.place(at), Key: &key, Call: &entries.Call{Func: fn, Args: []entries.Value{f.rustValue(run)}}, Within: p.within, Part: p.in})
 		}
 	}
 	var walk func(n *ts.Node)
 	walk = func(n *ts.Node) {
-		children := named(n)
+		children := f.withoutTests(n)
 		for i, c := range children {
 			switch f.kind(c) {
 			case "attribute_item":
@@ -45,13 +54,16 @@ func (f *facter) rustFacts(wanted map[entries.Func]bool) []entries.Fact {
 				switch {
 				case last.method == "route" && len(last.args) == 2:
 					path, chain = last.args[0], f.rustChain(last.args[1])
-				case last.method == "route" && len(last.args) == 1 && len(links[0].args) == 1 && names.resolve(links[0].path, nil) == (entries.Func{Pkg: "actix_web::web", Name: "resource"}):
+				case last.method == "route" && len(last.args) == 1 && len(links[0].args) == 1 && names.resolve(links[0].path, map[entries.Func]bool{rustResource: true}) == rustResource:
 					path, chain = links[0].args[0], f.rustChain(last.args[0])
 				}
 				if len(chain) == 0 {
 					break
 				}
 				first := names.resolve(chain[0].path, wanted)
+				if places = routes.up(c, routes.scope(c), true); len(places) == 0 {
+					places = []rustPlace{{}}
+				}
 				if len(chain[0].args) == 1 {
 					add(chain[0].at, first, path, chain[0].args[0])
 				}
@@ -69,6 +81,9 @@ func (f *facter) rustFacts(wanted map[entries.Func]bool) []entries.Fact {
 		}
 	}
 	walk(f.root)
+	if mounts && rustRouting.Match(f.src) {
+		out = append(out, routes.mounts()...)
+	}
 	return out
 }
 
@@ -92,6 +107,17 @@ func (f *facter) rustAttribute(n *ts.Node, names rustNames, wanted map[entries.F
 			continue
 		}
 		fn := names.resolve(f.text(parts[0]), wanted)
+		if fn.Pkg == "" && f.from != nil {
+			for w := range wanted {
+				if w.Name != fn.Name {
+					continue
+				}
+				if _, ok := f.from("crate::"+w.Pkg, rustAllMacros); ok {
+					fn = w
+					break
+				}
+			}
+		}
 		args := named(parts[1])
 		if !wanted[fn] || len(args) == 0 {
 			continue
@@ -225,24 +251,17 @@ func (f *facter) rustNames() rustNames {
 // resolve gives a path in the code its full name. One that may come from a module of
 // which all names are used is taken from there if it is wanted.
 func (r rustNames) resolve(path string, wanted map[entries.Func]bool) entries.Func {
-	split := func(p string) entries.Func {
-		i := strings.LastIndex(p, "::")
-		if i < 0 {
-			return entries.Func{Name: p}
-		}
-		return entries.Func{Pkg: p[:i], Name: p[i+2:]}
-	}
 	first, rest, more := strings.Cut(strings.TrimPrefix(path, "::"), "::")
 	if full, ok := r.names[first]; ok {
 		if more {
 			full += "::" + rest
 		}
-		return split(full)
+		return splitRust(full)
 	}
 	for _, g := range r.globs {
-		if fn := split(g + "::" + path); wanted[fn] {
+		if fn := splitRust(g + "::" + path); wanted[fn] {
 			return fn
 		}
 	}
-	return split(path)
+	return splitRust(path)
 }

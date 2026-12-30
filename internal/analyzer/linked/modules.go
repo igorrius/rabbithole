@@ -41,7 +41,10 @@ func (a *Analyzer) detect() []found {
 	}
 	facts := make([][]entries.Fact, len(mods))
 	sources := map[string][]byte{}
-	py := newPyModules(a)
+	from := newPyModules(a).from
+	if a.lang.ID == "rs" {
+		from = newRustModules(a).from
+	}
 	for _, path := range slices.Sorted(maps.Keys(a.Decls.Files)) {
 		g, ok := syntax.For(path)
 		if !ok || a.Decls.Files[path].Test {
@@ -53,7 +56,7 @@ func (a *Analyzer) detect() []found {
 		}
 		sources[path] = src
 		for i, m := range mods {
-			list, err := g.FactsFrom(path, src, m.Interests(), py.from(path))
+			list, err := g.FactsFrom(path, src, m.Interests(), from(path))
 			if err == nil {
 				facts[i] = append(facts[i], list...)
 			}
@@ -84,6 +87,11 @@ func (a *Analyzer) detect() []found {
 		path, off, ok := splitID(f.Run.Value)
 		g, known := syntax.For(path)
 		if !ok || !known {
+			continue
+		}
+		// The name of a declaration is no function in place; reading the file for each of
+		// hundreds of routes takes long.
+		if _, line, col, ok := a.placeOf(f.Run.Value); ok && a.Decls.Named(path, line, col) != nil {
 			continue
 		}
 		span, ok := g.FunctionAt(path, sources[path], off)

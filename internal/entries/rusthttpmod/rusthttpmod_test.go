@@ -21,6 +21,9 @@ func detect(t *testing.T, src string) []string {
 	}
 	at := map[string]string{}
 	for _, f := range facts {
+		if f.Kind != entries.FactCall {
+			continue
+		}
 		if f.Decorates != nil {
 			at[f.Decorates.ID] = f.Decorates.Text
 		} else {
@@ -69,6 +72,10 @@ fn cfg(c: &mut web::ServiceConfig) {
 fn one(id: u8) {}
 #[launch]
 fn rocket() -> _ { rocket::build().mount("/", routes![one]) }`, []string{"GET /<id> one"}},
+		"mounted twice": {`use actix_web::{web, App};
+fn app() { App::new().service(web::scope("/v1").configure(cfg)).service(web::scope("v2/").configure(cfg)); }
+fn cfg(c: &mut web::ServiceConfig) { c.route("/a", web::get().to(list)).route("b", web::get().to(list)); }`,
+			[]string{"GET /v1/a list", "GET /v1/b list", "GET /v2/a list", "GET /v2/b list"}},
 		"others": {`use mine::{get, post};
 #[get("/no")]
 fn no() {}

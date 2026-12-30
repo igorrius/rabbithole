@@ -282,6 +282,23 @@ func parse(p string) (*manifest, error) {
 	return &m, nil
 }
 
+// Library names the library of the package a manifest is of, as code uses it, and its
+// file, seen from the manifest; "" if there is no package.
+func Library(manifest string) (name, file string) {
+	m, err := parse(manifest)
+	if err != nil || m.Package == nil {
+		return "", ""
+	}
+	name, file = m.Package.Name, "src/lib.rs"
+	if m.Lib != nil && m.Lib.Name != "" {
+		name = m.Lib.Name
+	}
+	if m.Lib != nil && m.Lib.Path != "" {
+		file = m.Lib.Path
+	}
+	return ident(name), file
+}
+
 // Published reports whether a manifest is one of a package for crates.io, which takes none
 // without a license and a description.
 func Published(manifest []byte) bool {

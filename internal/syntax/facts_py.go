@@ -47,10 +47,15 @@ type Exports struct {
 	Bases   map[string][]string     // of the classes, as written: "views.Base"
 }
 
-// Made reads what a file of Python has made.
+// Made reads what a file of Python has made, and the functions and texts of one of Rust.
 func (g *Grammar) Made(path string, src []byte, from Elsewhere) (Exports, error) {
 	var out Exports
 	err := g.parse(path, src, func(v *view) {
+		if g.id == "rs" {
+			f := &facter{view: v, path: path}
+			out = f.rustExports(f.rustNames())
+			return
+		}
 		f := v.facter(path, from)
 		out = Exports{Names: f.values, Imports: v.imports(), Bases: map[string][]string{}}
 		for _, n := range named(v.root) {

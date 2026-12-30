@@ -10,10 +10,11 @@ import (
 	"github.com/igorrius/rabbithole/internal/modules"
 )
 
-// labelsOf returns the labels of the entry points of Python files, without a server.
-func labelsOf(t *testing.T, src files) []string {
+// labelsOf returns the labels of the entry points of files, without a server. The language
+// is that of a file such as "a.py".
+func labelsOf(t *testing.T, of string, src files) []string {
 	t.Helper()
-	a := New(withoutProgram("a.py"), Config{Home: t.TempDir(), CacheDir: t.TempDir(), Modules: modules.Builtin()})
+	a := New(withoutProgram(of), Config{Home: t.TempDir(), CacheDir: t.TempDir(), Modules: modules.Builtin()})
 	t.Cleanup(a.Close)
 	if _, err := a.Load(t.Context(), src, nil); err != nil {
 		t.Fatal(err)
@@ -132,7 +133,7 @@ func TestPythonPrefixes(t *testing.T) {
 		}, "GET …/a|GET …/b|GET …/c|GET …/d|GET …/e"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			if got := strings.Join(labelsOf(t, x.src), "|"); got != x.want {
+			if got := strings.Join(labelsOf(t, "a.py", x.src), "|"); got != x.want {
 				t.Errorf("got\n  %s\nwant\n  %s", strings.ReplaceAll(got, "|", "\n  "), strings.ReplaceAll(x.want, "|", "\n  "))
 			}
 		})
