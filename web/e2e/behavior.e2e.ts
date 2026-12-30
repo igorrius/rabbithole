@@ -537,7 +537,7 @@ test("a file that was only looked at leaves no tab", async ({ app, review: page 
   for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
   for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Why two?") await app.api("DELETE", `/api/comments/${c.id}`);
   await closeAll();
-  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] }).tabs).toEqual([]); // for the next test
+  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] } | null)?.tabs ?? []).toEqual([]); // for the next test
 });
 
 test("marking a file reviewed opens the next one", async ({ app, review: page }) => {
@@ -1857,7 +1857,7 @@ test("a file from the search and a definition with Shift open in tabs beside", a
   await expect.poll(names).toEqual(["checkout.go", "context.go", "runner.go"]);
 
   await closeAll();
-  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] }).tabs).toEqual([]); // for the next test
+  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] } | null)?.tabs ?? []).toEqual([]); // for the next test
 });
 
 const LEDGER = "internal/domain/ledger/ledger.go";
