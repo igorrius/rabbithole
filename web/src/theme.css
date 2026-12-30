@@ -358,6 +358,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .send-place > :not(.path-text) { flex: none; }
 .send-place a { color: var(--accent); }
 .send-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.send-was { display: flex; flex-direction: column; gap: 2px; }
+.send-was > .send-body { color: var(--fg2); border-left: 2px solid var(--border); padding-left: 8px; }
+.send-label { font-size: 12px; color: var(--fg2); }
 .send-item.off .send-body { opacity: 0.6; }
 .send-error { color: var(--del-fg); overflow-wrap: anywhere; }
 .send-foot { display: flex; gap: 10px; align-items: center; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--border); }

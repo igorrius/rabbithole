@@ -137,7 +137,7 @@ func TestDiscussions(t *testing.T) {
 		t.Errorf("a general one: %+v", d)
 	}
 	d := got[100]
-	if d.ID != "new" || d.Thread != "new" || d.Path != "b.go" || d.Side != "new" || d.Line != 5 || d.Commit != "abc" || d.Resolved || len(d.Notes) != 2 || d.Notes[0].Author != "ann" || d.Notes[0].CreatedAt.IsZero() || d.Notes[1].Body != "Because" {
+	if d.ID != "new" || d.Thread != "new" || d.Path != "b.go" || d.Side != "new" || d.Line != 5 || d.Commit != "abc" || d.Resolved || len(d.Notes) != 2 || d.Notes[0].Author != "ann" || d.Notes[0].ID == "" || d.Notes[0].CreatedAt.IsZero() || d.Notes[1].Body != "Because" {
 		t.Errorf("on a line: %+v", d)
 	}
 	if d := got[101]; d.Side != "old" || d.Base != "def" || d.Line != 9 || !d.Resolved {
@@ -227,11 +227,11 @@ func TestResolveAndReply(t *testing.T) {
 	}))
 	defer s.Close()
 	c := Client{Site: s.URL, Token: "tok", HTTP: s.Client()}
-	d := forge.Discussion{ID: "d1", Thread: "d1"}
-	if err := errors.Join(c.Resolve(t.Context(), "team/shop", 7, d, true), c.Resolve(t.Context(), "team/shop", 7, d, false), c.Reply(t.Context(), "team/shop", 7, d, "Yes")); err != nil {
+	d := forge.Discussion{ID: "d1", Thread: "d1", Notes: []forge.Note{{ID: "9"}, {ID: "10"}}}
+	if err := errors.Join(c.Resolve(t.Context(), "team/shop", 7, d, true), c.Resolve(t.Context(), "team/shop", 7, d, false), c.Reply(t.Context(), "team/shop", 7, d, "Yes"), c.Edit(t.Context(), "team/shop", 7, d, "Better")); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{`PUT discussions/d1 {"resolved":true}`, `PUT discussions/d1 {"resolved":false}`, `POST discussions/d1/notes {"body":"Yes"}`}; !slices.Equal(got, want) {
+	if want := []string{`PUT discussions/d1 {"resolved":true}`, `PUT discussions/d1 {"resolved":false}`, `POST discussions/d1/notes {"body":"Yes"}`, `PUT notes/9 {"body":"Better"}`}; !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
 	}
 }

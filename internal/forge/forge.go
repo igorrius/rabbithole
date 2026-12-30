@@ -52,6 +52,8 @@ type Discussion struct {
 
 // Note is one message of a discussion.
 type Note struct {
+	// ID names it when it is edited.
+	ID        string    `json:"-"`
 	Author    string    `json:"author"`
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -153,6 +155,11 @@ func Post(ctx context.Context, q Question, body, into any) error {
 // Put changes something and reads the answer.
 func Put(ctx context.Context, q Question, body, into any) error {
 	return write(ctx, http.MethodPut, q, body, into)
+}
+
+// Patch is Put for services that name it so.
+func Patch(ctx context.Context, q Question, body, into any) error {
+	return write(ctx, http.MethodPatch, q, body, into)
 }
 
 func write(ctx context.Context, method string, q Question, body, into any) error {

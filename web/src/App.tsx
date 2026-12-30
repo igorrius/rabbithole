@@ -154,7 +154,7 @@ export function App() {
   }, []);
   useEffect(countDrafts, [countDrafts]);
   /** What to ask the guide for when it is about a module. */
-  const [sending, setSending] = useState<{ translated: boolean } | null>(null);
+  const [sending, setSending] = useState<{ translated: boolean; only?: number } | null>(null);
   const [wish, setWish] = useState<{ title: string; module?: string; rule?: boolean } | null>(null);
   const editorCommands = useRef<((id: CommandId, byMouse?: boolean) => void) | null>(null);
   const [only, setOnly] = useState(false); // the file is squeezed to the highlighted name
@@ -305,6 +305,21 @@ export function App() {
   // The piece of code picked with a click, a selection or a key.
   const [picked, setPicked] = useState<Picked | null>(null);
   const [usable, setUsable] = useState(true);
+  /** The new text goes there in the language of the report, as with the others. */
+  const updateThere = useCallback(
+    async (c: Comment) => {
+      try {
+        let t = asWritten ? null : await api.reportTranslation(false);
+        if (t && (!t.language || (t.missing > 0 && !usable))) t = null;
+        if (t && t.missing > 0) t = await api.reportTranslation(true);
+        if (t && t.missing > 0) return setBottom("report"); // it says why they are not translated
+        setSending({ translated: !!t, only: c.id });
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [api, asWritten, usable, fail],
+  );
   const canCheck = usable && analysis.state !== "running";
   const check = useCheck(api, comments, review?.head, canCheck, setComments);
   const picking = useRef(0);
@@ -820,6 +835,7 @@ export function App() {
       openThere,
       service,
       resolveComment: (c) => void resolveComment(c),
+      updateThere: discussions.on ? (c) => void updateThere(c) : undefined,
       resolve: resolveTalk,
       reply: replyToTalk,
       toggleReviewed: (hunkId) => {
@@ -827,7 +843,7 @@ export function App() {
         if (active) setTabs((t) => use(t, active));
       },
     }),
-    [active, reloadComments, fail, mark, links, openPlace, finishHint, settle, openThere, service, resolveComment, resolveTalk, replyToTalk],
+    [active, reloadComments, fail, mark, links, openPlace, finishHint, settle, openThere, service, resolveComment, discussions.on, updateThere, resolveTalk, replyToTalk],
   );
 
   const toSettle = comments.filter(toConfirm).length;
@@ -1399,7 +1415,7 @@ export function App() {
           </div>
         </div>
       )}
-      {sending && <SendWindow api={api} comments={comments} request={review.headRef} translated={sending.translated} onSent={() => (void reloadComments().catch(fail), void discussions.refresh())} onClose={() => setSending(null)} />}
+      {sending && <SendWindow api={api} comments={comments} request={review.headRef} translated={sending.translated} only={sending.only} onSent={() => (void reloadComments().catch(fail), void discussions.refresh())} onClose={() => setSending(null)} />}
       {help && <KeyHelp inEditor={inEditor} onClose={() => setHelp(false)} />}
       {quickOpen && (
         <QuickOpen

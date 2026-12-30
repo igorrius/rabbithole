@@ -52,6 +52,32 @@ func TestResolvedIsSeenOnce(t *testing.T) {
 	}
 }
 
+func TestSentAgainKeepsWhatWasSeen(t *testing.T) {
+	s, _ := open(t)
+	c, err := s.AddComment(ctx, Comment{Key: key1, HeadSHA: "h1", Path: "a.go", Side: "new", Line: 1, Kind: "remark", Body: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkSent(ctx, c.ID, "x", c.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SeeResolved(ctx, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = s.UpdateComment(ctx, c.ID, "remark", "y"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkSent(ctx, c.ID, "x", c.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.ListComments(ctx, key1, "h1"); err != nil || l[0].Sent == nil || l[0].Sent.Changed {
+		t.Errorf("%+v, %v", l, err)
+	}
+	if changed, err := s.SeeResolved(ctx, c.ID, true); err != nil || changed {
+		t.Errorf("an update looks like a new decision: %v, %v", changed, err)
+	}
+}
+
 func TestDiscussionChecks(t *testing.T) {
 	s, _ := open(t)
 	d := DiscussionState{"d", 1}

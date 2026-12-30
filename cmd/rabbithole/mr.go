@@ -41,6 +41,7 @@ type client interface {
 	Send(ctx context.Context, project string, number int, m forge.Message) (string, error)
 	Resolve(ctx context.Context, project string, number int, d forge.Discussion, resolved bool) error
 	Reply(ctx context.Context, project string, number int, d forge.Discussion, body string) error
+	Edit(ctx context.Context, project string, number int, d forge.Discussion, body string) error
 	User(ctx context.Context) (string, error)
 	// OnlyReads tells that the token surely cannot write.
 	OnlyReads(ctx context.Context) bool
@@ -310,6 +311,10 @@ func (l linked) Resolve(ctx context.Context, d forge.Discussion, resolved bool) 
 
 func (l linked) Reply(ctx context.Context, d forge.Discussion, body string) error {
 	return l.write(ctx, func(c client, project string, number int) error { return c.Reply(ctx, project, number, d, body) })
+}
+
+func (l linked) Edit(ctx context.Context, d forge.Discussion, body string) error {
+	return l.write(ctx, func(c client, project string, number int) error { return c.Edit(ctx, project, number, d, body) })
 }
 
 // write changes something in the request.

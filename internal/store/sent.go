@@ -16,7 +16,8 @@ type Sent struct {
 
 // MarkSent keeps that a comment, as it was at updated, is in the merge request now.
 func (s *Store) MarkSent(ctx context.Context, comment int64, link string, updated time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO sent (comment_id, link, updated_at) VALUES (?, ?, ?)`, comment, link, updated.UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO sent (comment_id, link, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (comment_id) DO UPDATE SET link = excluded.link, updated_at = excluded.updated_at`, comment, link, updated.UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("save what was sent: %w", err)
 	}
 	return nil

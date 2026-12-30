@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { PathText } from "../nav/PathText";
 import type { Comment, Outgoing, SendResult } from "../types";
-import { chosenAtFirst, summary } from "./send";
+import { action, chosenAtFirst, summary } from "./send";
 
 interface Props {
   api: Api;
@@ -11,34 +11,44 @@ interface Props {
   request: string;
   /** In the language of the report. */
   translated: boolean;
+  /** The only comment to show, or all of the report. */
+  only?: number;
   onSent: () => void;
   onClose: () => void;
 }
 
 /** What would be written to the merge request, word by word. Only the button at the end sends it. */
-export function SendWindow({ api, comments, request, translated, onSent, onClose }: Props) {
+export function SendWindow({ api, comments, request, translated, only, onSent, onClose }: Props) {
   const [preview, setPreview] = useState<Outgoing[] | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [results, setResults] = useState<SendResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const atFirst = useRef(comments);
+  const sent = useRef(onSent);
+  sent.current = onSent;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.focus();
     api.outgoing(translated).then(
-      (p) => {
+      (all) => {
+        const p = all.filter((o) => only === undefined || o.id === only);
         setPreview(p);
         setChosen(chosenAtFirst(p, atFirst.current));
+        // The merge request says the same already, and the server has noted that.
+        if (all.some((o) => !o.there && !o.problem && atFirst.current.find((c) => c.id === o.id)?.sent?.changed)) sent.current();
       },
       (e) => setProblem(String((e as Error).message ?? e)),
     );
-  }, [api, translated]);
+  }, [api, translated, only]);
 
   const byId = new Map(comments.map((c) => [c.id, c]));
   const result = (id: number) => results.find((r) => r.id === id);
-  const link = (id: number) => result(id)?.link ?? byId.get(id)?.sent?.link;
-  const going = (preview ?? []).filter((o) => chosen.has(o.id) && !link(o.id));
+  /** Where it is, if nothing is left to do. */
+  const link = (o: Outgoing) => result(o.id)?.link ?? (o.there ? undefined : byId.get(o.id)?.sent?.link);
+  const going = (preview ?? []).filter((o) => chosen.has(o.id) && !link(o));
+
+  const title = only === undefined ? `Send comments to ${request}` : `Update a comment in ${request}`;
 
   const send = async () => {
     setBusy(true);
@@ -55,17 +65,17 @@ export function SendWindow({ api, comments, request, translated, onSent, onClose
 
   return (
     <div className="qo-backdrop" onMouseDown={() => !busy && onClose()}>
-      <div ref={box} tabIndex={-1} className="qo send" role="dialog" aria-label={`Send comments to ${request}`} onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && !busy && onClose())}>
+      <div ref={box} tabIndex={-1} className="qo send" role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && !busy && onClose())}>
         <div className="send-head">
-          <b>Send comments to {request}</b>
+          <b>{title}</b>
           <div className="ctx-dim">This is what everybody there will read. It is written in your name and cannot be taken back from here.</div>
         </div>
         <div className="send-list">
           {!preview && !problem && <div className="empty">Loading…</div>}
           {preview?.map((o) => {
             const c = byId.get(o.id);
-            const at = link(o.id);
-            const error = result(o.id)?.error;
+            const at = link(o);
+            const error = result(o.id)?.error ?? o.problem;
             return (
               <label key={o.id} className={`send-item${chosen.has(o.id) || at ? "" : " off"}`}>
                 <input
@@ -81,12 +91,23 @@ export function SendWindow({ api, comments, request, translated, onSent, onClose
                   {c && <PathText path={`${c.path}:${c.line}`} />}
                   {at ? (
                     <a href={at} target="_blank" rel="noreferrer">
-                      ✓ Sent
+                      {result(o.id)?.updated ? "✓ Updated" : o.problem ? "Sent, edited since" : "✓ Sent"}
+                    </a>
+                  ) : o.there ? (
+                    <a href={c?.sent?.link} target="_blank" rel="noreferrer" title="Open it in the merge request">
+                      replaces what is there
                     </a>
                   ) : (
                     o.general && <span title="The website cannot show a comment on this line, so it goes there with a link to the place">as a general comment</span>
                   )}
                 </span>
+                {o.there && !at && (
+                  <span className="send-was">
+                    <span className="send-label">There now</span>
+                    <span className="send-body">{o.there}</span>
+                    <span className="send-label">New text</span>
+                  </span>
+                )}
                 <span className="send-body">{o.body}</span>
                 {error && <span className="send-error">{error}</span>}
               </label>
@@ -101,7 +122,7 @@ export function SendWindow({ api, comments, request, translated, onSent, onClose
           </button>
           {(going.length > 0 || results.length === 0) && (
             <button className="primary" onClick={() => void send()} disabled={busy || going.length === 0}>
-              Send {going.length} {going.length === 1 ? "comment" : "comments"}
+              {action(going)}
             </button>
           )}
         </div>

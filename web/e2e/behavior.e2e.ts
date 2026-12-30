@@ -1714,6 +1714,51 @@ test("comments are sent to the merge request only after they were chosen and con
   for (const id of ids) await app.api("DELETE", `/api/comments/${id}`);
 });
 
+test("a comment that was edited after it was sent is updated there, after both texts were seen", async ({ app, review: page }) => {
+  const link = "https://gitlab.example.com/x#note_1";
+  const made: { id: number }[] = [];
+  for (const line of [12, 13]) made.push((await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line, hunkId: "h", kind: "remark", body: `Text ${line}` })).json()) as { id: number });
+  const [{ id }, other] = made;
+  let changed = false;
+  const posts: unknown[] = [];
+  await page.route("**/api/discussions", (r) => r.fulfill({ json: { discussions: [] } }));
+  await page.route("**/api/comments", async (r) => {
+    const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number }[];
+    await r.fulfill({ json: all.filter((x) => made.some((m) => m.id === x.id)).map((x) => (x.id === id ? { ...x, sent: { link, changed } } : x)) });
+  });
+  await page.route(`**/api/comments/${id}`, async (r) => ((changed = true), await r.continue()));
+  await page.route("**/api/send*", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: [{ id, general: false, body: "New one", there: "Old one", updatedAt: "v2" }, { id: other.id, general: false, body: "Other", updatedAt: "v1" }] });
+    posts.push(...(r.request().postDataJSON() as { comments: unknown[] }).comments);
+    changed = false;
+    return r.fulfill({ json: [{ id, link, updated: true }] });
+  });
+  await page.reload();
+  await open(page, CHECKOUT);
+  const card = page.locator(".comment-card", { hasText: "Text 12" });
+  await expect(card.getByRole("link", { name: "sent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Update in/ })).toHaveCount(0);
+  await card.getByRole("button", { name: "Edit" }).click();
+  await page.locator(".comment-box textarea").fill("New one");
+  await page.getByRole("button", { name: "Save" }).click();
+  const edited = page.locator(".comment-card", { hasText: "New one" });
+  await expect(edited).toContainText("sent, edited since");
+  await edited.getByRole("button", { name: /^Update in/ }).click();
+
+  const win = page.getByRole("dialog", { name: /^Update a comment/ });
+  await expect(win.getByRole("checkbox")).toHaveCount(1); // the other one is not at hand here
+  await expect(win).toContainText("Old one");
+  expect(posts).toEqual([]);
+  await win.getByRole("button", { name: "Update 1 comment" }).click();
+  await expect(win).toContainText("1 comment updated");
+  await expect(win.getByRole("link", { name: "✓ Updated" })).toHaveAttribute("href", link);
+  expect(posts).toEqual([expect.objectContaining({ id, body: "New one", there: "Old one", updatedAt: "v2" })]);
+  await win.getByRole("button", { name: "Close" }).click();
+  await expect(edited).not.toContainText("edited since");
+  await expect(page.getByRole("button", { name: /^Update in/ })).toHaveCount(0);
+  for (const m of made) await app.api("DELETE", `/api/comments/${m.id}`);
+});
+
 test("a review without a merge request offers no sending", async ({ app, review: page }) => {
   const { id } = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 12, hunkId: "h", kind: "remark", body: "Here" })).json()) as { id: number };
   await page.reload();

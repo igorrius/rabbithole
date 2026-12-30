@@ -25,6 +25,8 @@ export interface CommentHandlers {
   openThere: ReadonlySet<number>;
   /** Where the discussions are: GitLab or GitHub. */
   service: string;
+  /** Opens the window that replaces the text of a sent comment, if there is a merge request. */
+  updateThere?: (c: Comment) => void;
   /** Settles a comment and resolves its discussion. */
   resolveComment: (c: Comment) => void;
   resolve: (d: Discussion, resolved: boolean) => Promise<void>;
@@ -143,11 +145,11 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
           )),
         }));
       for (const c of byLine.get(i) ?? []) {
-        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.movedFrom}:${c.renamedFrom}:${c.check?.status}:${c.sent?.link}:${h.openThere.has(c.id)}`;
+        const key = `c${c.id}:${c.updatedAt}:${c.kind}:${c.outdated}:${c.movedFrom}:${c.renamedFrom}:${c.check?.status}:${c.sent?.link}:${c.sent?.changed}:${!!h.updateThere}:${h.openThere.has(c.id)}`;
         b.add(pos, pos, Decoration.widget({
           block: true, side: 1,
           widget: new ReactWidget(key, () => (
-            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} onSettle={(settled) => live().h.settle(c, settled)} onResolve={h.openThere.has(c.id) ? () => live().h.resolveComment(c) : undefined} />
+            <CommentCard c={c} links={live().h.links} onOpen={(path, line) => live().h.openPlace(path, line)} onUpdate={(k, body) => h.update(c.id, k, body)} onDelete={() => h.remove(c.id)} onSettle={(settled) => live().h.settle(c, settled)} onResolve={h.openThere.has(c.id) ? () => live().h.resolveComment(c) : undefined} service={h.service} onUpdateThere={h.updateThere && (() => live().h.updateThere?.(c))} />
           )),
         }));
       }
@@ -208,7 +210,7 @@ export function useEditorComments(path: string, comments: Comment[], hints: Hint
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
-  }, [comments, hints, discussions, h.openThere]);
+  }, [comments, hints, discussions, h.openThere, !h.updateThere]);
 
   const extensions = useCallback((getDoc: () => DiffDoc): Extension[] => {
     const openDraft = (i: number) => {

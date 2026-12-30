@@ -329,7 +329,7 @@ for (const { spacing, ...size } of SIZES) {
       await page.route("**/api/discussions", (r) => r.fulfill({ json: discussions }));
       const all = (await (await app.api("GET", "/api/comments")).json()) as { id: number; kind: string; body: string }[];
       await page.route("**/api/comments", (r) => r.fulfill({ json: all.map((c, i) => (i === 1 ? { ...c, sent: { link: "https://gitlab.example.com/x#note_1", changed: true } } : c)) }));
-      await page.route("**/api/send", (r) => r.fulfill({ json: r.request().method() === "GET" ? all.map((c, i) => ({ id: c.id, general: i === 2, body: `**${c.kind}:** ${c.body}` })) : all.map((c) => ({ id: c.id, error: "GitLab gives no access (403 Forbidden). A token that can write is needed: run `rabbithole init --write gitlab https://gitlab.example.com`" })) }));
+      await page.route("**/api/send", (r) => r.fulfill({ json: r.request().method() === "GET" ? all.map((c, i) => ({ id: c.id, general: i === 2, body: `**${c.kind}:** ${c.body}`, updatedAt: "2026-12-16T10:00:00Z", ...(i === 1 ? { there: `**Question:** The text of before, which is long enough to need more than one line in the window: ${"and so on, ".repeat(12)}\n\n- with a list` } : {}), ...(i === 3 ? { problem: "the comment was not found in the merge request; it may have been deleted there" } : {}) })) : all.map((c) => ({ id: c.id, error: "GitLab gives no access (403 Forbidden). A token that can write is needed: run `rabbithole init --write gitlab https://gitlab.example.com`" })) }));
       await page.reload();
       await page.locator(".bottom-tabs .tab", { hasText: "Report" }).click();
       await page.getByRole("button", { name: /^Send to/ }).waitFor();
