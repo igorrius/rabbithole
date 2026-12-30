@@ -16,8 +16,8 @@ interface Props {
   api: Api;
   /** The version that has made this page. */
   version: string;
-  /** Saves what is not saved yet; false means that something would be lost. */
-  onLeave: () => Promise<boolean>;
+  /** Saves what is not saved yet; returns what the person has to finish first, or "". */
+  onLeave: () => Promise<string>;
   /** Grows with every press of the button that checks for a newer release now. */
   checks?: number;
 }
@@ -96,7 +96,7 @@ export function UpdateBar({ api, version, onLeave, checks = 0 }: Props) {
           busy ||= s.stage !== "";
           if (waiting && s.version !== version) {
             setWaiting(false);
-            if (await leave.current()) window.location.reload();
+            if (!(await leave.current())) window.location.reload();
             return;
           }
           if (waiting && s.stage === "") return setWaiting(false); // failed, the state tells why
@@ -136,7 +136,8 @@ export function UpdateBar({ api, version, onLeave, checks = 0 }: Props) {
   }
   const go = async () => {
     setProblem("");
-    if (!(await onLeave())) return setProblem("Save or close the open comment first");
+    const first = await onLeave();
+    if (first) return setProblem(first);
     if (n.action === "reload") return window.location.reload();
     try {
       await api.startUpdate();

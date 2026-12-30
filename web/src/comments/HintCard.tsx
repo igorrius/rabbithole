@@ -4,6 +4,7 @@ import type { CodeLinks } from "../guide/names";
 import { Linked } from "../guide/Rendered";
 import { hintMark, hintTitle } from "../guide/hints";
 import { CommentBox } from "./CommentBox";
+import { draftOf } from "./drafts";
 
 interface Props {
   hint: Hint;
@@ -15,9 +16,10 @@ interface Props {
 
 /** A note of the guide under its line. It is not a comment until the reviewer makes it one. */
 export function HintCard({ hint, links, onOpen, onComment, onDismiss }: Props) {
-  const [editing, setEditing] = useState(false);
+  const at = { key: `hint:${hint.id}`, path: hint.path, line: hint.line, side: "new" as const };
+  const [editing, setEditing] = useState(() => !!draftOf(at.key));
   if (editing)
-    return <CommentBox initialKind={hint.kind === "question" ? "question" : "remark"} initialBody={hint.text} onSave={onComment} onCancel={() => setEditing(false)} />;
+    return <CommentBox at={at} initialKind={hint.kind === "question" ? "question" : "remark"} initialBody={hint.text} onSave={onComment} onCancel={() => setEditing(false)} />;
   return (
     <div className={`hint-card hint-${hint.kind}`} onMouseDown={(e) => e.stopPropagation()}>
       <span className="hint-mark" title="Suggested by the guide, not part of the report">

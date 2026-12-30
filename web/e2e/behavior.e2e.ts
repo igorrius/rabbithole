@@ -1973,3 +1973,122 @@ test("a page that fails says so instead of staying blank", async ({ page, app })
   await expect(page.locator(".fatal")).toContainText("has failed");
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
 });
+
+test.describe("a long review", () => {
+  const HANDLERS = "internal/interface/http/handlers/handlers.go";
+  const LEDGER = "internal/domain/ledger/ledger.go"; // not changed
+  const box = (page: Page) => page.locator(".diff-host .comment-box textarea");
+  const file = (page: Page, path: string) => page.locator(`.tree-file[title="${path}"]`).click();
+  const write = async (page: Page, line: string, text: string) => {
+    // A box that has just opened holds the code in place for some frames, also against the scrolling before a click.
+    await expect(async () => {
+      await page.locator(".cm-line", { hasText: line }).first().click({ position: { x: 2, y: 5 } });
+      await expect(page.locator(".cm-activeLine", { hasText: line })).toHaveCount(1, { timeout: 200 });
+    }).toPass();
+    await page.keyboard.press("c");
+    await page.locator(".comment-box textarea:focus").fill(text);
+  };
+
+  test("an unfinished comment survives scrolling, another comment and another file", async ({ review: page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await open(page, HANDLERS);
+    await page.keyboard.press("w");
+    await write(page, "func OrdersWithAVeryDescriptiveName", "Who may do this?");
+    await write(page, "package handlers", "And this?");
+    const code = page.locator(".cm-scroller");
+    await page.locator(".cm-line", { hasText: "net/http" }).first().click({ position: { x: 2, y: 5 } });
+    await code.evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await expect(box(page)).toHaveCount(0);
+    await code.evaluate((e) => (e.scrollTop = 0));
+    await expect(box(page).first()).toHaveValue("And this?");
+
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await file(page, "README.md");
+    await expect(box(page)).toHaveCount(0);
+    await file(page, HANDLERS);
+    await expect(box(page)).toHaveCount(2);
+    await expect(box(page).first()).toHaveValue("And this?");
+    await expect(box(page).last()).toHaveValue("Who may do this?");
+    // Esc in the box gives it up for good.
+    for (let left = 1; left >= 0; left--) {
+      await box(page).first().press("Escape");
+      await expect(box(page)).toHaveCount(left);
+    }
+    await file(page, "README.md");
+    await file(page, HANDLERS);
+    await expect(page.locator(".cm-line").first()).toBeVisible();
+    await expect(box(page)).toHaveCount(0);
+  });
+
+  test("a change of a saved comment survives another file", async ({ app, review: page }) => {
+    const c = (await (await app.api("POST", "/api/comments", { path: CHECKOUT, side: "new", line: 13, hunkId: "h", kind: "remark", body: "As it was." })).json()) as { id: number };
+    await page.reload();
+    await open(page, CHECKOUT);
+    const card = page.locator(".diff-host .comment-card", { hasText: "As it was." });
+    await card.hover();
+    await card.getByRole("button", { name: "Edit" }).click();
+    await box(page).fill("As it is now.");
+    await file(page, "README.md");
+    await file(page, CHECKOUT);
+    await expect(box(page)).toHaveValue("As it is now.");
+    await box(page).press("Control+Enter");
+    await expect(page.locator(".diff-host .comment-card", { hasText: "As it is now." })).toBeVisible();
+    await expect(box(page)).toHaveCount(0);
+    await app.api("DELETE", `/api/comments/${c.id}`);
+  });
+
+  test("new commits and closing the tab wait for an unfinished comment, also in another file", async ({ app, review: page }) => {
+    const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };
+    await page.route("**/api/news", (r) => r.fulfill({ json: { head, next: { head: "b", commits: ["more"], total: 1, files: false, ready: true } } }));
+    await page.reload();
+    await open(page, CHECKOUT);
+    await write(page, "if quantity < 1", "Why not zero?");
+    await file(page, "README.md");
+    const news = page.locator(".news");
+    await news.getByRole("button", { name: "Show" }).click();
+    await expect(news).toContainText("Save or close the comment at checkout.go:");
+    let asked = "";
+    page.once("dialog", (d) => ((asked = d.type()), void d.dismiss()));
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => asked).toBe("beforeunload");
+    await file(page, CHECKOUT);
+    await expect(box(page)).toHaveValue("Why not zero?");
+    await box(page).press("Escape");
+  });
+
+  test("a comment on a line the diff leaves out is shown", async ({ app, review: page }) => {
+    const c = (await (await app.api("POST", "/api/comments", { path: "internal/domain/stock/stock.go", side: "new", line: 40, hunkId: "", kind: "remark", body: "Far below." })).json()) as { id: number };
+    await page.reload();
+    await file(page, "internal/domain/stock/stock.go");
+    await expect(page.locator(".diff-host .comment-card", { hasText: "Far below." })).toHaveCount(1);
+    await app.api("DELETE", `/api/comments/${c.id}`);
+  });
+
+  test("a comment in a file that is gone leads nowhere, and says so", async ({ app, review: page }) => {
+    const c = (await (await app.api("POST", "/api/comments", { path: "internal/gone.go", side: "new", line: 4, hunkId: "", kind: "remark", body: "Not needed." })).json()) as { id: number };
+    await page.reload();
+    await page.locator(".bottom-tabs .tab", { hasText: "Comments" }).click();
+    await page.locator(".cp-body", { hasText: "Not needed." }).click();
+    await expect(page.locator(".notice")).toContainText("internal/gone.go is not in this commit any more");
+    await expect(page.locator(".tab", { hasText: "gone.go" })).toHaveCount(0);
+    await app.api("DELETE", `/api/comments/${c.id}`);
+  });
+
+  test("after new commits the way into unchanged files stays", async ({ app, review: page }) => {
+    const { mergeBase } = (await (await app.api("GET", "/api/review")).json()) as { mergeBase: string };
+    const frame = (path: string, line: number) => ({ path, line, label: path.split("/").pop() });
+    await page.goto("about:blank");
+    const stack = [frame(HANDLERS, 5), frame("internal/gone.go", 3), frame(LEDGER, 15)];
+    await app.api("PUT", "/api/place", { v: 1, head: mergeBase, tabs: stack.map((f) => f.path), stack, future: [], blocks: [], bottom: "comments" });
+    await page.goto(app.url);
+    await expect(page.locator(".cm-activeLine", { hasText: "func (d *Desk) Pay" })).toBeVisible();
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(page.locator(".tab.active", { hasText: "handlers.go" })).toBeVisible();
+  });
+
+  test("a page of an earlier version says that another window has gone on", async ({ review: page }) => {
+    await page.route("**/api/diff/**", (r) => r.continue({ headers: { ...r.request().headers(), "x-rabbithole-head": "0".repeat(40) } }));
+    await file(page, CHECKOUT);
+    await expect(page.locator(".warning")).toContainText("another window has switched to a newer version");
+  });
+});

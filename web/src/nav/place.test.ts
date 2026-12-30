@@ -17,12 +17,16 @@ describe("restorePlace", () => {
     const r = restorePlace(saved({ stack: [f("a.go"), f("lib.go", 5), f("lib.go", 9), f("lib.go", 5)] }), "h1", files)!;
     expect(r.stack.map((x) => x.path)).toEqual(["a.go", "lib.go"]);
   });
-  it("keeps only files of the review when the code has changed, and starts the dive over", () => {
-    const r = restorePlace(saved({ tabs: ["gone.go", "a.go", "lib.go"] }), "h2", files)!;
-    expect(r.tabs).toEqual(["a.go"]);
-    expect(r.stack.map((x) => x.path)).toEqual(["a.go"]);
-    expect(r.future).toEqual([]);
+  it("keeps the whole way when the code has changed, without files that are gone", () => {
+    const way = [f("a.go"), f("gone.go"), f("lib.go")];
+    const r = restorePlace(saved({ tabs: ["gone.go", "a.go", "lib.go"], stack: way, future: [f("gone.go"), f("b.go")] }), "h2", [...files, "lib.go"])!;
+    expect(r.tabs).toEqual(["a.go", "lib.go"]);
+    expect(r.stack.map((x) => x.path)).toEqual(["a.go", "lib.go"]);
+    expect(r.future.map((x) => x.path)).toEqual(["b.go"]);
     expect(r.blocks).toEqual(["x>y"]);
+  });
+  it("goes up to the last file that is still there", () => {
+    expect(restorePlace(saved(), "h2", files)!.stack.map((x) => x.path)).toEqual(["a.go"]);
   });
   it("remembers the functions one has been to, until they may have changed", () => {
     expect(restorePlace(saved({ opened: ["m.A"] }), "h1", files)!.opened).toEqual(["m.A"]);

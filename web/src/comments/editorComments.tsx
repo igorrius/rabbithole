@@ -12,6 +12,7 @@ import { DiscussionCard } from "../discussions/DiscussionCard";
 import type { Comment, CommentKind, Discussion, Hint } from "../types";
 import { anchorFor, changeAt, metaIndexFor, type Anchor } from "./anchor";
 import { CommentBox, CommentCard } from "./CommentBox";
+import { Boxes, newKey, unsaved } from "./drafts";
 
 export interface CommentHandlers {
   add: (a: Anchor, kind: CommentKind, body: string) => Promise<void>;
@@ -37,9 +38,11 @@ interface Live {
   hints: Hint[];
   discussions: Discussion[];
   unfolded: Set<string>; // discussions; a card is made anew when it scrolls into view
-  draft: Anchor | null; // where the new-comment box is open
+  path: string;
+  boxes: Boxes; // for new comments
   h: CommentHandlers;
-  setDraft: (a: Anchor | null) => void;
+  /** Shows the boxes as they are now. */
+  update: () => void;
 }
 
 export class ReactWidget extends WidgetType {
@@ -80,9 +83,13 @@ const plus = new PlusMarker();
 
 function widgets(getDoc: () => DiffDoc, live: () => Live) {
   const build = (state: EditorState): DecorationSet => {
-    const { comments, hints, discussions, unfolded, draft, h, setDraft } = live();
+    const { comments, hints, discussions, unfolded, path, boxes, h } = live();
     const doc = getDoc();
-    const draftIndex = draft ? metaIndexFor(doc.lineMeta, draft.side, draft.line) : -1;
+    const drafts = new Map<number, Anchor>();
+    for (const a of boxes.of(path)) {
+      const i = metaIndexFor(doc.lineMeta, a.side, a.line);
+      if (i >= 0) drafts.set(i, a);
+    }
     const byLine = new Map<number, Comment[]>();
     for (const c of comments) {
       const i = metaIndexFor(doc.lineMeta, c.side, c.line);
@@ -98,7 +105,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
       const i = metaIndexFor(doc.lineMeta, d.side, d.line);
       if (i >= 0) talks.set(i, [...(talks.get(i) ?? []), d]);
     }
-    const lines = [...new Set([...byLine.keys(), ...talks.keys(), ...hintLines.keys(), ...(draftIndex >= 0 ? [draftIndex] : [])])].sort((a, b) => a - b);
+    const lines = [...new Set([...byLine.keys(), ...talks.keys(), ...hintLines.keys(), ...drafts.keys()])].sort((a, b) => a - b);
     const b = new RangeSetBuilder<Decoration>();
     for (const i of lines) {
       if (i + 1 > state.doc.lines) continue;
@@ -144,20 +151,27 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
           )),
         }));
       }
-      if (i === draftIndex && draft) {
-        const a = draft;
-          b.add(pos, pos, Decoration.widget({
-            block: true, side: 2,
-            widget: new ReactWidget(`draft:${a.side}:${a.line}`, () => (
-              <CommentBox
-                onSave={async (k, body) => {
-                  await h.add(a, k, body);
-                  setDraft(null);
-                }}
-                onCancel={() => setDraft(null)}
-              />
-            )),
-          }));
+      const a = drafts.get(i);
+      if (a) {
+        const close = (view: EditorView) => {
+          boxes.remove(path, a);
+          if (live().path !== path) return; // saved after the file was left
+          live().update();
+          view.focus();
+        };
+        b.add(pos, pos, Decoration.widget({
+          block: true, side: 2,
+          widget: new ReactWidget(`draft:${a.side}:${a.line}`, (view) => (
+            <CommentBox
+              at={{ key: newKey(path, a), path, line: a.line, side: a.side }}
+              onSave={async (k, body) => {
+                await h.add(a, k, body);
+                close(view);
+              }}
+              onCancel={() => close(view)}
+            />
+          )),
+        }));
       }
     }
     return b.finish();
@@ -169,15 +183,8 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
   });
 }
 
-/** Whether there is unsaved text under a deleted line, which is lost when that line is no longer shown. */
-export function writingOnDeleted(): boolean {
-  return [...document.querySelectorAll<HTMLTextAreaElement>(".cm-comment-widget textarea")].some((t) => {
-    if (!t.value.trim()) return false;
-    let e = t.closest(".cm-comment-widget")!.previousElementSibling;
-    while (e && !e.classList.contains("cm-line")) e = e.previousElementSibling;
-    return !!e?.classList.contains("cm-l-del");
-  });
-}
+/** Whether there is unsaved text under a deleted line of the file, which is out of sight when that line is no longer shown. */
+export const writingOnDeleted = (path: string): boolean => unsaved().some((d) => d.path === path && d.side === "old");
 
 function cursorIndex(view: EditorView): number {
   return view.state.doc.lineAt(view.state.selection.main.head).number - 1;
@@ -187,19 +194,17 @@ function cursorIndex(view: EditorView): number {
  * Comment widgets, "+" gutter and the comment and reviewed commands for a DiffView. The returned extension
  * factory is stable for the component's lifetime; state changes are pushed via `refresh`.
  */
-export function useEditorComments(comments: Comment[], hints: Hint[], discussions: Discussion[], h: CommentHandlers) {
+export function useEditorComments(path: string, comments: Comment[], hints: Hint[], discussions: Discussion[], h: CommentHandlers) {
   const viewRef = useRef<EditorView | null>(null);
+  const viewPath = useRef(path);
   const actions = useRef<Record<"comment" | "reviewed", (v: EditorView) => void> | null>(null);
-  const live = useRef<Live>({ comments, hints, discussions, unfolded: new Set(), draft: null, h, setDraft: () => {} });
+  const live = useRef<Live>({ comments, hints, discussions, unfolded: new Set(), path, boxes: new Boxes(), h, update: () => {} });
+  live.current.path = path;
   live.current.comments = comments;
   live.current.hints = hints;
   live.current.discussions = discussions;
   live.current.h = h;
-  live.current.setDraft = (a) => {
-    live.current.draft = a;
-    viewRef.current?.dispatch({ effects: refresh.of(null) });
-    if (a === null) viewRef.current?.focus();
-  };
+  live.current.update = () => viewRef.current?.dispatch({ effects: refresh.of(null) });
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: refresh.of(null) });
@@ -210,7 +215,12 @@ export function useEditorComments(comments: Comment[], hints: Hint[], discussion
       const m = getDoc().lineMeta[i];
       const a = m && anchorFor(m);
       if (!a) return false;
-      live.current.setDraft(a);
+      const { path, boxes, update } = live.current;
+      const open = () => document.querySelector<HTMLTextAreaElement>(`[data-draft="${CSS.escape(newKey(path, a))}"] textarea`);
+      const there = open();
+      if (there) return there.focus(), true;
+      boxes.add(path, a);
+      update();
       return true;
     };
     actions.current = {
@@ -247,8 +257,11 @@ export function useEditorComments(comments: Comment[], hints: Hint[], discussion
         {
           key: "Escape",
           run: () => {
-            if (!live.current.draft) return false;
-            live.current.setDraft(null);
+            const { path, boxes, update } = live.current;
+            const before = boxes.of(path).length;
+            boxes.leave(path); // one with a text in it is closed from inside
+            if (boxes.of(path).length === before) return false;
+            update();
             return true;
           },
         },
@@ -258,7 +271,8 @@ export function useEditorComments(comments: Comment[], hints: Hint[], discussion
 
   const onView = useCallback((v: EditorView | null) => {
     viewRef.current = v;
-    if (v === null) live.current.draft = null;
+    if (v) viewPath.current = live.current.path;
+    else live.current.boxes.leave(viewPath.current);
   }, []);
 
   /** Runs a comment command at the cursor of the open editor. */
