@@ -43,9 +43,10 @@ export class ApiError extends Error {
 export type Api = ReturnType<typeof createApi>;
 
 export function createApi(token: string) {
-  async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
+  async function call<T>(method: string, path: string, body?: unknown, raw = false, keepalive = false): Promise<T> {
     const res = await fetch(path, {
       method,
+      keepalive,
       headers: { "X-Rabbithole-Token": token, ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -124,7 +125,8 @@ export function createApi(token: string) {
     implementations: (symbol: string) => call<Implementations>("GET", `/api/implementations?symbol=${encodeURIComponent(symbol)}`),
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),
-    setPlace: (p: Place) => call<void>("PUT", "/api/place", p),
+    /** leaving: the request outlives the page. */
+    setPlace: (p: Place, leaving = false) => call<void>("PUT", "/api/place", p, false, leaving),
     /** The declaration around a line, or null. */
     at: (path: string, line: number) => call<CodeSymbol | null>("GET", `/api/at?path=${encodeURIComponent(path)}&line=${line}`),
     /** Whole pieces of syntax around a place or a selection. */

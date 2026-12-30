@@ -373,25 +373,34 @@ export function App() {
   here.current = review && { head: review.head, tabs: tabs.open, usedTabs: tabs.used, keptTabs: tabs.kept, stack, future, bottom, filesMode, dismissed: [...oldDismissed], opened: [...opened], whole: [...wholeFiles], overviewClosed };
   const restored = useRef(false);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Saves the place now instead of a moment later. */
+  const putPlace = useCallback(async (leaving = false) => {
+    clearTimeout(saving.current);
+    saving.current = undefined;
+    const p = here.current;
+    if (!p || !restored.current) return;
+    const { stack } = navReducer(p, { type: "cursor", ...cursor.current });
+    await api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }, leaving).catch(() => {}); // not worth an error message
+  }, []);
   const savePlace = useCallback(() => {
     if (!restored.current) return;
     clearTimeout(saving.current);
-    saving.current = setTimeout(() => {
-      const p = here.current;
-      if (!p) return;
-      const { stack } = navReducer(p, { type: "cursor", ...cursor.current });
-      api.setPlace({ ...p, v: 1, stack, blocks: [...openBlocks.current] }).catch(() => {}); // not worth an error message
-    }, 400);
-  }, []);
+    saving.current = setTimeout(() => void putPlace(), 400);
+  }, [putPlace]);
+  // A page that is closed or loaded again does not wait for the last move to be saved. One that
+  // has nothing to save stays silent: another tab may have moved on in the same review.
+  useEffect(() => {
+    const gone = () => void (saving.current !== undefined && putPlace(true));
+    window.addEventListener("pagehide", gone);
+    return () => window.removeEventListener("pagehide", gone);
+  }, [putPlace]);
   /** Before the page is loaded again: the place is saved now, an unfinished comment stops it. */
   const leave = useCallback(async () => {
     const texts = [...document.querySelectorAll<HTMLTextAreaElement>(".comment-box textarea, .talk-actions textarea")];
     if (texts.some((t) => t.value.trim())) return false;
-    clearTimeout(saving.current);
-    const p = here.current;
-    if (p && restored.current) await api.setPlace({ ...p, v: 1, stack: navReducer(p, { type: "cursor", ...cursor.current }).stack, blocks: [...openBlocks.current] }).catch(() => {});
+    await putPlace();
     return true;
-  }, []);
+  }, [putPlace]);
   useEffect(savePlace, [savePlace, tabs, stack, future, bottom, filesMode, oldDismissed, opened, wholeFiles, overviewClosed]);
 
   useEffect(() => {

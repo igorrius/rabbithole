@@ -53,10 +53,13 @@ export const test = base.extend<{ review: Page }, { app: App }>({
   review: async ({ page, app }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    // The test before may have ended before its last moves were saved, so what it has left
+    // depends on how fast it was: a file shown whole, tabs. Every test starts from nothing.
+    await app.api("PUT", "/api/place", null);
     const place = page.waitForResponse((r) => r.url().endsWith("/api/place") && r.request().method() === "GET");
     await page.goto(app.url);
     await page.locator(".route-row").first().waitFor();
-    // What the test before has left, such as its tabs, comes a moment later than the routes.
+    // The page is ready for the first move once it knows that there is no place to return to.
     await (await place).finished();
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await use(page);

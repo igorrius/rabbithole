@@ -537,7 +537,6 @@ test("a file that was only looked at leaves no tab", async ({ app, review: page 
   for (const id of Object.keys((await (await app.api("GET", "/api/reviewed")).json()) as object)) await app.api("DELETE", `/api/reviewed/${encodeURIComponent(id)}`);
   for (const c of (await (await app.api("GET", "/api/comments")).json()) as { id: number; body: string }[]) if (c.body === "Why two?") await app.api("DELETE", `/api/comments/${c.id}`);
   await closeAll();
-  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] } | null)?.tabs ?? []).toEqual([]); // for the next test
 });
 
 test("marking a file reviewed opens the next one", async ({ app, review: page }) => {
@@ -684,7 +683,6 @@ test("the button of H switches it on and off and is lit meanwhile", async ({ rev
   await expect(only).toHaveCount(0);
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".cm-activeLine", { hasText: "quantity > Limit" })).toBeVisible();
-  await page.waitForTimeout(500); // the view is saved for the next test
 });
 
 test("only a held H squeezes the file, not a tap or the mouse", async ({ review: page }) => {
@@ -752,7 +750,7 @@ test.describe("the whole file as it is now", () => {
     await page.locator(`.tree-file[title="${STOCK}"]`).click();
     await expect(line(page, "const Shelves = 9")).toBeVisible();
   };
-  /** Back to the diff, also for the tests that come later: they share the review and its saved place. */
+  /** Back to the diff, once that is saved. */
   const asDiff = async (page: Page) => {
     const saved = page.waitForRequest((r) => r.url().endsWith("/api/place") && r.method() !== "GET" && !(r.postDataJSON() as { whole?: string[] }).whole?.length);
     await button(page).click();
@@ -792,6 +790,17 @@ test.describe("the whole file as it is now", () => {
     await expect(button(page)).toHaveAttribute("aria-pressed", "true");
     await page.waitForTimeout(600); // the place is saved shortly after a move
     await page.reload();
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await asDiff(page);
+  });
+
+  test("is remembered when the page goes away at once", async ({ review: page }) => {
+    await openStock(page);
+    await page.waitForTimeout(600); // the place is saved shortly after a move
+    await page.keyboard.press("w");
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(line(page, "const Shelves = 9")).toBeVisible();
     await expect(button(page)).toHaveAttribute("aria-pressed", "true");
     await asDiff(page);
   });
@@ -1857,7 +1866,6 @@ test("a file from the search and a definition with Shift open in tabs beside", a
   await expect.poll(names).toEqual(["checkout.go", "context.go", "runner.go"]);
 
   await closeAll();
-  await expect.poll(async () => ((await (await app.api("GET", "/api/place")).json()) as { tabs: string[] } | null)?.tabs ?? []).toEqual([]); // for the next test
 });
 
 const LEDGER = "internal/domain/ledger/ledger.go";
