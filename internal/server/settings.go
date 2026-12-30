@@ -248,7 +248,7 @@ func (s *Server) checkModel(ctx context.Context, c config.Config, p guide.Provid
 		err = errNotSetUp
 	}
 	if err != nil {
-		return modelCheckResp{Problem: guideProblem(err), Detail: err.Error()}
+		return modelCheckResp{Problem: guideProblem(err), Detail: guideDetail(err)}
 	}
 	ctx, stop := s.untilStopped(ctx)
 	defer stop()
@@ -266,7 +266,7 @@ func (s *Server) checkModel(ctx context.Context, c config.Config, p guide.Provid
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = guidance.ErrTimeout
 		}
-		out.Problem, out.Detail = guideProblem(err), err.Error()
+		out.Problem, out.Detail = guideProblem(err), guideDetail(err)
 	}
 	return out
 }

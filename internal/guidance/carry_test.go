@@ -107,7 +107,7 @@ func bigChange() []diffparse.FileDiff {
 }
 
 func TestOverviewIsUpdatedForNewCommits(t *testing.T) {
-	r := &scripted{text: "It is so now.\n" + hintsMark + `[{"keep":1},{"path":"a.go","line":6,"kind":"question","text":"new one"},{"keep":2},{"keep":9}]`}
+	r := &scripted{text: "It is so now.\n" + hintsMark + `[{"keep":1},{"path":"a.go","line":6,"kind":"question","text":"new one"},{"keep":2},{"keep":9},{"keep":-1}]`}
 	s, set := reviewed(t, r, delta, bigChange())
 	if _, err := s.Cached(t.Context(), Question{Kind: KindOverview}, set); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the old answer does not fit the new code: %v", err)

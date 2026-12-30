@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { apply, idle, type Answer } from "./answer";
-import { answered, questionOf, restoreThreads, type Thread } from "./threads";
+import { setUnsent } from "./unsent";
+import { answered, pending, questionOf, restoreThreads, type Thread } from "./threads";
 
 /** The conversations of the review, kept by the server, and the answers on their way. */
 export function useThreads(api: Api) {
@@ -13,6 +14,11 @@ export function useThreads(api: Api) {
   const keep = useCallback((next: Thread[]) => {
     all.current = next;
     setThreads(next);
+  }, []);
+  /** One after the other: an answer that comes at once must not be saved before its question. */
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback((save: () => Promise<unknown>) => {
+    saving.current = saving.current.then(save).catch(() => {}); // it stays until the page is closed
   }, []);
   const setAnswer = useCallback((id: string, a: Answer | null) => setLive(({ [id]: _, ...rest }) => (a ? { ...rest, [id]: a } : rest)), []);
 
@@ -33,16 +39,19 @@ export function useThreads(api: Api) {
     (t: Thread) => {
       const i = all.current.findIndex((x) => x.id === t.id);
       keep(i < 0 ? [...all.current, t] : all.current.map((x) => (x.id === t.id ? t : x)));
-      api.setThread(t).catch(() => {}); // it stays until the page is closed
+      inTurn(() => api.setThread(t));
     },
-    [api, keep],
+    [api, keep, inTurn],
   );
 
   const get = useCallback((id: string) => all.current.find((t) => t.id === id), []);
 
-  /** Gets the next answer of a thread; changed is the thread with the question in it. */
+  /**
+   * Gets the next answer of a thread; changed is the thread with the question in it. refreshed is
+   * the commit an explanation is made anew for: it replaces the one that is there, once it is finished.
+   */
   const ask = useCallback(
-    async (changed: Thread, again = false) => {
+    async (changed: Thread, refreshed?: string) => {
       const { id } = changed;
       running.current.get(id)?.abort();
       const ctl = new AbortController();
@@ -55,17 +64,18 @@ export function useThreads(api: Api) {
       };
       set(a);
       try {
-        await api.ask({ ...questionOf(changed), again }, (e) => set(apply(a, e)), ctl.signal);
-        if (a.state === "running") set({ ...a, state: "error", tool: null, problem: "failed", detail: "the answer was cut off" });
+        await api.ask({ ...questionOf(refreshed ? { ...changed, messages: [] } : changed), again: !!refreshed }, (e) => set(apply(a, e)), ctl.signal);
+        if (a.state === "running") set(apply(a, { kind: "error", text: "the answer was cut off" }));
       } catch (e) {
         if (ctl.signal.aborted) return;
-        set({ ...a, state: "error", tool: null, problem: "failed", detail: String((e as Error).message ?? e) });
+        set(apply(a, { kind: "error", text: String((e as Error).message ?? e) }));
       }
       if (running.current.get(id) !== ctl) return;
       running.current.delete(id);
       const now = get(id);
+      if (refreshed && a.state === "error") setAnswer(id, { ...a, text: "" }); // the old one is there
       if (a.state !== "done" || !now) return; // a problem stays on the screen
-      save(answered(now, a.text, Date.now(), a.cost));
+      save(answered(refreshed ? { ...now, head: refreshed, messages: [] } : now, a.text, Date.now(), a.cost));
       setAnswer(id, null);
     },
     [api, get, save, setAnswer],
@@ -77,7 +87,7 @@ export function useThreads(api: Api) {
       running.current.delete(id);
       setAnswer(id, null);
       const t = get(id);
-      if (t && partial) save(answered(t, partial + " …", Date.now()));
+      if (t && pending(t) && partial.trim()) save(answered(t, partial.trimEnd() + " …", Date.now()));
     },
     [get, save, setAnswer],
   );
@@ -88,9 +98,10 @@ export function useThreads(api: Api) {
       running.current.delete(id);
       setAnswer(id, null);
       keep(all.current.filter((t) => t.id !== id));
-      api.deleteThread(id).catch(() => {});
+      setUnsent(id, "");
+      inTurn(() => api.deleteThread(id));
     },
-    [api, keep, setAnswer],
+    [api, keep, inTurn, setAnswer],
   );
 
   return { threads, live, save, ask, stop, remove };

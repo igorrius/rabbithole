@@ -196,7 +196,7 @@ func (s *Server) handleCheckDiscussions(w http.ResponseWriter, r *http.Request) 
 	}
 	var resp checkDiscussionsResp
 	if err := s.checkDiscussions(r.Context()); err != nil {
-		resp.Problem, resp.Detail = guideProblem(err), err.Error()
+		resp.Problem, resp.Detail = guideProblem(err), guideDetail(err)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

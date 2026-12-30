@@ -57,7 +57,7 @@ func (s *Server) handleTranslation(ask bool) http.HandlerFunc {
 		}
 		if ask {
 			if err := s.translate(ctx, texts, resp.Language); err != nil {
-				resp.Problem, resp.Detail = guideProblem(err), err.Error()
+				resp.Problem, resp.Detail = guideProblem(err), guideDetail(err)
 			}
 		}
 		texts, resp.Missing, err = s.guide.Translated(ctx, texts, resp.Language)

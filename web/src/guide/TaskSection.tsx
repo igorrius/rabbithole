@@ -21,7 +21,7 @@ export function TaskSection({ api, ready, links, onOpen, onSettings }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
   const [error, setError] = useState("");
-  const { answer, ask, stop } = useAnswer(api);
+  const { answer, ask, stop, retry } = useAnswer(api);
 
   useEffect(() => {
     api.task().then(
@@ -107,7 +107,7 @@ export function TaskSection({ api, ready, links, onOpen, onSettings }: Props) {
               Compare with the change
             </button>
           ) : (
-            <AnswerView a={answer} near={change} links={links} onOpen={onOpen} onSettings={onSettings} onRetry={() => compare(false)} />
+            <AnswerView a={answer} near={change} links={links} onOpen={onOpen} onSettings={onSettings} onRetry={() => (answer.earlier ? retry() : compare(false))} />
           )}
         </>
       )}

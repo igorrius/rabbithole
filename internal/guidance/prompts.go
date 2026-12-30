@@ -134,10 +134,29 @@ Your final message has two to four sentences: what the rule finds, how many plac
 
 `
 
-// conversation writes down what was said so far.
-func conversation(b *strings.Builder, messages []Message) {
+// conversation writes down what was said so far, in at most room bytes: how it began
+// and the latest messages. The new question is always there.
+func conversation(b *strings.Builder, messages []Message, room int) {
 	b.WriteString("\nThe conversation:\n")
-	for _, m := range messages {
+	n := len(messages)
+	size := len(messages[n-1].Text)
+	first := 0 // messages at the beginning that stay
+	if n > 1 && size+len(messages[0].Text) <= room/2 {
+		first = 1
+		size += len(messages[0].Text)
+	}
+	from := n - 1 // the first one of those at the end
+	for from > first && size+len(messages[from-1].Text) <= room {
+		from--
+		size += len(messages[from].Text)
+	}
+	for i, m := range messages {
+		if i >= first && i < from {
+			if i == first {
+				fmt.Fprintf(b, "\n[%d earlier messages are left out here: the conversation is too long. If the question is about them, say that you do not have them any more.]\n", from-first)
+			}
+			continue
+		}
 		who := "Reviewer"
 		if m.Role != "user" {
 			who = "You"
@@ -217,20 +236,20 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 		if s.d.Modules != nil {
 			b.WriteString(s.d.Modules(ctx, q.Module) + "\n")
 		}
-		conversation(&b, q.Messages)
+		conversation(&b, q.Messages, maxChat)
 	case KindRule:
 		b.WriteString(rulePrompt)
 		if s.d.Rules != nil {
 			b.WriteString(s.d.Rules(ctx, q.Module) + "\n")
 		}
-		conversation(&b, q.Messages)
+		conversation(&b, q.Messages, maxChat)
 	case KindChat:
 		b.WriteString("The reviewer asks you while reading the change. Answer the last question, usually in one to five sentences.\n\n" + s.taskContext(ctx))
 		if len(q.Trail) > 0 {
 			fmt.Fprintf(&b, "They came here this way: %s\n", strings.Join(q.Trail, " › "))
 		}
 		if f := q.Fragment; f != nil {
-			fmt.Fprintf(&b, "They have picked this piece of code at %s:%d and ask about exactly it; everything else here is context:\n```go\n%s\n```\n\n", q.Path, q.Line, f.Text)
+			fmt.Fprintf(&b, "They have picked this piece of code at %s:%d and ask about exactly it; everything else here is context:\n```\n%s\n```\n\n", q.Path, q.Line, f.Text)
 			if f.Symbol != "" && f.Symbol != q.Symbol {
 				b.WriteString("What the name in it stands for:\n")
 				give("symbol", codetools.Input{Symbol: f.Symbol})
@@ -244,7 +263,11 @@ func (s *Service) prompt(ctx context.Context, q Question, lang string) string {
 			give("symbol", codetools.Input{Symbol: q.Symbol})
 			give("source", codetools.Input{Symbol: q.Symbol})
 		}
-		conversation(&b, q.Messages)
+		room := maxChat
+		if q.Fragment != nil {
+			room -= len(q.Fragment.Text)
+		}
+		conversation(&b, q.Messages, room)
 	}
 	fmt.Fprintf(&b, "\nYour final message is shown as it is: it must contain only the answer, no words about your work, and everything in it, bold lead-ins and notes included, must be in %s.", languageName(lang))
 	return b.String()

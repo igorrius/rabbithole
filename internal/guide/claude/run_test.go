@@ -112,23 +112,26 @@ func TestQuickQuestionsUseLittleEffort(t *testing.T) {
 
 func TestRunErrors(t *testing.T) {
 	result := func(text string, status string) string {
-		return `cat >/dev/null; echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":` + status + `,"result":"` + text + `"}'; exit 1`
+		return `cat >/dev/null; echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":` + status + `,"result":"` + strings.ReplaceAll(text, "'", `'"'"'`) + `"}'; exit 1`
 	}
 	for name, tt := range map[string]struct {
 		body string
 		want error
 		text string
 	}{
-		"signed out":     {result("Not logged in · Please run /login", "null"), guide.ErrSignedOut, ""},
-		"bad token":      {result("Failed to authenticate. API Error: 401", "401"), guide.ErrSignedOut, ""},
-		"rate limit":     {result("You have hit your session limit · resets 3pm", "429"), guide.ErrRateLimited, "resets 3pm"},
-		"unknown model":  {result("There is an issue with the selected model (nope). It may not exist", "404"), guide.ErrUnknownModel, "nope"},
-		"other":          {result("API Error: 529 overloaded", "529"), nil, "overloaded"},
-		"crash":          {"echo 'boom' >&2; exit 2", nil, "boom"},
-		"no result":      {"exit 0", nil, "without an answer"},
-		"empty":          {`cat >/dev/null; echo '{"type":"result","is_error":false,"result":""}'`, nil, "empty"},
-		"error, no text": {`cat >/dev/null; echo '{"type":"result","is_error":true}'; exit 1`, nil, "without a reason"},
-		"not json":       {"echo hello; exit 0", nil, "without an answer"},
+		"signed out":      {result("Not logged in · Please run /login", "null"), guide.ErrSignedOut, ""},
+		"bad token":       {result("Failed to authenticate. API Error: 401", "401"), guide.ErrSignedOut, ""},
+		"rate limit":      {result("You have hit your session limit · resets 3pm", "429"), guide.ErrRateLimited, "resets 3pm"},
+		"limit, in words": {result("You've hit your limit · resets 10pm", "null"), guide.ErrRateLimited, "resets 10pm"},
+		"no credits":      {result("Credit balance is too low", "400"), guide.ErrRateLimited, "too low"},
+		"CLI failed":      {`cat >/dev/null; echo '{"type":"result","is_error":true,"errors":["Prompt is too long"]}'; exit 1`, nil, "Prompt is too long"},
+		"unknown model":   {result("There is an issue with the selected model (nope). It may not exist", "404"), guide.ErrUnknownModel, "nope"},
+		"other":           {result("API Error: 529 overloaded", "529"), nil, "overloaded"},
+		"crash":           {"echo 'boom' >&2; exit 2", nil, "boom"},
+		"no result":       {"exit 0", nil, "without an answer"},
+		"empty":           {`cat >/dev/null; echo '{"type":"result","is_error":false,"result":""}'`, nil, "empty"},
+		"error, no text":  {`cat >/dev/null; echo '{"type":"result","is_error":true}'; exit 1`, nil, "without a reason"},
+		"not json":        {"echo hello; exit 0", nil, "without an answer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := fake(t, tt.body).Run(t.Context(), guide.Access{Method: MethodCurrent}, guide.Request{Prompt: "x"}, func(guide.Event) {})

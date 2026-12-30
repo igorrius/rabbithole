@@ -35,8 +35,8 @@ func (s *Server) threadRoutes(mux *http.ServeMux) {
 	})
 }
 
-// maxThread is more than the longest conversation the guide takes part in.
-const maxThread = 1 << 20
+// maxThread is the longest conversation that is kept.
+const maxThread = maxQuestion
 
 // readBody reads a request of limited size, or answers with the problem.
 func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {

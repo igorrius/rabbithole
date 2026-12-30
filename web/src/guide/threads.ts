@@ -60,6 +60,12 @@ export const answered = (t: Thread, text: string, now: number, cost = 0): Thread
 /** Whether the guide has the next word. */
 export const pending = (t: Thread) => t.messages[t.messages.length - 1]?.role !== "guide";
 
+/** An explanation alone, which can be made anew. */
+export const refreshable = (t: Thread) => t.kind === "explain" && t.messages.length === 1;
+
+/** The thread as it is asked about again: without any answer it is about the commit of now. */
+export const askedAgain = (t: Thread, head: string): Thread => (t.messages.some((m) => m.role === "guide") ? t : { ...t, head });
+
 /** What to ask the guide to get the next answer. */
 export function questionOf(t: Thread): GuideQuestion {
   if (t.kind === "module" || t.kind === "rule") return { kind: t.kind, module: t.module, messages: t.messages };

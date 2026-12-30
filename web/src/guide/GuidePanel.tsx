@@ -13,9 +13,10 @@ import { LooksSection } from "./LooksSection";
 import type { CodeLinks, Near } from "./names";
 import { TaskSection } from "./TaskSection";
 import { ThreadCard } from "./ThreadCard";
-import { asked, explained, moduleThread, question, splitThreads, type Thread, writes } from "./threads";
+import { asked, askedAgain, explained, moduleThread, question, refreshable, splitThreads, type Thread, writes } from "./threads";
 import { cannotAnswer, madeWith } from "./answer";
 import { useAnswer } from "./useAnswer";
+import { NEW } from "./unsent";
 import { useThreads } from "./useThreads";
 import { Gear } from "../nav/Gear";
 
@@ -141,19 +142,6 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
     },
   };
 
-  if (settings)
-    return (
-      <div className="guide">
-        <div className="guide-head">
-          <span className="panel-title">Guide settings</span>
-          <button className="panel-button" onClick={() => setSettings(false)}>
-            Done
-          </button>
-        </div>
-        <SettingsPanel key={settings} api={api} toLanguages={settings === "languages"} onSaved={() => void start()} />
-      </div>
-    );
-
   const openSettings = () => setSettings("all");
   const card = (t: Thread) => (
     <ThreadCard
@@ -167,7 +155,7 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
       onToggle={() => save({ ...t, closed: !t.closed })}
       onRead={(read) => save({ ...t, read, closed: read })}
       onReply={(text) => void ask(asked(t, text, Date.now()))}
-      onRetry={() => void ask(t.kind === "explain" && t.messages.length === 1 ? { ...t, head, messages: [] } : t, t.messages.length === 1 && t.kind === "explain")}
+      onRetry={() => void (refreshable(t) ? ask(t, head) : ask(askedAgain(t, head)))}
       onStop={() => stop(t.id, live[t.id]?.text ?? "")}
       onDelete={() => remove(t.id)}
     />
@@ -175,8 +163,8 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
   const note = madeWith(overview.answer.outdated);
   const { open, archive } = splitThreads(threads);
 
-  return (
-    <div className="guide">
+  const talk = (
+    <div className="guide" style={settings ? { display: "none" } : undefined}>
       <div className="guide-head">
         <span className="panel-title">Guide</span>
         <button className="panel-button" onClick={openSettings} title="Model and languages of the guide">
@@ -207,7 +195,7 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
             (empty ? (
               <div className="guide-wait">Nothing has changed here, so there is nothing to explain.</div>
             ) : ready ? (
-              <AnswerView a={overview.answer} near={change} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={() => void start()} />
+              <AnswerView a={overview.answer} near={change} links={links} onOpen={onOpen} onSettings={openSettings} onRetry={() => (overview.answer.earlier ? overview.retry() : void start())} />
             ) : (
               <div className="guide-wait">After the code is indexed…</div>
             ))}
@@ -236,7 +224,24 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
           </button>
         </div>
       )}
-      <Composer ref={input} rows={2} onSend={(text) => askNew(text)} placeholder={symbol ? `Ask about ${symbolLabel(symbol)}` : `Ask about the change`} />
+      <Composer ref={input} rows={2} onSend={(text) => askNew(text)} placeholder={symbol ? `Ask about ${symbolLabel(symbol)}` : `Ask about the change`} keep={NEW} />
     </div>
+  );
+  // It stays there behind the settings, with the answers on their way and everything typed.
+  return (
+    <>
+      {settings && (
+        <div className="guide">
+          <div className="guide-head">
+            <span className="panel-title">Guide settings</span>
+            <button className="panel-button" onClick={() => setSettings(false)}>
+              Done
+            </button>
+          </div>
+          <SettingsPanel key={settings} api={api} toLanguages={settings === "languages"} onSaved={() => void start()} />
+        </div>
+      )}
+      {talk}
+    </>
   );
 }

@@ -126,7 +126,7 @@ func (s *Server) handleCheck(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var resp checkResp
 	if err := s.check(ctx); err != nil {
-		resp.Problem, resp.Detail = guideProblem(err), err.Error()
+		resp.Problem, resp.Detail = guideProblem(err), guideDetail(err)
 	}
 	list, err := s.comments(ctx)
 	if err != nil {

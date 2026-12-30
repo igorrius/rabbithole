@@ -15,6 +15,8 @@ export interface Answer {
   outdated: string[];
   /** US dollars; 0: nothing, or unknown. */
   cost: number;
+  /** With an error: the text and the hints are those of the answer that was there before. */
+  earlier?: boolean;
 }
 
 export const idle: Answer = { state: "idle", text: "", by: null, tool: null, problem: "", detail: "", hints: [], outdated: [], cost: 0 };
@@ -26,7 +28,8 @@ export function apply(a: Answer, e: GuideEvent): Answer {
     case "text":
       return { ...a, tool: null, text: a.text + (e.text ?? "") };
     case "tool":
-      return { ...a, tool: e.tool ?? "" };
+      // What comes after a lookup is a new message.
+      return { ...a, tool: e.tool ?? "", text: a.text.trim() ? a.text.trimEnd() + "\n\n" : "" };
     case "cost":
       return { ...a, cost: a.cost + (e.cost ?? 0) };
     case "done":
@@ -37,6 +40,9 @@ export function apply(a: Answer, e: GuideEvent): Answer {
       return { ...a, state: "error", tool: null, problem: e.problem ?? "failed", detail: e.text ?? "" };
   }
 }
+
+/** What to show for an answer that has failed: the one from before, if there is one, instead of half of a new one. */
+export const failed = (a: Answer, before: Answer | null): Answer => (before ? { ...before, state: "error", problem: a.problem, detail: a.detail, cost: a.cost, earlier: true } : a);
 
 /** "$0.0042" for a sum in US dollars, or "" when there is none. */
 export function price(cost: number): string {
