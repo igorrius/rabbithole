@@ -1,10 +1,13 @@
 import { go } from "@codemirror/lang-go";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { commentAround } from "./commentHover";
 
 const doc = ["package a", "", "// One.", "//", "// Two.", "func A() {", "\tx := 1 // trailing", "\t/* a", "\tb */", '\ts := "// no"', "}"].join("\n");
-const state = EditorState.create({ doc, extensions: [go()] });
+const fresh = EditorState.create({ doc, extensions: [go()] });
+ensureSyntaxTree(fresh, doc.length, 10_000); // a new state reads for 20 ms only, too little on a busy computer
+const state = fresh.update({}).state;
 
 describe("commentAround", () => {
   it("is the whole comment, from any of its lines", () => {
