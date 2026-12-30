@@ -76,6 +76,8 @@ func runInit(args []string) error {
 		svc = gitLab()
 	case fs.NArg() > 0 && fs.NArg() <= 2 && fs.Arg(0) == "github":
 		svc, address = gitHub(), cmp.Or(address, github.Site)
+	case fs.NArg() == 1 && fs.Arg(0) == "gitlab":
+		return errors.New("say where your GitLab is, such as: rabbithole init gitlab https://gitlab.com")
 	case fs.NArg() > 0:
 		return errors.New("init takes no arguments, or: init gitlab <address>, init github [address]")
 	}

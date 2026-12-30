@@ -55,7 +55,10 @@ export function isTest(path: string): boolean {
 }
 
 /** "Go", for people: languages in which names can be followed. */
-export const languageNames = () => known.filter((l) => levelOf(l) >= LINKS).map((l) => l.name).join(" or ");
+export const languageNames = () => {
+  const names = known.filter((l) => levelOf(l) >= LINKS).map((l) => l.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : (names[0] ?? "");
+};
 
 /** Why a name cannot be followed, or "". */
 export function noLinks(path: string): string {

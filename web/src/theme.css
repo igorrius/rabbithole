@@ -462,6 +462,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .never-opened a { color: var(--accent); font-family: var(--mono); cursor: pointer; }
 
 .start-page { flex: 1; min-height: 0; overflow: auto; }
+.nothing-yet { max-width: 860px; }
+.nothing-yet ul { margin: 0; padding: 0; list-style: none; }
+.nothing-yet li { margin: 6px 0; }
+.nothing-yet code { margin-right: 8px; color: var(--fg); }
 .start { max-width: 860px; padding-bottom: 12px; }
 .start .panel-title { padding: 12px 12px 4px; }
 .start-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; }

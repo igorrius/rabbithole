@@ -3,6 +3,7 @@ package gitx
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -75,6 +76,9 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func
 	if res.HeadRef == "" {
 		res.HeadRef = "HEAD"
 	}
+	if _, err := r.RevParse(ctx, "HEAD"); err != nil && rg == (Range{}) {
+		return res, errors.New("this repository has no commits yet, so there is nothing to review")
+	}
 	if res.BaseRef == "" {
 		b, err := r.DefaultBase(ctx)
 		if err != nil {
@@ -96,10 +100,14 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func
 		}
 	}
 	var err error
-	if res.BaseSHA, err = r.RevParse(ctx, res.BaseRev()); err != nil {
+	// The head first: of a single revision the base is derived.
+	if res.HeadSHA, err = r.RevParse(ctx, res.HeadRef); err != nil {
 		return res, err
 	}
-	if res.HeadSHA, err = r.RevParse(ctx, res.HeadRef); err != nil {
+	if res.BaseSHA, err = r.RevParse(ctx, res.BaseRev()); err != nil {
+		if res.BaseRev() == res.HeadRef+"^" {
+			return res, fmt.Errorf("%s is the first commit, there is nothing before it to compare with", res.HeadRef)
+		}
 		return res, err
 	}
 	if res.MergeBaseSHA, err = r.MergeBase(ctx, res.BaseSHA, res.HeadSHA); err != nil {

@@ -1,5 +1,5 @@
 import type { Hint } from "../types";
-import type { Answer } from "./answer";
+import { cannotAnswer, type Answer } from "./answer";
 
 /** Notes that say which look has found them. */
 export const labelled = (hints: Hint[], look: string): Hint[] => hints.map((h) => ({ ...h, look }));
@@ -12,7 +12,8 @@ export function lookState(a: Answer, left: number): string {
     case "running":
       return "looking…";
     case "error":
-      return "no answer";
+      // What is missing is said once, at the top of the panel.
+      return cannotAnswer(a.problem) ? "" : "no answer";
     case "done":
       if (left > 0) return left === 1 ? "1 note" : `${left} notes`;
       return a.hints.length > 0 ? "dealt with" : "nothing found";

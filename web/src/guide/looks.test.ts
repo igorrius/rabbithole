@@ -23,5 +23,7 @@ describe("looks", () => {
     expect(lookState({ ...done, hints: [h, h] }, 2)).toBe("2 notes");
     expect(lookState({ ...done, hints: [h] }, 0)).toBe("dealt with");
     expect(lookState(done, 0)).toBe("nothing found");
+    expect(lookState({ ...idle, state: "error", problem: "failed" }, 0)).toBe("no answer");
+    expect(lookState({ ...idle, state: "error", problem: "not-set-up" }, 0)).toBe("");
   });
 });
