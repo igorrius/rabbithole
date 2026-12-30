@@ -33,9 +33,9 @@ func (g *Grammar) FactsFrom(path string, src []byte, in entries.Interests, from 
 	}
 	var out []entries.Fact
 	err := g.parse(path, src, func(v *view) {
-		switch f := (&facter{view: v, path: path}); g.id {
+		switch f := (&facter{view: v, path: path, from: from}); g.id {
 		case "rs":
-			out = f.rustFacts(calls)
+			out = f.rustFacts(calls, in.Mounts)
 			return
 		case "java":
 			out = f.javaFacts(calls)

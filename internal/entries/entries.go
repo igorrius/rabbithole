@@ -69,6 +69,8 @@ type Interests struct {
 	Constants string `json:"constants,omitempty"`
 	// Elements of these components, such as <Route> (TypeScript and JavaScript).
 	Elements []Func `json:"elements,omitempty"`
+	// Mounts asks for the places where functions with routes are mounted (Rust).
+	Mounts bool `json:"mounts,omitempty"`
 }
 
 // Handler is a value of an interface, or a function whose first parameters have
@@ -93,6 +95,9 @@ const (
 	FactLiteral FactKind = "literal"
 	FactTable   FactKind = "table"
 	FactElement FactKind = "element" // Type is the component, Fields its attributes
+	// FactMount: the function Value.Origin is mounted here, below the prefixes of Within, and
+	// belongs to the function Part, if there is one (Rust).
+	FactMount FactKind = "mount"
 )
 
 // Fact is one place in the code.
@@ -112,7 +117,8 @@ type Fact struct {
 	// first, as far as the module is interested in them. For Java and C#
 	// they are the annotations of the classes around it, or the groups of a path;
 	// for PHP also the calls before it in the same expression; for Python the calls
-	// in whose arguments it is.
+	// in whose arguments it is; for Rust the calls that give a prefix, such as scope("/x"),
+	// with the prefix as their argument.
 	Within []Call `json:"within,omitempty"`
 	// Constants by name, see Interests.
 	Constants map[string]string `json:"constants,omitempty"`
@@ -122,6 +128,7 @@ type Fact struct {
 	// Python; its ID is that of the name. It may be a class, see Value.Class.
 	Decorates *Value `json:"decorates,omitempty"`
 	// Part is the list this place is in, if a name was given to it, as Value.Origin (Python).
+	// In Rust it is the function that returns the route or registers it on a parameter.
 	Part string `json:"part,omitempty"`
 }
 
@@ -168,7 +175,7 @@ type Value struct {
 	// Origin is where the object was made that a name stands for, also in another file: the
 	// ID of a call or of a list. For an attribute of such an object, as router.urls, it is
 	// that of the object, and for a module of the repository, also one named in a string as
-	// "shop.urls", the path of its file (Python).
+	// "shop.urls", the path of its file (Python). In Rust it is the name of a function.
 	Origin string `json:"origin,omitempty"`
 }
 
