@@ -7,6 +7,25 @@ interface Hold {
 }
 const holds = new WeakMap<EditorView, Hold>();
 
+/** What readers scroll with besides the wheel; also a click, after which the code must stay under the mouse. */
+const MOVES = ["wheel", "mousedown", "touchstart", "keydown"] as const;
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+const watched = new WeakSet<EditorView>();
+
+/** The reader's own scrolling wins over a correction in progress. */
+function watch(view: EditorView) {
+  if (watched.has(view)) return;
+  watched.add(view);
+  for (const type of MOVES)
+    view.scrollDOM.addEventListener(
+      type,
+      (e) => {
+        if (e.type !== "keydown" || SCROLL_KEYS.has((e as KeyboardEvent).key)) releaseScroll(view);
+      },
+      { capture: true, passive: true },
+    );
+}
+
 /** Stops correcting the scroll position, e.g. because the reader jumps elsewhere. */
 export function releaseScroll(view: EditorView) {
   holds.delete(view);
@@ -57,7 +76,6 @@ export function holdScroll(view: EditorView, run: () => (pos: number) => number)
       },
     });
   };
-  // The reader's own scrolling wins.
-  scroller.addEventListener("wheel", () => releaseScroll(view), { once: true, passive: true });
+  watch(view);
   correct();
 }

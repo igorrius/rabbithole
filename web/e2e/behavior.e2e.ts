@@ -441,6 +441,23 @@ for (const how of ["click", "drag"])
     await expect(page.locator(".pick-bar").getByRole("button", { name: "Usages", exact: true })).toBeVisible({ timeout: 3000 });
   });
 
+test("code clicked in a file just opened stays where it was clicked", async ({ review: page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 }); // the line is below the edge
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 80); // as on a busy computer
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+  });
+  await page.reload();
+  await open(page, CHECKOUT);
+  const line = page.locator(".cm-line", { hasText: "if quantity < 1" }).first();
+  const top = () => line.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  await line.click({ position: { x: 60, y: 8 } }); // scrolls to it first, without a wheel, as a scroll bar does
+  const clicked = await top();
+  await page.waitForTimeout(1500); // until nothing is held any more
+  expect(Math.abs((await top()) - clicked)).toBeLessThanOrEqual(2);
+  await expect(page.locator(".cm-picked").first()).toBeInViewport();
+});
+
 test("code asked about in a block between the lines is scrolled into sight", async ({ review: page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/api/guide/ask", (r) => r.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify({ kind: "done", text: "It checks orders." })}\n\n` })); // the guide is set up
