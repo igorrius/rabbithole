@@ -45,6 +45,11 @@ describe("languages", () => {
     setAnalyzed([]);
   });
 
+  it("knows a language whose tests have no names of their own, such as Rust", () => {
+    setLanguages([{ id: "rs", name: "Rust", extensions: [".rs"], tests: null, testStarts: null, testDirs: ["tests"], level: 2, experimental: true }]);
+    expect([isTest("src/main.rs"), isTest("tests/api.rs")]).toEqual([false, true]);
+  });
+
   it("knows nothing before the review is there", () => {
     setLanguages([]);
     expect(isCode("a.go")).toBe(false);

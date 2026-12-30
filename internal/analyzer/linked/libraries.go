@@ -20,6 +20,7 @@ func libraries(l *lang.Libraries, repo, export string) (notes []string) {
 	if l == nil || repo == "" {
 		return nil
 	}
+	var absent []string // directories of lock files without libraries
 	_ = filepath.WalkDir(export, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -39,6 +40,9 @@ func libraries(l *lang.Libraries, repo, export string) (notes []string) {
 			linkTree(l, filepath.Join(repo, rel), filepath.Join(export, rel), repo, export)
 		}
 		if l.Check == nil {
+			if _, err := os.Stat(filepath.Join(export, rel, l.Dir)); err != nil {
+				absent = append(absent, filepath.ToSlash(rel))
+			}
 			return nil
 		}
 		note := l.Check(filepath.Join(export, rel))
@@ -53,7 +57,28 @@ func libraries(l *lang.Libraries, repo, export string) (notes []string) {
 		}
 		return nil
 	})
+	if note := notInstalled(l, absent, repo); note != "" {
+		notes = append(notes, note)
+	}
 	return notes
+}
+
+// notInstalled tells about libraries that are not there at all, or are those of another
+// commit. A project within another one, such as an example, is not worth a word.
+func notInstalled(l *lang.Libraries, dirs []string, repo string) string {
+	if l.Install == "" || len(dirs) == 0 {
+		return ""
+	}
+	slices.SortFunc(dirs, func(a, b string) int { return len(a) - len(b) })
+	dir := dirs[0]
+	where := ""
+	if dir != "." {
+		where = " in " + dir
+	}
+	if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(dir), l.Dir)); err == nil {
+		return "the lock file of your working copy" + where + " is not that of the commit, so its libraries are not used and calls through their types are not followed"
+	}
+	return "libraries are not installed" + where + " (there is no " + l.Dir + "), so calls through their types are not followed; run " + l.Install + " in your working copy and start rabbithole again"
 }
 
 // maxDepth is how deep below a lock file installed libraries are looked for, as in

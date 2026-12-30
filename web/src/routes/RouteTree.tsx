@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Frame } from "../nav/nav";
-import { incompleteText, isBroken } from "../nav/analysisText";
+import { incompleteText, isBroken, withoutProgram } from "../nav/analysisText";
 import { baseName, symbolLabel } from "../nav/symbols";
 import type { Analysis, Hint, Route, RouteTree as Tree } from "../types";
 import { hintsOn } from "../guide/hints";
@@ -15,6 +15,8 @@ interface Props {
   hasCode: boolean;
   /** The review has no files at all. */
   nothing?: boolean;
+  /** Shows where language servers are installed. */
+  onInstall: () => void;
   reviewed: Record<string, boolean>;
   hints: Hint[];
   /** Opens the window with the modules, at one of them if given. */
@@ -33,7 +35,7 @@ interface Props {
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasCode, nothing, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasCode, nothing, onInstall, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -121,6 +123,7 @@ export function RouteTree({ analysis, tree, hasCode, nothing, reviewed, hints, w
   };
 
   const message = panelMessage(analysis, tree, hasCode, nothing);
+  const bare = analysis.state === "ready" ? withoutProgram(analysis.problems) : "";
   const incomplete = analysis.state === "ready" ? incompleteText(analysis) : "";
 
   const renderRow = (r: Row) => {
@@ -214,6 +217,14 @@ export function RouteTree({ analysis, tree, hasCode, nothing, reviewed, hints, w
                 <b>{p.package}</b> {p.message}
               </div>
             ))}
+        </div>
+      )}
+      {bare && (
+        <div className="route-banner calm">
+          <div>For routes and navigation in {bare} its language server is needed.</div>
+          <button onClick={onInstall} title="Opens the settings, where you see what would be downloaded from where">
+            Install…
+          </button>
         </div>
       )}
       {drafts > 0 && (

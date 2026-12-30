@@ -26,6 +26,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -105,6 +106,10 @@ func Find(ctx context.Context, t Tool, home, configured, repo string) (Found, er
 			tried = append(tried, fmt.Sprintf("%s: only starts what %s has installed", p, t.Proxy))
 			return Found{}, false
 		}
+		if ofNode(p) {
+			tried = append(tried, p+": is a script of Node.js, which rabbithole does not start")
+			return Found{}, false
+		}
 		v, err := t.versionOf(ctx, p)
 		if err != nil {
 			tried = append(tried, fmt.Sprintf("%s: %v", p, err))
@@ -134,6 +139,21 @@ func Find(ctx context.Context, t Tool, home, configured, repo string) (Found, er
 		return Found{}, fmt.Errorf("%w: %s", ErrMissing, strings.Join(tried, "; "))
 	}
 	return Found{}, ErrMissing
+}
+
+// ofNode returns whether p is a script for Node.js, as npm installs beside the program
+// of TypeScript 7. It tells its version, but does not work as a server, which gets
+// nothing of the environment.
+func ofNode(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	line := make([]byte, 128)
+	n, _ := io.ReadFull(f, line)
+	first, _, _ := strings.Cut(string(line[:n]), "\n")
+	return strings.HasPrefix(first, "#!") && strings.Contains(first, "node")
 }
 
 func (t Tool) proxy(p string) bool {
@@ -172,6 +192,14 @@ func (t Tool) versionOf(ctx context.Context, p string) (string, error) {
 	// some programs, such as those of rustup, ask it which version to run.
 	cmd.Env, cmd.Dir = env, filepath.Dir(p)
 	out, err := cmd.Output()
+	// A program just written is busy for a moment if another one was started meanwhile:
+	// that one has inherited the open file, until it runs (golang/go#22315).
+	for errors.Is(err, syscall.ETXTBSY) && ctx.Err() == nil {
+		time.Sleep(20 * time.Millisecond)
+		cmd = exec.CommandContext(ctx, p, t.VersionArgs...)
+		cmd.Env, cmd.Dir = env, filepath.Dir(p)
+		out, err = cmd.Output()
+	}
 	if err != nil {
 		return "", fmt.Errorf("does not start: %w", err)
 	}

@@ -169,6 +169,7 @@ type ProblemKind string
 const (
 	ProblemCalls     ProblemKind = "calls"     // some could not be followed
 	ProblemLibraries ProblemKind = "libraries" // missing on this computer, or not those the code asks for
+	ProblemProgram   ProblemKind = "program"   // of a language is not installed; Package is the language
 )
 
 // Status is the outcome of Load.

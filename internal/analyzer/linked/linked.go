@@ -90,7 +90,7 @@ func (a *Analyzer) Load(ctx context.Context, src analyzer.Source, progress func(
 	srv := a.lang.Server
 	found, err := tools.Find(ctx, srv.Tool, a.cfg.Home, a.cfg.Program, a.cfg.Repo)
 	if err != nil {
-		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: missing(srv.Tool, err)})
+		st.Problems = append(st.Problems, analyzer.Problem{Package: a.lang.Name, Message: missing(srv.Tool, err), Kind: analyzer.ProblemProgram})
 		a.Status = st
 		return st, nil
 	}

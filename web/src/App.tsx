@@ -1010,6 +1010,7 @@ export function App() {
             tree={tree}
             hasCode={review.files.some((f) => isCode(f.path))}
             nothing={nothing}
+            onInstall={() => guideCommands.current?.languages()}
             reviewed={reviewed}
             hints={hints}
             onModules={(at) => setModules({ at })}

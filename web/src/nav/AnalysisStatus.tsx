@@ -42,7 +42,7 @@ export function AnalysisStatus({ analysis }: { analysis: Analysis }) {
   }
   return justEnded ? (
     <span className="indexing done" role="status">
-      ✓ {analysisText(analysis, now)}: routes and navigation are ready
+      ✓ {analysisText(analysis, now)}: {analysis.mode === "structure" ? "changed functions" : "routes and navigation"} are ready
     </span>
   ) : null;
 }

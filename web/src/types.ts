@@ -472,7 +472,7 @@ export interface Analysis {
   /** Languages of the change, by ID. */
   languages: { id: string; mode: string; error?: string }[];
   /** kind is not there for code that does not compile and the like. */
-  problems: { package: string; message: string; kind?: "calls" | "libraries" }[];
+  problems: { package: string; message: string; kind?: "calls" | "libraries" | "program" }[];
   /** Places that register a handler which could not be found. */
   unseen: { kind: string; tag: string; label: string; site: Location }[];
   error: string;

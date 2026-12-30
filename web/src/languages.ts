@@ -4,7 +4,7 @@ export interface Language {
   name: string;
   /** Endings of file names; those of tests are in `tests`. */
   extensions: string[];
-  tests: string[];
+  tests: string[] | null;
   /** Beginnings of the names of test files, and directories with tests only. */
   testStarts: string[] | null;
   testDirs: string[] | null;
@@ -51,7 +51,7 @@ export function isTest(path: string): boolean {
   const l = languageOf(path);
   if (!l) return false;
   const name = path.slice(path.lastIndexOf("/") + 1);
-  return l.tests.some((e) => path.endsWith(e)) || !!l.testStarts?.some((s) => name.startsWith(s)) || !!l.testDirs?.some((d) => `/${path}`.includes(`/${d}/`));
+  return !!l.tests?.some((e) => path.endsWith(e)) || !!l.testStarts?.some((s) => name.startsWith(s)) || !!l.testDirs?.some((d) => `/${path}`.includes(`/${d}/`));
 }
 
 /** "Go", for people: languages in which names can be followed. */

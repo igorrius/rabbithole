@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func script(version string) string { return "#!/bin/sh\necho 'Version " + version + "'\n" }
@@ -206,5 +207,38 @@ func TestProxyIsNotUsed(t *testing.T) {
 	tt.Proxy = "rustup"
 	if _, err := Find(t.Context(), tt, t.TempDir(), "", ""); !errors.Is(err, ErrMissing) || !strings.Contains(err.Error(), "rustup") {
 		t.Error(err)
+	}
+}
+
+// Linux does not start a file that is open for writing, as that of a program just
+// installed is while another process that was started meanwhile holds it.
+func TestVersionOfAProgramStillBusy(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux refuses it")
+	}
+	p := filepath.Join(t.TempDir(), "tool")
+	if err := os.WriteFile(p, []byte(script("1.2.3")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(150*time.Millisecond, func() { _ = f.Close() })
+	tool := Tool{Name: "tool", VersionArgs: []string{"--version"}}
+	if v, err := tool.versionOf(t.Context(), p); err != nil || v != "1.2.3" {
+		t.Fatalf("got %q, %v", v, err)
+	}
+}
+
+func TestAScriptOfNodeIsNotTheProgram(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "tool"), []byte("#!/usr/bin/env node\nconsole.log('Version 7.1.2')\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	_, err := Find(t.Context(), Tool{ID: "tool", Name: "Tool", Command: "tool"}, t.TempDir(), "", "")
+	if runtime.GOOS != "windows" && (!errors.Is(err, ErrMissing) || !strings.Contains(err.Error(), "script of Node.js")) {
+		t.Fatalf("got %v", err)
 	}
 }

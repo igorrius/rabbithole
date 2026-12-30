@@ -22,6 +22,8 @@ import { Gear } from "../nav/Gear";
 export interface GuideCommands {
   explain: () => void;
   ask: () => void;
+  /** Opens the settings at the programming languages. */
+  languages: () => void;
   /** Lets the guide write an entry point module, or change one. */
   writeModule: (text: string, title: string, module?: string, kind?: "module" | "rule") => void;
   /** Starts a thread about a piece of code. */
@@ -63,7 +65,7 @@ const change: Near = {};
 export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOpen, links, showOverview, onShowOverview, onModuleAnswer, onUsable, onHints, hints, dismissed, onRestore, commands }: Props) {
   const overview = useAnswer(api);
   const { threads, live, save, ask, stop, remove } = useThreads(api);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<false | "all" | "languages">(false);
   const [showArchive, setShowArchive] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -126,6 +128,7 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
       setSettings(false);
       setTimeout(() => input.current?.focus()); // after the field is back
     },
+    languages: () => setSettings("languages"),
     writeModule: (text, title, module, kind) => {
       setSettings(false);
       const t = moduleThread({ ...begin(), text, title, module, kind });
@@ -147,11 +150,11 @@ export function GuidePanel({ api, ready, empty, head, symbol, trail, place, onOp
             Done
           </button>
         </div>
-        <SettingsPanel api={api} onSaved={() => void start()} />
+        <SettingsPanel key={settings} api={api} toLanguages={settings === "languages"} onSaved={() => void start()} />
       </div>
     );
 
-  const openSettings = () => setSettings(true);
+  const openSettings = () => setSettings("all");
   const card = (t: Thread) => (
     <ThreadCard
       key={t.id}

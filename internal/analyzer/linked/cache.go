@@ -111,6 +111,9 @@ func (a *Analyzer) cacheKey(ctx context.Context, src analyzer.TreeSource) (strin
 			b := files[p]
 			if mine, err := os.ReadFile(filepath.Join(a.cfg.Repo, filepath.FromSlash(p))); err == nil && string(mine) == string(b) {
 				fmt.Fprintf(h, "libraries %s\n", p)
+				if _, err := os.Stat(filepath.Join(a.cfg.Repo, filepath.FromSlash(path.Dir(p)), l.Dir)); err == nil {
+					fmt.Fprintln(h, "installed")
+				}
 				if l.Installed != "" { // it may not be there
 					_ = hashFile(h, filepath.Join(a.cfg.Repo, filepath.FromSlash(path.Dir(p)), filepath.FromSlash(l.Installed)))
 				}
