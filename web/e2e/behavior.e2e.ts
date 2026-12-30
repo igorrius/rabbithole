@@ -2037,16 +2037,66 @@ test.describe("a long review", () => {
     await app.api("DELETE", `/api/comments/${c.id}`);
   });
 
-  test("new commits and closing the tab wait for an unfinished comment, also in another file", async ({ app, review: page }) => {
+  test("an unfinished comment and the place in every file are there again after the tab was closed", async ({ app, review: page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await open(page, HANDLERS);
+    await page.keyboard.press("w");
+    await write(page, "func OrdersWithAVeryDescriptiveName", "Who may do this?");
+    let asked = false;
+    page.on("dialog", (d) => ((asked = true), void d.accept()));
+    const saved = await page.waitForResponse((r) => r.url().endsWith("/api/place") && (r.request().postData() ?? "").includes("Who may do this?"));
+    await saved.finished();
+    await file(page, "README.md");
+    await page.waitForTimeout(600);
+    await page.close({ runBeforeUnload: true });
+    expect(asked).toBe(false);
+
+    const again = await page.context().newPage();
+    await again.setViewportSize({ width: 1280, height: 420 });
+    await again.goto(app.url);
+    await expect(again.locator(".tab.active", { hasText: "README.md" })).toBeVisible();
+    await again.locator(".tab", { hasText: "handlers.go" }).click();
+    await expect(box(again)).toHaveValue("Who may do this?");
+    await expect(again.locator(".cm-activeLine", { hasText: "func OrdersWithAVeryDescriptiveName" })).toBeInViewport();
+    await box(again).press("Escape");
+    await expect(box(again)).toHaveCount(0);
+    await again.close();
+  });
+
+  test("a file opens where one was in it, also when it was only scrolled", async ({ review: page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await open(page, HANDLERS);
+    await page.keyboard.press("w");
+    const code = page.locator(".cm-scroller");
+    const top = () => code.evaluate((e) => Math.round(e.scrollTop));
+    await expect(page.locator(".whole")).toHaveCount(1);
+    await code.evaluate((e) => (e.scrollTop = 260));
+    await page.waitForTimeout(300);
+    const before = await top();
+    expect(before).toBeGreaterThan(100);
+    await file(page, "README.md");
+    await expect(page.locator(".tab.active", { hasText: "README.md" })).toBeVisible();
+    await file(page, HANDLERS);
+    await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(3);
+    await page.locator(".cm-line:visible", { hasText: "func OrdersWithAVeryDescriptiveName" }).first().click({ position: { x: 2, y: 5 } });
+    const there = await top();
+    await file(page, "README.md");
+    await file(page, HANDLERS);
+    await expect(page.locator(".cm-activeLine", { hasText: "func OrdersWithAVeryDescriptiveName" })).toBeInViewport();
+    await expect.poll(async () => Math.abs((await top()) - there)).toBeLessThan(3);
+  });
+
+  test("new commits and closing the tab wait for an unfinished comment that could not be kept", async ({ app, review: page }) => {
     const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };
     await page.route("**/api/news", (r) => r.fulfill({ json: { head, next: { head: "b", commits: ["more"], total: 1, files: false, ready: true } } }));
     await page.reload();
     await open(page, CHECKOUT);
+    await page.route("**/api/place", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
     await write(page, "if quantity < 1", "Why not zero?");
     await file(page, "README.md");
     const news = page.locator(".news");
     await news.getByRole("button", { name: "Show" }).click();
-    await expect(news).toContainText("Save or close the comment at checkout.go:");
+    await expect(news).toContainText("could not be kept: save or close it first");
     let asked = "";
     page.once("dialog", (d) => ((asked = d.type()), void d.dismiss()));
     await page.close({ runBeforeUnload: true });

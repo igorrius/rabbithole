@@ -150,7 +150,7 @@ function panel(root: string, range: string): Review {
   p.onDidDispose(() => {
     reviews = reviews.filter((x) => x !== r);
     known();
-    void r.running?.stop();
+    setTimeout(() => void r.running?.stop(), 500); // the page saves its last changes when it is closed
   });
   p.webview.onDidReceiveMessage((data: unknown) => {
     const m = read(data);

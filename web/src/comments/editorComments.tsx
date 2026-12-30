@@ -88,7 +88,7 @@ function widgets(getDoc: () => DiffDoc, live: () => Live) {
     const drafts = new Map<number, Anchor>();
     for (const a of boxes.of(path)) {
       const i = metaIndexFor(doc.lineMeta, a.side, a.line);
-      if (i >= 0) drafts.set(i, a);
+      if (i >= 0) drafts.set(i, anchorFor(doc.lineMeta[i]) ?? a);
     }
     const byLine = new Map<number, Comment[]>();
     for (const c of comments) {
@@ -283,5 +283,8 @@ export function useEditorComments(path: string, comments: Comment[], hints: Hint
   /** Gives the keys back to the code. */
   const focus = useCallback(() => viewRef.current?.focus(), []);
 
-  return { extensions, onView, run, focus };
+  /** Shows texts that were brought back in the open file. */
+  const redraw = useCallback(() => live.current.update(), []);
+
+  return { extensions, onView, run, focus, redraw };
 }

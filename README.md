@@ -124,7 +124,7 @@ Fields of structures and objects are told apart. A number, a date or a UUID coun
 
 The button **Next** beside the path of your dive, or `G`, leads through the whole change: to changed code that is called from the function at the cursor, then back to what you have left out on the way, then on to the next function of **Start here**. Rest the mouse on it to see where it leads and why.
 
-`8 left` beside it counts the changed functions you have not opened yet. A click lists them: first those called from here, with the line of the call, then the others. Those you have never opened are named above the report too, before you take it away. Being opened is not being reviewed: those marks are only yours to set.
+`8 left` beside it counts the changed functions you have not opened yet. A click lists them: first those called from here, with the line of the call, then the others. Those you have never opened are named above the report too, before you take it away. Being opened is not being reviewed: those marks are only yours to set. After new commits or edits only the functions whose own code has changed count as not opened again.
 
 ### Flow
 
@@ -144,7 +144,7 @@ A click on a name highlights it everywhere in the file, with marks beside the sc
 
 Press `W`, or **Whole** at the top right of the file, to read a file as it is now: from the first line to the last, with new lines marked and deleted ones left out. Comments, markers and navigation work there as in the diff. The tab says `whole` then. Each file remembers its own view, and the next one opens as a diff, so that no deletion is overlooked.
 
-Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed. A file you find with `Ctrl/Cmd+P` or **+** opens in a tab of its own beside the others, and so does a definition you open with `Ctrl/Cmd+Shift`+click, or a usage picked with `Ctrl/Cmd` held: the file you came from stays open.
+Files you only look at leave no tab behind: one in italics closes when you go on. It stays after a comment, a mark or a question to the guide, until the whole file is reviewed. A file you find with `Ctrl/Cmd+P` or **+** opens in a tab of its own beside the others, and so does a definition you open with `Ctrl/Cmd+Shift`+click, or a usage picked with `Ctrl/Cmd` held: the file you came from stays open. A file you come back to opens where you were in it.
 
 A new function that looks like an existing one gets a note under its signature, such as `≈ looks like money.Format`. They are compared by structure, literals and names, not by the names of variables. The guide compares the code of such pairs when it writes the overview.
 
@@ -315,7 +315,7 @@ Started without a range, rabbithole reviews your branch together with everything
 
 rabbithole follows the branch while you review. Commits in the repository are noticed within seconds, pushed ones within a minute if the range names a remote branch (not with `--no-fetch`). The new version is prepared in the background, and the code on the screen stays until you press **Show**. Then your place with the way that led there, comments, reviewed marks and threads are kept, and comments move with their lines. A reviewed mark goes only when the code of that change has become another one, not when it has moved.
 
-A comment you are still writing stays while you scroll, open other files or start another comment. **Show** waits until it is saved or closed and says where it is, and the browser asks before you close the tab.
+A comment you are still writing stays while you scroll, open other files or start another comment, and is there again after **Show**, or after you have closed the review and opened it later, in VS Code too. The tab of its file stays open. Only when it could not be kept, because rabbithole has stopped, does the browser ask before you close the tab. A question to the guide is not kept: send or clear it first.
 
 A comment also follows its function when that is moved within the file or to another one, which a diff shows as deleted here and added there. It then says **moved from** and the old file. This works for discussions of a merge request, too, and in all languages, without a language server. The function has to keep its name and at least half of its lines, and there must be only one such place.
 
