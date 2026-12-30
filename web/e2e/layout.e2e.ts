@@ -99,6 +99,16 @@ for (const { spacing, ...size } of SIZES) {
       }
     });
 
+    test("changes that are not committed", async ({ review: page }) => {
+      await page.route("**/api/review", async (r) => {
+        const review = await (await r.fetch()).json();
+        await r.fulfill({ json: { ...review, headRef: "uncommitted changes", worktree: true, uncommitted: true, warnings: ["assets/film.mp4 is new and too large to review (120 MB), so it is left out"] } });
+      });
+      await page.reload();
+      await page.locator(".shas", { hasText: "+ uncommitted" }).waitFor();
+      await look(page, ".ide-header", "uncommitted changes");
+    });
+
     test("code with notes, a picked piece and a comment", async ({ review: page }) => {
       await page.locator(`.tree-file[title="${CHECKOUT}"]`).click();
       await page.locator(".ctx-callers").first().waitFor();

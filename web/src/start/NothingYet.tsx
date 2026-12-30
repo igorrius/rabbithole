@@ -1,17 +1,20 @@
+import type { Review } from "../types";
+import { emptyText } from "./compared";
+
 interface Props {
-  review: { headRef: string; baseRef: string; head: string; mergeBase: string; link?: string };
+  review: Review;
 }
 
 /** The page of a review without files: why it is empty, and how to see something. */
 export function NothingYet({ review }: Props) {
-  const same = review.head === review.mergeBase;
+  const { why, then } = emptyText(review);
   return (
     <div className="start-page">
       <div className="empty nothing-yet">
         <p>
-          <strong>Nothing to review yet.</strong> {same ? `${review.headRef} has no commits that are not in ${review.baseRef}.` : `The commits of ${review.headRef} change no files, compared with ${review.baseRef}.`}
+          <strong>Nothing to review yet.</strong> {why}
         </p>
-        <p>rabbithole shows commits. Changes you have not committed are not here: commit them, and this page will offer to show them.</p>
+        {then && <p>{then}</p>}
         <p>To review something else, start rabbithole with its name:</p>
         <ul>
           <li>

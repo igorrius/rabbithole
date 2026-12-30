@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { fileIn, moved, pathIn, rootOf } from "./git";
 import { ended, read, review } from "./page";
-import { findProgram, headOf, INSTALL, startReview, TooOld, type Running } from "./program";
+import { findProgram, INSTALL, startReview, TooOld, versionOf, type Running } from "./program";
 
 interface Place {
   path: string;
@@ -53,7 +53,7 @@ async function ask(): Promise<void> {
   if (!root) return;
   const range = await vscode.window.showInputBox({
     title: "What to review",
-    prompt: "A range, a commit, or a link to a merge or pull request. Empty: this branch.",
+    prompt: "A range, a commit, or a link to a merge or pull request. Empty: this branch and what is not committed.",
     placeHolder: "feature/x, main..feature/x, 1a2b3c4, https://github.com/team/shop/pull/42",
     ignoreFocusOut: true,
   });
@@ -195,7 +195,8 @@ async function openLine(r: Review, { path, line }: Place, head: string): Promise
   try {
     if (!file) throw new Error("outside of the repository");
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
-    const at = line > 0 ? Math.min(await moved(r.root, head, path, line), doc.lineCount) - 1 : 0;
+    const { alternates } = line > 0 && r.running ? await versionOf(r.running.url) : { alternates: "" };
+    const at = line > 0 ? Math.min(await moved(r.root, head, path, line, false, alternates), doc.lineCount) - 1 : 0;
     await vscode.window.showTextDocument(doc, { viewColumn: r.panel.viewColumn, selection: new vscode.Range(at, 0, at, 0) });
   } catch {
     void vscode.window.showWarningMessage(`${path} cannot be opened: it may be missing in your working copy, which can be of another commit than the review.`);
@@ -213,7 +214,8 @@ async function showLine(): Promise<void> {
   const line = editor.selection.active.line + 1;
   const r = reviews.find((r) => r.root === root && r.running) ?? (await open(root, ""));
   if (!r?.running) return;
-  const at = await moved(root, await headOf(r.running.url), path, line, true);
+  const { head, alternates } = await versionOf(r.running.url);
+  const at = await moved(root, head, path, line, true, alternates);
   r.panel.reveal();
   await r.panel.webview.postMessage({ rabbithole: "show", path, line: at });
 }

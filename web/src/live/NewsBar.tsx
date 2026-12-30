@@ -13,7 +13,7 @@ interface Props {
   onLeave: () => Promise<boolean>;
 }
 
-/** Tells about new commits. The code on the screen changes only on request. */
+/** Tells about new commits and changed files. The code on the screen changes only on request. */
 export function NewsBar({ api, head, onLeave }: Props) {
   const [news, setNews] = useState<News | null>(null);
   const [problem, setProblem] = useState("");
@@ -51,7 +51,7 @@ export function NewsBar({ api, head, onLeave }: Props) {
         await api.switchTo(n.head);
         return window.location.reload();
       } catch {
-        setProblem("Newer commits have arrived, they are being prepared");
+        setProblem("Something newer has arrived, it is being prepared");
       }
     setBusy(false);
   };

@@ -72,11 +72,14 @@ func start(t *testing.T, repo string, prepare ...func(cache string)) *app {
 	return launch(t, bin, cache, repo)
 }
 
-// launch starts a built program with its files in cache.
-func launch(t *testing.T, bin, cache, repo string) *app {
+// launch starts a built program with its files in cache; without args it reviews feat.
+func launch(t *testing.T, bin, cache, repo string, args ...string) *app {
 	t.Helper()
 	a := &app{cache: cache, stderr: &bytes.Buffer{}}
-	a.cmd = exec.Command(bin, "--no-open", "--repo", repo, "main..feat")
+	if args == nil {
+		args = []string{"main..feat"}
+	}
+	a.cmd = exec.Command(bin, append([]string{"--no-open", "--repo", repo}, args...)...)
 	a.cmd.Env = append(os.Environ(), "XDG_CACHE_HOME="+a.cache, "RABBITHOLE_HOME="+filepath.Join(a.cache, "home"), "GOCACHE="+goCache(t))
 	stdout, err := a.cmd.StdoutPipe()
 	if err != nil {
@@ -357,5 +360,75 @@ func TestAttachedStopsWithTheEditor(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("still running without the editor")
+	}
+}
+
+func TestUncommittedChangesE2E(t *testing.T) {
+	repo := buildRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.24\n", "a.go": "package a\n"}, map[string]string{"b.go": "package a\n\nfunc B() {}\n"})
+	write := func(src string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, "new.go"), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package a\n\nfunc New() { B() }\n")
+	bin, cache := filepath.Join(t.TempDir(), "rabbithole"), t.TempDir()
+	sh(t, ".", "go", "build", "-o", bin, ".")
+	type review struct {
+		Head, Commit          string
+		Worktree, Uncommitted bool
+		Files                 []struct{ Path string }
+	}
+	read := func(a *app) (r review, paths string) {
+		t.Helper()
+		_, body := a.do(t, "GET", "/api/review", "")
+		if err := json.Unmarshal([]byte(body), &r); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range r.Files {
+			paths += f.Path + " "
+		}
+		return r, paths
+	}
+
+	a := launch(t, bin, cache, repo, "--uncommitted")
+	if r, paths := read(a); paths != "new.go " || !r.Uncommitted {
+		t.Errorf("only what is not committed: %q, %+v", paths, r)
+	}
+	a.interrupt(t, 10*time.Second)
+
+	a = launch(t, bin, cache, repo, "--no-fetch")
+	r, paths := read(a)
+	if paths != "b.go new.go " || !r.Worktree || !r.Uncommitted || r.Head == r.Commit {
+		t.Fatalf("the branch and what is not committed: %q, %+v", paths, r)
+	}
+	if code, body := a.do(t, "POST", "/api/comments", `{"path":"new.go","side":"new","line":3,"hunkId":"x","kind":"question","body":"why?"}`); code != 201 {
+		t.Fatalf("comment %d %s", code, body)
+	}
+	write("package a\n\n// New is new.\nfunc New() { B() }\n")
+	var news struct {
+		Next *struct {
+			Head         string
+			Files, Ready bool
+		}
+	}
+	for deadline := time.Now().Add(60 * time.Second); news.Next == nil || !news.Next.Ready; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the changed file is not offered: %+v; %s", news, a.stderr)
+		}
+		_, body := a.do(t, "GET", "/api/news", "")
+		if err := json.Unmarshal([]byte(body), &news); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, body := a.do(t, "POST", "/api/news", `{"head":"`+news.Next.Head+`"}`); code != 204 || !news.Next.Files {
+		t.Fatalf("%d %s, %+v", code, body, news.Next)
+	}
+	if _, body := a.do(t, "GET", "/api/comments", ""); !strings.Contains(body, `"line":4`) || !strings.Contains(body, `"outdated":false`) {
+		t.Errorf("the comment did not follow its line: %s", body)
+	}
+	a.interrupt(t, 10*time.Second)
+	if out, err := exec.Command("git", "-C", repo, "status", "--porcelain").Output(); err != nil || string(out) != "?? new.go\n" {
+		t.Errorf("the working copy: %q, %v", out, err)
 	}
 }

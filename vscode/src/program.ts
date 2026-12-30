@@ -88,12 +88,19 @@ export function startReview(exe: string, root: string, range: string, w: Watch):
 }
 
 /** The commit under review; it changes when the reviewer takes in new ones. Empty if unknown. */
-export async function headOf(url: string): Promise<string> {
+export interface Version {
+  head: string;
+  /** Where git finds the commit if it is not in the repository; see moved. */
+  alternates: string;
+}
+
+export async function versionOf(url: string): Promise<Version> {
   const { origin, searchParams } = new URL(url);
   try {
     const res = await fetch(`${origin}/api/review`, { headers: { "X-Rabbithole-Token": searchParams.get("t") ?? "" }, signal: AbortSignal.timeout(3000) });
-    return res.ok ? String(((await res.json()) as { head?: unknown }).head ?? "") : "";
+    const { head, alternates } = (res.ok ? await res.json() : {}) as { head?: unknown; alternates?: unknown };
+    return { head: String(head ?? ""), alternates: String(alternates ?? "") };
   } catch {
-    return "";
+    return { head: "", alternates: "" };
   }
 }

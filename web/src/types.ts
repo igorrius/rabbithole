@@ -54,6 +54,11 @@ export interface Review {
   service?: string;
   mergeBase: string;
   head: string;
+  /** Changes that are not committed belong to the review, if there are any. */
+  worktree: boolean;
+  /** There are some: head is then known to rabbithole only, commit is what they are on top of. */
+  uncommitted: boolean;
+  commit: string;
   warnings: string[];
   files: FileSummary[];
   /** Languages whose code is analyzed. */
@@ -111,7 +116,6 @@ export interface ModuleDraft {
   found: { info: { name: string; tag: string; description: string }; places: FoundEntry[]; total: number; leads: number; unseen: ModuleInfo["unseen"] };
 }
 
-/** New commits in the repository. */
 /** What is known about newer releases of rabbithole, and how far an update is. */
 export interface UpdateState {
   version: string;
@@ -122,10 +126,12 @@ export interface UpdateState {
   error?: string;
 }
 
+/** New commits in the repository, or changed files. */
 export interface News {
   /** Commit of the review that is served. */
   head: string;
-  next: { head: string; commits: string[]; total: number; ready: boolean } | null;
+  /** files: no commit is new, but files that are not committed have changed. */
+  next: { head: string; commits: string[]; total: number; files: boolean; ready: boolean } | null;
 }
 
 export interface CommentCheck {

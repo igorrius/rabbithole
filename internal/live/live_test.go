@@ -305,3 +305,71 @@ func TestKeepsTheBaseBeforeTheMerge(t *testing.T) {
 		t.Errorf("a new version without new commits: %+v", n)
 	}
 }
+
+func TestFollowsTheWorkingCopy(t *testing.T) {
+	dir := repo(t)
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := gitx.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.KeepObjects(filepath.Join(t.TempDir(), "objects")); err != nil {
+		t.Fatal(err)
+	}
+	write("one")
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "HEAD"}, func(res *gitx.Resolved, c *Config) {
+		c.Git = g
+		if *res, err = gitx.Resolve(t.Context(), g, gitx.Range{Uncommitted: true}, false, nil); err != nil || !res.HasUncommitted() {
+			t.Fatalf("%+v, %v", res, err)
+		}
+	})
+	time.Sleep(200 * time.Millisecond)
+	if n := f.News().Next; n != nil {
+		t.Fatalf("nothing has changed, but %+v", n)
+	}
+	write("two")
+	eventually(t, "the changed file", func() bool { return f.News().Next != nil })
+	n := f.News().Next
+	if !n.Files || n.Total != 0 || len(n.Commits) != 0 {
+		t.Errorf("%+v", n)
+	}
+	write("one")
+	eventually(t, "back to what is shown", func() bool { return f.News().Next == nil })
+	commit(t, dir, "all of it")
+	eventually(t, "the commit", func() bool {
+		n := f.News().Next
+		return n != nil && !n.Files && n.Total == 1 && n.Commits[0] == "all of it"
+	})
+}
+
+func TestWaitsUntilFilesAreWritten(t *testing.T) {
+	dir := repo(t)
+	g, err := gitx.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.KeepObjects(filepath.Join(t.TempDir(), "objects")); err != nil {
+		t.Fatal(err)
+	}
+	f := follow(t, dir, gitx.Range{BaseRef: "main", HeadRef: "HEAD"}, func(res *gitx.Resolved, c *Config) {
+		c.Git, c.Every = g, 100*time.Millisecond
+		if *res, err = gitx.Resolve(t.Context(), g, gitx.Range{Uncommitted: true}, false, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for i := range 60 { // much more often than it looks
+		if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte(strings.Repeat("x", i)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if f.page(1) != nil {
+		t.Error("a version was prepared while the file was being written")
+	}
+	eventually(t, "the last state", func() bool { return f.News().Next != nil })
+}
