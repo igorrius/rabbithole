@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CodeSymbol } from "../types";
-import { threadGist, answered, asked, askedAgain, refreshable, explained, moduleThread, pending, question, questionOf, restoreThreads, sorted, splitThreads, type Thread } from "./threads";
+import { forgotten, threadGist, answered, asked, askedAgain, refreshable, explained, moduleThread, pending, question, questionOf, restoreThreads, sorted, splitThreads, type Thread } from "./threads";
 
 const sym = { id: "m/a.F", name: "F", pkg: "m/a", kind: "func", signature: "", loc: { path: "a/a.go", line: 5, col: 1 } } as CodeSymbol;
 const at = { id: "1", head: "h1", now: 10 };
@@ -26,6 +26,13 @@ describe("threads", () => {
   it("remember what an answer has cost", () => {
     expect(answered(q, "So.", 11, 0.02).messages[1]).toEqual({ role: "guide", text: "So.", cost: 0.02 });
     expect(answered(q, "So.", 11, 0).messages[1]).toEqual({ role: "guide", text: "So." });
+  });
+  it("tell what the guide no longer sees", () => {
+    expect(forgotten(q)).toBe("");
+    expect(forgotten({ ...q, leftOut: { after: 1, count: 12 } })).toBe("This conversation is long: the guide no longer sees the 12 messages after the first one. Repeat what matters in your question.");
+    expect(forgotten({ ...q, leftOut: { after: 1, count: 1 } })).toContain("sees the message after the first one.");
+    expect(forgotten({ ...q, leftOut: { after: 0, count: 3 } })).toContain("sees the first 3 messages.");
+    expect(forgotten({ ...q, leftOut: { after: 0, count: 1 } })).toContain("sees the first message.");
   });
   it("can be about an entry point module", () => {
     const m = moduleThread({ ...at, title: "Kafka", text: "Write one", module: "cron" });

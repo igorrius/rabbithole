@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "../api";
+import type { GuideEvent } from "../types";
 import { apply, idle, type Answer } from "./answer";
 import { setUnsent } from "./unsent";
 import { answered, pending, questionOf, restoreThreads, type Thread } from "./threads";
@@ -64,7 +65,12 @@ export function useThreads(api: Api) {
       };
       set(a);
       try {
-        await api.ask({ ...questionOf(refreshed ? { ...changed, messages: [] } : changed), again: !!refreshed }, (e) => set(apply(a, e)), ctl.signal);
+        const on = (e: GuideEvent) => {
+          const t = get(id);
+          if (e.leftOut && t && running.current.get(id) === ctl) save({ ...t, leftOut: e.leftOut });
+          set(apply(a, e));
+        };
+        await api.ask({ ...questionOf(refreshed ? { ...changed, messages: [] } : changed), again: !!refreshed }, on, ctl.signal);
         if (a.state === "running") set(apply(a, { kind: "error", text: "the answer was cut off" }));
       } catch (e) {
         if (ctl.signal.aborted) return;

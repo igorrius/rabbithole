@@ -5,7 +5,7 @@ import { AnswerView, Cost } from "./AnswerView";
 import { Composer } from "./Composer";
 import type { CodeLinks, Near } from "./names";
 import { Rendered } from "./Rendered";
-import { pending, threadGist, type Thread } from "./threads";
+import { forgotten, pending, threadGist, type Thread } from "./threads";
 
 interface Props {
   thread: Thread;
@@ -37,6 +37,7 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
       {line > 0 && `:${line}`}
     </button>
   );
+  const left = forgotten(t);
   const code = t.fragment && quote(t.fragment.text);
   // The title already says what a one-line first question does.
   const said = t.messages[0]?.role === "user" && t.messages[0].text.trim() === t.title.trim() ? t.messages.slice(1) : t.messages;
@@ -108,6 +109,7 @@ export function ThreadCard({ thread: t, live, old, links, onOpen, onSettings, on
           )}
           {live && <AnswerView a={live} near={near} links={links} onOpen={onOpen} onSettings={onSettings} onRetry={onRetry} />}
           {!live && pending(t) && <AnswerView a={{ ...idle, state: "error", problem: "stopped" }} near={near} links={links} onOpen={onOpen} onSettings={onSettings} onRetry={onRetry} />}
+          {left && <div className="guide-note thread-left">{left}</div>}
           {busy ? (
             <button className="thread-stop" onClick={onStop}>
               Stop

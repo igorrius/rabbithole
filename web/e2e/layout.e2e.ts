@@ -32,7 +32,7 @@ async function fill(app: App, page: Page): Promise<void> {
       await app.api("POST", "/api/comments", { path: i === 3 ? "README.md" : CHECKOUT, side: "new", line: i === 3 ? 3 : 10 + i, hunkId: "h", kind, body: i % 2 ? "Is this used?" : LONG });
     const thread = { v: 1, kind: "question", title: "What does it do?", head, symbol: "example.com/shop/internal/application/checkout.ValidateAndCalculateTotals", path: CHECKOUT, line: 11, updatedAt: 1 };
     const messages = [{ role: "user", text: "What does it do?" }, { role: "guide", text: `It **checks** the order.\n\n- \`ValidateAndCalculateTotals\` compares the quantity with \`Limit\`\n- see [the test](internal/application/checkout/checkout_test.go:8)\n\n\`\`\`go\nif quantity > Limit { return 0 } // a line of code that is longer than the panel\n\`\`\`` }];
-    await app.api("PUT", "/api/threads/open", { ...thread, id: "open", read: false, closed: false, messages, fragment: { text: "ValidateAndCalculateTotals(r.Context(), 2)" } });
+    await app.api("PUT", "/api/threads/open", { ...thread, id: "open", read: false, closed: false, messages, leftOut: { after: 1, count: 12 }, fragment: { text: "ValidateAndCalculateTotals(r.Context(), 2)" } });
     await app.api("PUT", "/api/threads/read", { ...thread, id: "read", read: true, closed: true, messages, fragment: { text: "quantity * price(ctx)" } });
   }
   const places = [{ label: "consume orders.created", site: { path: "internal/interface/kafka/consumergroup/runner.go", line: 16, col: 9 } }];

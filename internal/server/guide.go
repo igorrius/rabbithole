@@ -37,6 +37,8 @@ type guideEvent struct {
 	Problem string  `json:"problem,omitempty"` // see guideProblem
 	// By comes first, before anybody is asked.
 	By *answerer `json:"by,omitempty"`
+	// LeftOut comes with it when the conversation is too long for the guide.
+	LeftOut *guidance.LeftOut `json:"leftOut,omitempty"`
 	// Hints come with the overview.
 	Hints []guidance.Hint `json:"hints,omitempty"`
 	// Outdated says what has changed since an earlier answer was made, except the code.
@@ -142,7 +144,11 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		done(answer.Text, answer.Outdated)
 		return
 	}
-	send(guideEvent{Kind: "by", By: &answerer{Provider: set.ProviderName, Model: set.Model}})
+	by := guideEvent{Kind: "by", By: &answerer{Provider: set.ProviderName, Model: set.Model}}
+	if out := in.LeftOut(); out.Count > 0 {
+		by.LeftOut = &out
+	}
+	send(by)
 	answer, err := s.guide.Ask(ctx, in.Question, set, func(e guide.Event) {
 		if e.Kind == guide.EventText {
 			text(e.Text)

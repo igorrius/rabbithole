@@ -326,14 +326,24 @@ func TestLongConversationGoesOn(t *testing.T) {
 	if len(p) > maxChat+5_000 || !strings.Contains(p, "Reviewer: first") || !strings.Contains(p, "<answer 19>") || !strings.Contains(p, "<question 19>") || strings.Contains(p, "<answer 0>") || strings.Count(p, "are left out here") != 1 {
 		t.Errorf("%d bytes:\n%.600s", len(p), p[strings.Index(p, "The conversation"):])
 	}
+	// The page tells the same.
+	if out := q.LeftOut(); out.After != 1 || out.Count == 0 || !strings.Contains(p, fmt.Sprintf("[%d earlier messages are left out", out.Count)) {
+		t.Errorf("left out: %+v", out)
+	}
 	q.Messages = q.Messages[:5]
 	if p := ask(); strings.Contains(p, "left out here") || !strings.Contains(p, "<answer 0>") {
 		t.Error("a short conversation is cut")
+	}
+	if out := q.LeftOut(); out != (LeftOut{}) {
+		t.Errorf("left out of a short one: %+v", out)
 	}
 	// A huge first question must not push out what was said last.
 	q.Messages[0].Text = say("<huge>", 95_000)
 	if p := ask(); strings.Contains(p, "<huge>") || !strings.Contains(p, "<answer 1>") || len(p) > maxChat+5_000 {
 		t.Errorf("%d bytes", len(p))
+	}
+	if out := q.LeftOut(); out != (LeftOut{Count: 1}) {
+		t.Errorf("left out: %+v", out)
 	}
 }
 

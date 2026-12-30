@@ -1,6 +1,6 @@
 // Conversations with the guide: each explanation and each question has its own.
 import { symbolLabel } from "../nav/symbols";
-import type { CodeSymbol, GuideMessage, GuideQuestion } from "../types";
+import type { CodeSymbol, GuideMessage, GuideQuestion, LeftOut } from "../types";
 
 export interface Thread {
   v: 1;
@@ -19,6 +19,8 @@ export interface Thread {
   /** The entry point module or the rule it changes. */
   module?: string;
   messages: GuideMessage[];
+  /** What the guide did not get when it was asked last. */
+  leftOut?: LeftOut;
   /** Read ones are in the archive. */
   read: boolean;
   /** Collapsed to its title. */
@@ -56,6 +58,14 @@ export function moduleThread({ id, head, now, text, title, module, kind = "modul
 
 export const asked = (t: Thread, text: string, now: number): Thread => ({ ...t, messages: [...t.messages, { role: "user", text }], read: false, closed: false, updatedAt: now });
 export const answered = (t: Thread, text: string, now: number, cost = 0): Thread => ({ ...t, messages: [...t.messages, { role: "guide", text, ...(cost > 0 ? { cost } : {}) }], updatedAt: now });
+
+/** What to tell when the guide does not get the whole conversation, or "". */
+export function forgotten({ leftOut }: Thread): string {
+  if (!leftOut?.count) return "";
+  const { after, count } = leftOut;
+  const which = after > 0 ? `${count === 1 ? "the message" : `the ${count} messages`} after the first one` : count === 1 ? "the first message" : `the first ${count} messages`;
+  return `This conversation is long: the guide no longer sees ${which}. Repeat what matters in your question.`;
+}
 
 /** Whether the guide has the next word. */
 export const pending = (t: Thread) => t.messages[t.messages.length - 1]?.role !== "guide";
