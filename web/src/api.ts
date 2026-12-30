@@ -43,26 +43,34 @@ export class ApiError extends Error {
 export type Api = ReturnType<typeof createApi>;
 
 export function createApi(token: string) {
-  async function call<T>(method: string, path: string, body?: unknown, raw = false, keepalive = false): Promise<T> {
+  /** The commit this page shows, once it is known. */
+  let head = "";
+  async function call<T>(method: string, path: string, body?: unknown, raw = false, keepalive = false, more: Record<string, string> = {}): Promise<T> {
     const res = await fetch(path, {
       method,
       keepalive,
-      headers: { "X-Rabbithole-Token": token, ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { "X-Rabbithole-Token": token, ...(body ? { "Content-Type": "application/json" } : {}), ...more },
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) throw new ApiError(res.status, (await res.text()).trim() || res.statusText);
     if (res.status === 204) return undefined as T;
     return (raw ? await res.text() : await res.json()) as T;
   }
+  /** Asks about the code of this page: refused when another window has switched to a newer version. */
+  const code = <T,>(path: string, raw = false) => call<T>("GET", path, undefined, raw, false, head ? { "X-Rabbithole-Head": head } : {});
   const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
   return {
-    review: () => call<Review>("GET", "/api/review"),
-    diff: (path: string, full = false) => call<FileDiff>("GET", `/api/diff/${enc(path)}${full ? "?full=1" : ""}`),
-    content: (path: string, side: Side) => call<{ text: string; skipped?: "binary" | "large" }>("GET", `/api/content/${enc(path)}?side=${side}`),
+    review: () =>
+      call<Review>("GET", "/api/review").then((r) => {
+        head = r.head;
+        return r;
+      }),
+    diff: (path: string, full = false) => code<FileDiff>(`/api/diff/${enc(path)}${full ? "?full=1" : ""}`),
+    content: (path: string, side: Side) => code<{ text: string; skipped?: "binary" | "large" }>(`/api/content/${enc(path)}?side=${side}`),
     /** Every file of the commit under review. */
-    files: () => call<string[]>("GET", "/api/files"),
-    comments: () => call<Comment[]>("GET", "/api/comments"),
-    addComment: (c: NewComment) => call<Comment>("POST", "/api/comments", c),
+    files: () => code<string[]>("/api/files"),
+    comments: () => code<Comment[]>("/api/comments"),
+    addComment: (c: NewComment) => call<Comment>("POST", "/api/comments", { ...c, head }),
     updateComment: (id: number, kind: CommentKind, body: string) =>
       call<Comment>("PATCH", `/api/comments/${id}`, { kind, body }),
     deleteComment: (id: number) => call<void>("DELETE", `/api/comments/${id}`),
@@ -111,27 +119,27 @@ export function createApi(token: string) {
       call<void>(on ? "PUT" : "DELETE", `/api/reviewed/${encodeURIComponent(hunkId)}`),
     /** EventSource cannot send headers, so the token goes into the URL of this local server. */
     analysisEventsUrl: () => `/api/analysis/events?t=${encodeURIComponent(token)}`,
-    routes: () => call<RouteTree>("GET", "/api/routes"),
-    context: (path: string) => call<FileContext>("GET", `/api/context/${enc(path)}`),
-    block: (symbol: string) => call<Block>("GET", `/api/block?symbol=${encodeURIComponent(symbol)}`),
+    routes: () => code<RouteTree>("/api/routes"),
+    context: (path: string) => code<FileContext>(`/api/context/${enc(path)}`),
+    block: (symbol: string) => code<Block>(`/api/block?symbol=${encodeURIComponent(symbol)}`),
     definition: (path: string, line: number, col: number) =>
-      call<Definition>("GET", `/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
+      code<Definition>(`/api/definition?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     /** All places of the file that name the same thing as the given one. */
-    same: (path: string, line: number, col: number) => call<NameSpan[]>("GET", `/api/same?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
+    same: (path: string, line: number, col: number) => code<NameSpan[]>(`/api/same?path=${encodeURIComponent(path)}&line=${line}&col=${col}`),
     /** Functions, types and the like of the repository by a part of their name, the closest first. */
-    symbols: (q: string) => call<CodeSymbol[]>("GET", `/api/symbols?q=${encodeURIComponent(q)}`),
-    references: (symbol: string) => call<Usages>("GET", `/api/references?symbol=${encodeURIComponent(symbol)}`),
+    symbols: (q: string) => code<CodeSymbol[]>(`/api/symbols?q=${encodeURIComponent(q)}`),
+    references: (symbol: string) => code<Usages>(`/api/references?symbol=${encodeURIComponent(symbol)}`),
     /** What implements an interface or a method of one. */
-    implementations: (symbol: string) => call<Implementations>("GET", `/api/implementations?symbol=${encodeURIComponent(symbol)}`),
+    implementations: (symbol: string) => code<Implementations>(`/api/implementations?symbol=${encodeURIComponent(symbol)}`),
     /** Where the reviewer stopped last time, or null; see nav/place.ts. */
     place: () => call<unknown>("GET", "/api/place"),
     /** leaving: the request outlives the page. */
     setPlace: (p: Place, leaving = false) => call<void>("PUT", "/api/place", p, false, leaving),
     /** The declaration around a line, or null. */
-    at: (path: string, line: number) => call<CodeSymbol | null>("GET", `/api/at?path=${encodeURIComponent(path)}&line=${line}`),
+    at: (path: string, line: number) => code<CodeSymbol | null>(`/api/at?path=${encodeURIComponent(path)}&line=${line}`),
     /** Whole pieces of syntax around a place or a selection. */
     fragment: (path: string, from: Spot, to: Spot) =>
-      call<FragmentInfo>("GET", `/api/fragment?path=${encodeURIComponent(path)}&line=${from.line}&col=${from.col}&toLine=${to.line}&toCol=${to.col}`),
+      code<FragmentInfo>(`/api/fragment?path=${encodeURIComponent(path)}&line=${from.line}&col=${from.col}&toLine=${to.line}&toCol=${to.col}`),
     /** What names in a text stand for; unknown ones are left out. */
     names: (names: string[], near: Near) => call<Found>("POST", "/api/names", { names, near }),
     /** What the change was supposed to do, as the reviewer pasted it. */
@@ -147,14 +155,14 @@ export function createApi(token: string) {
     deleteRule: (id: string) => call<{ id: string }>("DELETE", `/api/rules/${id}`),
     acceptRule: (draft: string) => call<{ id: string }>("POST", `/api/rules/drafts/${draft}/accept`, {}),
     /** The changed functions, those to read first in front. */
-    start: () => call<RatedFunction[]>("GET", "/api/start"),
+    start: () => code<RatedFunction[]>("/api/start"),
     /** What entry points do differently; the answer comes once the base was analyzed, too. */
-    input: () => call<Input>("GET", "/api/input"),
-    behavior: () => call<Behavior>("GET", "/api/behavior"),
+    input: () => code<Input>("/api/input"),
+    behavior: () => code<Behavior>("/api/behavior"),
     /** Files that usually change together with those of the change. */
-    companions: () => call<Companion[]>("GET", "/api/companions"),
+    companions: () => code<Companion[]>("/api/companions"),
     /** What the rules have found in the change. */
-    markers: () => call<{ kinds: MarkerKind[]; markers: Marker[] }>("GET", "/api/markers"),
+    markers: () => code<{ kinds: MarkerKind[]; markers: Marker[] }>("/api/markers"),
     /** Kinds that are not shown, in all reviews. */
     setMarkers: (off: string[]) => call<void>("PUT", "/api/markers", { off }),
     looks: () => call<Look[]>("GET", "/api/looks"),
@@ -166,7 +174,7 @@ export function createApi(token: string) {
     setThread: (t: Thread) => call<void>("PUT", `/api/threads/${encodeURIComponent(t.id)}`, t),
     deleteThread: (id: string) => call<void>("DELETE", `/api/threads/${encodeURIComponent(id)}`),
     /** The files a path in an answer may stand for. */
-    guideFiles: (path: string) => call<string[]>("GET", `/api/guide/file?path=${encodeURIComponent(path)}`),
+    guideFiles: (path: string) => code<string[]>(`/api/guide/file?path=${encodeURIComponent(path)}`),
     /** Who answers questions of a kind with the settings of now. */
     who: (kind: GuideQuestion["kind"]) => call<Answerer>("GET", `/api/guide/who?kind=${kind}`),
     /** Asks the guide; events arrive while it answers. */
@@ -190,6 +198,6 @@ export function createApi(token: string) {
     setRetention: (provider: string, allowRetention: boolean) => call<void>("PUT", `/api/providers/${encodeURIComponent(provider)}`, { allowRetention }),
     /** The translated report; ask: the model translates what is missing, which costs tokens. */
     reportTranslation: (ask: boolean) => call<ReportTranslation>(ask ? "POST" : "GET", "/api/report/translation"),
-    reportMd: () => call<string>("GET", "/api/report.md", undefined, true),
+    reportMd: () => code<string>("/api/report.md", true),
   };
 }

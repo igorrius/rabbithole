@@ -2,9 +2,12 @@ package server
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -78,7 +81,11 @@ type commentReq struct {
 	HunkID string `json:"hunkId"`
 	Kind   string `json:"kind"`
 	Body   string `json:"body"`
+	// Head is the commit the page shows, if it is not the one that is served any more.
+	Head string `json:"head"`
 }
+
+var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -197,14 +204,20 @@ func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if in.Head != "" && !commitID.MatchString(in.Head) {
+		http.Error(w, "head is not a commit", http.StatusBadRequest)
+		return
+	}
+	// Another window may have switched to a newer version: the line is that of the page.
 	c, err := s.d.Store.AddComment(r.Context(), store.Comment{
-		Key: s.key, HeadSHA: s.d.Res.HeadSHA, Path: in.Path, Side: in.Side,
+		Key: s.key, HeadSHA: cmp.Or(in.Head, s.d.Res.HeadSHA), Path: in.Path, Side: in.Side,
 		Line: in.Line, HunkID: in.HunkID, Kind: in.Kind, Body: in.Body,
 	})
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
+	s.place(r.Context(), &c)
 	writeJSON(w, http.StatusCreated, c)
 }
 
@@ -247,12 +260,36 @@ func (s *Server) handleDeleteComment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListReviewed(w http.ResponseWriter, r *http.Request) {
-	m, err := s.d.Store.Reviewed(r.Context(), s.key)
+	m, err := s.reviewed(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, m)
+}
+
+// reviewed returns the marks. Those set up to v0.95.1 get the IDs of now.
+func (s *Server) reviewed(ctx context.Context) (map[string]bool, error) {
+	m, err := s.d.Store.Reviewed(ctx, s.key)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range s.files {
+		for _, h := range f.Hunks {
+			if h.OldID == h.ID || !m[h.OldID] {
+				continue
+			}
+			if err := s.d.Store.SetReviewed(ctx, s.key, h.ID, true); err != nil {
+				return nil, err
+			}
+			if err := s.d.Store.SetReviewed(ctx, s.key, h.OldID, false); err != nil {
+				return nil, err
+			}
+			delete(m, h.OldID)
+			m[h.ID] = true
+		}
+	}
+	return m, nil
 }
 
 func (s *Server) handleSetReviewed(on bool) http.HandlerFunc {

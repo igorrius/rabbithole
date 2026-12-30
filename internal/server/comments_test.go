@@ -94,8 +94,8 @@ func TestPlaceFollowsTheCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := string(movePlace([]byte(`{"v":1,"head":"h","tabs":["a.go"],"stack":[{"path":"a.go","line":9,"label":"f","range":{"from":8,"to":12}},{"path":"z.go","line":0}],"future":[]}`), d))
-	for _, want := range []string{`"line":11`, `"path":"b.go"`, `"from":10`, `"to":14`, `"label":"f"`, `"v":1`, `{"line":0,"path":"z.go"}`} {
+	got := string(movePlace([]byte(`{"v":1,"head":"h","tabs":["a.go","z.go"],"stack":[{"path":"a.go","line":9,"home":2,"label":"f","range":{"from":8,"to":12}},{"path":"z.go","line":0}],"future":[]}`), d))
+	for _, want := range []string{`"line":11`, `"home":4`, `"tabs":["b.go","z.go"]`, `"path":"b.go"`, `"from":10`, `"to":14`, `"label":"f"`, `"v":1`, `{"line":0,"path":"z.go"}`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %s: %s", want, got)
 		}

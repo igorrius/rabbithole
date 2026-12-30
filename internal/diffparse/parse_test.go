@@ -142,6 +142,32 @@ func TestHunkIDStable(t *testing.T) {
 	}
 }
 
+func TestHunkIDStaysWhenLinesMove(t *testing.T) {
+	const file = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n"
+	const change = " x\n-y\n+z\n"
+	ids := func(diff string) []string {
+		t.Helper()
+		files, err := Parse([]byte(file + diff))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, h := range files[0].Hunks {
+			out = append(out, h.ID)
+		}
+		return out
+	}
+	before := ids("@@ -10,2 +10,2 @@ func A() {\n" + change)[0]
+	if after := ids("@@ -10,2 +13,2 @@ func Renamed() {\n" + change)[0]; after != before {
+		t.Errorf("the same change at other lines: %s, was %s", after, before)
+	}
+	// The same change twice: a mark on one says nothing about the other.
+	twice := ids("@@ -10,2 +10,2 @@\n" + change + "@@ -20,2 +20,2 @@\n" + change)
+	if twice[0] == twice[1] || twice[0] == before || twice[1] == before {
+		t.Errorf("equal changes: %v, one alone %s", twice, before)
+	}
+}
+
 func TestParseMulti(t *testing.T) {
 	fds := load(t, "multi.diff")
 	var names []string
