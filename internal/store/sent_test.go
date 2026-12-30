@@ -4,14 +4,14 @@ import "testing"
 
 func TestSent(t *testing.T) {
 	s, _ := open(t)
-	c, err := s.AddComment(ctx, Comment{Key: key1, HeadSHA: "h1", Path: "a.go", Side: "new", Line: 1, Kind: "remark", Body: "x"})
+	c, err := s.AddComment(ctx, Comment{Key: key1, HeadSHA: "h1", BaseSHA: "b1", Path: "a.go", Side: "new", Line: 1, Kind: "remark", Body: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	get := func() *Sent {
 		t.Helper()
 		l, err := s.ListComments(ctx, key1, "h1")
-		if err != nil || len(l) != 1 {
+		if err != nil || len(l) != 1 || l[0].BaseSHA != "b1" {
 			t.Fatalf("%+v, %v", l, err)
 		}
 		return l[0].Sent

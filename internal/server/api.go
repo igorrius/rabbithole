@@ -209,8 +209,12 @@ func (s *Server) handleAddComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Another window may have switched to a newer version: the line is that of the page.
+	base := s.d.Res.MergeBaseSHA
+	if in.Head != "" && in.Head != s.d.Res.HeadSHA {
+		base = "" // not known here
+	}
 	c, err := s.d.Store.AddComment(r.Context(), store.Comment{
-		Key: s.key, HeadSHA: cmp.Or(in.Head, s.d.Res.HeadSHA), Path: in.Path, Side: in.Side,
+		Key: s.key, HeadSHA: cmp.Or(in.Head, s.d.Res.HeadSHA), BaseSHA: base, Path: in.Path, Side: in.Side,
 		Line: in.Line, HunkID: in.HunkID, Kind: in.Kind, Body: in.Body,
 	})
 	if err != nil {

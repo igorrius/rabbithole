@@ -16,7 +16,7 @@ export function plain(body: string): string {
   return body
     .replace(/\r\n/g, "\n")
     .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
-    .map((piece, i) => (i % 2 ? piece : piece.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (_, alt: string) => (alt ? `[${alt}]` : "")).replace(TAGS, "")))
+    .map((piece, i) => (i % 2 ? piece : piece.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (_, alt: string) => (alt ? `[${alt}]` : "")).replace(TAGS, "").replace(/^\\\//gm, "/")))
     .join("")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

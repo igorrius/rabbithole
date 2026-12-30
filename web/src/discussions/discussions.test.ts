@@ -15,6 +15,7 @@ describe("discussions", () => {
     expect(plain("<!-- bot -->\n<details><summary>More</summary>\r\n\r\n\r\n![shot](https://x.example/a.png) Is `List<a>` right?\n```go\nvar x <b> // <!-- -->\n```\n</details>")).toBe(
       "More\n\n[shot] Is `List<a>` right?\n```go\nvar x <b> // <!-- -->\n```",
     );
+    expect(plain("Clash:\n\\/close\n`\\/x`")).toBe("Clash:\n/close\n`\\/x`");
     expect(plain("a < b and Map<K, V> stay")).toBe("a < b and Map<K, V> stay");
   });
 

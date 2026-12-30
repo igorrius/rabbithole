@@ -256,8 +256,9 @@ func run() error {
 	base := "http://" + ln.Addr().String()
 	first := true
 	models := &guide.ModelCache{}
+	outbox := server.NewOutbox(ctx)
 	host, err := live.New(ctx, res, live.Config{Git: g, Token: token, Fetch: !*noFetch, Pull: pull, Log: con.Print, Open: func(res gitx.Resolved) (live.Review, error) {
-		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Models: models, Request: request, Token: token, Version: version, OwnModules: own, OwnRules: rules.NewStore(filepath.Join(home, "rules"))}
+		deps := server.Deps{Git: g, Res: res, Store: st, Assets: web.Assets(), ConfigDir: home, Providers: providers, Models: models, Request: request, Outbox: outbox, Token: token, Version: version, OwnModules: own, OwnRules: rules.NewStore(filepath.Join(home, "rules"))}
 		if !*noAnalysis {
 			c, err := config.Load(home)
 			if err != nil {

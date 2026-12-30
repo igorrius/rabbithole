@@ -167,6 +167,8 @@ CREATE TABLE discussion_checks (
 	reason     TEXT NOT NULL,
 	PRIMARY KEY (base_ref, head_ref, discussion, notes, head_sha)
 ) WITHOUT ROWID;
+`, `
+ALTER TABLE comments ADD COLUMN base_sha TEXT NOT NULL DEFAULT '';
 `}
 
 // legacyPending marks a database whose old file could not be imported yet.

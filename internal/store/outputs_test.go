@@ -62,7 +62,7 @@ func TestUpdateFromFirstSchema(t *testing.T) {
 	all := migrations
 	migrations = all[:1]
 	s, _ := mustOpen(t, db, "")
-	if _, err := s.AddComment(ctx, sample()); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO comments VALUES (1, ?, ?, 'h1', 'a.go', 'old', 3, '', 'remark', 'x', '2026-12-15T10:00:00Z', '2026-12-15T10:00:00Z')`, key1.BaseRef, key1.HeadRef); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO settings VALUES (?, ?, 'claude', 'opus', 'uk', 'en')`, key1.BaseRef, key1.HeadRef); err != nil {
@@ -71,7 +71,7 @@ func TestUpdateFromFirstSchema(t *testing.T) {
 	_ = s.Close()
 	migrations = all
 	s, _ = mustOpen(t, db, "")
-	if l, _ := s.ListComments(ctx, key1, ""); len(l) != 1 {
+	if l, _ := s.ListComments(ctx, key1, ""); len(l) != 1 || l[0].Line != 3 || l[0].BaseSHA != "" {
 		t.Errorf("comments: %+v", l)
 	}
 	if got, err := s.Settings(ctx, key1); err != nil || got != (Settings{Provider: "claude", Model: "opus", ExplainLanguage: "uk", ReportLanguage: "en"}) {

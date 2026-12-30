@@ -1,14 +1,18 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/igorrius/rabbithole/internal/diffparse"
 	"github.com/igorrius/rabbithole/internal/forge"
 	"github.com/igorrius/rabbithole/internal/store"
 )
@@ -63,29 +67,77 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	out := make([]outgoing, len(list))
 	for i, c := range list {
 		line := s.lineOf(c)
-		out[i] = outgoing{ID: c.ID, Body: s.message(c, texts[i], line == nil), General: line == nil}
+		out[i] = outgoing{ID: c.ID, Body: s.message(ctx, c, texts[i], line == nil), General: line == nil}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // message is the text of a comment for the website: the kind, and for a general one the place.
-func (s *Server) message(c store.Comment, text string, general bool) string {
+func (s *Server) message(ctx context.Context, c store.Comment, text string, general bool) string {
+	text = asText(strings.TrimSpace(text))
 	kind := []rune(c.Kind)
 	kind[0] = unicode.ToUpper(kind[0])
 	head := "**" + string(kind) + ":**"
 	if general {
-		commit, path := s.d.Res.HeadSHA, c.Path
-		if c.Side == "old" {
-			commit = s.d.Res.MergeBaseSHA
-			if i, ok := s.byPath[path]; ok && s.files[i].OldPath != "" {
-				path = s.files[i].OldPath
-			}
-		}
-		head += fmt.Sprintf(" [`%s:%d`](%s)\n\n", path, c.Line, s.d.Request.FileLink(commit, path, c.Line))
+		commit, path, line := s.written(ctx, c)
+		head += fmt.Sprintf(" [`%s:%d`](%s)\n\n", path, line, s.d.Request.FileLink(commit, path, line))
+	} else if block.MatchString(text) {
+		head += "\n\n"
 	} else {
 		head += " "
 	}
-	return head + strings.TrimSpace(text)
+	return head + text
+}
+
+// written returns the commit, the file and the line a comment is about. For one whose line
+// has changed they are those it was written for: there may be nothing of it in this version.
+func (s *Server) written(ctx context.Context, c store.Comment) (commit, path string, line int) {
+	commit, base, files := s.d.Res.HeadSHA, s.d.Res.MergeBaseSHA, s.files
+	path, line = c.Path, c.Line
+	if c.Outdated && (c.Side == "new" || c.BaseSHA != "") {
+		commit, base = c.HeadSHA, c.BaseSHA
+		if c.WrittenPath != "" {
+			path, line = c.WrittenPath, c.WrittenLine
+		}
+		if c.Side == "old" {
+			files, _ = s.between(ctx, base, commit)
+		}
+	}
+	if c.Side == "old" {
+		commit = base
+		path, _ = oldPath(files, path)
+	}
+	return commit, path, line
+}
+
+var (
+	// block is a text that begins with something Markdown knows at the start of a line only.
+	block = regexp.MustCompile("^(?:```|~~~|[-*+] |[0-9]+[.)] |>|#{1,6} |\\||    |\t)")
+	// action is a line that is an order to GitLab: "/close" would close the merge request
+	// and be gone from the text.
+	action = regexp.MustCompile(`^/[A-Za-z][A-Za-z_]*(?:\s|$)`)
+	fence  = regexp.MustCompile("^ {0,3}(```+|~~~+)")
+)
+
+// asText makes a text say what it says and do nothing. People see the same.
+func asText(text string) string {
+	lines := strings.Split(text, "\n")
+	open := ""
+	for i, l := range lines {
+		if m := fence.FindStringSubmatch(l); m != nil {
+			switch {
+			case open == "":
+				open = m[1]
+			case strings.HasPrefix(m[1], open):
+				open = ""
+			}
+			continue
+		}
+		if open == "" && action.MatchString(l) {
+			lines[i] = `\` + l
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // lineOf finds the line of a comment in the diff, where the website can show it, or nil.
@@ -98,18 +150,64 @@ func (s *Server) lineOf(c store.Comment) *forge.Line {
 	for _, h := range f.Hunks {
 		for _, l := range h.Lines {
 			if (c.Side == "new" && l.NewNo == c.Line) || (c.Side == "old" && l.OldNo == c.Line && l.NewNo == 0) {
-				at := &forge.Line{Head: s.d.Res.HeadSHA, OldPath: f.OldPath, NewPath: f.NewPath, OldNo: l.OldNo, NewNo: l.NewNo}
+				at := &forge.Line{Head: s.d.Res.HeadSHA, OldPath: f.OldPath, NewPath: f.NewPath, OldNo: l.OldNo, NewNo: l.NewNo, Base: s.d.Res.MergeBaseSHA}
 				if at.OldPath == "" { // a new file
 					at.OldPath = at.NewPath
 				}
 				if at.NewPath == "" { // a deleted one
 					at.NewPath = at.OldPath
 				}
+				at.Against = func(ctx context.Context, base string) (*forge.Line, error) { return s.against(ctx, *at, base) }
 				return at
 			}
 		}
 	}
 	return nil
+}
+
+// against finds a line of this diff in that between another base and the same head.
+func (s *Server) against(ctx context.Context, l forge.Line, base string) (*forge.Line, error) {
+	none := errors.New("the line is not in the changes of the merge request, which compares with another commit")
+	if !forge.IsCommit(base) {
+		return nil, none
+	}
+	files, err := s.between(ctx, base, l.Head)
+	if err != nil {
+		return nil, none
+	}
+	l.Base = base
+	if l.NewNo == 0 {
+		moves, err := s.between(ctx, s.d.Res.MergeBaseSHA, base)
+		if err != nil {
+			return nil, none
+		}
+		path, no, same := diffparse.Follow(moves, l.OldPath, l.OldNo)
+		i := slices.IndexFunc(files, func(f diffparse.FileDiff) bool { return path != "" && f.OldPath == path })
+		if !same || i < 0 || !deletes(files[i], no) {
+			return nil, none
+		}
+		l.OldPath, l.NewPath, l.OldNo = path, files[i].Path(), no
+		return &l, nil
+	}
+	i := slices.IndexFunc(files, func(f diffparse.FileDiff) bool { return f.NewPath == l.NewPath })
+	if i < 0 {
+		return nil, none
+	}
+	f := files[i]
+	l.OldPath, l.OldNo = cmp.Or(f.OldPath, f.NewPath), l.NewNo
+	for _, h := range f.Hunks {
+		if l.NewNo < h.NewStart {
+			break
+		}
+		for _, x := range h.Lines {
+			if x.NewNo == l.NewNo {
+				l.OldNo = x.OldNo
+				return &l, nil
+			}
+		}
+		l.OldNo = l.NewNo - (h.NewStart + h.NewLines) + h.OldStart + h.OldLines
+	}
+	return &l, nil
 }
 
 type sendResult struct {
@@ -136,10 +234,8 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A closed page does not stop it halfway: what was sent has to be remembered.
-	ctx, cancel := s.untilStopped(context.WithoutCancel(r.Context()))
-	defer cancel()
-	s.sending.Lock()
-	defer s.sending.Unlock()
+	ctx, done := s.d.Outbox.open(r.Context())
+	defer done()
 
 	list, err := s.comments(ctx)
 	if err != nil {
@@ -155,6 +251,13 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "nothing was sent: "+err.Error(), http.StatusBadGateway)
 		return
+	}
+	// Those that are known to be another comment of the review do not count.
+	there = slices.DeleteFunc(there, func(d forge.Discussion) bool {
+		return slices.ContainsFunc(list, func(c store.Comment) bool { return c.Sent != nil && noteOf(c.Sent.Link) == noteOf(d.Notes[0].Link) })
+	})
+	for i := range there {
+		s.placeDiscussion(ctx, &there[i])
 	}
 	results := []sendResult{}
 	var stop error
@@ -172,7 +275,10 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 			res.Error = "not sent, because of the problem before"
 		default:
 			line := s.lineOf(c)
-			if res.Link = find(there, x.Body, line); res.Link == "" {
+			if at := find(there, x.Body, line); at >= 0 {
+				res.Link = there[at].Notes[0].Link
+				there = slices.Delete(there, at, at+1)
+			} else {
 				res.Link, err = s.d.Request.Send(ctx, forge.Message{Body: x.Body, Line: line, Thread: c.Kind == "blocker" || c.Kind == "question"})
 			}
 			if err != nil {
@@ -195,21 +301,23 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, results)
 }
 
-// find returns the link of a message that is in the merge request already, or "".
-func find(there []forge.Discussion, body string, line *forge.Line) string {
-	same := func(a, b string) bool {
-		return strings.TrimSpace(strings.ReplaceAll(a, "\r\n", "\n")) == strings.TrimSpace(strings.ReplaceAll(b, "\r\n", "\n"))
-	}
-	for _, d := range there {
-		path, no := "", 0
-		if line != nil {
-			if path, no = line.NewPath, line.NewNo; no == 0 {
-				no = line.OldNo
-			}
+// find returns the place of a message that is in the merge request already, or -1.
+func find(there []forge.Discussion, body string, line *forge.Line) int {
+	return slices.IndexFunc(there, func(d forge.Discussion) bool {
+		if !sameText(d.Notes[0].Body, body) || d.Outdated {
+			return false
 		}
-		if d.Path == path && d.Line == no && same(d.Notes[0].Body, body) {
-			return d.Notes[0].Link
+		switch {
+		case line == nil:
+			return d.Path == "" && d.Line == 0
+		case line.NewNo == 0:
+			return d.Path == line.NewPath && d.Side == "old" && d.Line == line.OldNo
 		}
-	}
-	return ""
+		return d.Path == line.NewPath && d.Side == "new" && d.Line == line.NewNo
+	})
+}
+
+func sameText(a, b string) bool {
+	plain := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	return plain(a) == plain(b)
 }

@@ -58,6 +58,8 @@ type Deps struct {
 	OwnRules *rules.Store
 	// Request is the merge request under review; nil if there is none to ask about.
 	Request MergeRequest
+	// Outbox is one for all versions of a review; nil means a new one.
+	Outbox *Outbox
 	// Version of rabbithole, shown in the UI.
 	Version string
 	// Token is the secret of the API; empty means a new one.
@@ -89,10 +91,9 @@ type Server struct {
 	allFiles []string // see headFiles
 
 	deltasMu sync.Mutex
-	deltas   map[string][]diffparse.FileDiff // see since
+	deltas   map[string][]diffparse.FileDiff // see between
 	outlines map[string]*moved.File          // see outline
 	checking sync.Mutex
-	sending  sync.Mutex
 
 	an        *analysis
 	analyzing sync.WaitGroup
@@ -138,6 +139,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if d.Models == nil {
 		d.Models = &guide.ModelCache{}
+	}
+	if d.Outbox == nil {
+		d.Outbox = NewOutbox(context.Background())
 	}
 	s := &Server{
 		d: d, token: d.Token, files: files, byPath: map[string]int{}, an: newAnalysis(), behavior: newBehavior(),

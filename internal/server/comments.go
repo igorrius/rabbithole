@@ -19,12 +19,18 @@ import (
 
 // since returns what has changed from an earlier head commit to this one.
 func (s *Server) since(ctx context.Context, from string) ([]diffparse.FileDiff, error) {
+	return s.between(ctx, from, s.d.Res.HeadSHA)
+}
+
+// between returns the diff of two commits.
+func (s *Server) between(ctx context.Context, from, to string) ([]diffparse.FileDiff, error) {
 	s.deltasMu.Lock()
 	defer s.deltasMu.Unlock()
-	if d, ok := s.deltas[from]; ok {
+	key := from + ".." + to
+	if d, ok := s.deltas[key]; ok {
 		return d, nil
 	}
-	raw, err := s.d.Git.Diff(ctx, from, s.d.Res.HeadSHA)
+	raw, err := s.d.Git.Diff(ctx, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +41,7 @@ func (s *Server) since(ctx context.Context, from string) ([]diffparse.FileDiff, 
 	if s.deltas == nil {
 		s.deltas = map[string][]diffparse.FileDiff{}
 	}
-	s.deltas[from] = d
+	s.deltas[key] = d
 	return d, nil
 }
 
@@ -55,13 +61,20 @@ func (s *Server) comments(ctx context.Context) ([]store.Comment, error) {
 // place moves a comment made for an earlier commit to where its line is now.
 func (s *Server) place(ctx context.Context, c *store.Comment) {
 	c.Outdated = c.HeadSHA != s.d.Res.HeadSHA
-	if !c.Outdated || c.Side != "new" {
+	if !c.Outdated {
 		return
 	}
-	p, err := s.follow(ctx, c.HeadSHA, c.Path, c.Line)
+	var p moved.Place
+	var err error
+	if c.Side == "new" {
+		p, err = s.follow(ctx, c.HeadSHA, c.Path, c.Line)
+	} else {
+		p, err = s.followDeleted(ctx, c.BaseSHA, c.HeadSHA, c.Path, c.Line)
+	}
 	if err != nil {
 		return // the commit is gone, for example after a rebase
 	}
+	c.WrittenPath, c.WrittenLine = c.Path, c.Line
 	if p.Moved {
 		c.MovedFrom = c.Path
 	}
@@ -83,6 +96,57 @@ func (s *Server) follow(ctx context.Context, from, path string, line int) (moved
 		return func(p string) *moved.File { return s.outline(ctx, sha, p) }
 	}
 	return moved.Versions{Delta: d, Old: read(from), New: read(s.d.Res.HeadSHA)}.Find(path, line), nil
+}
+
+var errNoBase = errors.New("it is not known what the commit was compared with")
+
+// followDeleted finds a deleted line of an earlier version: base and head are what was
+// compared then, path is that of the file in head, unless it was deleted. It is the same
+// only if this version deletes it, too.
+func (s *Server) followDeleted(ctx context.Context, base, head, path string, line int) (moved.Place, error) {
+	if base == "" {
+		return moved.Place{}, errNoBase
+	}
+	then, err := s.between(ctx, base, head)
+	if err != nil {
+		return moved.Place{}, err
+	}
+	was, _ := oldPath(then, path)
+	now, err := s.between(ctx, base, s.d.Res.MergeBaseSHA)
+	if err != nil {
+		return moved.Place{}, err
+	}
+	to, at, same := diffparse.Follow(now, was, line)
+	if to == "" {
+		return moved.Place{}, nil
+	}
+	for _, f := range s.files {
+		if f.OldPath == to {
+			return moved.Place{Path: f.Path(), Line: at, Same: same && deletes(f, at)}, nil
+		}
+	}
+	return moved.Place{Path: to, Line: at}, nil
+}
+
+// oldPath returns the path a changed file had before.
+func oldPath(files []diffparse.FileDiff, path string) (string, bool) {
+	for _, f := range files {
+		if f.Path() == path && f.OldPath != "" {
+			return f.OldPath, true
+		}
+	}
+	return path, false
+}
+
+func deletes(f diffparse.FileDiff, line int) bool {
+	for _, h := range f.Hunks {
+		for _, l := range h.Lines {
+			if l.OldNo == line {
+				return l.NewNo == 0
+			}
+		}
+	}
+	return false
 }
 
 // outline reads what a file of a commit declares, or returns nil if that is not known.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/igorrius/rabbithole/internal/appdir"
@@ -114,6 +115,9 @@ type mergeRequest struct {
 	task  string
 	rg    gitx.Range
 	about gitx.About
+
+	pulling sync.Mutex
+	missing map[string]bool // commits of discussions that a fetch did not bring
 }
 
 func (m *mergeRequest) ref() string {
@@ -122,6 +126,12 @@ func (m *mergeRequest) ref() string {
 
 // pull gets the commits of the merge request. No branch is changed.
 func (m *mergeRequest) pull(ctx context.Context) error {
+	m.pulling.Lock()
+	defer m.pulling.Unlock()
+	return m.fetch(ctx)
+}
+
+func (m *mergeRequest) fetch(ctx context.Context) error {
 	return m.git.FetchRef(ctx, m.remote, m.mr.Ref(), m.ref())
 }
 
@@ -237,7 +247,39 @@ func (m *mergeRequest) discussions(ctx context.Context, home string) ([]forge.Di
 	if errors.Is(err, forge.ErrNoAccess) {
 		return nil, fmt.Errorf("%w. A token that can read is needed: run `rabbithole init %s %s`", err, m.svc.id, m.mr.Address())
 	}
+	if err == nil {
+		m.bring(ctx, list)
+	}
 	return list, err
+}
+
+// bring gets the commits discussions belong to. After a push the service moves all of them
+// to the new commit at once; without it here nobody could tell where their lines are.
+func (m *mergeRequest) bring(ctx context.Context, list []forge.Discussion) {
+	m.pulling.Lock()
+	defer m.pulling.Unlock()
+	missing := map[string]bool{}
+	for _, d := range list {
+		if !missing[d.Commit] && !m.missing[d.Commit] && forge.IsCommit(d.Commit) {
+			if _, err := m.git.RevParse(ctx, d.Commit); err != nil {
+				missing[d.Commit] = true
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if m.fetch(ctx) != nil {
+		return // tried again with the next question
+	}
+	if m.missing == nil {
+		m.missing = map[string]bool{}
+	}
+	for c := range missing { // one that was replaced by a forced push will not come
+		m.missing[c] = true
+	}
 }
 
 // linked is the request of a review as the server needs it.

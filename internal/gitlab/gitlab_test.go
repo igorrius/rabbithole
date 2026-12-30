@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -124,7 +125,7 @@ func TestDiscussions(t *testing.T) {
 			{"id":"new","notes":[
 				{"id":3,"body":"Why?","author":{"username":"ann"},"created_at":"2026-12-16T10:00:00Z","resolvable":true,"resolved":false,"position":{"position_type":"text","head_sha":"abc","old_path":"a.go","new_path":"b.go","old_line":4,"new_line":5}},
 				{"id":4,"body":"Because","author":{"name":"Bob"},"resolvable":true,"resolved":false}]},
-			{"id":"old","notes":[{"id":5,"body":"Keep it","resolvable":true,"resolved":true,"position":{"position_type":"text","head_sha":"abc","old_path":"a.go","new_path":"b.go","old_line":9,"new_line":null}}]},
+			{"id":"old","notes":[{"id":5,"body":"Keep it","resolvable":true,"resolved":true,"position":{"position_type":"text","base_sha":"def","head_sha":"abc","old_path":"a.go","new_path":"b.go","old_line":9,"new_line":null}}]},
 			{"id":"file","notes":[{"id":6,"body":"Split it","position":{"position_type":"file","head_sha":"abc","old_path":"a.go","new_path":"b.go"}}]}]`))
 	}))
 	defer s.Close()
@@ -139,7 +140,7 @@ func TestDiscussions(t *testing.T) {
 	if d.ID != "new" || d.Thread != "new" || d.Path != "b.go" || d.Side != "new" || d.Line != 5 || d.Commit != "abc" || d.Resolved || len(d.Notes) != 2 || d.Notes[0].Author != "ann" || d.Notes[0].CreatedAt.IsZero() || d.Notes[1].Body != "Because" {
 		t.Errorf("on a line: %+v", d)
 	}
-	if d := got[101]; d.Side != "old" || d.Line != 9 || !d.Resolved {
+	if d := got[101]; d.Side != "old" || d.Base != "def" || d.Line != 9 || !d.Resolved {
 		t.Errorf("on a deleted line: %+v", d)
 	}
 	if d := got[102]; d.Path != "b.go" || d.Line != 0 {
@@ -181,12 +182,24 @@ func TestSend(t *testing.T) {
 			t.Errorf("%s: %q, %v", m.Body, link, err)
 		}
 	}
+	// GitLab compares with another commit than the review.
+	other := &forge.Line{Head: "h2", Base: "b9", OldPath: "a.go", NewPath: "b.go", NewNo: 6, Against: func(_ context.Context, base string) (*forge.Line, error) {
+		return &forge.Line{Head: "h2", Base: base, OldPath: "a.go", NewPath: "b.go", OldNo: 3, NewNo: 6}, nil
+	}}
+	if _, err := send(forge.Message{Body: "other base", Line: other}); err != nil {
+		t.Error(err)
+	}
+	other.Against = func(context.Context, string) (*forge.Line, error) { return nil, errors.New("not in the diff") }
+	if _, err := send(forge.Message{Body: "x", Line: other}); !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), "not in the diff") {
+		t.Errorf("a line GitLab does not show: %v", err)
+	}
 	want := []string{
 		`discussions {"body":"added","position":{"base_sha":"b1","head_sha":"h1","new_line":5,"new_path":"b.go","old_path":"a.go","position_type":"text","start_sha":"s1"}}`,
 		`discussions {"body":"deleted","position":{"base_sha":"b2","head_sha":"h2","new_path":"b.go","old_line":4,"old_path":"a.go","position_type":"text","start_sha":"s2"}}`,
 		`discussions {"body":"unchanged","position":{"base_sha":"b2","head_sha":"h2","new_line":6,"new_path":"b.go","old_line":4,"old_path":"a.go","position_type":"text","start_sha":"s2"}}`,
 		`discussions {"body":"general"}`,
 		`notes {"body":"general"}`,
+		`discussions {"body":"other base","position":{"base_sha":"b2","head_sha":"h2","new_line":6,"new_path":"b.go","old_line":3,"old_path":"a.go","position_type":"text","start_sha":"s2"}}`,
 	}
 	if !slices.Equal(sent, want) {
 		t.Errorf("sent:\n%s", strings.Join(sent, "\n"))
