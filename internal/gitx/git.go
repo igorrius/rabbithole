@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,10 +25,27 @@ func Open(ctx context.Context, dir string) (*Runner, error) {
 	r := &Runner{Root: dir}
 	out, err := r.Run(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return nil, fmt.Errorf("%s: not a git repository: %w", dir, err)
+		return nil, notOpened(dir, err)
 	}
 	r.Root = strings.TrimSpace(string(out))
 	return r, nil
+}
+
+// notOpened says in plain words why there is no repository at dir.
+func notOpened(dir string, err error) error {
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New("git is not installed, or not in your PATH; rabbithole needs it")
+	}
+	if abs, e := filepath.Abs(dir); e == nil {
+		dir = abs
+	}
+	if fi, e := os.Stat(dir); e != nil || !fi.IsDir() {
+		return fmt.Errorf("%s: no such folder", dir)
+	}
+	if strings.Contains(err.Error(), "not a git repository") {
+		return fmt.Errorf("%s is not a git repository, nor a folder inside one; start rabbithole in the folder of your project, or name it with --repo", dir)
+	}
+	return fmt.Errorf("%s: %w", dir, err)
 }
 
 // Run executes git with args and returns stdout. Stderr is included in the error.
@@ -61,7 +79,7 @@ func (r *Runner) runTrim(ctx context.Context, args ...string) (string, error) {
 func (r *Runner) RevParse(ctx context.Context, rev string) (string, error) {
 	sha, err := r.runTrim(ctx, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("unknown revision %q", rev)
+		return "", fmt.Errorf("unknown revision %q: there is no such branch, tag or commit here", rev)
 	}
 	return sha, nil
 }
@@ -71,17 +89,24 @@ func (r *Runner) MergeBase(ctx context.Context, a, b string) (string, error) {
 	return r.runTrim(ctx, "merge-base", a, b)
 }
 
-// DefaultBase returns the default base ref: origin/HEAD target, then origin/main, then main.
+// DefaultBase returns the default base ref: origin/HEAD target, then main or master of origin, then the local ones.
 func (r *Runner) DefaultBase(ctx context.Context) (string, error) {
 	if ref, err := r.runTrim(ctx, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil && ref != "" {
 		return ref, nil
 	}
-	for _, c := range []string{"origin/main", "main"} {
+	for _, c := range []string{"origin/main", "origin/master", "main", "master"} {
 		if _, err := r.RevParse(ctx, c); err == nil {
 			return c, nil
 		}
 	}
-	return "", errors.New("cannot determine default base branch (no origin/HEAD, origin/main or main); pass a range explicitly")
+	return "", errors.New("cannot tell what to compare with: there is no origin/HEAD and no branch main or master; name the range, such as rabbithole develop..HEAD")
+}
+
+// Uncommitted tells whether files of the working copy differ from HEAD, or are new.
+func (r *Runner) Uncommitted(ctx context.Context) (bool, error) {
+	// Without optional locks git does not write its index, as it would to save time.
+	out, err := r.Run(ctx, "--no-optional-locks", "status", "--porcelain")
+	return len(out) > 0, err
 }
 
 // Remotes lists configured remote names.

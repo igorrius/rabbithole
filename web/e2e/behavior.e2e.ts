@@ -1908,3 +1908,15 @@ test("an interface says what implements it", async ({ review: page }) => {
   await mark("type Clock interface").click();
   await expect(page.locator(".cm-activeLine")).toContainText("type wall struct{}");
 });
+
+test("a review without changes says why it is empty and what to do", async ({ page, app }) => {
+  await page.route("**/api/review", async (r) => {
+    const review = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...review, headRef: "HEAD", head: review.mergeBase, files: [] } });
+  });
+  await page.goto(app.url);
+  const start = page.locator(".start-page");
+  await expect(start).toContainText("HEAD has no commits that are not in main");
+  await expect(start).toContainText("rabbithole main..my-branch");
+  await expect(start).not.toContainText("pick a route or a file");
+});

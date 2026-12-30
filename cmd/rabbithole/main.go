@@ -67,6 +67,21 @@ Flags:
 	flag.PrintDefaults()
 }
 
+// firstNotes tells about changes a reviewer may look for in vain.
+func firstNotes(ctx context.Context, g *gitx.Runner, res gitx.Resolved) []string {
+	var notes []string
+	if res.MergeBaseSHA == res.HeadSHA {
+		notes = append(notes, fmt.Sprintf("Nothing to review yet: %s has no commits that are not in %s. To see others, name them: rabbithole main..my-branch, or HEAD~3..HEAD for the last three", res.HeadName(), res.BaseRef))
+	}
+	if res.HeadRef == "HEAD" {
+		// The review is as good without this note.
+		if some, err := g.Uncommitted(ctx); err == nil && some {
+			notes = append(notes, "Note: there are changes you have not committed; rabbithole shows commits only")
+		}
+	}
+	return notes
+}
+
 func run() error {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -76,6 +91,9 @@ func run() error {
 			return runInit(os.Args[2:])
 		case "probe":
 			return runProbe(os.Args[2:])
+		case "help":
+			usage()
+			return nil
 		}
 	}
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
@@ -83,7 +101,7 @@ func run() error {
 	port := flag.Int("port", 0, "port to listen on (0 = random)")
 	repo := flag.String("repo", ".", "path inside the repository to review")
 	baseFlag := flag.String("base", "", "target branch of a merge or pull request opened by its link")
-	noAnalysis := flag.Bool("no-analysis", false, "skip Go code analysis (no routes and navigation)")
+	noAnalysis := flag.Bool("no-analysis", false, "show the diff only, without analyzing the code (no routes and navigation)")
 	reindex := flag.Bool("reindex", false, "analyze the code again instead of using the saved index")
 	attached := flag.Bool("attached", false, "stop when standard input is closed, for editors that start rabbithole")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -159,6 +177,9 @@ func run() error {
 	step.Done("Reviewing %s → %s (%s..%s)", res.HeadName(), res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
 	for _, w := range res.AllWarnings() {
 		con.Print("warning: %s", w)
+	}
+	for _, note := range firstNotes(ctx, g, res) {
+		con.Print("%s", note)
 	}
 
 	cache, err := appdir.CacheDir(g.Root)

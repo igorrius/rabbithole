@@ -16,6 +16,7 @@ import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
+import { NothingYet } from "./start/NothingYet";
 import { framesTo, panelMessage } from "./routes/routeState";
 import { RouteTree } from "./routes/RouteTree";
 import { AnalysisStatus } from "./nav/AnalysisStatus";
@@ -933,13 +934,14 @@ export function App() {
   if (error && !review) return <div className="fatal">rabbithole: {error}</div>;
   if (!review) return <div className="loading">Loading review…</div>;
 
+  const nothing = review.files.length === 0;
   const startPanel = (
     <StartPanel
       start={start}
       reviewed={reviewed}
       differently={behavior?.routes.length ?? 0}
       onBehavior={() => setBottom("behavior")}
-      message={panelMessage(analysis, tree, review.files.some((f) => isCode(f.path)))}
+      message={panelMessage(analysis, tree, review.files.some((f) => isCode(f.path)), nothing)}
       onRead={(f) => openRoute(framesOf(tree, f))}
       onFile={(p) => open(p)}
     />
@@ -1007,6 +1009,7 @@ export function App() {
             analysis={analysis}
             tree={tree}
             hasCode={review.files.some((f) => isCode(f.path))}
+            nothing={nothing}
             reviewed={reviewed}
             hints={hints}
             onModules={(at) => setModules({ at })}
@@ -1104,7 +1107,8 @@ export function App() {
                 )}
                 {activeFile && activeFile.hunks.length > 0 && <ReviewedButton file={activeFile} reviewed={reviewed} onClick={() => finishFile(activeFile)} />}
               </Breadcrumb>}
-            {!active && (
+            {!active && nothing && <NothingYet review={review} />}
+            {!active && !nothing && (
               <div className="start-page">
                 {startPanel}
                 <div className="empty">

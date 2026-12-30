@@ -94,6 +94,7 @@ describe("panelMessage", () => {
     expect(messages.every((m) => m)).toBe(true);
     expect(messages[1]).toContain("boom");
     expect(messages[2]).toContain("No Go files");
+    expect(panelMessage(a("off"), null, false, true)).toBe("Nothing has changed here.");
   });
   it("is silent when there is something to show", () => {
     expect(panelMessage(a("ready"), full, true)).toBeNull();

@@ -27,6 +27,12 @@ describe("languages", () => {
     expect([noLinks("a.go"), noLinks("a.x"), noLinks("a.md")]).toEqual(["", "What names stand for is not known yet in X", "Names are known in Go files only"]);
   });
 
+  it("names several languages as people do", () => {
+    const l = (id: string, name: string) => ({ id, name, extensions: [`.${id}`], tests: [], testStarts: null, testDirs: null, level: 3, experimental: false });
+    setLanguages([l("a", "A"), l("b", "B"), l("c", "C")]);
+    expect(languageNames()).toBe("A, B or C");
+  });
+
   it("knows less of a language that was analyzed without its program", () => {
     setLanguages([
       { id: "go", name: "Go", extensions: [".go"], tests: [], testStarts: null, testDirs: null, level: 3, experimental: false },

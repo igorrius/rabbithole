@@ -89,7 +89,8 @@ export const apartRoutes = (t: RouteTree): Route[] =>
     .map((s) => ({ entry: { symbol: s.id, kind: "apart", tag: "", label: s.name, site: s.loc }, root: { symbol: s, change: s.change, hunkIds: s.hunkIds, site: s.loc } }));
 
 /** Why the panel is empty, or null when there is something to show. */
-export function panelMessage(a: Analysis, t: RouteTree | null, hasCode: boolean): string | null {
+export function panelMessage(a: Analysis, t: RouteTree | null, hasCode: boolean, nothing = false): string | null {
+  if (nothing) return "Nothing has changed here.";
   if (!hasCode) return `No ${languageNames()} files in this change, so there are no routes.`;
   switch (a.state) {
     case "running":

@@ -5,7 +5,7 @@
 [![Latest release](https://img.shields.io/github/v/release/igorrius/rabbithole)](https://github.com/igorrius/rabbithole/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/github/license/igorrius/rabbithole)](LICENSE)
 
-**Review Go changes by following the code, not the list of files.**
+**Review changes by following the code, not the list of files.** Go in depth; TypeScript, Python, PHP, Rust, Java and C# too.
 
 AI writes code faster than people can understand it, and a merge request shows only the changed lines: no beginning, no end, no *why*. rabbithole opens a change from your repository in an IDE-like view in the browser and starts where the program does. Pick an HTTP route, a command or a test, and follow the calls down to what changed.
 
@@ -21,16 +21,16 @@ On Linux or macOS (x86-64 and ARM64):
 curl -fsSL https://raw.githubusercontent.com/igorrius/rabbithole/main/install.sh | sh
 ```
 
-Then, in any Go repository:
+Then, in any git repository:
 
 ```sh
 cd ~/projects/my-service
 rabbithole
 ```
 
-Your current branch opens in the browser, compared with the default branch of the remote.
+Your current branch opens in the browser, compared with the default branch of the remote. rabbithole shows commits, so commit your changes first. On the default branch itself there is nothing to compare: name what you want to see, such as `rabbithole main..my-branch`, or `rabbithole HEAD~3..HEAD` for the last three commits.
 
-You need `git`, and `go` on your `PATH` for the analysis of Go code. No account, root access or configuration is needed.
+You need `git`. Go code is analyzed with the `go` on your `PATH`; for the [other languages](#other-languages) press **Install** under **Programming languages** in the settings of the right panel, once for each. No account, root access or configuration is needed, and the [AI guide](#the-guide) is optional.
 
 ## What you get
 
@@ -52,7 +52,8 @@ You need `git`, and `go` on your `PATH` for the analysis of Go code. No account,
 rabbithole                          # HEAD vs the default remote branch (origin/HEAD)
 rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
-rabbithole 1a2b3c4                  # a single commit
+rabbithole HEAD~3..HEAD             # the last three commits
+rabbithole 1a2b3c4                  # a single commit; a branch name alone means its last commit
 rabbithole https://gitlab.example.com/team/shop/-/merge_requests/42
 rabbithole https://github.com/team/shop/pull/42
 rabbithole init                     # set up the AI guide: choose a provider and sign in
@@ -273,7 +274,7 @@ From then on the rule runs in every review, without the guide and without cost, 
 
 ### Files
 
-**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every Go file. `Ctrl/Cmd+P`, `Shift` twice, or **+** beside the tabs, finds any file too, the changed ones first, and functions, types and methods by their name, or a part of it, once the analysis is done: a declaration of exactly that name comes right after a file of that name, tests come last.
+**All files**, above the list of files, switches from the changed ones to the whole project at the commit under review, read-only. Folders with changes have a dot, and navigation works in every file of an analyzed language. `Ctrl/Cmd+P`, `Shift` twice, or **+** beside the tabs, finds any file too, the changed ones first, and functions, types and methods by their name, or a part of it, once the analysis is done: a declaration of exactly that name comes right after a file of that name, tests come last.
 
 Paste a place there to go straight to it: `/home/me/shop/svc/create.go:42` from an editor, a line of a stack trace, or a link to a file on GitHub or GitLab with `#L42`. The folder of the repository may be another one, as on the computer of a colleague. The line is taken as it is, in the commit under review.
 

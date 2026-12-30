@@ -2,6 +2,8 @@ package gitx
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -34,6 +36,78 @@ func TestOpenOutsideRepo(t *testing.T) {
 	_, err := Open(context.Background(), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("want not a git repository error, got %v", err)
+	}
+	if strings.Contains(err.Error(), "rev-parse") || !strings.Contains(err.Error(), "--repo") {
+		t.Errorf("the error should say what to do, not which git command failed: %v", err)
+	}
+	_, err = Open(context.Background(), filepath.Join(t.TempDir(), "typo"))
+	if err == nil || !strings.Contains(err.Error(), "no such folder") {
+		t.Errorf("want no such folder, got %v", err)
+	}
+}
+
+func TestOpenWithoutGit(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := Open(context.Background(), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "git is not installed") {
+		t.Fatalf("want git is not installed, got %v", err)
+	}
+}
+
+func TestDefaultBaseIsMasterInOlderRepositories(t *testing.T) {
+	tr := newTestRepo(t)
+	sha := tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	tr.git("branch", "-m", "main", "master")
+	r := &Runner{Root: tr.dir}
+	if b, err := r.DefaultBase(t.Context()); err != nil || b != "master" {
+		t.Fatalf("got %q, %v; want master", b, err)
+	}
+	tr.git("update-ref", "refs/remotes/origin/master", sha)
+	if b, err := r.DefaultBase(t.Context()); err != nil || b != "origin/master" {
+		t.Fatalf("got %q, %v; want origin/master", b, err)
+	}
+}
+
+func TestResolveExplainsWhatIsMissing(t *testing.T) {
+	empty := t.TempDir()
+	r := &Runner{Root: empty}
+	if _, err := r.Run(t.Context(), "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(t.Context(), r, Range{}, false, nil); err == nil || !strings.Contains(err.Error(), "no commits yet") {
+		t.Errorf("want no commits yet, got %v", err)
+	}
+
+	tr := newTestRepo(t)
+	root := tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	r = &Runner{Root: tr.dir}
+	for arg, want := range map[string]string{
+		"typo":       `"typo"`,
+		root:         "first commit",
+		"typo..main": `"typo"`,
+	} {
+		rg, err := ParseRange(arg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = Resolve(t.Context(), r, rg, false, nil); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "^") {
+			t.Errorf("%s: want %s without ^, got %v", arg, want, err)
+		}
+	}
+}
+
+func TestUncommitted(t *testing.T) {
+	tr := newTestRepo(t)
+	tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	r := &Runner{Root: tr.dir}
+	if n, err := r.Uncommitted(t.Context()); err != nil || n {
+		t.Fatalf("got %v, %v; want false", n, err)
+	}
+	if err := os.WriteFile(filepath.Join(tr.dir, "new.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.Uncommitted(t.Context()); err != nil || !n {
+		t.Fatalf("got %v, %v; want true", n, err)
 	}
 }
 

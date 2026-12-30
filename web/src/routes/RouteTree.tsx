@@ -13,6 +13,8 @@ interface Props {
   analysis: Analysis;
   tree: Tree | null;
   hasCode: boolean;
+  /** The review has no files at all. */
+  nothing?: boolean;
   reviewed: Record<string, boolean>;
   hints: Hint[];
   /** Opens the window with the modules, at one of them if given. */
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** Routes from entry points to the changed code, like a call hierarchy. */
-export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
+export function RouteTree({ analysis, tree, hasCode, nothing, reviewed, hints, wanted, search, onModules, drafts, onFind, onDive, onDeleted }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
@@ -118,7 +120,7 @@ export function RouteTree({ analysis, tree, hasCode, reviewed, hints, wanted, se
     e.preventDefault();
   };
 
-  const message = panelMessage(analysis, tree, hasCode);
+  const message = panelMessage(analysis, tree, hasCode, nothing);
   const incomplete = analysis.state === "ready" ? incompleteText(analysis) : "";
 
   const renderRow = (r: Row) => {
