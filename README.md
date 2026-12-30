@@ -28,7 +28,7 @@ cd ~/projects/my-service
 rabbithole
 ```
 
-Your current branch opens in the browser, compared with the default branch of the remote. rabbithole shows commits, so commit your changes first. On the default branch itself there is nothing to compare: name what you want to see, such as `rabbithole my-branch`, or `rabbithole HEAD~3..HEAD` for the last three commits.
+Your current branch opens in the browser, compared with the default branch of the remote. Changes you have not committed are in the review, too, so you can look at what an AI has just written before you commit it. If there is nothing to compare, name what you want to see, such as `rabbithole my-branch`, or `rabbithole HEAD~3..HEAD` for the last three commits.
 
 You need `git`. Go code is analyzed with the `go` on your `PATH`; for the [other languages](#other-languages) press **Install** under **Programming languages** in the settings of the right panel, once for each. No account, root access or configuration is needed, and the [AI guide](#the-guide) is optional.
 
@@ -49,7 +49,8 @@ You need `git`. Go code is analyzed with the `go` on your `PATH`; for the [other
 ## Usage
 
 ```
-rabbithole                          # HEAD vs the default remote branch (origin/HEAD)
+rabbithole                          # HEAD and what is not committed vs the default remote branch (origin/HEAD)
+rabbithole --uncommitted            # only what is not committed
 rabbithole feature/x                # all of a branch vs the default branch
 rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
@@ -300,6 +301,15 @@ It is new and has been tried on Linux only. It is not in the Marketplace yet, so
 Press `C` on a line, or click `+` beside it, and choose what it is: a question, a remark, a blocker or a note. **Comments** lists them all. **Report** makes one Markdown text of them, to copy whole or comment by comment, or to download. rabbithole sends it nowhere.
 
 The report opens in the language from the settings, and everything you copy is in it; **As written** shows the original. What is not translated yet is translated by the fast model when you press Translate or copy it, leaving code as it is. Translations are kept, so only new or edited comments are translated again.
+
+### Uncommitted changes
+
+Started without a range, rabbithole reviews your branch together with everything in the working copy that is not committed: staged and unstaged changes, deleted and new files. The top of the page then says **+ uncommitted**. `rabbithole --uncommitted` leaves out the commits of the branch and shows only what is on top of the last one. A range, a branch or a commit you name shows commits only.
+
+- Files ignored by git are not in the review. New files over 5 MB are left out, and if there are more than 2000 new files, all of them are, because then a folder such as `node_modules` is missing in `.gitignore`; the page says so. Files you have staged are always in.
+- The files may change while you review. A few seconds after the last change the page says **Your files have changed**, and shows them when you press **Show**.
+- When you commit, comments, reviewed marks and your place stay, because it is the same review.
+- Nothing is written to your repository, not even to its index: rabbithole keeps what it needs in its own cache directory, for 30 days.
 
 ### New commits
 

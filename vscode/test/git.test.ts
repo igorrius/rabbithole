@@ -39,3 +39,16 @@ test("follows a line to the working copy and back", async () => {
   assert.equal(await moved(repo, "--output=x", "in/a.go", 3), 3);
   assert.equal(await moved(repo, head, "in/a.go", 0), 0);
 });
+
+test("reads a commit that is kept outside of the repository", async () => {
+  const objects = join(dir, "objects");
+  mkdirSync(objects);
+  writeFileSync(join(repo, "in/a.go"), "0\n1\n2\n3\n");
+  const run = (...args: string[]) =>
+    String(execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo, env: { ...process.env, GIT_INDEX_FILE: join(dir, "index"), GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(repo, ".git/objects") } })).trim();
+  run("add", "-A");
+  const own = run("commit-tree", run("write-tree"), "-p", head, "-m", "x");
+  writeFileSync(join(repo, "in/a.go"), "new\n0\n1\n2\n3\n");
+  assert.equal(await moved(repo, own, "in/a.go", 2, false, objects), 3);
+  assert.equal(await moved(repo, own, "in/a.go", 2), 2);
+});

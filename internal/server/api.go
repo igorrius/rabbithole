@@ -26,15 +26,22 @@ type fileSummary struct {
 }
 
 type reviewResp struct {
-	Version   string        `json:"version"` // of rabbithole
-	BaseRef   string        `json:"baseRef"`
-	HeadRef   string        `json:"headRef"` // as people call it
-	Link      string        `json:"link,omitempty"`
-	Service   string        `json:"service,omitempty"` // GitLab or GitHub, with a link
-	MergeBase string        `json:"mergeBase"`
-	Head      string        `json:"head"`
-	Warnings  []string      `json:"warnings"`
-	Files     []fileSummary `json:"files"`
+	Version   string `json:"version"` // of rabbithole
+	BaseRef   string `json:"baseRef"`
+	HeadRef   string `json:"headRef"` // as people call it
+	Link      string `json:"link,omitempty"`
+	Service   string `json:"service,omitempty"` // GitLab or GitHub, with a link
+	MergeBase string `json:"mergeBase"`
+	Head      string `json:"head"`
+	// Worktree: the review shows changes that are not committed, too, and Uncommitted
+	// that there are some; Commit is then what they are on top of.
+	Worktree    bool   `json:"worktree"`
+	Uncommitted bool   `json:"uncommitted"`
+	Commit      string `json:"commit"`
+	// Alternates lets git of an editor read Head, see gitx.Runner.
+	Alternates string        `json:"alternates,omitempty"`
+	Warnings   []string      `json:"warnings"`
+	Files      []fileSummary `json:"files"`
 	// Languages are those whose code is analyzed.
 	Languages []lang.Language `json:"languages"`
 }
@@ -95,6 +102,7 @@ func (s *Server) handleReview(w http.ResponseWriter, _ *http.Request) {
 		Version: s.d.Version,
 		BaseRef: s.d.Res.BaseRef, HeadRef: s.d.Res.HeadName(), Link: s.d.Res.About.Link, Service: s.d.Res.About.Service,
 		MergeBase: s.d.Res.MergeBaseSHA, Head: s.d.Res.HeadSHA,
+		Worktree: s.d.Res.Uncommitted, Uncommitted: s.d.Res.HasUncommitted(), Commit: s.d.Res.Commit, Alternates: s.d.Git.Alternates(),
 		Warnings: append([]string{}, s.d.Res.AllWarnings()...), Files: []fileSummary{}, Languages: lang.All(),
 	}
 	for _, f := range s.files {

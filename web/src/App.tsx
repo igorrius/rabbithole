@@ -16,6 +16,7 @@ import { canOpen, baseName, symbolFrame, symbolPlace, symbolLabel } from "./nav/
 import { Breadcrumb } from "./nav/Breadcrumb";
 import { SymbolHint, type Explained, type HintAt } from "./nav/SymbolHint";
 import { UsagesPopup } from "./nav/UsagesPopup";
+import { comparedText } from "./start/compared";
 import { NothingYet } from "./start/NothingYet";
 import { framesTo, panelMessage } from "./routes/routeState";
 import { RouteTree } from "./routes/RouteTree";
@@ -974,8 +975,8 @@ export function App() {
                 title
               )}
             </span>
-            <span className="shas">
-              {review.mergeBase.slice(0, 7)}..{review.head.slice(0, 7)}
+            <span className="shas" title={review.uncommitted ? "Everything in your working copy that is not committed is in the review: staged, unstaged and new files" : undefined}>
+              {comparedText(review)}
             </span>
             <span className="progress" title="Reviewed so far">
               ✓ {doneFiles}/{filesToReview.length} files · {doneHunks}/{totalHunks} changes

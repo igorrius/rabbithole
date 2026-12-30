@@ -18,6 +18,8 @@ import (
 // Runner executes git commands rooted at a repository toplevel.
 type Runner struct {
 	Root string
+	// objects is where commits of the working copy are, or "": see KeepObjects.
+	objects string
 }
 
 // Open resolves the repository toplevel containing dir.
@@ -53,6 +55,13 @@ func (r *Runner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	return r.runEnv(ctx, nil, args...)
 }
 
+// runRepo executes git without the commits of the working copy: what is written to the
+// repository must not rely on them.
+func (r *Runner) runRepo(ctx context.Context, args ...string) error {
+	_, err := (&Runner{Root: r.Root}).Run(ctx, args...)
+	return err
+}
+
 func (r *Runner) runEnv(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	return r.runInput(ctx, env, nil, args...)
 }
@@ -60,6 +69,9 @@ func (r *Runner) runEnv(ctx context.Context, env []string, args ...string) ([]by
 func (r *Runner) runInput(ctx context.Context, env []string, stdin io.Reader, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Root}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	if a := r.Alternates(); a != "" {
+		cmd.Env = append(cmd.Env, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+a)
+	}
 	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin = stdin
@@ -106,7 +118,7 @@ func (r *Runner) DefaultBase(ctx context.Context) (string, error) {
 			return c, nil
 		}
 	}
-	return "", errors.New("cannot tell what to compare with: there is no origin/HEAD and no branch main or master; name the range, such as rabbithole develop..HEAD")
+	return "", errors.New("cannot tell what to compare with: there is no origin/HEAD and no branch main or master; name the range, such as rabbithole develop..HEAD, or see only what is not committed with rabbithole --uncommitted")
 }
 
 // Uncommitted tells whether files of the working copy differ from HEAD, or are new.
@@ -127,8 +139,7 @@ func (r *Runner) Remotes(ctx context.Context) ([]string, error) {
 
 // Fetch fetches the given remote.
 func (r *Runner) Fetch(ctx context.Context, remote string) error {
-	_, err := r.Run(ctx, "fetch", "--quiet", remote)
-	return err
+	return r.runRepo(ctx, "fetch", "--quiet", remote)
 }
 
 // RemoteURLs are the addresses of a remote: as it is configured, and as it is
@@ -148,8 +159,7 @@ func (r *Runner) FetchRef(ctx context.Context, remote, from, to string) error {
 	if !strings.HasPrefix(to, OwnRefs) {
 		return fmt.Errorf("fetch into %s: not a ref of rabbithole", to)
 	}
-	_, err := r.Run(ctx, "fetch", "--quiet", "--no-tags", remote, "+"+from+":"+to)
-	return err
+	return r.runRepo(ctx, "fetch", "--quiet", "--no-tags", remote, "+"+from+":"+to)
 }
 
 // OwnRefs is where rabbithole keeps refs: they are not branches, and only keep

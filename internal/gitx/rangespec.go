@@ -17,6 +17,8 @@ type Range struct {
 	BaseAt string
 	// Single: only HeadRef was named. All of a branch is meant, and of anything else that commit.
 	Single bool
+	// Uncommitted: the head is HEAD with everything in the working copy that is not committed.
+	Uncommitted bool
 }
 
 // ParseRange parses "", "a..b", "a...b" or a single branch or revision.
@@ -43,6 +45,12 @@ type Resolved struct {
 	BaseRef, HeadRef, BaseAt       string
 	BaseSHA, MergeBaseSHA, HeadSHA string
 	Warnings                       []string
+	// Uncommitted says that the working copy belongs to the review. If it differs from
+	// Commit, which is what HeadRef names, HeadSHA is a Snapshot on top of it.
+	Uncommitted bool
+	Commit      string
+	// Unread: the working copy could not be read, so its changes are missing.
+	Unread bool
 	// About is set by those who know more than git does; it stays with the review when new commits come.
 	About About
 }
@@ -60,6 +68,14 @@ type About struct {
 // BaseRev is the revision the change is compared with.
 func (r Resolved) BaseRev() string { return cmp.Or(r.BaseAt, r.BaseRef) }
 
+// HasUncommitted tells whether the review shows something that is not committed.
+func (r Resolved) HasUncommitted() bool { return r.Uncommitted && r.HeadSHA != r.Commit }
+
+// Range is what r was made of, with the names found meanwhile.
+func (r Resolved) Range() Range {
+	return Range{BaseRef: r.BaseRef, HeadRef: r.HeadRef, BaseAt: r.BaseAt, Uncommitted: r.Uncommitted}
+}
+
 // HeadName is how people call the head of the review.
 func (r Resolved) HeadName() string {
 	if r.About.Name != "" {
@@ -74,12 +90,12 @@ func (r Resolved) AllWarnings() []string { return slices.Concat(r.Warnings, r.Ab
 // Resolve fills defaults, optionally fetches remotes referenced by the range,
 // and computes the merge-base. fetching, if set, is told about every fetch.
 func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func(remote string)) (Resolved, error) {
-	res := Resolved{BaseRef: rg.BaseRef, HeadRef: rg.HeadRef, BaseAt: rg.BaseAt}
+	res := Resolved{BaseRef: rg.BaseRef, HeadRef: rg.HeadRef, BaseAt: rg.BaseAt, Uncommitted: rg.Uncommitted}
 	if res.HeadRef == "" {
 		res.HeadRef = "HEAD"
 	}
-	if _, err := r.RevParse(ctx, "HEAD"); err != nil && rg == (Range{}) {
-		return res, errors.New("this repository has no commits yet, so there is nothing to review")
+	if _, err := r.RevParse(ctx, "HEAD"); err != nil && (rg == (Range{}) || rg.Uncommitted) {
+		return res, errors.New("this repository has no commits yet, so there is nothing to compare with; make the first one, then change something")
 	}
 	fetched := map[string]bool{}
 	fetchFor := func(ref string) {
@@ -125,6 +141,17 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func
 	}
 	if res.MergeBaseSHA, err = r.MergeBase(ctx, res.BaseSHA, res.HeadSHA); err != nil {
 		return res, fmt.Errorf("no common ancestor between %s and %s: %w", res.BaseRef, res.HeadRef, err)
+	}
+	res.Commit = res.HeadSHA
+	if rg.Uncommitted {
+		snap, err := r.Snapshot(ctx, res.Commit)
+		if err != nil {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("changes you have not committed are not shown: %v", err))
+			res.Unread = true
+			return res, nil
+		}
+		res.HeadSHA = snap.SHA
+		res.Warnings = append(res.Warnings, snap.Warnings...)
 	}
 	return res, nil
 }

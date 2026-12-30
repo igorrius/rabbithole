@@ -59,7 +59,8 @@ func usage() {
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
 a <branch> (all of it, against the default branch), a single commit <sha>,
-or nothing (HEAD against the default branch).
+or nothing (HEAD against the default branch, together with everything in the working
+copy that is not committed). --uncommitted shows only what is not committed.
 A link (GitLab, GitHub) finds the clone here or among repositories reviewed before.
 Remote refs like origin/feature are fetched first unless --no-fetch.
 
@@ -71,13 +72,20 @@ Flags:
 // firstNotes tells about changes a reviewer may look for in vain.
 func firstNotes(ctx context.Context, g *gitx.Runner, res gitx.Resolved) []string {
 	var notes []string
-	if res.MergeBaseSHA == res.HeadSHA {
-		notes = append(notes, fmt.Sprintf("Nothing to review yet: %s has no commits that are not in %s. To see others, name them: rabbithole my-branch, or HEAD~3..HEAD for the last three", res.HeadName(), res.BaseRef))
+	const others = "To see others, name them: rabbithole my-branch, or HEAD~3..HEAD for the last three"
+	switch {
+	case res.MergeBaseSHA != res.HeadSHA:
+	case res.Uncommitted && res.BaseRef == "HEAD":
+		notes = append(notes, "Nothing to review yet: everything is committed. rabbithole without --uncommitted shows the whole branch")
+	case res.Uncommitted:
+		notes = append(notes, fmt.Sprintf("Nothing to review yet: %s has no commits that are not in %s, and nothing is uncommitted. %s", res.HeadName(), res.BaseRef, others))
+	default:
+		notes = append(notes, fmt.Sprintf("Nothing to review yet: %s has no commits that are not in %s. %s", res.HeadName(), res.BaseRef, others))
 	}
-	if res.HeadRef == "HEAD" {
+	if res.HeadRef == "HEAD" && !res.Uncommitted {
 		// The review is as good without this note.
 		if some, err := g.Uncommitted(ctx); err == nil && some {
-			notes = append(notes, "Note: there are changes you have not committed; rabbithole shows commits only")
+			notes = append(notes, "Note: there are changes you have not committed; a range shows commits only. To see them, start rabbithole without a range, or with --uncommitted")
 		}
 	}
 	return notes
@@ -103,6 +111,7 @@ func run() error {
 	repo := flag.String("repo", ".", "path inside the repository to review")
 	baseFlag := flag.String("base", "", "target branch of a merge or pull request opened by its link")
 	noAnalysis := flag.Bool("no-analysis", false, "show the diff only, without analyzing the code (no routes and navigation)")
+	uncommitted := flag.Bool("uncommitted", false, "review only what is not committed: staged, unstaged and new files")
 	reindex := flag.Bool("reindex", false, "analyze the code again instead of using the saved index")
 	attached := flag.Bool("attached", false, "stop when standard input is closed, for editors that start rabbithole")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -115,6 +124,9 @@ func run() error {
 	if flag.NArg() > 1 {
 		usage()
 		return errors.New("expected at most one range argument")
+	}
+	if *uncommitted && flag.NArg() > 0 {
+		return errors.New("--uncommitted takes no range: it shows what is not committed")
 	}
 
 	before, err := takeOver()
@@ -167,6 +179,18 @@ func run() error {
 		if rg, err = gitx.ParseRange(flag.Arg(0)); err != nil {
 			return err
 		}
+		if *uncommitted {
+			rg = gitx.Range{BaseRef: "HEAD", HeadRef: "HEAD"}
+			mr.about.Name = "uncommitted changes"
+		}
+		rg.Uncommitted = *uncommitted || rg == (gitx.Range{})
+	}
+	cache, err := appdir.CacheDir(g.Root)
+	if err != nil {
+		return err
+	}
+	if err := g.KeepObjects(filepath.Join(cache, "objects")); err != nil {
+		con.Print("warning: %v", err)
 	}
 	step := con.Start("Reading the commits")
 	res, err := gitx.Resolve(ctx, g, rg, !*noFetch, func(remote string) { step.Progress("fetching %s", remote) })
@@ -175,7 +199,11 @@ func run() error {
 		return err
 	}
 	res.About = mr.about
-	step.Done("Reviewing %s → %s (%s..%s)", res.HeadName(), res.BaseRef, res.MergeBaseSHA[:7], res.HeadSHA[:7])
+	more := ""
+	if res.HasUncommitted() {
+		more = " + uncommitted changes"
+	}
+	step.Done("Reviewing %s → %s (%s..%s%s)", res.HeadName(), res.BaseRef, res.MergeBaseSHA[:7], res.Commit[:7], more)
 	for _, w := range res.AllWarnings() {
 		con.Print("warning: %s", w)
 	}
@@ -183,10 +211,6 @@ func run() error {
 		con.Print("%s", note)
 	}
 
-	cache, err := appdir.CacheDir(g.Root)
-	if err != nil {
-		return err
-	}
 	reviews, err := appdir.ReviewDir(g.Root)
 	if err != nil {
 		return err

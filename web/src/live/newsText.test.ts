@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { noticeOf } from "./newsText";
 
-const next = { head: "b", commits: ["Fix it", "Try"], total: 2, ready: false };
+const next = { head: "b", commits: ["Fix it", "Try"], total: 2, files: false, ready: false };
 
 describe("noticeOf", () => {
   it("is silent without news", () => {
@@ -14,6 +14,9 @@ describe("noticeOf", () => {
   });
   it("knows that commits can also disappear", () => {
     expect(noticeOf({ head: "a", next: { ...next, commits: [], total: 0 } }, "a")?.text).toBe("The branch has changed");
+  });
+  it("knows files that are not committed", () => {
+    expect(noticeOf({ head: "a", next: { ...next, commits: [], total: 0, files: true } }, "a")?.text).toBe("Your files have changed");
   });
   it("asks to load the page again after a switch elsewhere", () => {
     expect(noticeOf({ head: "b", next: null }, "a")?.reload).toBe(true);

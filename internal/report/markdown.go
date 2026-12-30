@@ -24,6 +24,15 @@ func short(sha string) string {
 	return sha
 }
 
+// compared names the commits of the review. Of uncommitted changes only the commit
+// below them means something to others.
+func compared(res gitx.Resolved) string {
+	if res.HasUncommitted() {
+		return fmt.Sprintf("`%s..%s` and uncommitted changes", short(res.MergeBaseSHA), short(res.Commit))
+	}
+	return fmt.Sprintf("`%s..%s`", short(res.MergeBaseSHA), short(res.HeadSHA))
+}
+
 // Markdown renders the report. Comments are grouped by kind and ordered by path and line.
 func Markdown(res gitx.Resolved, comments []store.Comment) string {
 	var b strings.Builder
@@ -32,15 +41,15 @@ func Markdown(res gitx.Resolved, comments []store.Comment) string {
 		fmt.Fprintf(&b, "<%s>\n\n", l)
 	}
 	if len(comments) == 0 {
-		fmt.Fprintf(&b, "`%s..%s` · 0 comments\n\n_No comments._\n", short(res.MergeBaseSHA), short(res.HeadSHA))
+		fmt.Fprintf(&b, "%s · 0 comments\n\n_No comments._\n", compared(res))
 		return b.String()
 	}
 	byKind := map[string][]store.Comment{}
 	for _, c := range comments {
 		byKind[c.Kind] = append(byKind[c.Kind], c)
 	}
-	fmt.Fprintf(&b, "`%s..%s` · %d comments (%d blockers, %d questions, %d remarks, %d notes)\n",
-		short(res.MergeBaseSHA), short(res.HeadSHA), len(comments),
+	fmt.Fprintf(&b, "%s · %d comments (%d blockers, %d questions, %d remarks, %d notes)\n",
+		compared(res), len(comments),
 		len(byKind["blocker"]), len(byKind["question"]), len(byKind["remark"]), len(byKind["note"]))
 	for _, s := range sections {
 		list := byKind[s.kind]

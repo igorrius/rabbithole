@@ -1,6 +1,6 @@
-// Package live keeps a review up to date with its repository. When its commits
-// change, the new version is prepared next to the one on the screen; the reviewer
-// decides when to switch.
+// Package live keeps a review up to date with its repository. When its commits or
+// uncommitted files change, the new version is prepared next to the one on the
+// screen; the reviewer decides when to switch.
 package live
 
 import (
@@ -80,7 +80,9 @@ type Next struct {
 	// 0 if commits were only removed or the base has moved.
 	Commits []string `json:"commits"`
 	Total   int      `json:"total"`
-	Ready   bool     `json:"ready"`
+	// Files: no commit is new, but files that are not committed have changed.
+	Files bool `json:"files"`
+	Ready bool `json:"ready"`
 }
 
 // Host serves the current version of a review and prepares the next one.
@@ -89,6 +91,10 @@ type Host struct {
 	ctx    context.Context
 	branch string // HEAD was on at the start
 	wg     sync.WaitGroup
+
+	// Of the working copy, for reviews that show it: how it was when it was looked at
+	// the last time, and when it was read. Only follow uses them.
+	seen, read string
 
 	reopening sync.Mutex
 
@@ -156,6 +162,7 @@ func (h *Host) follow() {
 	}
 	pause := h.c.FetchEvery
 	fetchAt := time.Now().Add(pause)
+	var rest time.Time
 	for {
 		select {
 		case <-h.ctx.Done():
@@ -166,7 +173,11 @@ func (h *Host) follow() {
 			pause = h.fetch(remotes, pause)
 			fetchAt = time.Now().Add(pause)
 		}
-		h.look()
+		if start := time.Now(); start.After(rest) {
+			h.look()
+			// In a huge working copy git takes long to look at it, and is not to be busy all the time.
+			rest = time.Now().Add(4 * time.Since(start))
+		}
 	}
 }
 
@@ -205,13 +216,30 @@ func (h *Host) look() {
 		return // another branch was checked out: that is not this review
 	}
 	heads, err := h.c.Git.Heads(h.ctx, was.BaseRev(), was.HeadRef)
-	if err != nil || (heads[0] == was.BaseSHA && heads[1] == was.HeadSHA) {
+	if err != nil {
 		return // a missing ref may come back, for example during a rebase
 	}
-	res, err := gitx.Resolve(h.ctx, h.c.Git, gitx.Range{BaseRef: was.BaseRef, HeadRef: was.HeadRef, BaseAt: was.BaseAt}, false, nil)
-	if err != nil {
+	news := heads[0] != was.BaseSHA || heads[1] != was.Commit
+	if was.Uncommitted {
+		state, err := h.c.Git.WorktreeState(h.ctx)
+		if err != nil {
+			return
+		}
+		if state != h.seen {
+			h.seen = state
+			return // somebody is writing: wait until nothing changes between two looks
+		}
+		if !news && state == h.read {
+			return
+		}
+	} else if !news {
 		return
 	}
+	res, err := gitx.Resolve(h.ctx, h.c.Git, was.Range(), false, nil)
+	if err != nil || res.Unread {
+		return // tried again at the next look: a file may have gone meanwhile
+	}
+	h.read = h.seen
 	res.About = was.About
 	h.prepare(res)
 }
@@ -256,21 +284,29 @@ func (h *Host) prepare(res gitx.Resolved) {
 
 	v, err := h.open(res)
 	if err != nil {
-		h.c.Log("New commits could not be read: %v", err)
+		h.c.Log("The new version could not be read: %v", err)
 		h.mu.Lock()
 		h.cur.res.BaseSHA = res.BaseSHA // do not try the same again and again
 		h.mu.Unlock()
 		return
 	}
-	subjects, total, _ := h.c.Git.Subjects(h.ctx, cur.res.HeadSHA, res.HeadSHA, maxSubjects)
+	subjects, total, _ := h.c.Git.Subjects(h.ctx, cur.res.Commit, res.Commit, maxSubjects)
 	if subjects == nil {
 		subjects = []string{}
 	}
 	h.start(v)
 	h.mu.Lock()
-	h.next, h.news = v, &Next{Head: res.HeadSHA, Commits: subjects, Total: total}
+	h.next, h.news = v, &Next{Head: res.HeadSHA, Commits: subjects, Total: total, Files: cur.res.Commit == res.Commit}
 	h.mu.Unlock()
-	h.c.Log("New commits in %s: preparing %s", res.HeadName(), res.HeadSHA[:7])
+	name := res.HeadSHA[:7]
+	if res.HasUncommitted() {
+		name = "the version with uncommitted changes"
+	}
+	if cur.res.Commit == res.Commit {
+		h.c.Log("Files have changed: preparing %s", name)
+	} else {
+		h.c.Log("New commits in %s: preparing %s", res.HeadName(), name)
+	}
 	h.wg.Go(func() {
 		v.review.Prepared(h.ctx)
 		h.mu.Lock()
@@ -281,7 +317,7 @@ func (h *Host) prepare(res gitx.Resolved) {
 		ready := *h.news
 		ready.Ready = true
 		h.news = &ready
-		h.c.Log("%s is ready: switch to it in the browser", res.HeadSHA[:7])
+		h.c.Log("The new version is ready: switch to it in the browser")
 	})
 }
 
@@ -342,7 +378,7 @@ func (h *Host) Reopen(ctx context.Context) error {
 	return nil
 }
 
-var errMoved = errors.New("new commits were opened meanwhile")
+var errMoved = errors.New("a newer version was opened meanwhile")
 
 func (h *Host) current() Review {
 	h.mu.Lock()

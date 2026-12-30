@@ -1923,7 +1923,20 @@ test("a review without changes says why it is empty and what to do", async ({ pa
   const start = page.locator(".start-page");
   await expect(start).toContainText("HEAD has no commits that are not in main");
   await expect(start).toContainText("rabbithole my-branch");
+  await expect(start).toContainText("A range shows commits only");
   await expect(start).not.toContainText("pick a route or a file");
+});
+
+test("changes that are not committed are named, and changed files are offered", async ({ page, app }) => {
+  await page.route("**/api/review", async (r) => {
+    const review = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...review, headRef: "HEAD", commit: review.mergeBase, worktree: true, uncommitted: true } });
+  });
+  const { head } = (await (await app.api("GET", "/api/review")).json()) as { head: string };
+  await page.route("**/api/news", (r) => r.fulfill({ json: { head, next: { head: "b", commits: [], total: 0, files: true, ready: false } } }));
+  await page.goto(app.url);
+  await expect(page.locator(".shas")).toHaveText(/^[0-9a-f]{7} \+ uncommitted$/);
+  await expect(page.locator(".news")).toContainText("Your files have changed");
 });
 
 test("a page that fails says so instead of staying blank", async ({ page, app }) => {
