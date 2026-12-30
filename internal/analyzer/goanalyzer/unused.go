@@ -42,7 +42,8 @@ func (a *Analyzer) noteInterfaces(loads [][]*packages.Package) {
 func (a *Analyzer) loneInterfaces(loads [][]*packages.Package) []codeindex.Found {
 	impls := map[*codeindex.Decl]map[*codeindex.Decl]bool{}
 	for _, pkgs := range loads {
-		var ifaces, others []*types.Named
+		var ifaces []*types.Named
+		withMethod := map[string][]*types.Named{} // other types, by the name of a method
 		for _, p := range pkgs {
 			if p.Types == nil {
 				continue
@@ -58,7 +59,9 @@ func (a *Analyzer) loneInterfaces(loads [][]*packages.Package) []codeindex.Found
 					continue
 				}
 				if i, ok := named.Underlying().(*types.Interface); !ok {
-					others = append(others, named)
+					for m := range types.NewMethodSet(types.NewPointer(named)).Methods() {
+						withMethod[m.Obj().Name()] = append(withMethod[m.Obj().Name()], named)
+					}
 				} else if i.NumMethods() > 0 && i.IsMethodSet() {
 					ifaces = append(ifaces, named)
 				}
@@ -76,8 +79,15 @@ func (a *Analyzer) loneInterfaces(loads [][]*packages.Package) []codeindex.Found
 			if impls[d] == nil {
 				impls[d] = map[*codeindex.Decl]bool{}
 			}
-			for _, t := range others {
-				if types.Implements(types.NewPointer(t), i.Underlying().(*types.Interface)) {
+			it := i.Underlying().(*types.Interface)
+			rarest := withMethod[it.Method(0).Name()]
+			for m := range it.Methods() {
+				if list := withMethod[m.Name()]; len(list) < len(rarest) {
+					rarest = list
+				}
+			}
+			for _, t := range rarest {
+				if types.Implements(types.NewPointer(t), it) {
 					if x := a.declOf(fset, t.Obj()); x != nil {
 						impls[d][x] = true
 					}

@@ -157,9 +157,11 @@ func (s *Server) companions(ctx context.Context) ([]history.Companion, error) {
 		return nil, err
 	}
 	var changed []string
+	known := map[string]bool{}
 	for _, f := range s.files {
 		for _, p := range []string{f.OldPath, f.NewPath} {
-			if p != "" && !slices.Contains(changed, p) {
+			if p != "" && !known[p] {
+				known[p] = true
 				changed = append(changed, p)
 			}
 		}

@@ -24,6 +24,7 @@ import (
 	"github.com/igorrius/rabbithole/internal/entries"
 	"github.com/igorrius/rabbithole/internal/lang"
 	"github.com/igorrius/rabbithole/internal/lsp"
+	"github.com/igorrius/rabbithole/internal/parallel"
 	"github.com/igorrius/rabbithole/internal/syntax"
 	"github.com/igorrius/rabbithole/internal/tools"
 )
@@ -252,33 +253,63 @@ type site struct {
 	syntax.Site
 }
 
+// sites reads the calls in all files, and which files have some outside of any
+// declaration.
+func (a *Analyzer) sites(ctx context.Context, progress func(analyzer.Progress)) (sites []site, tops map[string]bool, err error) {
+	paths := slices.Sorted(maps.Keys(a.Decls.Files))
+	found := make([][]site, len(paths))
+	done := 0
+	var said sync.Mutex
+	parallel.Each(ctx, len(paths), func(i int) {
+		found[i] = a.sitesOf(paths[i])
+		said.Lock()
+		defer said.Unlock()
+		done++
+		progress(analyzer.Progress{Stage: analyzer.StageCheck, Done: done, Total: len(paths)})
+	})
+	if ctx.Err() != nil {
+		return nil, nil, context.Cause(ctx)
+	}
+	tops = map[string]bool{}
+	for i, list := range found {
+		sites = append(sites, list...)
+		top := a.top(paths[i])
+		if slices.ContainsFunc(list, func(s site) bool { return s.from == top }) {
+			tops[paths[i]] = true
+		}
+	}
+	return sites, tops, nil
+}
+
+func (a *Analyzer) sitesOf(path string) []site {
+	g, ok := syntax.For(path)
+	if !ok {
+		return nil
+	}
+	src, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(path)))
+	if err != nil {
+		return nil
+	}
+	list, err := g.Sites(path, src)
+	if err != nil {
+		return nil
+	}
+	out := make([]site, len(list))
+	for i, s := range list {
+		out[i] = site{from: a.top(path), path: path, Site: s}
+		if d := a.Decls.Enclosing(path, s.Off); d != nil {
+			out[i].from = d.Sym.ID
+		}
+	}
+	return out
+}
+
 // link finds the calls and asks the server what they call.
 func (a *Analyzer) link(ctx context.Context, c *lsp.Client, progress func(analyzer.Progress)) (edges []analyzer.Edge, lost lost, total int, err error) {
 	pending := a.detect()
-	var sites []site
-	tops := map[string]bool{} // files with calls outside of any declaration
-	for path := range a.Decls.Files {
-		g, ok := syntax.For(path)
-		if !ok {
-			continue
-		}
-		src, err := os.ReadFile(filepath.Join(a.root, filepath.FromSlash(path)))
-		if err != nil {
-			continue
-		}
-		list, err := g.Sites(path, src)
-		if err != nil {
-			continue
-		}
-		for _, s := range list {
-			from := a.top(path)
-			if d := a.Decls.Enclosing(path, s.Off); d != nil {
-				from = d.Sym.ID
-			} else {
-				tops[path] = true
-			}
-			sites = append(sites, site{from: from, path: path, Site: s})
-		}
+	sites, tops, err := a.sites(ctx, progress)
+	if err != nil {
+		return nil, lost, 0, err
 	}
 	total = len(sites)
 	unbound := 0

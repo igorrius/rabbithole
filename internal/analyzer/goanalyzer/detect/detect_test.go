@@ -33,7 +33,7 @@ func find(t *testing.T, name, src string) []string {
 	for _, c := range f.Comments {
 		comments[fset.Position(c.End()).Line] = true
 	}
-	p := &Pass{Fset: fset, Pkg: pkg, Info: info, File: f, Files: []*ast.File{f}, Test: strings.HasSuffix(name, "_test.go"), Explained: func(from, to int) bool {
+	p := &Pass{Fset: fset, Pkg: pkg, Info: info, File: f, Package: &Package{Files: []*ast.File{f}}, Test: strings.HasSuffix(name, "_test.go"), Explained: func(from, to int) bool {
 		for l := from; l <= to; l++ {
 			if comments[l] {
 				return true

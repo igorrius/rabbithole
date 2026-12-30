@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sync"
 
 	"github.com/igorrius/rabbithole/internal/codeindex"
 )
@@ -177,7 +178,10 @@ func (p *Pass) conversion(call *ast.CallExpr) bool {
 
 // missingTimeouts finds HTTP clients and servers that may wait forever.
 func (p *Pass) missingTimeouts() {
-	if p.setsTimeouts() {
+	if p.Package.timeouts == nil {
+		p.Package.timeouts = sync.OnceValue(p.setsTimeouts)
+	}
+	if p.Package.timeouts() {
 		return
 	}
 	ast.Inspect(p.File, func(n ast.Node) bool {
@@ -206,7 +210,7 @@ func (p *Pass) missingTimeouts() {
 // a context, or by setting the field later.
 func (p *Pass) setsTimeouts() bool {
 	found := false
-	for _, f := range p.Files {
+	for _, f := range p.Package.Files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:

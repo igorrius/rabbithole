@@ -171,14 +171,17 @@ func (p *Pass) goroutine(g *ast.GoStmt) {
 
 // bodyOf finds a function declared in the same package.
 func (p *Pass) bodyOf(fn *types.Func) *ast.BlockStmt {
-	for _, f := range p.Files {
-		for _, d := range f.Decls {
-			if d, ok := d.(*ast.FuncDecl); ok && p.Info.Defs[d.Name] == fn.Origin() {
-				return d.Body
+	if p.Package.bodies == nil {
+		p.Package.bodies = map[types.Object]*ast.BlockStmt{}
+		for _, f := range p.Package.Files {
+			for _, d := range f.Decls {
+				if d, ok := d.(*ast.FuncDecl); ok {
+					p.Package.bodies[p.Info.Defs[d.Name]] = d.Body
+				}
 			}
 		}
 	}
-	return nil
+	return p.Package.bodies[fn.Origin()]
 }
 
 // endless reports whether a function is caught in a loop that nothing can end: it

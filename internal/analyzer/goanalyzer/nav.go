@@ -87,7 +87,9 @@ func (a *Analyzer) target(p *packages.Package, obj types.Object, dirs map[string
 		} else if obj.Pkg() != nil {
 			id = analyzer.SymbolID(obj.Pkg().Path() + "." + obj.Name())
 		}
-		if _, ok := a.Names.Extra[id]; !ok {
+		if known, ok := a.Names.Extra[id]; ok {
+			id = known.ID // one string for all uses
+		} else {
 			s := analyzer.Symbol{ID: id, Name: obj.Name(), Signature: types.ObjectString(obj, qualifier), Kind: kindOf(obj), Loc: analyzer.Location{External: true}}
 			if obj.Pkg() != nil {
 				s.Pkg = obj.Pkg().Path()
@@ -105,7 +107,9 @@ func (a *Analyzer) target(p *packages.Package, obj types.Object, dirs map[string
 		return d.Sym.ID
 	}
 	id := analyzer.SymbolID(fmt.Sprintf("%s:%d:%s", file, pos.Line, obj.Name()))
-	if _, ok := a.Names.Extra[id]; !ok {
+	if known, ok := a.Names.Extra[id]; ok {
+		id = known.ID
+	} else {
 		s := analyzer.Symbol{ID: id, Name: obj.Name(), Signature: types.ObjectString(obj, qualifier), Kind: kindOf(obj),
 			Loc: analyzer.Location{Path: file, Line: pos.Line, Col: pos.Column, StartLine: pos.Line, EndLine: pos.Line}}
 		if f := a.Decls.Files[file]; f != nil {

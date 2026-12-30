@@ -597,3 +597,43 @@ pub async fn now(a: i32) {}
 		"errors src/calls.rs:12 now is async and nothing awaits it, so it never runs",
 	})
 }
+
+// counting tells how often the commit was read.
+type counting struct {
+	versions
+	reads *int
+}
+
+func (c counting) Files(ctx context.Context, want func(string) bool) (map[string][]byte, error) {
+	*c.reads++
+	return c.versions.Files(ctx, want)
+}
+
+// Reading files one by one starts git for each: with thousands of them nobody waits for that.
+func TestMarkersReadManyFilesAtOnce(t *testing.T) {
+	v := versions{files: files{}, old: files{}}
+	for i := range 50 {
+		p := fmt.Sprintf("src/f%d.ts", i)
+		v.old[p] = "export function f() {\n  return 1;\n}\n"
+		v.files[p] = "export function f() {\n  debugger;\n  return 1;\n}\n"
+	}
+	reads := 0
+	src := counting{v, &reads}
+	ts, _ := lang.Of("a.ts")
+	a := New(ts, Config{Home: t.TempDir(), CacheDir: t.TempDir(), Repo: t.TempDir(), Program: "/nowhere"})
+	if _, err := a.Load(t.Context(), src, nil); err != nil {
+		t.Fatal(err)
+	}
+	diff := v.diff(t)
+	changed, err := a.ChangedSymbols(t.Context(), diff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads = 0
+	if _, err := a.Markers(t.Context(), diff, changed); err != nil {
+		t.Fatal(err)
+	}
+	if reads > 1 {
+		t.Errorf("the commit was read %d times", reads)
+	}
+}

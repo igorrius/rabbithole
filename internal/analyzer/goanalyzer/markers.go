@@ -40,6 +40,7 @@ func (a *Analyzer) detect(loads [][]*packages.Package) []codeindex.Found {
 			if p.TypesInfo == nil {
 				continue
 			}
+			whole := &detect.Package{Files: p.Syntax}
 			for _, f := range p.Syntax {
 				path, _ := a.position(p.Fset, f.Package)
 				file := a.Decls.Files[path]
@@ -47,7 +48,7 @@ func (a *Analyzer) detect(loads [][]*packages.Package) []codeindex.Found {
 				if file == nil || notes.generated {
 					continue
 				}
-				pass := &detect.Pass{Fset: p.Fset, Pkg: p.Types, Info: p.TypesInfo, File: f, Files: p.Syntax, Test: strings.HasSuffix(path, "_test.go"),
+				pass := &detect.Pass{Fset: p.Fset, Pkg: p.Types, Info: p.TypesInfo, File: f, Package: whole, Test: strings.HasSuffix(path, "_test.go"),
 					Explained: func(from, to int) bool {
 						for n := from; n <= to; n++ {
 							if notes.comments[n] {

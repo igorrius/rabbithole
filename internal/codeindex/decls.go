@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/igorrius/rabbithole/internal/analyzer"
 )
@@ -34,6 +35,8 @@ type File struct {
 	Pkg   string
 	Test  bool
 	Decls []*Decl // in source order; handlers follow
+
+	offsets, lines atomic.Pointer[spans]
 }
 
 // Symbols returns the declarations without what else is known of them.
@@ -90,13 +93,28 @@ func (ix *Decls) Enclosing(p string, off int) *Decl {
 	if f == nil {
 		return nil
 	}
-	var best *Decl
-	for _, d := range f.Decls {
-		if d.Start <= off && off < d.End && (best == nil || d.End-d.Start < best.End-best.Start) {
-			best = d
+	return f.innermost(f.byOffset(), off, func(d *Decl) bool { return d.Start <= off && off < d.End })
+}
+
+// innermost returns the shortest declaration around a place that fits, the first of equal ones.
+func (f *File) innermost(s *spans, place int, fits func(*Decl) bool) *Decl {
+	best := -1
+	s.around(place, func(i int) {
+		d := f.Decls[i]
+		if !fits(d) {
+			return
 		}
+		if best >= 0 {
+			if size, least := d.End-d.Start, f.Decls[best].End-f.Decls[best].Start; size > least || size == least && i > best {
+				return
+			}
+		}
+		best = i
+	})
+	if best < 0 {
+		return nil
 	}
-	return best
+	return f.Decls[best]
 }
 
 // Prefer makes IDs point to declarations in the given files. A name declared once
@@ -131,13 +149,9 @@ func (ix *Decls) HandlerAt(p string, from, to int) *Decl {
 	if f == nil {
 		return nil
 	}
-	var best *Decl
-	for _, d := range f.Decls {
-		if d.Sym.Kind == analyzer.KindHandler && d.Sym.Loc.StartLine <= from && to <= d.Sym.Loc.EndLine && (best == nil || d.End-d.Start < best.End-best.Start) {
-			best = d
-		}
-	}
-	return best
+	return f.innermost(f.byLine(), from, func(d *Decl) bool {
+		return d.Sym.Kind == analyzer.KindHandler && d.Sym.Loc.StartLine <= from && to <= d.Sym.Loc.EndLine
+	})
 }
 
 // AtLine returns what a change of the line changes: the innermost handler, or
@@ -150,9 +164,12 @@ func (ix *Decls) AtLine(p string, line int) []*Decl {
 	if f == nil {
 		return nil
 	}
+	var around []int
+	f.byLine().around(line, func(i int) { around = append(around, i) })
+	slices.Sort(around)
 	var out []*Decl
-	for _, d := range f.Decls {
-		if d.Sym.Loc.StartLine <= line && line <= d.Sym.Loc.EndLine {
+	for _, i := range around {
+		if d := f.Decls[i]; d.Sym.Loc.StartLine <= line && line <= d.Sym.Loc.EndLine {
 			// A method says more than the class it is written in.
 			out = slices.DeleteFunc(out, func(o *Decl) bool { return o.holds(d) })
 			out = append(out, d)
