@@ -53,8 +53,12 @@ export const test = base.extend<{ review: Page }, { app: App }>({
   review: async ({ page, app }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    const place = page.waitForResponse((r) => r.url().endsWith("/api/place") && r.request().method() === "GET");
     await page.goto(app.url);
     await page.locator(".route-row").first().waitFor();
+    // What the test before has left, such as its tabs, comes a moment later than the routes.
+    await (await place).finished();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await use(page);
     expect(errors, "errors on the page").toEqual([]);
   },

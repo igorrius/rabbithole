@@ -54,7 +54,7 @@ async function ask(): Promise<void> {
   const range = await vscode.window.showInputBox({
     title: "What to review",
     prompt: "A range, a commit, or a link to a merge or pull request. Empty: this branch.",
-    placeHolder: "main..feature/x, 1a2b3c4, https://github.com/team/shop/pull/42",
+    placeHolder: "feature/x, main..feature/x, 1a2b3c4, https://github.com/team/shop/pull/42",
     ignoreFocusOut: true,
   });
   if (range !== undefined) await open(root, range.trim());

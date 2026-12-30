@@ -15,7 +15,7 @@ export function NothingYet({ review }: Props) {
         <p>To review something else, start rabbithole with its name:</p>
         <ul>
           <li>
-            <code>rabbithole main..my-branch</code> a branch
+            <code>rabbithole my-branch</code> a branch
           </li>
           <li>
             <code>rabbithole HEAD~3..HEAD</code> the last three commits

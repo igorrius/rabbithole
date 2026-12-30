@@ -84,6 +84,13 @@ func (r *Runner) RevParse(ctx context.Context, rev string) (string, error) {
 	return sha, nil
 }
 
+// isBranch reports whether name is that of a branch, here or of a remote. HEAD is not,
+// nor is a tag of the same name, which git prefers.
+func (r *Runner) isBranch(ctx context.Context, name string) bool {
+	full, err := r.runTrim(ctx, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", name)
+	return err == nil && (strings.HasPrefix(full, "refs/heads/") || strings.HasPrefix(full, "refs/remotes/")) && strings.HasSuffix("/"+full, "/"+name)
+}
+
 // MergeBase returns the best common ancestor of a and b.
 func (r *Runner) MergeBase(ctx context.Context, a, b string) (string, error) {
 	return r.runTrim(ctx, "merge-base", a, b)

@@ -58,7 +58,8 @@ func usage() {
        rabbithole probe <program>    check that grok, codex or copilot only reads code
 
 Range: <base>..<head> (MR semantics: changes on head since the merge-base),
-a single commit <sha>, or nothing (HEAD against the default remote branch).
+a <branch> (all of it, against the default branch), a single commit <sha>,
+or nothing (HEAD against the default branch).
 A link (GitLab, GitHub) finds the clone here or among repositories reviewed before.
 Remote refs like origin/feature are fetched first unless --no-fetch.
 
@@ -71,7 +72,7 @@ Flags:
 func firstNotes(ctx context.Context, g *gitx.Runner, res gitx.Resolved) []string {
 	var notes []string
 	if res.MergeBaseSHA == res.HeadSHA {
-		notes = append(notes, fmt.Sprintf("Nothing to review yet: %s has no commits that are not in %s. To see others, name them: rabbithole main..my-branch, or HEAD~3..HEAD for the last three", res.HeadName(), res.BaseRef))
+		notes = append(notes, fmt.Sprintf("Nothing to review yet: %s has no commits that are not in %s. To see others, name them: rabbithole my-branch, or HEAD~3..HEAD for the last three", res.HeadName(), res.BaseRef))
 	}
 	if res.HeadRef == "HEAD" {
 		// The review is as good without this note.

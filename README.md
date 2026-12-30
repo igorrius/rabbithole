@@ -28,7 +28,7 @@ cd ~/projects/my-service
 rabbithole
 ```
 
-Your current branch opens in the browser, compared with the default branch of the remote. rabbithole shows commits, so commit your changes first. On the default branch itself there is nothing to compare: name what you want to see, such as `rabbithole main..my-branch`, or `rabbithole HEAD~3..HEAD` for the last three commits.
+Your current branch opens in the browser, compared with the default branch of the remote. rabbithole shows commits, so commit your changes first. On the default branch itself there is nothing to compare: name what you want to see, such as `rabbithole my-branch`, or `rabbithole HEAD~3..HEAD` for the last three commits.
 
 You need `git`. Go code is analyzed with the `go` on your `PATH`; for the [other languages](#other-languages) press **Install** under **Programming languages** in the settings of the right panel, once for each. No account, root access or configuration is needed, and the [AI guide](#the-guide) is optional.
 
@@ -50,10 +50,11 @@ You need `git`. Go code is analyzed with the `go` on your `PATH`; for the [other
 
 ```
 rabbithole                          # HEAD vs the default remote branch (origin/HEAD)
+rabbithole feature/x                # all of a branch vs the default branch
 rabbithole main..feature/x          # changes on feature/x since it left main, as in a merge request
 rabbithole origin/main..origin/x    # remote branches; fetched first
 rabbithole HEAD~3..HEAD             # the last three commits
-rabbithole 1a2b3c4                  # a single commit; a branch name alone means its last commit
+rabbithole 1a2b3c4                  # a single commit
 rabbithole https://gitlab.example.com/team/shop/-/merge_requests/42
 rabbithole https://github.com/team/shop/pull/42
 rabbithole init                     # set up the AI guide: choose a provider and sign in
