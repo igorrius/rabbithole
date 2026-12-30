@@ -17,7 +17,7 @@ func TestParseRange(t *testing.T) {
 		{"", Range{}, false},
 		{"main..feat", Range{BaseRef: "main", HeadRef: "feat"}, false},
 		{"main...feat", Range{BaseRef: "main", HeadRef: "feat"}, false},
-		{"abc123", Range{BaseRef: "abc123^", HeadRef: "abc123"}, false},
+		{"abc123", Range{HeadRef: "abc123", Single: true}, false},
 		{"..feat", Range{}, true},
 		{"main..", Range{}, true},
 	}
@@ -184,5 +184,57 @@ func TestFetchFailureFallsBack(t *testing.T) {
 	_, err = Resolve(ctx, r, Range{BaseRef: "origin/nope", HeadRef: "HEAD"}, true, nil)
 	if err == nil || !strings.Contains(err.Error(), "origin/nope") {
 		t.Fatalf("want error naming origin/nope, got %v", err)
+	}
+}
+
+func TestASingleNameIsABranchOrACommit(t *testing.T) {
+	tr := newTestRepo(t)
+	root := tr.commit(map[string]string{"a.txt": "a\n"}, "A")
+	tr.git("update-ref", "refs/remotes/origin/main", root)
+	tr.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	tr.git("checkout", "-q", "-b", "team/feat")
+	first := tr.commit(map[string]string{"b.txt": "b\n"}, "B")
+	last := tr.commit(map[string]string{"c.txt": "c\n"}, "C")
+	tr.git("update-ref", "refs/remotes/origin/theirs", last)
+	tr.git("tag", "v1")
+	tr.git("tag", "both")
+	tr.branch("both")
+	r := &Runner{Root: tr.dir}
+	for arg, want := range map[string]struct{ base, from string }{
+		"team/feat":            {"origin/main", root}, // all of the branch
+		"heads/team/feat":      {"origin/main", root},
+		"refs/heads/team/feat": {"origin/main", root},
+		"origin/theirs":        {"origin/main", root},
+		"HEAD":                 {"HEAD^", first}, // one commit, also when a branch is there
+		"@":                    {"@^", first},
+		"team/feat~0":          {"team/feat~0^", first},
+		"v1":                   {"v1^", first},
+		"both":                 {"both^", first}, // git takes the tag
+		last:                   {last + "^", first},
+		last[:9]:               {last[:9] + "^", first},
+	} {
+		rg, err := ParseRange(arg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Resolve(t.Context(), r, rg, false, nil)
+		if err != nil || res.BaseRef != want.base || res.MergeBaseSHA != want.from || res.HeadSHA != last || res.HeadRef != arg {
+			t.Errorf("%s: got %+v, %v", arg, res, err)
+		}
+	}
+}
+
+func TestABranchSeenFirstAfterTheFetch(t *testing.T) {
+	theirs := newTestRepo(t)
+	root := theirs.commit(map[string]string{"a.txt": "a\n"}, "A")
+	mine := t.TempDir()
+	theirs.git("clone", "-q", theirs.dir, mine)
+	theirs.git("checkout", "-q", "-b", "feat")
+	theirs.commit(map[string]string{"b.txt": "b\n"}, "B")
+	last := theirs.commit(map[string]string{"c.txt": "c\n"}, "C")
+	fetched := 0
+	res, err := Resolve(t.Context(), &Runner{Root: mine}, Range{HeadRef: "origin/feat", Single: true}, true, func(string) { fetched++ })
+	if err != nil || res.HeadSHA != last || res.MergeBaseSHA != root || fetched != 1 {
+		t.Errorf("got %+v, %v, fetched %d times", res, err, fetched)
 	}
 }

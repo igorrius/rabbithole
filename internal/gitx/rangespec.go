@@ -15,9 +15,11 @@ type Range struct {
 	// BaseAt, if set, is a revision to compare with instead of BaseRef, which stays the
 	// name of the base: the branch as it was before the change was merged into it.
 	BaseAt string
+	// Single: only HeadRef was named. All of a branch is meant, and of anything else that commit.
+	Single bool
 }
 
-// ParseRange parses "", "a..b", "a...b" or a single revision "sha" (= "sha^..sha").
+// ParseRange parses "", "a..b", "a...b" or a single branch or revision.
 func ParseRange(arg string) (Range, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
@@ -33,7 +35,7 @@ func ParseRange(arg string) (Range, error) {
 		}
 		return Range{BaseRef: base, HeadRef: head}, nil
 	}
-	return Range{BaseRef: arg + "^", HeadRef: arg}, nil
+	return Range{HeadRef: arg, Single: true}, nil
 }
 
 // Resolved is a range resolved to commits with MR (three-dot) semantics.
@@ -79,6 +81,29 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func
 	if _, err := r.RevParse(ctx, "HEAD"); err != nil && rg == (Range{}) {
 		return res, errors.New("this repository has no commits yet, so there is nothing to review")
 	}
+	fetched := map[string]bool{}
+	fetchFor := func(ref string) {
+		if !fetch {
+			return
+		}
+		remotes, _ := r.Remotes(ctx)
+		for _, rem := range remotes {
+			if !strings.HasPrefix(ref, rem+"/") || fetched[rem] {
+				continue
+			}
+			fetched[rem] = true
+			if fetching != nil {
+				fetching(rem)
+			}
+			if err := r.Fetch(ctx, rem); err != nil {
+				res.Warnings = append(res.Warnings, fmt.Sprintf("fetch failed for %s, using local refs: %v", rem, err))
+			}
+		}
+	}
+	fetchFor(res.HeadRef) // only then it is known whether it is a branch
+	if rg.Single && !r.isBranch(ctx, res.HeadRef) {
+		res.BaseRef = res.HeadRef + "^"
+	}
 	if res.BaseRef == "" {
 		b, err := r.DefaultBase(ctx)
 		if err != nil {
@@ -86,19 +111,7 @@ func Resolve(ctx context.Context, r *Runner, rg Range, fetch bool, fetching func
 		}
 		res.BaseRef = b
 	}
-	if fetch {
-		remotes, _ := r.Remotes(ctx)
-		for _, rem := range remotes {
-			if strings.HasPrefix(res.BaseRef, rem+"/") || strings.HasPrefix(res.HeadRef, rem+"/") {
-				if fetching != nil {
-					fetching(rem)
-				}
-				if err := r.Fetch(ctx, rem); err != nil {
-					res.Warnings = append(res.Warnings, fmt.Sprintf("fetch failed for %s, using local refs: %v", rem, err))
-				}
-			}
-		}
-	}
+	fetchFor(res.BaseRef)
 	var err error
 	// The head first: of a single revision the base is derived.
 	if res.HeadSHA, err = r.RevParse(ctx, res.HeadRef); err != nil {

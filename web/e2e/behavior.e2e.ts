@@ -1922,7 +1922,7 @@ test("a review without changes says why it is empty and what to do", async ({ pa
   await page.goto(app.url);
   const start = page.locator(".start-page");
   await expect(start).toContainText("HEAD has no commits that are not in main");
-  await expect(start).toContainText("rabbithole main..my-branch");
+  await expect(start).toContainText("rabbithole my-branch");
   await expect(start).not.toContainText("pick a route or a file");
 });
 
